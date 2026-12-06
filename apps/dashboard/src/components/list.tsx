@@ -694,3 +694,74 @@ export function GroupAction({
     </button>
   );
 }
+
+/**
+ * A row of a log or table on a wide page (a machine's 活動): from `lg` up its cells line up
+ * in `template`'s columns under a `ColumnsHeader`; below that it is an ordinary row, label ·
+ * second line · value, since columns do not fit a phone.
+ */
+export function ColumnsRow({
+  template,
+  cells,
+  label,
+  detail,
+  value,
+}: {
+  /** CSS grid columns, shared with the `ColumnsHeader`. */
+  template: string;
+  cells: ReactNode[];
+  label: ReactNode;
+  detail?: ReactNode;
+  value?: ReactNode;
+}) {
+  return (
+    <li className={cn("flex", row.pad)}>
+      <span className={cn(row.body, "lg:hidden")}>
+        <span className="min-w-0 flex-1">
+          <span className={cn("block truncate", type.rowLabel)}>{label}</span>
+          {detail && <span className={cn("mt-0.5 block", type.secondary)}>{detail}</span>}
+        </span>
+        {value !== undefined && (
+          <span className={cn("shrink-0 text-right text-muted-foreground", type.rowLabel)}>
+            {value}
+          </span>
+        )}
+      </span>
+      <span
+        className={cn(row.body, "hidden gap-4 lg:grid lg:items-center", type.rowLabel)}
+        style={{ gridTemplateColumns: template }}
+      >
+        {cells.map((cell, index) => (
+          <span key={index} className="min-w-0 truncate">
+            {cell}
+          </span>
+        ))}
+      </span>
+    </li>
+  );
+}
+
+/** The column names above `ColumnsRow`s, from `lg` up (in a sticky bar or a caption). */
+export function ColumnsHeader({
+  template,
+  columns,
+  className,
+}: {
+  template: string;
+  columns: { label: string; align?: "end" }[];
+  className?: string;
+}) {
+  return (
+    <div
+      aria-hidden
+      className={cn("hidden gap-4 px-4 lg:grid", type.caption, className)}
+      style={{ gridTemplateColumns: template }}
+    >
+      {columns.map((column) => (
+        <span key={column.label} className={cn("truncate", column.align === "end" && "text-right")}>
+          {column.label}
+        </span>
+      ))}
+    </div>
+  );
+}

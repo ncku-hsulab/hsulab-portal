@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Bleed } from "@/components/bleed";
 import { Activity } from "lucide-react";
 import { useState } from "react";
-import { ActionRow, Section, ValueRow } from "@/components/list";
+import { ActionRow, ColumnsHeader, ColumnsRow, Section } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
 import { errorMessage } from "@/lib/errors";
@@ -52,6 +52,32 @@ export function line(event: ActivityEvent) {
     .join(" · ");
 }
 
+const what = (event: ActivityEvent) =>
+  event.kind === "SSH"
+    ? "SSH"
+    : event.kind === "FORWARD"
+      ? `轉發${event.service ? ` ${event.service}` : ""}`
+      : event.kind === "ROUTE"
+        ? `自架服務${event.service ? ` ${event.service}` : ""}`
+        : event.kind;
+const duration = (event: ActivityEvent) =>
+  event.durationSec ? spanText(event.durationSec) : event.durationSec === null ? "連線中" : "";
+const traffic = (event: ActivityEvent) => {
+  const bytes = event.bytesIn + event.bytesOut;
+  return bytes > 0 ? bytesText(bytes) : "";
+};
+
+/** Wide screens read the log as a table: these columns, under one header. */
+const template = "4rem minmax(6rem,1fr) minmax(8rem,1.4fr) minmax(7rem,1fr) 6rem 6rem";
+const columns = [
+  { label: "時間" },
+  { label: "誰" },
+  { label: "連線" },
+  { label: "裝置" },
+  { label: "時長", align: "end" as const },
+  { label: "流量", align: "end" as const },
+];
+
 /** 最近連線 (proposal §2.7, O5): the 30-day audit trail, one group per day. */
 export function ActivityPage({ machine }: MachineProps) {
   const [kind, setKind] = useState<Kind>("all");
@@ -75,6 +101,9 @@ export function ActivityPage({ machine }: MachineProps) {
       <div className="sticky top-[var(--sticky-top)] isolate z-10 -mx-4 mb-4 px-4 py-2 sm:mx-0 sm:px-0">
         <Bleed />
         <Segmented label="連線類型" value={kind} onChange={setKind} options={kinds} />
+        {events.length > 0 && (
+          <ColumnsHeader template={template} columns={columns} className="mt-3" />
+        )}
       </div>
       {query.status === "pending" ? (
         <DataState status="loading" onRetry={() => void query.refetch()} />
@@ -90,17 +119,47 @@ export function ActivityPage({ machine }: MachineProps) {
         <>
           {[...days].map(([day, items]) => (
             <Section key={day} caption={day}>
-              {items.map((event) => (
-                <ValueRow
-                  key={event.id}
-                  label={line(event)}
-                  value={
-                    <time dateTime={event.at} className="tabular-nums">
-                      {timeFormat.format(new Date(event.at))}
-                    </time>
-                  }
-                />
-              ))}
+              {items.map((event) => {
+                const time = (
+                  <time dateTime={event.at} className="tabular-nums">
+                    {timeFormat.format(new Date(event.at))}
+                  </time>
+                );
+                return (
+                  <ColumnsRow
+                    key={event.id}
+                    template={template}
+                    label={`${event.person} · ${what(event)}`}
+                    detail={[
+                      event.deviceLabel && `從 ${event.deviceLabel}`,
+                      duration(event),
+                      traffic(event),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    value={time}
+                    cells={[
+                      <span key="time" className="text-muted-foreground">
+                        {time}
+                      </span>,
+                      event.person,
+                      what(event),
+                      <span key="device" className="text-muted-foreground">
+                        {event.deviceLabel ?? "—"}
+                      </span>,
+                      <span key="duration" className="block text-right tabular-nums">
+                        {duration(event)}
+                      </span>,
+                      <span
+                        key="traffic"
+                        className="block text-right text-muted-foreground tabular-nums"
+                      >
+                        {traffic(event)}
+                      </span>,
+                    ]}
+                  />
+                );
+              })}
             </Section>
           ))}
           {query.hasNextPage && (
