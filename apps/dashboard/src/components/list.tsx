@@ -28,6 +28,14 @@ const InSection = createContext(false);
 /** Whether rows render inside a Section (choice rows wrap themselves otherwise). */
 export const useInGroup = () => useContext(InSection);
 
+/** Sections inside a dialog or sheet: rounded and inset by default, never edge to edge. */
+const InsetDefault = createContext(false);
+
+/** Makes every Section below it inset (a page's flow hosted in a dialog). */
+export function InsetSections({ children }: { children: ReactNode }) {
+  return <InsetDefault.Provider value>{children}</InsetDefault.Provider>;
+}
+
 /** The surface a Section draws, for an element that cannot be a Section (a virtual list). */
 export const sectionSurface = "-mx-4 overflow-hidden bg-card sm:mx-0 sm:rounded-2xl";
 
@@ -63,7 +71,7 @@ export function Section({
   action,
   footer,
   label,
-  inset = false,
+  inset: insetProp,
   children,
   className,
   tour,
@@ -81,6 +89,7 @@ export function Section({
   /** A `data-tour` anchor on the group. */
   tour?: string;
 }) {
+  const inset = useContext(InsetDefault) || Boolean(insetProp);
   const captionText = typeof caption === "string" ? caption : label;
   return (
     <section aria-label={captionText} data-tour={tour} className={cn(sectionGap, className)}>
@@ -107,8 +116,25 @@ export function Section({
 }
 
 /** One line under a group. Longer text belongs behind an ⓘ. */
-export function Footnote({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn("mt-1.5 sm:px-4", type.secondary, className)}>{children}</p>;
+export function Footnote({
+  children,
+  info,
+  infoLabel = "這一行",
+  className,
+}: {
+  children: ReactNode;
+  /** The line's ⓘ, after its last word. */
+  info?: ReactNode;
+  /** What the ⓘ is about, for screen readers. */
+  infoLabel?: string;
+  className?: string;
+}) {
+  return (
+    <p className={cn("mt-1.5 sm:px-4", type.secondary, className)}>
+      {children}
+      {info && <InfoTip label={infoLabel}>{info}</InfoTip>}
+    </p>
+  );
 }
 
 export type RowTone = "default" | "good" | "warn" | "bad" | "muted";

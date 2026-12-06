@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
+import { useFlowDialog } from "@/components/flow-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { cn } from "@/lib/utils";
 
@@ -7,7 +8,7 @@ import { cn } from "@/lib/utils";
  * Where a create flow stands (docs/CONSOLE-IA.md §3.5: steps, then review, then create). Wide
  * screens list every step by name; phones show 「第 2 步，共 4 步」 and a bar. Steps already
  * done can be revisited with `onSelect`; later ones open only through the form's 下一步, so its
- * checks run.
+ * checks run. In a FlowDialog the list keeps to one line: the joins between steps share the width.
  */
 export function StepList({
   steps,
@@ -20,6 +21,7 @@ export function StepList({
   onSelect?: (index: number) => void;
   className?: string;
 }) {
+  const oneLine = useFlowDialog() !== null;
   return (
     <nav aria-label="步驟" className={cn("mb-6", className)}>
       <p className="mb-2 text-[13px] text-muted-foreground sm:hidden" aria-hidden>
@@ -36,7 +38,12 @@ export function StepList({
           />
         ))}
       </div>
-      <ol className="sr-only flex-wrap items-center gap-x-1 gap-y-2 sm:not-sr-only sm:flex">
+      <ol
+        className={cn(
+          "sr-only items-center gap-x-1 gap-y-2 sm:not-sr-only sm:flex",
+          oneLine ? "flex-nowrap" : "flex-wrap",
+        )}
+      >
         {steps.map((step, index) => {
           const done = index < current;
           const here = index === current;
@@ -65,23 +72,29 @@ export function StepList({
             <li
               key={step}
               aria-current={here ? "step" : undefined}
-              className="flex items-center gap-1"
+              className={cn(
+                "flex items-center gap-1",
+                oneLine && index < steps.length - 1 && "min-w-0 flex-1",
+              )}
             >
               {done && onSelect ? (
                 <button
                   type="button"
                   onClick={() => onSelect(index)}
-                  className="inline-flex h-9 items-center gap-2 rounded-full pr-2.5 pl-1 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full pr-2.5 pl-1 whitespace-nowrap text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                   {body}
                 </button>
               ) : (
-                <span className="inline-flex h-9 items-center gap-2 pr-2.5 pl-1 text-sm">
+                <span className="inline-flex h-9 shrink-0 items-center gap-2 pr-2.5 pl-1 text-sm whitespace-nowrap">
                   {body}
                 </span>
               )}
               {index < steps.length - 1 && (
-                <span className="mx-1 h-px w-5 bg-border lg:w-8" aria-hidden />
+                <span
+                  className={cn("mx-1 h-px bg-border", oneLine ? "min-w-2 flex-1" : "w-5 lg:w-8")}
+                  aria-hidden
+                />
               )}
             </li>
           );

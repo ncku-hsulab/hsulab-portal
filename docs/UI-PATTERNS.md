@@ -113,7 +113,7 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
 
 ### ⓘ
 
-Only through `info` props: `PageHeader`, `TabIntro`, `Section`, every row, `FieldRow`, `EditSheet`, `EmptyState`. The ⓘ is sized from its label's font (at least 14 px), sits max(4 px, 0.2em) after the last character (4 px by body text, 6 px by a large title) and is centred on the label's line; its tap target is 44 px. `test/info-tip-usage.test.ts` fails when a feature file imports `InfoTip`.
+Only through `info` props: `PageHeader`, `TabIntro`, `Section`, every row, `FieldRow`, `Footnote`, `EditSheet`, `EmptyState`, `FlowDialog`. The ⓘ is sized from its label's font (at least 14 px), sits max(4 px, 0.2em) after the last character (4 px by body text, 6 px by a large title) and is centred on the label's line; its tap target is 44 px. `test/info-tip-usage.test.ts` fails when a feature file imports `InfoTip`.
 
 ### Page width (2026-12-06)
 
@@ -125,6 +125,10 @@ Every route takes one width from `src/app/page-width.ts` (`routeWidth`), applied
 ### Floating surfaces (2026-12-06)
 
 Dialog, AlertDialog, Popover, DropdownMenu, Select and Sheet share `components/ui/surface.ts`: no border, soft radius, layered shadow, the same tinted backdrop, the same item padding, and motion that drops to a fade under reduced motion. Dialog titles are 17 px, descriptions 15 px, buttons pill-shaped at the end of the footer (stacked full-width on phones). Every overlay returns focus to what opened it, also when it was opened from a menu item (`useReturnFocus`, `rememberMenuTrigger`). `EditSheet` is a bottom sheet on phones and a centred sheet (`side="center"`) from 640 px. Pages do not restyle overlays.
+
+**Keyboard avoidance** is a prop of `DialogContent` and `SheetContent`: `avoidKeyboard` (default `true`). On: when a phone's software keyboard opens, the surface moves up and shrinks to the space above it (`lib/keyboard-viewport`), for short sheets whose few fields must stay in view with their buttons (`EditSheet`, confirms, pickers). Off (`avoidKeyboard={false}`): the surface stays where it is and keeps its size; its scroll area pads by the keyboard's height (`--keyboard-inset`) so the focused field scrolls above the keyboard inside it. Use off for full-height task sheets, where moving the whole sheet would jump; today that is only `FlowDialog`.
+
+**FlowDialog** (`components/flow-dialog.tsx`, 新增應用) is a task of a few steps in one Dialog: centred, one fixed size for every step, from 640 px; a full-height bottom sheet below. Header: title with its ⓘ, optional actions, ✕. The body scrolls; the footer is filled by the current step through `FlowFooter`, or by a form's `SaveBar`, which moves its buttons there by itself. A step change scrolls to the top and moves focus to the dialog; only the new step fades in. Steps report unsaved input with `useFlowDialog().setDirty`; then ✕, Esc, a tap outside and the step's own way out (`leave`) ask 「放棄已填的內容？」 first. Sections inside are inset (`InsetSections`); a step list keeps to one line. A URL per step only where the page already had one. A full-screen ceremony started inside it (Connect enrolment) is a `CeremonyOverlay`, a layer of the same stack, and returns focus into the step when it closes.
 
 ## 4. Sections with sub-pages: drill-in, tabs, split view
 
