@@ -325,7 +325,8 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         apiHref={(id) => toPath({ name: "api", id })}
       />
     );
-  // A token's two tabs share one key: switching keeps its header and tabs, with no slide.
+  // A token's two tabs share one key: its SectionLayout keeps the header and tabs and moves
+  // between them.
   const viewKey = view.name === "token" ? `token/${view.id}` : toPath(view);
   const depth =
     view.name === "overview"

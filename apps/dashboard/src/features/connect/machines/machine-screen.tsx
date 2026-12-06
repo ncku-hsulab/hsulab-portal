@@ -13,6 +13,7 @@ import { useEffect } from "react";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { DataState, EmptyState, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
+import { NavLevel } from "@ncku-hsulab/ui/navigation/nav-level";
 import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
@@ -126,6 +127,10 @@ const tabOf = (page: MachinePage): MachinePage =>
  * /connect/m/<name>/… (and /admin/connect/m/<name>/…): resolves the name (following a
  * rename), then shows the machine's header and tabs, which stay mounted while a tab's content
  * changes below them.
+ *
+ * Two levels (DESIGN.md §7): the tabs are one level (SectionLayout: siblings rise, phones drill
+ * in), and a page below a tab (a service, 簽署紀錄, a confirmation) is the item of a `NavLevel`
+ * over it: it slides in from its tab and back out to it.
  */
 export function MachineScreen({
   name,
@@ -256,13 +261,6 @@ export function MachineScreen({
     default:
       content = <OverviewPage {...props} />;
   }
-  if (deep)
-    return (
-      <>
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={deepTitle} />
-        {content}
-      </>
-    );
   const header = (
     <PageHeader
       phoneTitle="bar"
@@ -282,40 +280,45 @@ export function MachineScreen({
       }
     />
   );
-  if (tabs.length === 0)
-    return (
+  const pending = machine.pendingRequestCount ?? 0;
+  const summaries = machineSummaries(machine, role.manage);
+  const tabbed =
+    tabs.length === 0 ? (
       <>
         {header}
         {content}
       </>
+    ) : (
+      <SectionLayout
+        label={`${machine.name} 的頁面`}
+        title={machine.name}
+        crumbs={machineCrumbs}
+        header={header}
+        value={tabOf(page)}
+        root="overview"
+        // Phones: 概覽 is the root list (usage and facts, then 管理); wide screens: the split
+        // view's list says each sub-page's state, and 概覽 does not repeat it (2026-12-06).
+        phoneRoot="content+list"
+        listCaption={role.manage ? "管理" : "你可以使用"}
+        onSelect={(value) => nav.replace(at(value))}
+        pages={tabs.map((value) => ({
+          value,
+          label: pageLabels[value],
+          icon: pageIcons[value] ?? LayoutList,
+          href: nav.href(at(value)),
+          badge: value === "access" ? <TabCount value={pending} /> : undefined,
+          summary: summaries[value]?.text,
+          tone: summaries[value]?.tone,
+        }))}
+      >
+        {content}
+      </SectionLayout>
     );
-  const pending = machine.pendingRequestCount ?? 0;
-  const summaries = machineSummaries(machine, role.manage);
   return (
-    <SectionLayout
-      label={`${machine.name} 的頁面`}
-      title={machine.name}
-      crumbs={machineCrumbs}
-      header={header}
-      value={tabOf(page)}
-      root="overview"
-      // Phones: 概覽 is the root list (usage and facts, then 管理); wide screens: the split
-      // view's list says each sub-page's state, and 概覽 does not repeat it (2026-12-06).
-      phoneRoot="content+list"
-      listCaption={role.manage ? "管理" : "你可以使用"}
-      onSelect={(value) => nav.replace(at(value))}
-      pages={tabs.map((value) => ({
-        value,
-        label: pageLabels[value],
-        icon: pageIcons[value] ?? LayoutList,
-        href: nav.href(at(value)),
-        badge: value === "access" ? <TabCount value={pending} /> : undefined,
-        summary: summaries[value]?.text,
-        tone: summaries[value]?.tone,
-      }))}
-    >
+    <NavLevel open={deep ? `${page}/${service ?? cid ?? ""}` : null} list={tabbed}>
+      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={deepTitle} />
       {content}
-    </SectionLayout>
+    </NavLevel>
   );
 }
 

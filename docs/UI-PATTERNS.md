@@ -175,11 +175,11 @@ Primitive: `SectionLayout` (`@ncku-hsulab/ui/section-layout`). Use it for every 
   - `"list+content"`: the list, then the root page;
   - `"content+list"`: the root page, then the list under `listCaption`, as with a machine's 概覽 (usage and facts first, then 管理) (2026-12-06).
 - A split view's list may say each sub-page's state: `summary` (one short line, e.g. 已公開 2 個, 1 個請求待核准) and `tone` per page. The root page then does not repeat those rows.
-- Desktop tab switches do not slide. Only depth changes slide.
+- Tabs and split-view items are siblings: the new sub-page rises in place. Only depth changes slide (a page below a tab is a `NavLevel` over it). One rule for every stage: DESIGN.md §7 of `@ncku-hsulab/ui` (2026-12-07).
 
 ### 4a. Panes: a tool that reads one item beside its list (2026-12-06)
 
-收件匣 and 公告 are pages of this kind (macOS Mail, iPadOS split view); 公告 since 2026-12-06: its list, then the open post, each post keeping its URL (moving between posts replaces the entry). The shell fades these routes in (`viewportFixed`) because a transform would pin the fixed panes inside the page column. It is not a `SectionLayout` split view: those are settings pages with one scroll and a page title.
+收件匣 and 公告 are pages of this kind (macOS Mail, iPadOS split view); 公告 since 2026-12-06: its list, then the open post, each post keeping its URL (moving between posts replaces the entry). The open message is a URL too (`/mailbox/m/<id>`, 2026-12-07): opening one pushes it, so back returns to the list. From `PANES_QUERY` the shell fades these routes in (`viewportFixed`) because a transform would pin the fixed panes inside the page column; the reader pane is a stage of its own, where another item rises. It is not a `SectionLayout` split view: those are settings pages with one scroll and a page title.
 
 - From 1024 px, `SplitPanes` (`@ncku-hsulab/ui/split-panes`) fills the window beside the Portal sidebar from the top edge. Only the panes scroll. There is no large title, no breadcrumbs and nothing above the panes but an optional banner.
 - Each pane is a `Pane`, with one scheme for every split view:
@@ -192,7 +192,7 @@ Primitive: `SectionLayout` (`@ncku-hsulab/ui/section-layout`). Use it for every 
   - a reader draws its actions in the same bar, and an empty bar while nothing is open.
   - With two panes (1024–1279 px) the list's bar is the title and its search is a second fixed row (`subBar`).
 - Nothing chosen: `PaneEmpty`, an icon and one line with the keyboard hint as a small caption.
-- Below 1024 px the page is one list that drills into the reader (§4). The shell's top bar holds the title.
+- Below 1024 px (`PANES_QUERY`) the page is one list that drills into the reader (§4, a `NavLevel`). The shell's top bar holds the title.
 
 ## 5. Sticky and scrolling
 

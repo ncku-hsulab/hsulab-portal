@@ -29,6 +29,9 @@ const linkPath = (view: LinkView) =>
       ? `${BASE}/link?key=${encodeURIComponent(view.key)}`
       : "/security/sessions";
 
+/** The current address's view; module-level, so useNestedPages keeps one listener. */
+const parseLink = (pathname: string) => parseLinkView(pathname, window.location.search);
+
 /**
  * 核准新電腦, a full-screen ceremony with no list of its own: `hsulab device link` opens the code
  * page (PK-1), and the tab that approved a CLI sign-in goes on to `?key=` (signing UX, 2026-12-03).
@@ -36,8 +39,7 @@ const linkPath = (view: LinkView) =>
  */
 export function DeviceLinkRoutes() {
   const navigate = useNavigate();
-  const parse = (pathname: string) => parseLinkView(pathname, window.location.search);
-  const { view, replace } = useNestedPages(parse, linkPath);
+  const { view, replace } = useNestedPages(parseLink, linkPath);
   const leave = () => navigate("/security/sessions");
   const none = view.name === "none";
   // /security/devices on its own has nothing to show: 登入裝置 lists the computers.

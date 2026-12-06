@@ -87,6 +87,8 @@ import { appBack, previousIs, pushUrl } from "@ncku-hsulab/ui/navigation/history
 import { CommandPalette } from "./components/command-palette";
 import { prepareRouteData } from "./route-data";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { PANES_QUERY } from "@ncku-hsulab/ui/navigation/breakpoints";
 import { RouteBoundary, RoutePending } from "./components/route-boundary";
 import {
   AppsPage,
@@ -322,6 +324,8 @@ function Dashboard({
   const trail = trailFor(route, context);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  // Mail and announcements are fixed panes (SplitPanes) only from this width.
+  const panes = useMediaQuery(PANES_QUERY);
   const returnTo = continuation();
 
   // Follow the URL: browser back/forward, and sections moving between their own pages.
@@ -454,8 +458,9 @@ function Dashboard({
           <ViewTransition
             viewKey={sectionOf(route)}
             depth={Math.max(trail.length - 2, 0)}
-            // Pages with desktop panes (SplitPanes is fixed): fade, never transform.
-            viewportFixed={route === "/mailbox" || route === "/announcements"}
+            // Pages with desktop panes (SplitPanes is fixed): fade, never transform. Below
+            // PANES_QUERY they are ordinary pages and move like any other.
+            viewportFixed={panes && (route === "/mailbox" || route === "/announcements")}
             width={routeWidth[route]}
           >
             {/* Wide screens: where the page sits; phones show its parent in the top bar. */}

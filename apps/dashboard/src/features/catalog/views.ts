@@ -138,7 +138,7 @@ export function accessParent(view: Extract<CatalogView, { name: "access" }>): Ca
   return entryView(view.id, "access");
 }
 
-/** How deep a page sits, so moving between depths slides the right way (tabs never slide). */
+/** How deep a page sits (the list 0, an entry's tabs 1, the pages below a tab 2 and deeper). */
 export function catalogDepth(view: CatalogView): number {
   switch (view.name) {
     case "list":

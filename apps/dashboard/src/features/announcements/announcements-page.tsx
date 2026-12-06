@@ -12,6 +12,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@ncku-hsulab/ui/dropdow
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useListQuery } from "@/hooks/use-list-query";
 import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { PANES_QUERY } from "@ncku-hsulab/ui/navigation/breakpoints";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { AnnouncementDetail } from "./announcement-detail";
@@ -66,11 +67,14 @@ const queryDefaults: Query = { q: "", category: "all", status: "current" };
  * list and the open post sit side by side in `SplitPanes`, like 收件匣 (2026-12-06); narrower,
  * opening one drills into its reading page. Each post keeps its own URL either way. 新增 posts
  * one (members and admins); opening one marks it read, and 全部標為已讀 clears the badge.
+ *
+ * Two stages (DESIGN.md §7): the page (公告 › a post › 編輯, 新增; on desktop the panes are one
+ * view) and, on desktop, the reader pane, where another post rises in place.
  */
 export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: string) => void }) {
   const queryClient = useQueryClient();
   const { view, go, replace, back } = useNestedPages(parseView, viewPath);
-  const desktop = useMediaQuery("(min-width: 1024px)");
+  const desktop = useMediaQuery(PANES_QUERY);
   const readerBody = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useListQuery(queryDefaults);
   const status = query.status === "expired" ? "expired" : "current";
@@ -159,7 +163,11 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         <DataState status="loading" onRetry={() => void options.refetch()} rows={4} />
       );
     return (
-      <ViewTransition viewKey={view.name} depth={1}>
+      <ViewTransition
+        viewKey={view.name === "edit" ? `edit/${view.id}` : "new"}
+        // 編輯 is below its post; 新增 below the list.
+        depth={view.name === "edit" ? 2 : 1}
+      >
         {options.data && (view.name === "new" || editing) ? (
           <ComposeView
             options={options.data}
@@ -355,29 +363,40 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
   );
 
   // ── From 1024 px: 公告 | the open post, beside the Portal sidebar; only the panes scroll ──
+  // The panes are fixed: the page fades in instead of moving (docs/UI-PATTERNS.md §4a).
   if (desktop)
     return (
-      <SplitPanes columns="grid-cols-[minmax(320px,400px)_minmax(0,1fr)]">
-        <Pane
-          aria-label="公告"
-          bar={<PageHeader layout="pane" {...headerProps} />}
-          subBar={toolbar}
-        >
-          <div className="px-2 py-3">{listBody}</div>
-        </Pane>
-        <Pane aria-label="閱讀" bodyRef={readerBody}>
-          {view.name === "item" ? (
-            reader
-          ) : (
-            <div className="flex h-full flex-col">
-              <div className={paneBar} aria-hidden />
-              <div className="min-h-0 flex-1">
-                <PaneEmpty icon={<Megaphone />} title="沒有選擇公告" />
-              </div>
-            </div>
-          )}
-        </Pane>
-      </SplitPanes>
+      <ViewTransition viewKey="panes" depth={0} viewportFixed>
+        <SplitPanes columns="grid-cols-[minmax(320px,400px)_minmax(0,1fr)]">
+          <Pane
+            aria-label="公告"
+            bar={<PageHeader layout="pane" {...headerProps} />}
+            subBar={toolbar}
+          >
+            <div className="px-2 py-3">{listBody}</div>
+          </Pane>
+          <Pane aria-label="閱讀" bodyRef={readerBody}>
+            {/* Every post from the list rises in place, the first one too (the empty reader is
+                a view of the same stage); the pane keeps its own scroll memory. */}
+            <ViewTransition
+              viewKey={view.name === "item" ? `item/${view.id}` : "none"}
+              depth={0}
+              fill
+            >
+              {view.name === "item" ? (
+                reader
+              ) : (
+                <div className="flex flex-1 flex-col">
+                  <div className={paneBar} aria-hidden />
+                  <div className="min-h-0 flex-1">
+                    <PaneEmpty icon={<Megaphone />} title="沒有選擇公告" />
+                  </div>
+                </div>
+              )}
+            </ViewTransition>
+          </Pane>
+        </SplitPanes>
+      </ViewTransition>
     );
 
   return (

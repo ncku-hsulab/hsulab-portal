@@ -103,15 +103,12 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
   }
 }
 
-/** List 0 → machine 1 → sub-page 2, for the slide direction. */
+/**
+ * The depth of a view in Connect's page stage: the lists 0, a machine (any of its pages: they
+ * are stages of their own inside it) and 加入機器 1, a request 2.
+ */
 export function connectDepth(view: ConnectView): number {
-  if (view.name === "machines") return 0;
-  if (view.name === "machine")
-    return view.page === "overview"
-      ? 1
-      : view.page === "history" || view.page === "confirm" || view.page === "service"
-        ? 3
-        : 2;
+  if (view.name === "machines" || view.name === "requests") return 0;
   if (view.name === "request" || view.name === "approve") return 2;
   return 1;
 }

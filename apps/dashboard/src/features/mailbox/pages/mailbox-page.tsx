@@ -1,7 +1,6 @@
-import { contentScrollTop, scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
 import { Inbox, Mail, MailSearch } from "lucide-react";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { m, useReducedMotion } from "motion/react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
 import { DataState, EmptyState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
@@ -11,6 +10,10 @@ import { Button } from "@ncku-hsulab/ui/button";
 import { Skeleton } from "@ncku-hsulab/ui/skeleton";
 import type { MoreStatus } from "@/hooks/use-cursor-list";
 import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { PANES_QUERY } from "@ncku-hsulab/ui/navigation/breakpoints";
+import { NavLevel } from "@ncku-hsulab/ui/navigation/nav-level";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { MailToolbar } from "@/features/mailbox/components/list-toolbar";
@@ -18,7 +21,6 @@ import { SelectedMailboxAddress } from "@/features/mailbox/components/mailbox-ad
 import { MailboxSidebar } from "@/features/mailbox/components/mailbox-filters";
 import { MessageList } from "@/features/mailbox/components/message-list";
 import { MessageReader, type ReaderAction } from "@/features/mailbox/components/message-reader";
-import { LOCATION_CHANGED } from "@/app/routes";
 import {
   ALL_MAILBOXES,
   filterMessages,
@@ -35,6 +37,13 @@ import {
 export type MailboxScenario = "ready" | "loading" | "error" | "empty" | "unavailable";
 
 const ease = [0.22, 1, 0.36, 1] as const;
+
+/**
+ * The open message is a page of its own: /mailbox/m/<id> (also a notification's link). Opening
+ * one pushes it, so back (the reader's 返回列表, the browser's, the edge swipe) returns to the
+ * list; moving between messages beside the list replaces it (docs/UI-PATTERNS.md §4a).
+ */
+const openPath = (id: string | null) => (id ? `/mailbox/m/${id}` : "/mailbox");
 
 /**
  * Reading and triage layout; the live controller persists actions through the authenticated API.
@@ -68,9 +77,9 @@ export function MailboxPage({
     refreshing?: boolean;
   };
 }) {
-  // From lg the Portal sidebar is shown and the mailbox fills the rest of the window as
-  // side-by-side panes; xl adds a mailbox column. Narrower screens scroll as one page.
-  const desktop = useMediaQuery("(min-width: 1024px)");
+  // From PANES_QUERY the Portal sidebar is shown and the mailbox fills the rest of the window
+  // as side-by-side panes; xl adds a mailbox column. Narrower screens scroll as one page.
+  const desktop = useMediaQuery(PANES_QUERY);
   const roomy = useMediaQuery("(min-width: 1280px)");
   const [snapshot, setSnapshot] = useState({ source: initialMessages, items: initialMessages });
   // Adopt a new response before committing the frame; preserve optimistic edits until it arrives.
@@ -90,20 +99,28 @@ export function MailboxPage({
   }
   const messages = snapshot.items;
   const [detail, setDetail] = useState<MailMessage | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [acting, setBusy] = useState(false);
+  // The message whose read finished (or failed); until then the reader waits for it.
+  const [loaded, setLoaded] = useState<string | null>(null);
   const requestGeneration = useRef(0);
   const [mailboxId, setMailboxId] = useState(ALL_MAILBOXES);
   const [folder, setFolder] = useState<Folder>("inbox");
   const [query, setQuery] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The live page keeps the open message in the URL; the design preview (its own HTML page,
+  // no navigation) in local state.
+  const live = remote !== undefined;
+  const pages = useNestedPages(linkedMessageId, openPath);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const selectedId = live ? pages.view : previewId;
+  const busy = acting || (live && selectedId !== null && loaded !== selectedId);
   const listRef = useRef<HTMLElement>(null);
   // State, not a ref: the list's virtualizer must re-read it once the pane exists.
   const [listPane, setListPane] = useState<HTMLDivElement | null>(null);
   const paneScroller = useCallback(() => listPane, [listPane]);
+  const readerBody = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnFocusTo = useRef<string | null>(null);
-  const listScroll = useRef(0);
   const reduced = useReducedMotion();
 
   const source = scenario === "empty" ? [] : messages;
@@ -131,26 +148,22 @@ export function MailboxPage({
     return Math.max(0, remote.unread(id) + change);
   };
   const filtered = query.trim() !== "" || unreadOnly;
-  const readingOnPhone = !desktop && selected !== null;
+  const readingOnPhone = !desktop && selectedId !== null;
+  const shown = selected !== null;
 
-  // Phones swap list and reader in one page scroll: the reader starts at the top, and going
-  // back restores the list's scroll position before focus returns to the row.
-  useLayoutEffect(() => {
-    if (desktop) return;
-    scrollContentTo(readingOnPhone ? 0 : listScroll.current);
-  }, [desktop, readingOnPhone]);
-
-  // Follow the reader on phones; return to the row or empty list after back/deletion.
+  // Follow the reader on phones; return to the row or empty list after back/deletion. Scroll
+  // positions are the navigation's: the reader starts at the top, back puts the list where it was.
   useEffect(() => {
-    if (readingOnPhone) headingRef.current?.focus({ preventScroll: true });
-    else if (returnFocusTo.current !== null) {
+    if (readingOnPhone) {
+      if (shown) headingRef.current?.focus({ preventScroll: true });
+    } else if (returnFocusTo.current !== null) {
       const row = listRef.current?.querySelector<HTMLButtonElement>(
         `[data-mail-id="${returnFocusTo.current}"]`,
       );
       (row ?? listRef.current)?.focus({ preventScroll: !desktop });
       returnFocusTo.current = null;
     }
-  }, [desktop, readingOnPhone, selectedId]);
+  }, [desktop, readingOnPhone, selectedId, shown]);
 
   // Escape returns from the phone reader, like its back button.
   useEffect(() => {
@@ -171,19 +184,38 @@ export function MailboxPage({
     }));
   }
 
-  function open(id: string) {
-    if (busy) return;
-    if (!desktop && selectedId === null) listScroll.current = contentScrollTop();
-    setSelectedId(id);
-    setDetail(null);
-    if (!remote) {
-      update(id, () => ({ read: true }));
-      return;
+  /**
+   * Shows a message (or the list). Phones and tablets push the reader and pop back to the list;
+   * beside the list, moving to another message replaces the entry, so back leaves 收件匣's
+   * reading instead of stepping through each message read on the way.
+   */
+  function show(id: string | null) {
+    if (!live) {
+      if (id !== null) update(id, () => ({ read: true }));
+      return setPreviewId(id);
     }
+    if (id === null) {
+      if (desktop) pages.replace(null);
+      else pages.back(null);
+    } else if (desktop && selectedId !== null) pages.replace(id);
+    else pages.go(id);
+  }
+
+  function open(id: string) {
+    if (busy || id === selectedId) return;
+    show(id);
+  }
+
+  // Reads the message the URL names (a tap, back/forward, a notification's link to a message
+  // filed anywhere) and marks it read.
+  const latest = useRef({ remote, update, show });
+  latest.current = { remote, update, show };
+  useEffect(() => {
     const generation = ++requestGeneration.current;
-    setBusy(true);
+    const { remote } = latest.current;
+    if (!remote || selectedId === null) return;
     remote
-      .open(id)
+      .open(selectedId)
       .then(async (message) => {
         if (!message.read && !message.trashedAt) {
           const read = await remote.act(message, "toggle-read");
@@ -191,59 +223,33 @@ export function MailboxPage({
         }
         if (requestGeneration.current === generation) {
           setDetail(message);
-          update(id, () => message);
+          latest.current.update(selectedId, () => message);
+          setLoaded(selectedId);
         }
       })
       .catch(() => {
         if (requestGeneration.current === generation) {
-          setSelectedId(null);
+          setLoaded(selectedId);
+          latest.current.show(null);
           toast.error("無法讀取信件，請重新整理後再試。");
         }
-      })
-      .finally(() => {
-        if (requestGeneration.current === generation) setBusy(false);
       });
-  }
+  }, [selectedId]);
 
-  // A notification's link (/mailbox/m/<id>) opens that message, wherever it is filed, and the
-  // address goes back to /mailbox; it also works when the page is already open.
-  const openLinked = useRef(open);
+  // Beside the list, another message starts at its top (back restores where it was).
   useEffect(() => {
-    openLinked.current = open;
-  });
-  const live = remote !== undefined;
-  useEffect(() => {
-    if (!live) return;
-    const follow = () => {
-      const id = linkedMessageId(window.location.pathname);
-      if (!id) return;
-      window.history.replaceState(window.history.state, "", "/mailbox");
-      openLinked.current(id);
-    };
-    follow();
-    window.addEventListener("popstate", follow);
-    window.addEventListener(LOCATION_CHANGED, follow);
-    return () => {
-      window.removeEventListener("popstate", follow);
-      window.removeEventListener(LOCATION_CHANGED, follow);
-    };
-  }, [live]);
+    readerBody.current?.scrollTo({ top: 0 });
+  }, [selectedId]);
 
   function back() {
-    requestGeneration.current++;
-    setBusy(false);
-    setDetail(null);
     returnFocusTo.current = selectedId;
-    setSelectedId(null);
+    show(null);
   }
 
   function changeView(next: { mailboxId?: string; folder?: Folder }) {
     if (next.mailboxId !== undefined) setMailboxId(next.mailboxId);
     if (next.folder !== undefined) setFolder(next.folder);
-    requestGeneration.current++;
-    setBusy(false);
-    setDetail(null);
-    setSelectedId(null);
+    if (selectedId !== null) show(null);
   }
 
   async function act(action: ReaderAction) {
@@ -258,8 +264,7 @@ export function MailboxPage({
           update(id, () => changed);
         }
         if (["trash", "restore", "purge", "toggle-archive"].includes(action)) {
-          setSelectedId(null);
-          setDetail(null);
+          show(null);
           remote.refresh();
         }
         if (action === "purge") toast(changed === "pending" ? "永久刪除處理中" : "已永久刪除");
@@ -312,7 +317,7 @@ export function MailboxPage({
     const next = visible[index + 1] ?? visible[index - 1];
     returnFocusTo.current = next?.id ?? "";
     if (desktop && next) open(next.id);
-    else setSelectedId(null);
+    else show(null);
   }
 
   const toolbar = (
@@ -470,71 +475,53 @@ export function MailboxPage({
     />
   );
 
-  if (!desktop) {
-    // Reading moves forward (in from the right); going back reverses it.
-    const forward = readingOnPhone ? 1 : -1;
+  if (!desktop)
     return (
       // Bleeds past the shell's page padding; the shell's content area is the scroll container.
       <div className="relative -mx-4 -mt-5 overflow-x-clip sm:-mx-6">
         <div className="px-4 pt-3 sm:px-6">{heading}</div>
         {banner}
-        <AnimatePresence mode="popLayout" initial={false} custom={forward}>
-          <m.div
-            key={readingOnPhone ? "reader" : "list"}
-            custom={forward}
-            variants={{
-              enter: (direction: number) => ({ x: reduced ? 0 : `${direction * 28}%`, opacity: 0 }),
-              center: { x: 0, opacity: 1 },
-              exit: (direction: number) => ({ x: reduced ? 0 : `${direction * -18}%`, opacity: 0 }),
-            }}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            transition={reduced ? { duration: 0 } : { duration: 0.26, ease }}
-            className={cn(
-              readingOnPhone &&
-                "-mb-6 min-h-[calc(100dvh-7.5rem-1px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] bg-card pb-6",
-            )}
-          >
-            {readingOnPhone ? (
-              reader
-            ) : (
-              <section
-                ref={listRef}
-                tabIndex={-1}
-                aria-label="信件"
-                data-tour="mailbox-list"
-                className="outline-none"
-              >
-                {/* The shared bar is sticky: it stays under the shell's top bar. */}
-                {toolbar}
-                {listBody}
-              </section>
-            )}
-          </m.div>
-        </AnimatePresence>
+        {/* 收件匣 › a message: the reader slides in from the right and back out (DESIGN.md §7). */}
+        <NavLevel
+          open={selectedId}
+          className={cn(
+            readingOnPhone &&
+              "-mb-6 min-h-[calc(100dvh-7.5rem-1px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] bg-card pb-6",
+          )}
+          list={
+            <section
+              ref={listRef}
+              tabIndex={-1}
+              aria-label="信件"
+              data-tour="mailbox-list"
+              className="outline-none"
+            >
+              {/* The shared bar is sticky: it stays under the shell's top bar. */}
+              {toolbar}
+              {listBody}
+            </section>
+          }
+        >
+          {/* A linked message not in the list yet shows while it loads. */}
+          {reader ?? <DataState status="loading" onRetry={onRetry} rows={3} />}
+        </NavLevel>
       </div>
     );
-  }
 
+  // Every message from the list rises in place, the first one too (the empty reader is a view
+  // of the same stage), like 公告's reader; the pane keeps its own scroll memory.
   const readerPane = (
-    <AnimatePresence mode="wait" initial={false}>
+    <ViewTransition viewKey={reader ? `message/${selectedId}` : "none"} depth={0} fill>
       {reader ?? (
-        <m.div
-          key="placeholder"
-          initial={reduced ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12 } }}
-          className="flex h-full flex-col"
-        >
+        <div className="flex flex-1 flex-col">
           {/* The reader's bar stays, empty, so the panes' top rows line up. */}
           <div className={paneBar} aria-hidden />
           <div className="min-h-0 flex-1">
             <PaneEmpty icon={<Mail />} title="沒有選擇信件" caption="↑↓ 或 j／k 切換信件" />
           </div>
-        </m.div>
+        </div>
       )}
-    </AnimatePresence>
+    </ViewTransition>
   );
 
   // Desktop: panes from the window's top edge, beside the Portal sidebar; only they scroll.
@@ -571,7 +558,9 @@ export function MailboxPage({
       >
         {listBody}
       </Pane>
-      <Pane aria-label="閱讀">{readerPane}</Pane>
+      <Pane aria-label="閱讀" bodyRef={readerBody}>
+        {readerPane}
+      </Pane>
     </SplitPanes>
   );
 }
