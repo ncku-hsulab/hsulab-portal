@@ -10,13 +10,13 @@ Standing rules still apply: no extra borders or frames; groups are inset cards a
 
 Every page is one of these. If a page mixes two, split it (a drill-in or a separate page).
 
-| Template | Use for | Shape |
-| --- | --- | --- |
-| **a. List** | 應用, 機器, 成員, 路由, 權杖, 稽核 | Large title (collapses into the nav bar on scroll) · optional sticky search/filter bar · rows in inset groups |
-| **b. Detail / settings** | 帳號安全, 驗證器, a machine, an app, a user | Large title · inset grouped sections, each with a short caption and at most one footnote line · row = icon · label · value · chevron or switch |
-| **c. Form / edit** | rename, new 自架服務, new token | Large title · grouped fields (`FieldRow`) · Save/Done on the title's line (`NavButton`, or `SaveBar`, which also puts its button there). Exception: a step flow's pair (上一步 · 下一步) does not fit a phone's top bar beside the title, so below 1024 px `SaveBar` keeps the pair at the bottom of the form (2026-12-04) |
-| **d. Ceremony** | sign, approve, create a chain, reset | Full screen, no shell nav · one hero · one sentence (title) · at most one short line · one primary action · quiet exits |
-| **e. Empty state** | any list with nothing in it | One line · at most one action |
+| Template                 | Use for                                     | Shape                                                                                                                                                                                                                                                                                                                      |
+| ------------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **a. List**              | 應用, 機器, 成員, 路由, 權杖, 稽核          | Large title (collapses into the nav bar on scroll) · optional sticky search/filter bar · rows in inset groups                                                                                                                                                                                                              |
+| **b. Detail / settings** | 帳號安全, 驗證器, a machine, an app, a user | Large title · inset grouped sections, each with a short caption and at most one footnote line · row = icon · label · value · chevron or switch                                                                                                                                                                             |
+| **c. Form / edit**       | rename, new 自架服務, new token             | Large title · grouped fields (`FieldRow`) · Save/Done on the title's line (`NavButton`, or `SaveBar`, which also puts its button there). Exception: a step flow's pair (上一步 · 下一步) does not fit a phone's top bar beside the title, so below 1024 px `SaveBar` keeps the pair at the bottom of the form (2026-12-04) |
+| **d. Ceremony**          | sign, approve, create a chain, reset        | Full screen, no shell nav · one hero · one sentence (title) · at most one short line · one primary action · quiet exits                                                                                                                                                                                                    |
+| **e. Empty state**       | any list with nothing in it                 | One line · at most one action                                                                                                                                                                                                                                                                                              |
 
 Different kinds of item never stack on one long page: they go in separate groups, or one level down.
 
@@ -44,18 +44,18 @@ One component system, SwiftUI style (2026-12-04): `PageHeader`, `ListToolbar`, a
 
 ### PageHeader (`@ncku-hsulab/ui/page-header`, also exported from `page-layout`)
 
-| Prop | Use |
-| --- | --- |
-| `title` | 2–6 characters. `navTitle` when the title is not plain text. |
-| `phoneTitle` | Phones and tablets (< 1024 px). `"bar"` (default): the title sits in the top bar from the first frame and the content starts right under it: lists and tools (應用, 收件匣, 我的應用, 應用路由, 通知, 成員, 信箱管理, 權杖, a route's or a machine's sub-pages). `"large"`: an iOS large title that moves into the bar once it scrolls away: landing pages (HsuLab Connect, 帳號安全, 個人資料). |
-| `info` | The ⓘ after the title. Never a paragraph under it. With `"bar"`, the ⓘ follows the title in the top bar. |
-| `actions` | Page actions as icons at the nav bar's trailing edge (2026-12-06): `NavAddButton` (＋, accent tint, no fill, named for what it adds: 「新增成員」) and `NavMoreMenu` (⋯). Below 1024 px they move into the top bar beside the bell, for every `phoneTitle`. On desktops they end the title's first line (at most `max-w-3xl` wide) and ride in the compact bar once the title collapses. |
-| `status` | A pill beside the title. |
-| `subtitle` | One short line under the title (kind · host · owner). |
-| `copyId` | `{ value, label }`: an ID to copy, in mono. |
-| `refreshing` | A background read: a small spinner in a space kept for it, so nothing moves. |
-| `breadcrumbs` | Shown above the title from `sm` up (`"large"`) or from `lg` up (`"bar"`); on phones the back link is the parent crumb. |
-| `size="medium"` | A smaller title, for a page beside a list (a mail folder). |
+| Prop            | Use                                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `title`         | 2–6 characters. `navTitle` when the title is not plain text.                                                                                                                                                                                                                                                                                                                                     |
+| `phoneTitle`    | Phones and tablets (< 1024 px). `"bar"` (default): the title sits in the top bar from the first frame and the content starts right under it: lists and tools (應用, 收件匣, 我的應用, 應用路由, 通知, 成員, 信箱管理, 權杖, a route's or a machine's sub-pages). `"large"`: an iOS large title that moves into the bar once it scrolls away: landing pages (HsuLab Connect, 帳號安全, 個人資料). |
+| `info`          | The ⓘ after the title. Never a paragraph under it. With `"bar"`, the ⓘ follows the title in the top bar.                                                                                                                                                                                                                                                                                         |
+| `actions`       | Page actions as icons at the nav bar's trailing edge (2026-12-06): `NavAddButton` (＋, accent tint, no fill, named for what it adds: 「新增成員」) and `NavMoreMenu` (⋯). Below 1024 px they move into the top bar beside the bell, for every `phoneTitle`. On desktops they end the title's first line (at most `max-w-3xl` wide) and ride in the compact bar once the title collapses.         |
+| `status`        | A pill beside the title.                                                                                                                                                                                                                                                                                                                                                                         |
+| `subtitle`      | One short line under the title (kind · host · owner).                                                                                                                                                                                                                                                                                                                                            |
+| `copyId`        | `{ value, label }`: an ID to copy, in mono.                                                                                                                                                                                                                                                                                                                                                      |
+| `refreshing`    | A background read: a small spinner in a space kept for it, so nothing moves.                                                                                                                                                                                                                                                                                                                     |
+| `breadcrumbs`   | Shown above the title from `sm` up (`"large"`) or from `lg` up (`"bar"`); on phones the back link is the parent crumb.                                                                                                                                                                                                                                                                           |
+| `size="medium"` | A smaller title, for a page beside a list (a mail folder).                                                                                                                                                                                                                                                                                                                                       |
 
 - The header is 16 px (20 px on desktops) above the content (`headerGap`).
 - Phones with a pinned title never leave loose lines on the page background: `status`, `subtitle` and `copyId` sit on one **summary card** (the section surface), with the actions at its top right. A page's own status lines are rows in a `Section`, or a Section's `footer` when all is well.
@@ -127,8 +127,11 @@ Below 1024 px the shell's bottom bar has four tabs, then 「更多」 (`app/tab-
 - `DrillList` (`@ncku-hsulab/ui/drill-list`): rows that each open a nested page.
 - `SwipeRow` (`@ncku-hsulab/ui/swipe-row`, 2026-12-06): a row that can be deleted, the iOS Mail way; wrap a `NavigationRow as="div"`. Built on Motion's drag (`drag="x"`, `dragDirectionLock`, started only by a touch through `useDragControls`), the row's `x` a motion value, so a drag only changes a transform.
   - Touch: the row follows the finger 1:1 and stays opaque (its tints are mixed into `--card`, never translucent). The actions ride on its trailing edge, so 刪除 grows with the drag. Past closed a rubber band. On release `settle()` decides by distance and speed: past 60 % of the row (or flung hard past the buttons) 刪除 runs, with a tick (`navigator.vibrate` where there is one) and a pulse at the point it arms; else it springs open (88 px a button) or closed. The axis locks on the first move and the row is `touch-action: pan-y`, so vertical scrolling is never taken.
-  - One row open at a time; a tap anywhere else or 編輯 closes it; a tap on an open row only closes it.
-  - Deleting slides the row out, closes its height, then calls `onDelete` (the list hides it and offers 復原; deletion is never blocked). A list that keeps the row gets it back.
+  - One row open at a time; a tap anywhere else or 編輯 closes it; a tap on an open row only closes it, except on a revealed button, which runs it.
+  - Deleting, two modes (0.1.4):
+    - Undoable (no `confirmDelete`): the row slides out, closes its height, then calls `onDelete` (the list hides it and offers 復原; deletion is never blocked). Notifications use this.
+    - Confirm first (`confirmDelete`, which opens the feature's `DeletionReview` and resolves true once deleted): a full swipe snaps the row closed, a tapped 刪除 stays revealed, and the trash button leaves it in place while the review asks; only after a yes does the row slide out and close, then `onDelete` lets the list drop it. Cancel keeps the row.
+    - A list that keeps the row anyway gets it back once `onDelete` (awaited when it returns a promise) settles.
   - Mouse and keyboard: a trash button after the value on hover or focus (「刪除」 tooltip); on touch screens it stays for screen readers and shows when focused.
   - `actions`: more buttons beside 刪除 (left of it); a full swipe lets 刪除 cover them.
   - Reduced motion: the row still follows the finger (the person moves it), but settles, opens and deletes without animation.
@@ -158,11 +161,11 @@ Dialog, AlertDialog, Popover, DropdownMenu, Select and Sheet share `@ncku-hsulab
 
 Primitive: `SectionLayout` (`@ncku-hsulab/ui/section-layout`). Use it for every section with sub-pages: 帳號安全, 個人資料, hsulab-cli, Connect, a machine, an app, a route, a user, a mailbox, and the like.
 
-| Width | Layout |
-| --- | --- |
-| < 768 px (phones) | **Drill-in**, iOS Settings style. The section's URL shows its header and a grouped list of sub-pages (icon, label, value, chevron). A sub-page slides in with `‹ section name` in the nav bar. |
-| ≥ 768 px, up to five sub-pages that fit on one line | **Tabs**: one sticky row under the header. They never scroll sideways. |
-| ≥ 768 px, six or more sub-pages (`SPLIT_VIEW_PAGES`), or tabs that do not fit | **Split view** (iPadOS Settings): a sticky list of the sub-pages beside the content. 帳號安全, a machine and a member are split views on iPad and desktop. |
+| Width                                                                         | Layout                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| < 768 px (phones)                                                             | **Drill-in**, iOS Settings style. The section's URL shows its header and a grouped list of sub-pages (icon, label, value, chevron). A sub-page slides in with `‹ section name` in the nav bar. |
+| ≥ 768 px, up to five sub-pages that fit on one line                           | **Tabs**: one sticky row under the header. They never scroll sideways.                                                                                                                         |
+| ≥ 768 px, six or more sub-pages (`SPLIT_VIEW_PAGES`), or tabs that do not fit | **Split view** (iPadOS Settings): a sticky list of the sub-pages beside the content. 帳號安全, a machine and a member are split views on iPad and desktop.                                     |
 
 - Every sub-page keeps its own URL. Deep links work, and browser back pops.
   - On phones, opening a sub-page from the list always pushes a history entry, even when the section's own router swaps pages in place (`onSelect`); the nav bar's ‹ pops it. `SectionLayout` does this, so a section never needs its own rule.
@@ -233,16 +236,16 @@ One module, `src/lib/navigation/`, owns the History API, whether a change of pag
 
 ## 6. Copy
 
-| Kind | Rule | Good | Bad |
-| --- | --- | --- | --- |
-| Title | A noun, 2–6 characters | 驗證器 · 登入裝置 · 應用 | 驗證器與復原碼設定頁面 |
-| Label | A few words | 剩餘 · 上次使用 | 目前剩下可以使用的復原碼數量 |
-| Value | A few words or a number | 2 把 · 已開啟 · 未連結 | 已註冊 2 把，可用指紋、臉部或裝置密碼登入 |
-| Footnote | One line per group, at most | 撤銷不會登出已登入的裝置。 | Two sentences explaining Passkeys |
-| Explanation | Behind ⓘ (`InfoTip`), or dropped | ⓘ: 手機遺失時，用一組復原碼代替代碼。 | A paragraph under the title |
-| Button | A verb | 新增 · 移除 · 登出 · 用 Passkey 核准 | 確定 · 好 · 點此繼續 |
-| Error | What happened plus what to do, one line | 代碼不對，請輸入最新的一組。 | 發生錯誤。 |
-| Ceremony | One sentence, one line | 建立簽名鏈 / 之後加入電腦或新裝置時，用這把 Passkey 核准。 | A warning paragraph, 「位置 第一把」, three explanatory lines |
+| Kind        | Rule                                    | Good                                                       | Bad                                                           |
+| ----------- | --------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------- |
+| Title       | A noun, 2–6 characters                  | 驗證器 · 登入裝置 · 應用                                   | 驗證器與復原碼設定頁面                                        |
+| Label       | A few words                             | 剩餘 · 上次使用                                            | 目前剩下可以使用的復原碼數量                                  |
+| Value       | A few words or a number                 | 2 把 · 已開啟 · 未連結                                     | 已註冊 2 把，可用指紋、臉部或裝置密碼登入                     |
+| Footnote    | One line per group, at most             | 撤銷不會登出已登入的裝置。                                 | Two sentences explaining Passkeys                             |
+| Explanation | Behind ⓘ (`InfoTip`), or dropped        | ⓘ: 手機遺失時，用一組復原碼代替代碼。                      | A paragraph under the title                                   |
+| Button      | A verb                                  | 新增 · 移除 · 登出 · 用 Passkey 核准                       | 確定 · 好 · 點此繼續                                          |
+| Error       | What happened plus what to do, one line | 代碼不對，請輸入最新的一組。                               | 發生錯誤。                                                    |
+| Ceremony    | One sentence, one line                  | 建立簽名鏈 / 之後加入電腦或新裝置時，用這把 Passkey 核准。 | A warning paragraph, 「位置 第一把」, three explanatory lines |
 
 Never:
 
