@@ -270,34 +270,30 @@ describe("retryAfterMs", () => {
 });
 
 describe("liveLine", () => {
-  const now = 1_000_000;
-  test("each state says what is happening", () => {
-    expect(liveLine({ kind: "connecting" }, now, null).text).toBe("正在連線…");
-    expect(liveLine({ kind: "waiting" }, now, null).text).toBe("已連線，等待機器回傳第一筆資料…");
-    expect(liveLine({ kind: "live" }, now, null)).toMatchObject({
-      text: "即時更新中",
-      tone: "good",
+  test("normal states say nothing", () => {
+    expect(liveLine({ kind: "connecting" }, null)).toBeNull();
+    expect(liveLine({ kind: "waiting" }, null)).toBeNull();
+    expect(liveLine({ kind: "live" }, null)).toBeNull();
+  });
+  test("a stall is a short word; detail and last update go behind ⓘ, no countdown", () => {
+    const line = liveLine(
+      { kind: "stalled", cause: "broken", retryAt: 1_004_200 },
+      Date.parse("2026-12-06T02:03:04Z"),
+    )!;
+    expect(line.text).toBe("已中斷");
+    expect(line.action).toBeUndefined();
+    expect(line.info).toMatch(/最後更新 \d\d:03:04/);
+    expect(line.text).not.toMatch(/秒/);
+    expect(liveLine({ kind: "stalled", cause: "quiet", retryAt: null }, null)).toMatchObject({
+      text: "資料延遲",
+      action: "retry",
     });
   });
-  test("a stall keeps the last update time and says when it retries", () => {
-    const line = liveLine(
-      { kind: "stalled", cause: "broken", retryAt: now + 4_200 },
-      now,
-      Date.parse("2026-12-06T02:03:04Z"),
-    );
-    expect(line.text).toMatch(/^連線中斷，5 秒後重試 · 最後更新 \d\d:03:04$/);
-    expect(line.action).toBe("retry");
-    expect(liveLine({ kind: "stalled", cause: "quiet", retryAt: now + 1000 }, now, null).text).toBe(
-      "機器暫時沒有回傳資料，1 秒後重試",
-    );
-  });
-  test("failures give a plain reason", () => {
+  test("failures are short words", () => {
     const failed = (reason: "forbidden" | "busy" | "offline" | "unreadable") =>
-      liveLine({ kind: "failed", reason, retryAt: null }, now, null);
-    expect(failed("forbidden").text).toBe("你沒有權限查看這台機器的即時資料");
-    expect(failed("busy").action).toBeUndefined();
-    expect(failed("offline").text).toBe("連不到機器");
+      liveLine({ kind: "failed", reason, retryAt: null }, null)!;
+    for (const reason of ["forbidden", "busy", "offline", "unreadable"] as const)
+      expect(failed(reason).text.length).toBeLessThanOrEqual(6);
     expect(failed("unreadable")).toMatchObject({ action: "reload", tone: "bad" });
-    expect(failed("unreadable").text).toContain("重新整理");
   });
 });
