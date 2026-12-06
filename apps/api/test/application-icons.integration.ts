@@ -10,6 +10,7 @@ import {
   processIcon,
 } from "../src/features/application-icons/storage.ts";
 import { readConfig } from "../src/lib/config.ts";
+import { forgetKnownLimits } from "../src/lib/rate-limit.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
@@ -98,8 +99,11 @@ function request(
 }
 const current = async () =>
   (await db.application.findUniqueOrThrow({ where: { id: appId } })).iconId;
-const resetBudget = () =>
-  db.rateLimitBucket.deleteMany({ where: { key: { startsWith: "icon-upload" } } });
+// Deleting the rows is not enough: each process also remembers subjects it saw over a limit.
+const resetBudget = () => {
+  forgetKnownLimits(db);
+  return db.rateLimitBucket.deleteMany({ where: { key: { startsWith: "icon-upload" } } });
+};
 const windowEnd = () => new Date(Date.now() + 60_000);
 
 try {
