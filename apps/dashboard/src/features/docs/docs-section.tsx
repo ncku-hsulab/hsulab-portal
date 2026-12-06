@@ -81,7 +81,7 @@ export function DocsSection() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜尋說明"
-            className="h-10 w-full rounded-xl bg-muted pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="h-10 w-full rounded-xl bg-muted pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus:inset-ring focus:inset-ring-ring/60"
           />
         </label>
         {hits ? <SideHits hits={hits} /> : <SideList current={topic?.id} />}
@@ -148,7 +148,7 @@ function Hits({ hits }: { hits: DocHit[] }) {
 }
 
 const sideLink =
-  "flex min-h-9 items-center rounded-xl px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted focus-visible:outline-none aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground";
+  "flex min-h-9 items-center rounded-xl px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground";
 
 function SideList({ current }: { current?: string }) {
   return (

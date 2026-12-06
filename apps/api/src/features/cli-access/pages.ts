@@ -66,7 +66,10 @@ code{color:#191c18;font:.92em ui-monospace,SFMono-Regular,Menlo,monospace}
 .pick{width:100%;min-height:64px;border:0;border-radius:18px;background:rgb(33 60 46/.07);color:#191c18;font:600 28px/1 ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer}
 .pick:hover{background:rgb(33 60 46/.13)}
 [hidden]{display:none!important}
-:focus-visible{outline:2px solid #4b7a5c;outline-offset:3px}
+:focus-visible{outline:2px solid #4b7a5c;outline-offset:-2px}
+.btn:not(.ghost):focus-visible{outline-color:#f6f5f0;outline-offset:-4px}
+.link:focus-visible{outline:none;text-decoration-color:currentColor;text-decoration-thickness:2px}
+input.entry:focus,input.entry:focus-visible{outline:none;box-shadow:inset 0 0 0 1px #4b7a5c}
 @media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important}.glyph path{stroke-dashoffset:0}}`;
 
 /**

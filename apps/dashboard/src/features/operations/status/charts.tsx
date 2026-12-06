@@ -93,7 +93,7 @@ function sliderProps(scrub: Scrub, label: string, valueText: (index: number) => 
 }
 
 const scrubSurface =
-  "relative touch-pan-y outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background rounded-[3px]";
+  "relative touch-pan-y outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring rounded-[3px]";
 
 /**
  * Availability slots, oldest on the left. In a list row it is decoration (the row says the

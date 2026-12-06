@@ -177,11 +177,11 @@ function Tiles({ kind, setKind }: { kind: NewKind; setKind: (kind: NewKind) => v
             onClick={() => setKind(value)}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
-              "flex min-w-0 items-center gap-3 rounded-2xl bg-card p-3 text-left ring-inset transition-[box-shadow,color] duration-200 focus-visible:outline-none motion-reduce:transition-none",
+              "flex min-w-0 items-center gap-3 rounded-2xl bg-card p-3 text-left ring-inset transition-[box-shadow,color] duration-200 motion-reduce:transition-none",
               on
                 ? "text-foreground ring-2 ring-primary"
                 : "text-muted-foreground ring-0 hover:bg-muted/60",
-              "focus-visible:ring-2 focus-visible:ring-ring",
+              "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring",
             )}
           >
             <span

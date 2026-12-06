@@ -233,7 +233,7 @@ function AuditFilterBar({
               value={query.from}
               max={query.to || undefined}
               onChange={(event) => onChange({ from: event.target.value })}
-              className="h-9 rounded-full bg-muted/70 px-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="h-9 rounded-full bg-muted/70 px-3 text-foreground outline-none focus:inset-ring focus:inset-ring-ring/60"
             />
           </label>
           <label className="inline-flex items-center gap-2">
@@ -243,7 +243,7 @@ function AuditFilterBar({
               value={query.to}
               min={query.from || undefined}
               onChange={(event) => onChange({ to: event.target.value })}
-              className="h-9 rounded-full bg-muted/70 px-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="h-9 rounded-full bg-muted/70 px-3 text-foreground outline-none focus:inset-ring focus:inset-ring-ring/60"
             />
           </label>
         </div>

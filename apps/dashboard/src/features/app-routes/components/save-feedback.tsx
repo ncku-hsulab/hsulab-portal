@@ -94,7 +94,7 @@ export function SaveFeedback({
           type="button"
           onClick={() => void undo()}
           disabled={busy}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none disabled:opacity-60"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
         >
           <Undo2 className="size-4" aria-hidden />
           復原 ({left})

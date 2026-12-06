@@ -365,7 +365,7 @@ export function GuestSignInScreen() {
               maxLength={500}
               rows={3}
               onChange={(event) => setMessage(event.target.value)}
-              className="w-full resize-none rounded-2xl border border-input bg-card px-4 py-3 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-full resize-none rounded-2xl border border-input bg-card px-4 py-3 text-[15px] outline-none transition-colors focus:border-ring"
             />
           </label>
           {errorLine}
@@ -434,7 +434,7 @@ function ChoiceButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-4 rounded-2xl bg-card px-4 py-4 text-left shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-[background-color,scale] hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.99] [&_svg]:size-5"
+      className="flex w-full items-center gap-4 rounded-2xl bg-card px-4 py-4 text-left shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-[background-color,scale] hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:scale-[0.99] [&_svg]:size-5"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-foreground/80">
         {icon}

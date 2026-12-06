@@ -677,7 +677,7 @@ export function EntryScreen({
                 href={app.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="-mr-2 inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-[17px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                className="-mr-2 inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-[17px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
                 開啟
                 <ArrowUpRight className="size-4" aria-hidden />
