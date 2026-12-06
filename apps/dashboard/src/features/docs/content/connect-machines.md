@@ -7,20 +7,18 @@ audience: [member]
 routes: [/connect, /connect/add]
 tours: [connect.add-machine, connect.share]
 related: [connect-paths, connect-signing, cli]
-keywords: [hsulabd, machine add, enroll, 代碼, 指紋, SSH, 分享, 存取請求]
+keywords: [hsulabd, machine add, enroll, 代碼, 指紋, SSH, 分享, 存取請求, sudo]
 ---
 
 ## 快速理解
 
-**是什麼**：HsuLab Connect 讓一台機器不需要公開 IP、不必改防火牆，就能開放服務給大家用。機器上執行 `hsulabd`，它會主動連到 HsuLab。機器可以在實驗室、宿舍或家裡。
+HsuLab Connect 讓沒有公開 IP 的機器也能開放服務、用 SSH 連入，也不必改防火牆。機器在實驗室、宿舍或家裡都可以。
 
-**什麼時候用**：你的服務在沒有公開 IP 的機器上，或你想用 SSH 從外面連進實驗室的伺服器。
+1. 在你的電腦安裝 [hsulab CLI](doc:cli)，執行 `hsulab machine add`。第一次會先請你登入，並「授權這台電腦」。
+2. 選要加入哪台：**這台電腦**、**另一台（透過 SSH）**，或 **在另一台裝置核准（顯示代碼）**。
+3. 確認機器與一開始的設定，然後**簽署**。
 
-**怎麼做**：
-
-1. 在自己的電腦執行 `hsulab machine add --ssh user@host`（建議），或在機器上執行 `sudo hsulab machine add` 取得 8 碼代碼。
-2. 頁面會顯示是哪台機器要求加入；在機器上加入時，還要逐一比對畫面與終端機上的 6 個字。
-3. 你確認後**簽署**。機器從此只接受你簽署的設定，幾秒內上線。
+機器幾秒內上線，出現在 **HsuLab Connect**。它只接受你簽署的設定，見 [為什麼要簽署](doc:connect-signing)。
 
 ::connect-enroll
 
@@ -28,28 +26,37 @@ keywords: [hsulabd, machine add, enroll, 代碼, 指紋, SSH, 分享, 存取請�
 
 ### 三種加入方式 {#methods}
 
-| 方式           | 指令                                                      | 適合                                                                             |
-| -------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| 從電腦（建議） | `hsulab machine add --ssh user@host --name gpu1`          | 你能用 SSH 登入的伺服器。經 SSH 安裝並在你的電腦簽署，不經過入口，也不用比對代碼 |
-| 在機器上       | `sudo hsulab machine add`                                 | 你能直接操作的機器。終端機顯示代碼（例如 `WDJB-MJHT`），在 **加入機器** 頁面輸入 |
-| 批次（管理員） | `hsulab machine join-token --lab --count 10 --expires 1h` | 一次加入多台實驗室機器。加入權杖由你的電腦簽署，入口無法偽造                     |
+```sh title="從電腦（建議）"
+hsulab machine add --ssh user@host --name gpu1
+```
 
-在機器上加入時，畫面與終端機會顯示同樣的 6 個字（來自 EFF 的短字表）。一個一個比對，一樣才繼續；不一樣就取消——可能有人在冒用你的帳號。
+```sh title="在機器上"
+hsulab machine add --code
+```
 
-### 簽署時決定什麼 {#review}
+```sh title="批次（管理員）"
+hsulab machine join-token --count 10 --expires 1h
+```
 
-簽署前會列出這台機器一開始允許什麼，之後都能在機器的設定裡改：
+- **從電腦**：你能用 SSH 登入的伺服器。經 SSH 安裝，由你的電腦直接簽署，不必比對代碼。
+- **在機器上**：終端機會顯示代碼與 QR code。用手機掃描，或到 **HsuLab Connect › 加入機器** 輸入代碼。
+- **批次**：產生一組加入權杖，交給要加入的實驗室機器。
 
-- 類型：個人機器或實驗室機器。
-- 簽署者：誰能改這台機器的設定。
-- SSH、入口憑證登入、是否允許管理員連線（預設不允許）。
-- 分享對象（預設沒有）。
+用代碼加入時，畫面與終端機會顯示同樣的 6 個字。逐一比對，一樣才簽署；不一樣就取消，可能有人在冒用你的帳號。
 
-機器金鑰存在 TPM，或 `/var/lib/hsulabd/machine.key`（只有 root 能讀）。第一台機器加入時需要一次 Passkey，因為它會寫進你的簽章鏈。為什麼要簽署，見 [為什麼要簽署](doc:connect-signing)。
+### 不要加 sudo {#no-sudo}
+
+直接執行 `hsulab machine add`，前面不要加 `sudo`。需要 root 的步驟（安裝 hsulabd）會自己用 sudo 要求密碼；其他步驟要用你的帳號執行，才找得到你的登入。
+
+看到 `sudo: hsulab: command not found` 時，拿掉 `sudo` 再執行一次。
+
+### 一開始的設定 {#review}
+
+簽署前可以調整機器一開始允許什麼，例如 SSH、用 HsuLab 帳號登入、是否允許管理員連線。之後都能在機器的設定裡改。管理員預設**不能**連進你的機器，一開始也沒有分享給任何人。
 
 ### 加入之後 {#after}
 
-- **開放服務**：新增自架服務時選 HsuLab Connect，再選這台機器與服務。路徑見 [直連與經中繼](doc:connect-paths)。
-- **SSH**：執行 `hsulab ssh setup` 寫入 `~/.ssh/config`，之後用 `ssh 機器名稱.ssh.hsulab.internal`；VS Code Remote-SSH 也能用。主機金鑰來自簽署過的文件，不會出現「是否信任」的提問。
-- **分享**：在機器頁面分享給其他人或角色，選可以做什麼（查看、轉送、SSH）、本機帳號與期限。管理員預設沒有通道或 SSH 權限。
-- **存取請求**：其他人可以請求使用你的機器（1 小時到永久，預設 4 小時）。你在 **HsuLab Connect › 存取請求** 或用 `hsulab machine requests approve` 簽署核准；請求 24 小時後失效。結束授權會中斷已開的連線。
+- **開放服務**：新增自架服務時選 **HsuLab Connect**，再選這台機器與服務。
+- **SSH**：執行一次 `hsulab ssh setup`，之後用 `ssh 機器名稱.ssh.hsulab.internal` 連入，VS Code Remote-SSH 也能用。
+- **分享**：在機器頁面分享給其他人或角色，選對方可以做什麼與期限。
+- **存取請求**：其他人可以請求使用你的機器。在 **HsuLab Connect › 存取請求** 核准或拒絕；請求 24 小時後失效。結束授權會中斷已開的連線。
