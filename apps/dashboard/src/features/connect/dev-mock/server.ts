@@ -1212,6 +1212,22 @@ createServer(async (req, res) => {
         use: "sig",
       })),
     });
+  // 個人資料 › NAS 帳號: an active member account with the SMB password not set yet.
+  if (path === "/me/nas" && req.method === "GET")
+    return send(res, 200, {
+      configured: true,
+      dsmUrl: "https://nas.example.test",
+      smbPath: "\\\\nas.example.test\\home",
+      account: {
+        userId: me.id,
+        username: "hsu_a_1",
+        tier: "MEMBER",
+        status: "ACTIVE",
+        version: 2,
+        passwordSetAt: null,
+        errorCode: null,
+      },
+    });
   if (path === "/me/onboarding")
     return send(res, 200, {
       version: 1,
