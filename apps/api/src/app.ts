@@ -312,7 +312,7 @@ export function createApp({
   registerNotificationRoutes(context);
   registerAnnouncementRoutes(context);
   registerAlertRoutes(context);
-  registerConnectBridge(context);
+  registerConnectBridge(context, bus?.changes(GATEWAY_CHANNEL));
   // The public document leaves out internal operations; the full one is exported for types.
   let publicDocument: string | null = null;
   app.get("/api/openapi.json", (c) => {

@@ -38,7 +38,12 @@ try {
     WHERE NOT t.tgisinternal AND p.proname = 'gateway_notify' ORDER BY 1`;
   assert.deepEqual(
     triggers.map((row) => row.name),
-    ["gateway_notify_access", "gateway_notify_config", "gateway_notify_probe"],
+    [
+      "gateway_notify_access",
+      "gateway_notify_config",
+      "gateway_notify_connect_directory",
+      "gateway_notify_probe",
+    ],
   );
 
   bus.start();

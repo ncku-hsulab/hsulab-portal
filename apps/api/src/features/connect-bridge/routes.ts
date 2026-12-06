@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { RouteContext } from "../../http/context.ts";
+import type { ChangeSource } from "../../lib/change-listener.ts";
 import { registerBridgeAdminRoutes } from "./admin-routes.ts";
 import { bridgeDeps, bridgeErrorSchema } from "./context.ts";
 import { registerLeaseRoute } from "./leases.ts";
@@ -19,9 +20,10 @@ export const BRIDGE_BODY_LIMIT = 512 * 1024;
  * configuration (so the contract is always documented); without CONNECT_SEALING_KEY the
  * endpoints answer 503 and nothing else in Portal changes.
  */
-export function registerConnectBridge(context: RouteContext): void {
+/** `changes`: the gateway channel, which also carries the directory generation (P1). */
+export function registerConnectBridge(context: RouteContext, changes?: ChangeSource): void {
   const { app, db, config } = context;
-  const deps = bridgeDeps(db, config);
+  const deps = bridgeDeps(db, config, changes);
   app.openAPIRegistry.registerComponent("securitySchemes", "connectBridge", {
     type: "http",
     scheme: "bearer",

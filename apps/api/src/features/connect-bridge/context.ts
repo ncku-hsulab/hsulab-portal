@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import type { ChangeSource } from "../../lib/change-listener.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import {
@@ -16,14 +17,17 @@ export type BridgeDeps = {
   config: Config;
   keys: ConnectKeys | null;
   failures: AuthFailureLog;
+  /** Wakes P1 long polls when the directory generation moves (the gateway channel). */
+  changes?: ChangeSource | undefined;
 };
 
-export function bridgeDeps(db: Db, config: Config): BridgeDeps {
+export function bridgeDeps(db: Db, config: Config, changes?: ChangeSource): BridgeDeps {
   return {
     db,
     config,
     keys: config.CONNECT_SEALING_KEY ? new ConnectKeys(db, config.CONNECT_SEALING_KEY) : null,
     failures: new AuthFailureLog(db),
+    changes,
   };
 }
 

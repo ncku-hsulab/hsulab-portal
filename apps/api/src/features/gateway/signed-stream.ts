@@ -117,6 +117,64 @@ export class GenerationWatcher {
   }
 }
 
+/**
+ * A generation counter read once and kept while notifications can be trusted: a notification
+ * for `topic` (or a listener reconnect) drops it, and it is read again at most `maxAgeMs` after
+ * the last read as a safety net. While the listener is down every call reads.
+ *
+ * Construct it before any watcher on the same topic: handlers run in subscription order, so the
+ * cached value is dropped before a woken watcher reads through it.
+ */
+export class CachedGeneration {
+  private value: { generation: number; at: number } | null = null;
+  private reading: Promise<number> | null = null;
+  /** Bumped by every notification, so a read that started before one is not kept. */
+  private epoch = 0;
+  private readonly read: () => Promise<number>;
+  private readonly wakeOn: WakeOn;
+  private readonly maxAgeMs: number;
+  private readonly now: () => number;
+  /** Reads that reached the database, for tests and metrics. */
+  reads = 0;
+  constructor(
+    read: () => Promise<number>,
+    wakeOn: WakeOn,
+    { maxAgeMs = 30_000, now = Date.now }: { maxAgeMs?: number; now?: () => number } = {},
+  ) {
+    this.read = read;
+    this.wakeOn = wakeOn;
+    this.maxAgeMs = maxAgeMs;
+    this.now = now;
+    wakeOn.changes.subscribe(wakeOn.topic, () => {
+      this.epoch++;
+      this.value = null;
+      this.reading = null;
+    });
+  }
+  /** The current generation; concurrent callers share one read. */
+  get(): Promise<number> {
+    const listening = this.wakeOn.changes.listening;
+    const kept = this.value;
+    if (listening && kept && this.now() - kept.at < this.maxAgeMs)
+      return Promise.resolve(kept.generation);
+    if (this.reading) return this.reading;
+    const epoch = this.epoch;
+    this.reads++;
+    const reading = Promise.resolve()
+      .then(() => this.read())
+      .then((generation) => {
+        if (epoch === this.epoch && this.wakeOn.changes.listening)
+          this.value = { generation, at: this.now() };
+        return generation;
+      })
+      .finally(() => {
+        if (this.reading === reading) this.reading = null;
+      });
+    this.reading = reading;
+    return reading;
+  }
+}
+
 /** The content of one generation and what identifies it: sha256 of its canonical JSON. */
 export type StreamSnapshot<T> = { generation: number; digest: string; content: T };
 /** As sent: the canonical body is the content plus `issuedAt`, and the signature covers it. */

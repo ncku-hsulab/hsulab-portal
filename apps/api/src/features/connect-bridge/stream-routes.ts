@@ -53,7 +53,9 @@ export class ServedSnapshots {
 }
 
 export function registerStreamRoutes(app: OpenAPIHono, deps: BridgeDeps): void {
-  const directory = deps.keys ? createDirectoryStream(deps.db, deps.config, deps.keys) : null;
+  const directory = deps.keys
+    ? createDirectoryStream(deps.db, deps.config, deps.keys, deps.changes)
+    : null;
   const served = new ServedSnapshots();
 
   app.openAPIRegistry.registerPath(

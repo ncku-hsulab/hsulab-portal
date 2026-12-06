@@ -4,7 +4,8 @@ import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
 import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
-import { SignedStream } from "../gateway/signed-stream.ts";
+import type { ChangeSource } from "../../lib/change-listener.ts";
+import { CachedGeneration, SignedStream } from "../gateway/signed-stream.ts";
 import { connectAdmin } from "./admin.ts";
 import { passkeyCanSign, passkeyKeyId } from "./device-link.ts";
 import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
@@ -267,14 +268,38 @@ export function streamKeyChain(rows: readonly KeyRow[], activeKid: string): Stre
     );
 }
 
+/** Notified on the gateway channel when `ConnectDirectoryState.generation` moves (a trigger). */
+export const DIRECTORY_TOPIC = "connect-directory";
+/** The safety re-read of the generation while notifications arrive. */
+const DIRECTORY_FALLBACK_MS = 30_000;
+
 /**
  * The stream: one build per generation in this process, signed with the STREAM key the
  * content names. `prepare()` runs key maintenance and loads that key; call it before `signed`.
+ * With `changes`, the generation is read once per change (and every 30 s as a safety net)
+ * however many requests and long polls ask for it; without, every ask reads it.
  */
-export function createDirectoryStream(db: Db, config: Config, keys: ConnectKeys) {
+export function createDirectoryStream(
+  db: Db,
+  config: Config,
+  keys: ConnectKeys,
+  changes?: ChangeSource,
+) {
   const loaded = new Map<string, Parameters<typeof sign>[2]>();
+  const wakeOn = changes && {
+    changes,
+    topic: DIRECTORY_TOPIC,
+    fallbackMs: DIRECTORY_FALLBACK_MS,
+  };
+  // Before the stream: its watcher must see the cache already dropped when a change wakes it.
+  const generation = wakeOn
+    ? new CachedGeneration(() => directoryGeneration(db), wakeOn, {
+        maxAgeMs: DIRECTORY_FALLBACK_MS,
+      })
+    : null;
   const stream = new SignedStream<DirectoryContent>({
-    readGeneration: () => directoryGeneration(db),
+    readGeneration: generation ? () => generation.get() : () => directoryGeneration(db),
+    ...(wakeOn && { wakeOn }),
     project: () => readDirectory(db, config, keys.sealedFor),
     sign: (body) => {
       const keyId = (JSON.parse(body) as { keyId?: unknown }).keyId;

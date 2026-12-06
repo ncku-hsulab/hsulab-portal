@@ -4,7 +4,11 @@ import { setTimeout as pause } from "node:timers/promises";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { registerGateway } from "../src/features/gateway/gateway.ts";
-import { GenerationWatcher } from "../src/features/gateway/signed-stream.ts";
+import {
+  CachedGeneration,
+  GenerationWatcher,
+  SignedStream,
+} from "../src/features/gateway/signed-stream.ts";
 import { verifyConfig } from "../src/features/app-routes/gateway-config.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
@@ -232,4 +236,83 @@ test("the state endpoint answers 204 for unchanged and a signed state once the g
     Array(10).fill(200),
   );
   assert.equal(((await replies[0]!.json()) as { generation: number }).generation, 6);
+});
+
+test("a cached generation is read once per change, again after its age, and not cached unheard", async () => {
+  let generation = 1;
+  let clock = 0;
+  let release: (() => void) | null = null;
+  const changes = fakeChanges();
+  const cached = new CachedGeneration(
+    async () => {
+      if (release === null) return generation;
+      await new Promise<void>((resolve) => (release = resolve));
+      return generation;
+    },
+    { changes, topic: "connect-directory" },
+    { maxAgeMs: 1_000, now: () => clock },
+  );
+  assert.deepEqual(await Promise.all([cached.get(), cached.get(), cached.get()]), [1, 1, 1]);
+  assert.equal(cached.reads, 1, "concurrent callers share one read");
+  generation = 2;
+  assert.equal(await cached.get(), 1, "kept until told");
+  changes.notify("other");
+  assert.equal(await cached.get(), 1);
+  changes.notify("connect-directory");
+  assert.equal(await cached.get(), 2);
+  assert.equal(cached.reads, 2);
+  generation = 3;
+  clock = 999;
+  assert.equal(await cached.get(), 2);
+  clock = 1_000;
+  assert.equal(await cached.get(), 3, "the safety re-read after maxAgeMs");
+  assert.equal(cached.reads, 3);
+
+  // A read that started before a notification is not kept: the change may have missed it.
+  let parked: () => void = () => {};
+  release = () => {};
+  clock = 5_000;
+  const early = cached.get();
+  await pause(1);
+  parked = release;
+  changes.notify("connect-directory");
+  generation = 4;
+  release = null;
+  parked();
+  await early;
+  const readsBefore = cached.reads;
+  assert.equal(await cached.get(), 4);
+  assert.equal(cached.reads, readsBefore + 1, "not kept: the next ask reads again");
+
+  changes.listening = false;
+  const before = cached.reads;
+  await cached.get();
+  await cached.get();
+  assert.equal(cached.reads, before + 2, "without the listener every call reads");
+});
+
+test("the directory stream's long poll wakes through the cache on a notification", async () => {
+  let generation = 5;
+  let reads = 0;
+  const changes = fakeChanges();
+  const wakeOn = { changes, topic: "connect-directory", fallbackMs: 60_000 };
+  const cached = new CachedGeneration(async () => {
+    reads++;
+    return generation;
+  }, wakeOn);
+  const stream = new SignedStream<{ generation: number }>({
+    readGeneration: () => cached.get(),
+    project: async () => ({ generation }),
+    sign: () => "sig",
+    wakeOn,
+  });
+  assert.equal(await stream.generation(), 5);
+  const waiting = Array.from({ length: 10 }, () => stream.wait(5, 5_000));
+  await pause(30);
+  assert.equal(await stream.generation(), 5);
+  assert.equal(reads, 1, "ten waiters and repeated asks: one read");
+  generation = 6;
+  changes.notify("connect-directory");
+  assert.deepEqual(await Promise.all(waiting), Array(10).fill(6));
+  assert.equal(reads, 2);
 });
