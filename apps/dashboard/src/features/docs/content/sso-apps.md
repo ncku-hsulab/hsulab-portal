@@ -11,50 +11,48 @@ keywords: [OIDC, SAML, SSO, client secret, PKCE, redirect uri, 回呼網址]
 
 ## 快速理解
 
-**是什麼**：GitLab、Grafana、NAS 這類服務本身支援 OIDC 或 SAML。接上 HsuLab 之後，大家用同一個 HsuLab 帳號登入，不必在每個服務各記一組密碼。
+讓 GitLab、Grafana 這類支援 OIDC 或 SAML 的服務改用 HsuLab 帳號登入。服務沒有登入功能時，改用 [自架服務](doc:access-protection)。
 
-**什麼時候用**：服務已經架好、支援 OIDC 或 SAML，而且你希望由服務自己決定誰能做什麼。如果服務沒有登入功能，改用 [自架服務的存取保護](doc:access-protection)。
+1. **我的應用 › 新增**，選 **單一登入應用**，再選 OIDC 或 SAML。
+2. 在應用的 **登入設定** 填服務的回呼網址（OIDC），或匯入服務的 SP metadata（SAML）。
+3. 把同一頁 **填入目的應用** 列出的值，填進服務的登入設定。
+4. 在 **存取 › 誰能登入** 選哪些角色可以登入。
+5. 回到 **概覽** 啟用。
 
-**會發生什麼**：成員都能建立；建立的人就是負責人。新的應用先是**未啟用的草稿**，在 **登入設定** 填好服務的回呼網址、把 HsuLab 給的設定填進服務，再啟用。
+新應用在啟用前是草稿，沒有人能用它登入。登入後能做什麼，仍由服務自己決定。
 
 ::sso-flow
 
 ## 技術細節
 
-### 填進服務的設定 {#settings}
+### 填進服務的值 {#settings}
 
-應用的 **登入設定** 會列出要填進服務的值：
+多數服務只要 **Discovery URL**、**Client ID** 與 **Client secret** 就能自己讀到其他端點。
 
-| 設定                     | 說明                                                             |
-| ------------------------ | ---------------------------------------------------------------- |
-| Issuer、Discovery URL    | 服務多半只要 Discovery URL，就能自己讀到其他端點                 |
-| Client ID                | 成員建立時自動產生；只有管理員能自訂。建立後不能改               |
-| Client secret            | 機密 client 才有。查看前要再驗證一次身分，會留下紀錄             |
-| 回呼網址（Redirect URI） | 必須和服務送來的完全相同；不接受萬用字元。HTTP 只限本機開發      |
-| ID token 簽章            | ES256 或 RS256，依服務支援的選                                   |
-| Scopes                   | `profile` 會帶 `preferred_username`；`sub` 永遠是不會變的帳號 ID |
+- **回呼網址**要和服務送來的完全相同，大小寫與結尾的 `/` 都算。
+- **Client secret** 只放在服務的後端。查看前要再驗證一次身分，並留下紀錄。
+- `sub` 是不會變的帳號 ID，用它對應帳號；`preferred_username` 與 Email 可能會改。
 
 ### OIDC {#oidc}
 
-- 一律使用 Authorization Code 流程。PKCE（S256）預設開啟，強烈建議保留；只有使用完全相符 HTTPS 回呼網址的機密 client，才能為了相容關閉。
-- 公開 client（例如手機或單頁應用）沒有 secret，一定要用 PKCE，也拿不到 refresh token。
-- 機密 client 的 secret 只放在服務的後端。畫面上的 secret 60 秒後、或視窗失去焦點時自動隱藏。
+- 一律用 Authorization Code 流程，PKCE 預設開啟，請保留。
+- 手機 App 或單頁應用用**公開 client**：沒有 secret，一定要用 PKCE，也拿不到 refresh token。
+- 服務不支援 ES256 簽章時，在 **ID token 簽章** 改用 RS256。
 
 ### SAML {#saml}
 
-1. 從服務匯出 SP metadata（XML），建立時匯入。需要簽署的 AuthnRequest、至少 2048 位元的 RSA 簽章憑證，以及一個 HTTPS 的 HTTP-POST ACS。
-2. 選 NameID：不會變的帳號 ID、使用者名稱或 Email。SP metadata 有加密憑證時，才能開啟斷言加密。
-3. 下載 IdP metadata 與公開憑證，或把 Entity ID 與 SSO 網址填進服務。
-4. 每個應用有自己的 RSA-3072 簽章金鑰與 365 天的自簽憑證；畫面顯示 SHA-256 指紋與到期日。私鑰不能下載。
+1. 從服務匯出 SP metadata，匯入到 **登入設定**。服務的登入要求必須簽署。
+2. 選 **NameID**：服務用來對應帳號的欄位。
+3. 把 IdP metadata（或 Entity ID 與 SSO 網址、憑證）填進服務。
 
-SAML Single Logout 尚未支援。
+每個應用有自己的簽章憑證，私鑰不能下載。尚未支援 SAML 單一登出。
 
 ### 輪替與撤銷 {#rotation}
 
-- **輪替**立即換新，沒有重疊期：請馬上把新的 secret 或憑證更新到服務。只影響這一個應用。
-- **撤銷登入憑證**會移除私密資料、停用應用並停止新的登入。服務自己已經建立的登入不會被結束；已簽出的 ID token 到期前仍可驗證。
-- 撤銷後要恢復：產生新的憑證、更新服務，再手動啟用。
+- **輪替**立即換新，舊的 secret 或憑證馬上失效：換完立刻更新到服務，否則登入會失敗。
+- **撤銷登入憑證**會停用應用並擋下新的登入。服務裡已經登入的人不會被登出。
+- 撤銷後要恢復：產生新的憑證、更新到服務，再手動啟用。
 
 ### 誰能管理 {#owners}
 
-負責人、負責角色裡的人與管理員能管理應用。失去成員身分的人不能再管理。啟用、查看 secret 與更換憑證都需要最近驗證過身分。
+負責人、負責角色裡的人與管理員。啟用、查看 secret 與換憑證前，都要再驗證一次身分。
