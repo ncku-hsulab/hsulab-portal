@@ -5,6 +5,7 @@ import { GATEWAY_CHANNEL } from "./lib/change-listener.ts";
 import { PgBus } from "./lib/realtime/bus.ts";
 import { EVENTS_CHANNEL } from "./lib/realtime/events.ts";
 import { createDb } from "./lib/db.ts";
+import { JOBS_CHANNEL, type JobCoordination } from "./lib/schedule.ts";
 import { createMailer } from "./lib/mail.ts";
 import { centralSessionBindings, createOidcProvider, createOidcServer } from "./idp/oidc.ts";
 import { createAccessTokenResolver } from "./features/cli-access/tokens.ts";
@@ -25,10 +26,13 @@ const db = createDb(config.DATABASE_URL);
 const mailer = createMailer(config);
 // One provider serves the OIDC port and resolves CLI access tokens for the API in-process.
 const oidcProvider = config.OIDC_ISSUER ? createOidcProvider(config, db) : null;
-// One LISTEN connection per process (each replica its own), so every replica's gateway agents
-// and realtime streams wake; see docs/REALTIME.md.
-const bus = new PgBus(config.DATABASE_URL, [GATEWAY_CHANNEL, EVENTS_CHANNEL]);
+// One LISTEN connection per process (each replica its own), so every replica's gateway agents,
+// realtime streams and background jobs wake; see docs/REALTIME.md.
+const bus = new PgBus(config.DATABASE_URL, [GATEWAY_CHANNEL, EVENTS_CHANNEL, JOBS_CHANNEL]);
 bus.start();
+// Shared jobs run on one replica at a time (the bus session holds their locks) and the ones
+// with a topic wake on it from any replica.
+const coordination: JobCoordination = { locks: bus, changes: bus.changes(JOBS_CHANNEL) };
 const app = createApp({
   db,
   config,
@@ -44,16 +48,17 @@ const app = createApp({
   }),
 });
 const jobs = [
-  startIconCleanup(db, config),
-  startNasSync(db, config),
-  startRetention(db),
-  startNotificationDelivery(db, config, mailer),
-  startAccessTokenExpiryNotices(db),
-  startLeaseExpiry(db, config),
-  startGatewayHousekeeping(db),
-  startReleaseHoldNotices(db),
+  startIconCleanup(db, config, coordination),
+  startNasSync(db, config, coordination),
+  startRetention(db, coordination),
+  startNotificationDelivery(db, config, mailer, coordination),
+  startAccessTokenExpiryNotices(db, coordination),
+  startLeaseExpiry(db, config, coordination),
+  startGatewayHousekeeping(db, coordination),
+  startReleaseHoldNotices(db, coordination),
+  // Per process: it writes what this replica collected in memory.
   startDirectoryUsage(db),
-  startConnectHousekeeping(db, config),
+  startConnectHousekeeping(db, config, coordination),
 ];
 const api = serve({ fetch: app.fetch, port: config.PORT, hostname: config.HOST }, (info) => {
   process.stdout.write(`Portal API listening on http://${config.HOST}:${info.port}\n`);

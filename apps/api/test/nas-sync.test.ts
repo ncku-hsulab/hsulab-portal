@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { nasMarker, nasUsername, renameNasAccount } from "../src/features/nas/accounts.ts";
-import { reconcileNasUser, startNasSync } from "../src/features/nas/sync.ts";
+import { reconcileAllNasUsers, reconcileNasUser, startNasSync } from "../src/features/nas/sync.ts";
 import type { NasAccount, User } from "../src/generated/prisma/client.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
@@ -225,8 +225,12 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
       async findUnique() {
         return { ...user };
       },
-      async findMany() {
-        throw new Error("enabled background worker not used by this fixture");
+      // The full pass reads one page with each account, without locking anything.
+      async findMany({ cursor }: { cursor?: unknown }) {
+        if (cursor) return [];
+        return user.nasAccessUpdatedAt
+          ? [{ ...user, nasAccount: state.account && { ...state.account } }]
+          : [];
       },
     },
     nasAccount: {
@@ -937,4 +941,21 @@ test("unknown-UID reservation recovery rejects ambiguous, wrong-suffix and stale
       fault,
     );
   }
+});
+
+test("a full pass with nothing to do reads once and takes no lock and writes nothing", async (t) => {
+  const f = await fixture(t);
+  await reconcileAllNasUsers(f.db, f.config);
+  assert.equal(f.state.account?.status, "ACTIVE", "the first pass creates the account");
+  const transactions = f.state.transactions;
+  const statements = f.sql.length;
+  const calls = f.calls.length;
+  for (let pass = 0; pass < 3; pass++) await reconcileAllNasUsers(f.db, f.config);
+  assert.equal(f.state.transactions, transactions, "steady state: no transaction");
+  assert.equal(f.sql.length, statements, "no advisory lock, no FOR UPDATE");
+  assert.equal(f.calls.length, calls, "no DSM sign-in");
+  f.user.nasTier = "ADMIN";
+  await reconcileAllNasUsers(f.db, f.config);
+  assert.ok(f.state.transactions > transactions, "a changed assignment is claimed");
+  assert.equal(f.state.account?.tier, "ADMIN");
 });

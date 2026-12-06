@@ -1,7 +1,12 @@
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import type { Mailer } from "../../lib/mail.ts";
-import { every, type ScheduledJob } from "../../lib/schedule.ts";
+import {
+  every,
+  exclusiveOnTopic,
+  type JobCoordination,
+  type ScheduledJob,
+} from "../../lib/schedule.ts";
 import { issueActionToken } from "./action-tokens.ts";
 import { openForward } from "./forward.ts";
 import { adminOnlyTopic, catalog, deliveryFailing, renderStored, type Catalog } from "./catalog.ts";
@@ -21,11 +26,18 @@ import { createPushSender, pushPublicKey } from "./web-push.ts";
  * Delivery runs after the business transaction committed (the delivery row is the
  * commitment): claimed with a lease and SKIP LOCKED so several API replicas never send the
  * same row twice, retried with backoff (1, 5, 30, 120 minutes), held back by quiet hours
- * (push only) and given up a day after the notification was created.
+ * (push only) and given up a day after the notification was created. A new row wakes the job
+ * at once (a trigger notifies DELIVERY_TOPIC at commit); the timer only picks up retries and
+ * the end of quiet hours, and anything a missed notification left behind.
  */
 
 const LEASE_MS = 5 * 60_000;
-const POLL_MS = 15_000;
+/** The safety net while notifications arrive; retries are due minutes apart anyway. */
+const POLL_MS = 60_000;
+/** While the listener is down, new deliveries are found by polling this often. */
+const UNLISTENED_POLL_MS = 15_000;
+/** Notified by the `NotificationDelivery` insert trigger on the jobs channel. */
+export const DELIVERY_TOPIC = "notification-delivery";
 /** Deliveries sent at once in one pass (each may reach several devices). */
 export const DELIVERY_CONCURRENCY = 8;
 
@@ -307,8 +319,16 @@ export function createChannels(db: Db, config: Config, mailer: Mailer): Channels
   };
 }
 
-/** Polls for due deliveries; a full batch is followed by the next one right away. */
-export function startNotificationDelivery(db: Db, config: Config, mailer: Mailer): ScheduledJob {
+/**
+ * Sends due deliveries on one replica at a time, woken by new ones; a full batch is followed by
+ * the next one right away.
+ */
+export function startNotificationDelivery(
+  db: Db,
+  config: Config,
+  mailer: Mailer,
+  coordination?: JobCoordination,
+): ScheduledJob {
   const options = {
     channels: createChannels(db, config, mailer),
     topics: catalog,
@@ -322,7 +342,10 @@ export function startNotificationDelivery(db: Db, config: Config, mailer: Mailer
       const counts = await deliverNotifications(db, options);
       if (counts.email + counts.push >= 50) job.wake();
     },
-    { initialDelayMs: 5_000 },
+    {
+      initialDelayMs: 5_000,
+      ...exclusiveOnTopic(coordination, DELIVERY_TOPIC, UNLISTENED_POLL_MS),
+    },
   );
   return job;
 }

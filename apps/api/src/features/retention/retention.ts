@@ -1,6 +1,6 @@
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
-import { every, type ScheduledJob } from "../../lib/schedule.ts";
+import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
 import { backgroundJobFailing } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 
@@ -155,7 +155,7 @@ function cond(strings: TemplateStringsArray, ...values: SqlValue[]): RowConditio
 const ALERT_AFTER_FAILURES = 3;
 
 /** Runs the pruning shortly after start, then hourly. */
-export function startRetention(db: Db): ScheduledJob {
+export function startRetention(db: Db, coordination?: JobCoordination): ScheduledJob {
   let failures = 0;
   return every(
     "Portal retention",
@@ -182,6 +182,6 @@ export function startRetention(db: Db): ScheduledJob {
           `Portal retention removed ${removed.map(([name, count]) => `${count} ${name}`).join(", ")}.\n`,
         );
     },
-    { initialDelayMs: 30_000 },
+    { initialDelayMs: 30_000, ...exclusive(coordination) },
   );
 }

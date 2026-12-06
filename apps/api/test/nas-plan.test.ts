@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { nasDesiredKey, planNasWork, type NasDesired } from "../src/features/nas/sync.ts";
+import {
+  nasDesiredKey,
+  nasNeedsClaim,
+  planNasWork,
+  type NasDesired,
+} from "../src/features/nas/sync.ts";
+import type { Config } from "../src/lib/config.ts";
 import type { NasAccount } from "../src/generated/prisma/client.ts";
 
 const now = new Date("2026-11-27T12:00:00Z");
@@ -70,4 +76,37 @@ test("failures back off for the same assignment, but a new assignment is tried a
   assert.equal(planNasWork({ ...failed, nextAttemptAt: minutes(-1) }, desired, now), "apply");
   assert.equal(planNasWork(failed, { ...desired, tier: "MEMBER" }, now), "apply");
   assert.equal(planNasWork(failed, { ...desired, enabled: false }, now), "apply");
+});
+
+test("a pass claims (locks and writes) only the accounts that need work", () => {
+  const config = { PUBLIC_ORIGIN: "https://portal.example.test" } as Config;
+  const account = synced();
+  const user = {
+    id: account.userId,
+    username: "member",
+    email: desired.email,
+    status: "ACTIVE" as const,
+    nasTier: "ADMIN" as const,
+    nasAccessUpdatedAt: now,
+  };
+  // nasUsername keeps the account's suffix, so this person's desired state is the synced one.
+  const steady = synced({ username: "hsu_member_0123abcd" });
+  assert.equal(nasNeedsClaim(config, user, steady, now), false, "steady state: no claim");
+  assert.equal(nasNeedsClaim(config, { ...user, nasTier: "MEMBER" }, steady, now), true);
+  assert.equal(nasNeedsClaim(config, { ...user, status: "DISABLED" }, steady, now), true);
+  assert.equal(nasNeedsClaim(config, { ...user, email: "new@example.test" }, steady, now), true);
+  assert.equal(
+    nasNeedsClaim(config, user, synced({ ...steady, leaseUntil: minutes(1) }), now),
+    false,
+    "another pass holds the lease",
+  );
+  assert.equal(
+    nasNeedsClaim(config, user, { ...steady, leaseUntil: minutes(-1), status: "APPLYING" }, now),
+    true,
+    "an expired lease is taken over",
+  );
+  assert.equal(nasNeedsClaim(config, user, null, now), true, "first time: reserve the account");
+  assert.equal(nasNeedsClaim(config, { ...user, nasTier: null }, null, now), false);
+  assert.equal(nasNeedsClaim(config, { ...user, status: "PENDING" }, null, now), false);
+  assert.equal(nasNeedsClaim(config, { ...user, nasAccessUpdatedAt: null }, steady, now), false);
 });

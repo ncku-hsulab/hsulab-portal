@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Db } from "../../lib/db.ts";
-import { every, type ScheduledJob } from "../../lib/schedule.ts";
+import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
 import { gatewayReleaseHeld } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 
@@ -47,8 +47,9 @@ export async function noticeReleaseHolds(db: Db, now = new Date()): Promise<numb
   return sent;
 }
 
-export function startReleaseHoldNotices(db: Db): ScheduledJob {
+export function startReleaseHoldNotices(db: Db, coordination?: JobCoordination): ScheduledJob {
   return every("Release hold notices", 60_000, () => noticeReleaseHolds(db).then(() => undefined), {
     initialDelayMs: 30_000,
+    ...exclusive(coordination),
   });
 }

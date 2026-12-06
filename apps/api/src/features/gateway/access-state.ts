@@ -1,7 +1,7 @@
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import type { Db } from "../../lib/db.ts";
-import { every, type ScheduledJob } from "../../lib/schedule.ts";
+import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
 import {
   accessDeltaSchema,
   applyToContent,
@@ -458,12 +458,17 @@ export async function pruneExpiredGatewaySessions(db: Db, now = new Date()): Pro
 }
 
 /** Every minute, so an expired session leaves agents' memory soon after its expiry. */
-export function startGatewayHousekeeping(db: Db): ScheduledJob {
-  return every("Gateway housekeeping", 60_000, async () => {
-    await pruneExpiredGatewaySessions(db);
-    // A rotated token's old secret stops working when its overlap ends.
-    await endRotationOverlaps(db);
-    await pruneSubjectLinks(db);
-    await pruneGuests(db);
-  });
+export function startGatewayHousekeeping(db: Db, coordination?: JobCoordination): ScheduledJob {
+  return every(
+    "Gateway housekeeping",
+    60_000,
+    async () => {
+      await pruneExpiredGatewaySessions(db);
+      // A rotated token's old secret stops working when its overlap ends.
+      await endRotationOverlaps(db);
+      await pruneSubjectLinks(db);
+      await pruneGuests(db);
+    },
+    exclusive(coordination),
+  );
 }

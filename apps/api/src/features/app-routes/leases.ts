@@ -1,6 +1,6 @@
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
-import { every, type ScheduledJob } from "../../lib/schedule.ts";
+import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
 import { commitRemoval, reconcileConfig } from "./route-changes.ts";
 import { deleteApplicationRecord } from "./sso-link.ts";
 
@@ -108,7 +108,11 @@ export async function deleteExpiredLeases(
  * second compile is a no-op unless something is still unapplied: a deletion whose compile
  * failed, or a deployment setting (suffix, upstream policy) that changed with a release.
  */
-export function startLeaseExpiry(db: Db, config: Config): ScheduledJob {
+export function startLeaseExpiry(
+  db: Db,
+  config: Config,
+  coordination?: JobCoordination,
+): ScheduledJob {
   return every(
     "App route leases and gateway configuration",
     EXPIRY_INTERVAL_MS,
@@ -120,6 +124,6 @@ export function startLeaseExpiry(db: Db, config: Config): ScheduledJob {
           `App route leases: ${removed.length} expired${compiled?.signed ? `, configuration v${compiled.version}` : ""}.\n`,
         );
     },
-    { initialDelayMs: 15_000 },
+    { initialDelayMs: 15_000, ...exclusive(coordination) },
   );
 }

@@ -1,5 +1,5 @@
 import type { Db } from "../../lib/db.ts";
-import { every, type ScheduledJob } from "../../lib/schedule.ts";
+import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
 import { accessTokenExpiring, apiTokenExpiring } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
 
@@ -48,13 +48,16 @@ export async function noticeExpiringTokens(db: Db, now = new Date()): Promise<nu
   return sent;
 }
 
-export function startAccessTokenExpiryNotices(db: Db): ScheduledJob {
+export function startAccessTokenExpiryNotices(
+  db: Db,
+  coordination?: JobCoordination,
+): ScheduledJob {
   return every(
     "Access token expiry notices",
     60 * 60_000,
     async () => {
       await noticeExpiringTokens(db);
     },
-    { initialDelayMs: 60_000 },
+    { initialDelayMs: 60_000, ...exclusive(coordination) },
   );
 }

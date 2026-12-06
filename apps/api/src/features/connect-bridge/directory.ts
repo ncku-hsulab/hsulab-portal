@@ -2,7 +2,7 @@ import { sign } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
-import { every, type ScheduledJob } from "../../lib/schedule.ts";
+import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
 import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import { SignedStream } from "../gateway/signed-stream.ts";
 import { connectAdmin } from "./admin.ts";
@@ -320,14 +320,23 @@ export async function advanceRevokedCutoff(db: Db, now = new Date()): Promise<bo
 }
 
 /** Every 10 minutes: expired revocations leave, old notify event IDs are forgotten. */
-export function startConnectHousekeeping(db: Db, config: Config): ScheduledJob | null {
+export function startConnectHousekeeping(
+  db: Db,
+  config: Config,
+  coordination?: JobCoordination,
+): ScheduledJob | null {
   if (!config.CONNECT_SEALING_KEY) return null;
-  return every("Connect bridge housekeeping", 10 * 60_000, async () => {
-    const now = new Date();
-    await advanceRevokedCutoff(db, now);
-    await db.connectNotifyEvent.deleteMany({
-      where: { receivedAt: { lt: new Date(now.getTime() - 24 * 3600_000) } },
-    });
-    await db.notificationForward.deleteMany({ where: { expiresAt: { lt: now } } });
-  });
+  return every(
+    "Connect bridge housekeeping",
+    10 * 60_000,
+    async () => {
+      const now = new Date();
+      await advanceRevokedCutoff(db, now);
+      await db.connectNotifyEvent.deleteMany({
+        where: { receivedAt: { lt: new Date(now.getTime() - 24 * 3600_000) } },
+      });
+      await db.notificationForward.deleteMany({ where: { expiresAt: { lt: now } } });
+    },
+    exclusive(coordination),
+  );
 }

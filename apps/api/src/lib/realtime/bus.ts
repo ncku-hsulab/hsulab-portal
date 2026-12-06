@@ -1,5 +1,6 @@
 import pg from "pg";
 import type { ChangeSource } from "../change-listener.ts";
+import type { JobLocks } from "../schedule.ts";
 
 /** Called with each notification's payload on a channel. */
 export type ChannelHandler = (payload: string) => void;
@@ -30,16 +31,22 @@ type BusOptions = {
 /**
  * The process's one LISTEN connection, outside Prisma's pool (a pooled connection would be
  * handed to queries and lose the LISTEN). Every feature that wakes on database changes shares
- * it: the gateway agent streams and the realtime events. Each replica listens on its own, so
- * every replica wakes. It reconnects with backoff; while it is down, subscribers fall back to
- * polling or catch up when it is back.
+ * it: the gateway agent streams, the realtime events and the background jobs. Each replica
+ * listens on its own, so every replica wakes. It reconnects with backoff; while it is down,
+ * subscribers fall back to polling or catch up when it is back.
+ *
+ * The same session holds the background jobs' advisory locks (`JobLocks`): they need a session
+ * that stays put, and they end with it, so a replica that dies or loses the connection frees
+ * its jobs for the others.
  */
-export class PgBus implements NotificationBus {
+export class PgBus implements NotificationBus, JobLocks {
   private readonly url: string;
   private readonly channels: readonly string[];
   private readonly options: Required<BusOptions>;
   private readonly handlers = new Map<string, Set<ChannelHandler>>();
   private readonly statusHandlers = new Set<(listening: boolean) => void>();
+  /** Advisory locks this session holds (cleared when the session ends: the server frees them). */
+  private readonly held = new Set<string>();
   private client: pg.Client | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
@@ -96,6 +103,30 @@ export class PgBus implements NotificationBus {
         };
       },
     };
+  }
+  async hold(key: string): Promise<boolean | null> {
+    const client = this.client;
+    if (!client || !this.up) return null;
+    if (this.held.has(key)) return true;
+    try {
+      const { rows } = await client.query<{ locked: boolean }>(
+        "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked",
+        [key],
+      );
+      // Taken on a session that has since ended: nothing is held.
+      if (this.client !== client) return null;
+      if (rows[0]?.locked) this.held.add(key);
+      return rows[0]?.locked ?? null;
+    } catch {
+      return null;
+    }
+  }
+  async release(key: string): Promise<void> {
+    const client = this.client;
+    if (!client || !this.held.delete(key)) return;
+    await client
+      .query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [key])
+      .catch(() => undefined);
   }
   start(): void {
     if (!this.stopped) return;
@@ -165,6 +196,7 @@ export class PgBus implements NotificationBus {
     const client = this.client;
     this.client = null;
     this.up = false;
+    this.held.clear();
     if (this.heartbeat) clearInterval(this.heartbeat);
     this.heartbeat = null;
     if (!client) return;

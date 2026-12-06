@@ -2,7 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import type { NasAccount, NasTier, User } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
-import { every, type ScheduledJob } from "../../lib/schedule.ts";
+import {
+  every,
+  exclusiveOnTopic,
+  type JobCoordination,
+  type ScheduledJob,
+} from "../../lib/schedule.ts";
 import { applyNasAccount, nasUsername, recoverNasAccount, renameNasAccount } from "./accounts.ts";
 import { nasConfigured, NasError, withDsm, type DsmSession } from "./dsm.ts";
 import { clearNasVault } from "./vault.ts";
@@ -14,13 +19,23 @@ const ALERT_AFTER_ATTEMPTS = 3;
 
 /*
  * NAS reconciliation keeps one DSM account per opted-in Portal user in the state an admin
- * assigned. Each pass decides from durable state alone (planNasWork), claims the account with
- * a short lease, talks to DSM outside any database transaction, then commits the outcome only
- * if it still holds the lease. Nothing here is driven by User.updatedAt: signing in or editing
- * a profile changes nothing in DSM.
+ * assigned. Each pass decides from durable state alone (planNasWork), first from a plain read
+ * (no lock, no write: a pass with nothing to do changes nothing), then claims each account that
+ * needs work with a short lease, talks to DSM outside any database transaction, and commits
+ * the outcome only if it still holds the lease. Nothing here is driven by User.updatedAt:
+ * signing in or editing a profile changes nothing in DSM.
+ *
+ * One replica runs it at a time. A trigger on the User columns the desired state is built from
+ * notifies NAS_TOPIC, so an assignment or a revocation runs at once on whichever replica holds
+ * the job; the timer covers retries, expired leases and the periodic re-check.
  */
 
-const POLL_MS = 15_000;
+/** The safety net while notifications arrive: the first retry is due a minute after a failure. */
+const POLL_MS = 60_000;
+/** While the listener is down, changes are found by polling this often. */
+const UNLISTENED_POLL_MS = 15_000;
+/** Notified by the `User` trigger (status, NAS tier, username, email, NAS opt-in). */
+export const NAS_TOPIC = "nas";
 /** Longer than the worst DSM sequence (each request times out after 10s). */
 const LEASE_MS = 3 * 60_000;
 /** Drift (an account edited by hand in DSM) is corrected within this period. */
@@ -315,7 +330,22 @@ async function settle(db: Db, config: Config, claimed: Claim, dsm: () => Promise
   }
 }
 
-/** Reconcile every opted-in account; returns after one full pass. */
+/**
+ * Whether `claim` would find work for this user now, judged from a plain read; `claim` decides
+ * again under its lock, so a stale read only costs a claim that finds nothing.
+ */
+export function nasNeedsClaim(
+  config: Config,
+  user: NasUser,
+  account: NasAccount | null,
+  now: Date,
+): boolean {
+  if (!user.nasAccessUpdatedAt) return false;
+  if (!account) return user.status === "ACTIVE" && user.nasTier !== null;
+  return planNasWork(account, nasDesired(config, user, account), now) !== "none";
+}
+
+/** Reconcile every opted-in account that needs it; returns after one full pass. */
 export async function reconcileAllNasUsers(db: Db, config: Config) {
   if (!config.NAS_SYNC_ENABLED || !nasConfigured(config)) return;
   const dsm = lazyDsm(config);
@@ -327,9 +357,20 @@ export async function reconcileAllNasUsers(db: Db, config: Config) {
         orderBy: { id: "asc" },
         take: 50,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-        select: { id: true },
+        select: {
+          id: true,
+          username: true,
+          email: true,
+          status: true,
+          nasTier: true,
+          nasAccessUpdatedAt: true,
+          nasAccount: true,
+        },
       });
-      for (const { id } of users) await reconcileNasUser(db, config, id, dsm.open);
+      const now = new Date();
+      for (const user of users)
+        if (nasNeedsClaim(config, user, user.nasAccount, now))
+          await reconcileNasUser(db, config, user.id, dsm.open);
       cursor = users.length === 50 ? users.at(-1)!.id : undefined;
     } while (cursor);
   } finally {
@@ -339,13 +380,25 @@ export async function reconcileAllNasUsers(db: Db, config: Config) {
 
 let job: ScheduledJob | undefined;
 
-/** Run a pass soon, e.g. right after an admin changes someone's NAS access. */
+/**
+ * Run a pass soon, e.g. right after an admin changes someone's NAS access. The trigger already
+ * wakes the replica holding the job; this also covers a listener that is down.
+ */
 export function requestNasSync() {
   job?.wake();
 }
 
-export function startNasSync(db: Db, config: Config): ScheduledJob | undefined {
+export function startNasSync(
+  db: Db,
+  config: Config,
+  coordination?: JobCoordination,
+): ScheduledJob | undefined {
   if (!config.NAS_SYNC_ENABLED || !nasConfigured(config)) return undefined;
-  job = every("NAS reconciliation", POLL_MS, () => reconcileAllNasUsers(db, config));
+  job = every(
+    "NAS reconciliation",
+    POLL_MS,
+    () => reconcileAllNasUsers(db, config),
+    exclusiveOnTopic(coordination, NAS_TOPIC, UNLISTENED_POLL_MS),
+  );
   return job;
 }
