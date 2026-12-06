@@ -57,7 +57,7 @@ export function SshAccounts({
         }
         footer={
           people.some((person) => !person.accounts.length)
-            ? "未設定的人不能用 HsuLab 帳號登入。"
+            ? "沒有帳號的人不能用 HsuLab 帳號登入。"
             : undefined
         }
       >
@@ -75,7 +75,7 @@ export function SshAccounts({
                 ) : undefined
               }
               detail={accountDetail(person, known)}
-              value={person.accounts.length ? person.accounts.join("、") : "未設定"}
+              value={person.accounts.length ? person.accounts.join("、") : "沒有帳號"}
               tone={root ? "warn" : person.accounts.length ? "default" : "muted"}
               onClick={role.sign || person.accounts.length ? () => setEditing(person) : undefined}
               chevron={role.sign || person.accounts.length > 0}

@@ -61,12 +61,30 @@ describe("SSH login accounts", () => {
     accounts,
   });
 
-  test("lists the owner first, unset when the map has nothing, ended grants left out", () => {
+  test("without a mapping each person gets the same-name account; owner first, ended grants out", () => {
     const people = sshPeople(machine, { accountMap: [] });
-    expect(people.map((person) => [person.userId, person.username, person.accounts])).toEqual([
-      [owner, "hsu", []],
-      [friend, "xiaoming", []],
+    expect(
+      people.map((person) => [person.userId, person.username, person.accounts, person.implicit]),
+    ).toEqual([
+      [owner, "hsu", ["hsu"], true],
+      [friend, "xiaoming", ["xiaoming"], true],
     ]);
+  });
+
+  test("no same-name default when it is removed, reserved, or not what the grant names", () => {
+    const removal = {
+      id: "r",
+      kind: "remove_grantee_account",
+      target: `${owner}:hsu`,
+    } as never;
+    const rootOwner = { ...machine, ownerUsername: "root" } as MachineDetail;
+    expect(sshPeople(machine, { accountMap: [], reductions: [removal] })[0]!.accounts).toEqual([]);
+    expect(sshPeople(rootOwner, { accountMap: [] })[0]!.accounts).toEqual([]);
+    const narrowed = {
+      ...machine,
+      grants: [grant(friend, { sshAccounts: ["lab"] })],
+    } as MachineDetail;
+    expect(sshPeople(narrowed, { accountMap: [] })[1]!.accounts).toEqual([]);
   });
 
   test("a grantee gets only the accounts both the map and the grant name", () => {
