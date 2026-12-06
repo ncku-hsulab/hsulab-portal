@@ -2,7 +2,7 @@
 
 The Portal looks and behaves like an app, not a web page. This file is the standard every page in 我的工作區 and 管理主控台 follows. It replaces ad-hoc layouts: pages compose the primitives below instead of hand-rolling headers, paragraphs and lists. Structure (contexts, sidebar, routes) is in [CONSOLE-IA.md](CONSOLE-IA.md); the shared rules are in `../AGENTS.md`, `devtools/UI_STACK.md` and `devtools/CODING_STYLE.md`.
 
-Standing rules still apply: no extra borders or frames; full-bleed on phones; zh-Hant only; deletion is never blocked; fix prerequisites inline; every motion has a still form under `prefers-reduced-motion`.
+Standing rules still apply: no extra borders or frames; groups are inset cards at every width (only editors and calendars run full-bleed on phones); zh-Hant only; deletion is never blocked; fix prerequisites inline; every motion has a still form under `prefers-reduced-motion`.
 
 ## 1. Page templates
 
@@ -95,7 +95,7 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
 </Section>
 ```
 
-- `Section`: `caption`, `info` (ⓘ after the caption; only with a caption), `action`, `footer` (one line), `label` (accessible name without a caption), `inset` (always rounded: sheets and dialogs). One surface (`bg-card`), edge to edge on phones, inset and rounded from `sm` up, no border; hairlines run between rows. `List` optionally wraps a page of sections.
+- `Section`: `caption`, `info` (ⓘ after the caption; only with a caption), `action`, `footer` (one line), `label` (accessible name without a caption), `inset` (always rounded: sheets and dialogs). One surface (`bg-card`, `group-surface`), inset and rounded at every width like iOS 26 Settings: 16 px from the screen edge on phones, a large continuous corner (`corner-shape: squircle` where supported, a plain radius elsewhere), no border; hairlines run between rows. The page background is the grouped background: groups are separated by spacing only, never by bands. Captions and footnotes start at the rows' text (`px-4`). An element that cannot be a Section (a virtual list) uses `sectionSurface`. `List` optionally wraps a page of sections.
 - Every row is ≥ 44 px (48 px on touch), takes `info` for its ⓘ, and adapts on its own:
   - `NavigationRow`: opens a page. `icon` or `leading`, `title`, `badges` (chips after the title), `subtitle`, `value`, chevron. Lists of things (apps, routes, tokens, mailboxes) are NavigationRows in a Section, never loose on the background.
   - `ProfileRow`: a person or account: `avatar`, `name`, `badges`, `subtitle`, link or `trailing` `RowButton`.
@@ -106,7 +106,7 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
   - `ActionRow`: a tinted action, or red with `destructive`.
   - `FieldRow`: a form field as a row (`insetControl` on the control; `stacked` for long text).
   - `RowButton`: a text button at a row's end (「登出」). `Row` is the shared base; prefer the named variants.
-- `inset`: a `Section` inside a sheet or dialog is always rounded, never edge to edge.
+- `inset` is deprecated: every `Section` is inset now (2026-12-07). Remove it from callers.
 - `DrillList` (`components/drill-list.tsx`): rows that each open a nested page.
 - `ColumnsRow` / `ColumnsHeader`: on wide pages, a log whose entries share fields (a machine's 活動) reads as columns from `md` up, with the header in the sticky bar; phones keep the two-line row from `label`/`detail`/`value`.
 - `DataState` shows a loading section of placeholder rows, or the error with 再試一次. `EmptyState`: one line, `info`, at most one action.

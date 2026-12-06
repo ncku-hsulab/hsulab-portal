@@ -119,7 +119,7 @@ function Overview({
             >
               {groupTitles[group]}
             </h2>
-            <ul className="-mx-4 divide-y divide-border overflow-hidden bg-card sm:mx-0 sm:rounded-2xl">
+            <ul className="group-surface divide-y divide-border overflow-hidden bg-card">
               {groupItems.map((item) => (
                 <ItemRow
                   key={item.id}
@@ -142,7 +142,7 @@ function Overview({
             <h2 id="gs-tours" className="sr-only">
               看看怎麼用
             </h2>
-            <ul className="-mx-4 overflow-hidden bg-card sm:mx-0 sm:rounded-2xl">
+            <ul className="group-surface overflow-hidden bg-card">
               <li>
                 <button
                   type="button"

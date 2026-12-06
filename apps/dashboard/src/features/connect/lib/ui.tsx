@@ -24,7 +24,7 @@ export function Terminal({ lines, copy }: { lines: string[]; copy?: string }) {
     <div
       className={cn(
         "overflow-hidden bg-[#1f231e] font-mono text-[12.5px] leading-6 text-[#f6f5f0]",
-        !inSection && "-mx-4 sm:mx-0 sm:rounded-2xl",
+        !inSection && "group-surface",
       )}
     >
       <div className="flex h-10 items-center gap-2 pr-1.5 pl-4 text-[#a4ab9f]">
