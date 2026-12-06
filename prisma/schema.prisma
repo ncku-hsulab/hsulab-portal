@@ -1240,27 +1240,30 @@ enum DeliveryState {
 /// One recipient's notification (NOTIFICATIONS-DESIGN.md). The inbox reads this table; title
 /// and body are rendered from `data` by the topic registry, so no copy of the text is stored.
 model Notification {
-  id           String                    @id @default(uuid()) @db.Uuid
-  recipientId  String                    @db.Uuid
-  recipient    User                      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
-  topic        String                    @db.VarChar(80)
-  category     String                    @db.VarChar(40)
-  subjectType  String                    @db.VarChar(40)
-  subjectId    String                    @db.VarChar(128)
+  id               String                    @id @default(uuid()) @db.Uuid
+  recipientId      String                    @db.Uuid
+  recipient        User                      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  topic            String                    @db.VarChar(80)
+  category         String                    @db.VarChar(40)
+  subjectType      String                    @db.VarChar(40)
+  subjectId        String                    @db.VarChar(128)
   /// Who caused it; display only, no relation (the actor may be removed later).
-  actorId      String?                   @db.Uuid
-  data         Json                      @default("{}")
+  actorId          String?                   @db.Uuid
+  /// The sign-ins (Session ids) whose device started it: their push subscriptions are
+  /// skipped, the page there already shows it. No relation; ended sessions simply match nothing.
+  originSessionIds String[]                  @default([]) @db.Uuid
+  data             Json                      @default("{}")
   /// Dashboard-relative deep link.
-  url          String                    @db.VarChar(2000)
+  url              String                    @db.VarChar(2000)
   /// `${key}:${recipientId}`; a retried producer adds nothing.
-  dedupeKey    String                    @unique @db.VarChar(300)
-  createdAt    DateTime                  @default(now())
-  readAt       DateTime?
+  dedupeKey        String                    @unique @db.VarChar(300)
+  createdAt        DateTime                  @default(now())
+  readAt           DateTime?
   /// Hidden from the inbox (inbox switched off, or retired).
-  archivedAt   DateTime?
-  deliveries   NotificationDelivery[]
-  actionTokens NotificationActionToken[]
-  forwards     NotificationForward[]
+  archivedAt       DateTime?
+  deliveries       NotificationDelivery[]
+  actionTokens     NotificationActionToken[]
+  forwards         NotificationForward[]
 
   @@index([recipientId, createdAt, id])
   @@index([recipientId, readAt])

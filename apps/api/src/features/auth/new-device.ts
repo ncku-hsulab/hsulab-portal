@@ -19,6 +19,8 @@ export async function noticeNewDevice(
     method: AuthMethod;
     userAgent: string | null;
     ipAddress: string | null;
+    /** The device that approved this sign-in, if one did. */
+    approvedFrom?: string | null;
   },
 ): Promise<boolean> {
   const earlier = await tx.session.findMany({
@@ -40,6 +42,8 @@ export async function noticeNewDevice(
       at: new Date().toISOString(),
     },
     dedupeKey: `security.new_sign_in:${input.sessionId}`,
+    // Neither the new sign-in (once it registers for push) nor the approving device is pushed.
+    originSessions: [input.sessionId, input.approvedFrom],
   });
   return true;
 }

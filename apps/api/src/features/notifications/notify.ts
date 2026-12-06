@@ -23,7 +23,22 @@ export type NotifyInput<Data> = {
   data: Data;
   /** Idempotency: the stored key is `${dedupeKey}:${recipientId}`, so retries add nothing. */
   dedupeKey: string;
+  /**
+   * The sign-ins (Portal session ids) whose device started this, e.g. the browser that just
+   * added a Passkey. Their own push subscriptions are left out: the page there already shows
+   * the result, and a push it would only have to hide costs the device (iOS penalises silent
+   * pushes). The inbox and the account's other devices still get it. Anything that is not a
+   * session id (an API token's pseudo session) is ignored.
+   */
+  originSessions?: readonly (string | null | undefined)[];
 };
+
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The valid, distinct session ids of `originSessions`. */
+export function originSessionIds(sessions: NotifyInput<unknown>["originSessions"]): string[] {
+  return [...new Set((sessions ?? []).filter((id): id is string => !!id && SESSION_ID.test(id)))];
+}
 
 export type NotifyClient = Pick<
   Prisma.TransactionClient,
@@ -81,6 +96,7 @@ export async function notify<Data>(
     return [{ recipientId, inbox: on("inbox"), outside }];
   });
   if (!planned.length) return 0;
+  const origin = originSessionIds(input.originSessions);
   const created = await tx.notification.createManyAndReturn({
     data: planned.map((plan) => ({
       recipientId: plan.recipientId,
@@ -89,6 +105,7 @@ export async function notify<Data>(
       subjectType: input.subject.type,
       subjectId: input.subject.id,
       actorId,
+      originSessionIds: origin,
       // Validated by the topic's schema: plain JSON.
       data: data as Prisma.InputJsonValue,
       url,

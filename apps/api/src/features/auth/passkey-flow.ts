@@ -100,6 +100,7 @@ export async function finalizePasskeyRegistration(
       subject: { type: "passkey", id: saved.id },
       data: { provider: passkeyProvider(saved.aaguid)?.name ?? null },
       dedupeKey: `security.passkey_added:${saved.id}`,
+      originSessions: [input.sessionId],
     });
     return saved;
   });

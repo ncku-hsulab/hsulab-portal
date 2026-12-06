@@ -203,6 +203,7 @@ export function registerAccountMfaRoutes({
           subject: { type: "user", id: auth.user.id },
           data: { change: "enabled" },
           dedupeKey: `security.mfa_changed:enabled:${auth.sessionId}:${Date.now()}`,
+          originSessions: [auth.sessionId],
         });
         return issueRecoveryCodes(tx, auth.user.id);
       });
@@ -234,6 +235,7 @@ export function registerAccountMfaRoutes({
           subject: { type: "user", id: auth.user.id },
           data: { change: "disabled" },
           dedupeKey: `security.mfa_changed:disabled:${auth.sessionId}:${Date.now()}`,
+          originSessions: [auth.sessionId],
         });
         return true;
       });
@@ -269,6 +271,7 @@ export function registerAccountMfaRoutes({
           subject: { type: "user", id: auth.user.id },
           data: { change: "recovery_codes" },
           dedupeKey: `security.mfa_changed:recovery_codes:${auth.sessionId}:${Date.now()}`,
+          originSessions: [auth.sessionId],
         });
         return issueRecoveryCodes(tx, auth.user.id);
       });
