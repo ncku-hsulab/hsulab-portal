@@ -31,6 +31,7 @@ import { OverviewPage } from "./overview";
 import { ServicePage, ServicesPage } from "./services";
 import { SettingsPage } from "./settings";
 import { SshPage } from "./ssh";
+import { machineSummaries } from "./summaries";
 
 /** What the viewer may do on this machine; the server enforces the same rules. */
 export type Role = {
@@ -263,14 +264,8 @@ export function MachineScreen({
       copyId={role.manage ? { value: machine.id, label: "機器 ID" } : undefined}
       refreshing={detail.status === "ready" && detail.refreshing}
       status={<StatusText label={state.label} tone={state.tone} />}
-      subtitle={[
-        machine.kind === "LAB" ? "實驗室" : "個人",
-        machine.hostname ?? machine.os,
-        `擁有者 ${owner}`,
-        machine.daemonVersion && `hsulabd ${machine.daemonVersion}`,
-      ]
-        .filter(Boolean)
-        .join(" · ")}
+      // Kind and owner; the host, system and hsulabd version are rows in 概覽 › 資訊.
+      subtitle={[machine.kind === "LAB" ? "實驗室機器" : "個人機器", `擁有者 ${owner}`].join(" · ")}
       actions={
         role.grantee && page !== "ssh" ? (
           <NavButton strong={false} onClick={() => nav.go(at("ssh"))}>
@@ -288,6 +283,7 @@ export function MachineScreen({
       </>
     );
   const pending = machine.pendingRequestCount ?? 0;
+  const summaries = machineSummaries(machine, role.manage);
   return (
     <SectionLayout
       label={`${machine.name} 的頁面`}
@@ -296,7 +292,10 @@ export function MachineScreen({
       header={header}
       value={tabOf(page)}
       root="overview"
-      phoneRoot="list+content"
+      // Phones: 概覽 is the root list (usage and facts, then 管理); wide screens: the split
+      // view's list says each sub-page's state, and 概覽 does not repeat it (2026-12-06).
+      phoneRoot="content+list"
+      listCaption={role.manage ? "管理" : "你可以使用"}
       onSelect={(value) => nav.replace(at(value))}
       pages={tabs.map((value) => ({
         value,
@@ -304,8 +303,8 @@ export function MachineScreen({
         icon: pageIcons[value] ?? LayoutList,
         href: nav.href(at(value)),
         badge: value === "access" ? <TabCount value={pending} /> : undefined,
-        summary: value === "access" && pending ? `${pending} 個請求` : undefined,
-        tone: "warn" as const,
+        summary: summaries[value]?.text,
+        tone: summaries[value]?.tone,
       }))}
     >
       {content}

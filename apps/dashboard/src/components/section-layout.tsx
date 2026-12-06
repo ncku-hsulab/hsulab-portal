@@ -17,7 +17,10 @@ export type SectionPage<T extends string> = {
   /** Each sub-page is a URL: deep links, a new tab, back and forward all work. */
   href: string;
   icon: LucideIcon;
-  /** The phone list's value on the right: a few words («2 把», 「已開啟」). */
+  /**
+   * The sub-page's state in a few words («2 把», 「已開啟」): the value on the right of the
+   * phone list, and a second line under the label in the split view (iPadOS Settings).
+   */
   summary?: ReactNode;
   tone?: RowTone;
   /** A count after the tab label (pending requests). */
@@ -47,8 +50,10 @@ export const SPLIT_VIEW_PAGES = 6;
  *
  * `root` is the sub-page at the section's own URL. On phones, `phoneRoot` says what that URL
  * shows under the header: `"list"` (the list only; the root page is the overview on wider
- * screens), `"content"` (the root page is itself the list, e.g. a settings group), or
- * `"list+content"` (the list, then the root page, e.g. a machine's overview).
+ * screens), `"content"` (the root page is itself the list, e.g. a settings group),
+ * `"list+content"` (the list, then the root page), or `"content+list"` (the root page, then
+ * the list under `listCaption`: a machine's 概覽 is its usage and facts, then 管理). On wider
+ * screens the split view's list is the only navigation, so the root page never repeats it.
  *
  * Render the section's pages as `children`; only they change between sub-pages, while the
  * header and the tabs stay mounted.
@@ -62,6 +67,7 @@ export function SectionLayout<T extends string>({
   value,
   root,
   phoneRoot = "list+content",
+  listCaption,
   onSelect,
   onPrefetch,
   children,
@@ -77,7 +83,9 @@ export function SectionLayout<T extends string>({
   pages: SectionPage<T>[];
   value: T;
   root: T;
-  phoneRoot?: "list" | "content" | "list+content";
+  phoneRoot?: "list" | "content" | "list+content" | "content+list";
+  /** The phone list's caption, with `"content+list"` (「管理」). */
+  listCaption?: string;
   /** The section's own router; without it, the app's router opens `href`. */
   onSelect?: (value: T) => void;
   /** Hover or focus on a tab: warm its data so the switch shows no loading. */
@@ -114,32 +122,46 @@ export function SectionLayout<T extends string>({
   if (!wide) {
     const atRoot = value === root || !current;
     const list = pages.filter((page) => page.value !== root);
+    const pageRows = list.map((page) => (
+      <Row
+        key={page.value}
+        icon={page.icon}
+        label={page.label}
+        value={page.summary}
+        tone={page.tone}
+        trailing={page.summary ? undefined : page.badge}
+        href={page.href}
+        onNavigate={open(page)}
+        tour={page.tour ?? `tab-${page.value}`}
+      />
+    ));
     return (
       <ViewTransition viewKey={atRoot ? "section" : `page/${value}`} depth={atRoot ? 0 : 1}>
         {atRoot ? (
           <>
             {header}
-            {phoneRoot !== "content" && list.length > 0 && (
-              <Section label={label} tour="section-pages">
-                {list.map((page) => (
-                  <Row
-                    key={page.value}
-                    icon={page.icon}
-                    label={page.label}
-                    value={page.summary}
-                    tone={page.tone}
-                    trailing={page.summary ? undefined : page.badge}
-                    href={page.href}
-                    onNavigate={open(page)}
-                    tour={page.tour ?? `tab-${page.value}`}
-                  />
-                ))}
-              </Section>
-            )}
-            {phoneRoot !== "list" && (
-              <div className="mt-6">
+            {phoneRoot === "content+list" ? (
+              <>
                 <SubPage.Provider value={subPage}>{children}</SubPage.Provider>
-              </div>
+                {list.length > 0 && (
+                  <Section caption={listCaption} label={label} tour="section-pages">
+                    {pageRows}
+                  </Section>
+                )}
+              </>
+            ) : (
+              <>
+                {phoneRoot !== "content" && list.length > 0 && (
+                  <Section label={label} tour="section-pages">
+                    {pageRows}
+                  </Section>
+                )}
+                {phoneRoot !== "list" && (
+                  <div className="mt-6">
+                    <SubPage.Provider value={subPage}>{children}</SubPage.Provider>
+                  </div>
+                )}
+              </>
             )}
           </>
         ) : (
@@ -192,6 +214,8 @@ function WideSection<T extends string>({
   const probe = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLUListElement>(null);
   const many = pages.length >= SPLIT_VIEW_PAGES;
+  // Sub-pages that say their state get a wider list with a second line each (iPadOS Settings).
+  const described = pages.some((page) => page.summary);
   const [fitsLine, setFits] = useState(true);
   const fits = fitsLine && !many;
   // Tabs only when every one fits on one line at this width; otherwise the split view.
@@ -282,7 +306,14 @@ function WideSection<T extends string>({
           {content}
         </>
       ) : (
-        <div className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-8">
+        <div
+          className={cn(
+            "grid items-start gap-8",
+            described
+              ? "grid-cols-[13.5rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)]"
+              : "grid-cols-[11rem_minmax(0,1fr)]",
+          )}
+        >
           <nav
             aria-label={label}
             data-tour="section-pages"
@@ -293,11 +324,43 @@ function WideSection<T extends string>({
                 const Icon = page.icon;
                 return (
                   <li key={page.value}>
-                    {tabLink(
-                      page,
-                      "flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted focus-visible:outline-none aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground",
-                      <Icon className="size-4 shrink-0" aria-hidden />,
-                    )}
+                    <AppLink
+                      href={page.href}
+                      aria-current={page.value === value ? "page" : undefined}
+                      onNavigate={select(page)}
+                      onPointerEnter={() => onPrefetch?.(page.value)}
+                      onFocus={() => onPrefetch?.(page.value)}
+                      data-tour={page.tour ?? `tab-${page.value}`}
+                      className={cn(
+                        "group/item flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted focus-visible:outline-none aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground",
+                        page.summary && "py-2",
+                      )}
+                    >
+                      <Icon
+                        className={cn("size-4 shrink-0", page.summary && "self-start mt-0.5")}
+                        aria-hidden
+                      />
+                      <span className="grid min-w-0 flex-1 gap-0.5">
+                        <span className="flex items-center gap-1.5 text-foreground/90 group-aria-[current=page]/item:font-medium group-aria-[current=page]/item:text-accent-foreground">
+                          {page.label}
+                          {!page.summary && page.badge}
+                        </span>
+                        {page.summary && (
+                          <span
+                            className={cn(
+                              "truncate text-[12px] leading-[1.35]",
+                              page.tone === "warn"
+                                ? "text-warning"
+                                : page.tone === "bad"
+                                  ? "text-destructive"
+                                  : "text-muted-foreground",
+                            )}
+                          >
+                            {page.summary}
+                          </span>
+                        )}
+                      </span>
+                    </AppLink>
                   </li>
                 );
               })}

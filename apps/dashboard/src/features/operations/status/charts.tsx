@@ -389,16 +389,24 @@ export function Figure({
   value,
   detail,
   tone = "none",
+  stacked = false,
 }: {
   label: ReactNode;
   value: string;
   detail?: ReactNode;
   tone?: Tone;
+  /** The detail always on its own line below phones' width, so charts in a row line up. */
+  stacked?: boolean;
 }) {
   return (
     <div className="min-w-0">
       <p className="truncate text-[13px] text-muted-foreground">{label}</p>
-      <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+      <p
+        className={cn(
+          "mt-0.5 flex flex-wrap items-baseline gap-x-2",
+          stacked && "max-sm:flex-col max-sm:items-start",
+        )}
+      >
         <span
           className={cn(
             "text-xl font-semibold tabular-nums",
@@ -407,7 +415,16 @@ export function Figure({
         >
           {value}
         </span>
-        {detail && <span className="text-[13px] text-muted-foreground tabular-nums">{detail}</span>}
+        {(detail || stacked) && (
+          <span
+            className={cn(
+              "text-[13px] text-muted-foreground tabular-nums",
+              stacked && "max-sm:min-h-[1lh] max-sm:truncate max-sm:max-w-full",
+            )}
+          >
+            {detail}
+          </span>
+        )}
       </p>
     </div>
   );

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { sectionSurface } from "@/components/list";
 import { Segmented } from "@/components/segmented";
+import { cn } from "@/lib/utils";
 import { StatusText, type StatusTone } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import {
@@ -216,7 +218,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
 
   return (
     <section aria-labelledby="usage-title" className="mb-6">
-      <div className="mb-2 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 px-4 sm:px-0">
+      <div className="mb-2 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 sm:px-4">
         <h2
           id="usage-title"
           className="text-[13px] leading-[1.4] font-medium text-muted-foreground"
@@ -238,7 +240,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
           {!emptyStatus && status}
         </span>
       </div>
-      <div className="bg-card px-4 py-5 sm:rounded-2xl sm:px-5">
+      <div className={cn(sectionSurface, "px-4 py-5 sm:px-5")}>
         {samples.length === 0 ? (
           <div
             aria-live="polite"
@@ -247,7 +249,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
             {empty}
           </div>
         ) : (
-          <div className="grid gap-x-10 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-2 gap-x-5 gap-y-6 sm:gap-x-10 sm:gap-y-7 xl:grid-cols-3">
             <Metric
               label="CPU"
               series={series((sample) => sample.cpuPercent / 100)}
@@ -298,7 +300,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
               />
             )}
             {(latest?.disks ?? []).length > 0 && (
-              <div className="grid gap-3 sm:col-span-full sm:grid-cols-2 sm:gap-x-10">
+              <div className="col-span-full grid gap-3 sm:grid-cols-2 sm:gap-x-10">
                 {(latest?.disks ?? []).map((disk) => {
                   const ratio =
                     disk.usedBytes !== undefined && disk.totalBytes
@@ -373,6 +375,7 @@ function Metric({
         value={percentWhole(value)}
         detail={detail?.(value)}
         tone={usageTone(value)}
+        stacked
       />
       <LineChart
         series={[{ label, values: series.values, tone: "ink" }]}
@@ -417,6 +420,7 @@ function Network({
         label="網路"
         value={`↓ ${rateText(at(receive))}`}
         detail={`↑ ${rateText(at(transmit))}`}
+        stacked
       />
       <LineChart
         series={lines}
