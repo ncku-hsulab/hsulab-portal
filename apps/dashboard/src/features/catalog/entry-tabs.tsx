@@ -72,7 +72,7 @@ export function AppOverview({
       {hasOwnSwitch(app) && (
         <Section
           caption="狀態"
-          info="停用後不出現在應用列表，也不能經入口登入。"
+          info="停用後不出現在我的應用，也不能經入口登入。"
           footer={
             kind === "sso" && !app.enabled ? (
               <>
@@ -153,7 +153,7 @@ export function AppOverview({
         busy={busy}
         title={confirm === "enable" ? `啟用「${app.name}」？` : `停用「${app.name}」？`}
         description={
-          confirm === "enable" ? typeNote(app) : "它會從應用列表消失，也不能經入口登入。"
+          confirm === "enable" ? typeNote(app) : "它會從我的應用消失，也不能經入口登入。"
         }
         confirmLabel={confirm === "enable" ? "啟用" : "停用"}
         onConfirm={async () => {

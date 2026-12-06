@@ -36,8 +36,8 @@ export function sectionTitle(
 /** What a setting page is for, behind the ⓘ next to its title. */
 export const sectionInfo: Partial<Record<AppSection, string>> = {
   icon: "PNG、JPEG 或 WebP，最多 2 MiB；存成 128×128 WebP。",
-  listing: "應用列表裡顯示與否和順序；不影響誰能登入。",
-  maintenance: "成員會在應用列表看到原因與替代入口。",
+  listing: "在我的應用裡顯示與否和順序；不影響誰能登入。",
+  maintenance: "成員會在我的應用看到原因與替代入口。",
 };
 
 const urlInfo = "HTTPS（本機可用 HTTP），不含帳密、查詢或片段。";
@@ -235,7 +235,7 @@ export function AppSectionView({
       )}
       {section === "listing" && (
         <Section label="列表顯示" footer="數字小的排在前面。">
-          <ToggleRow label="顯示於應用列表" checked={listed} onChange={setListed} />
+          <ToggleRow label="顯示於我的應用" checked={listed} onChange={setListed} />
           <FieldRow id="app-order" label="排序">
             <NumberInput
               id="app-order"
@@ -348,7 +348,7 @@ function IconSection({
         open={confirming}
         onOpenChange={setConfirming}
         title="移除應用圖示？"
-        description="應用列表會改顯示名稱首字。"
+        description="我的應用會改顯示名稱首字。"
         confirmLabel="移除圖示"
         destructive
         busy={busy}

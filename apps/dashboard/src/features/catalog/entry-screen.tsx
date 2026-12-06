@@ -443,7 +443,7 @@ export function EntryScreen({
               run={run}
               reload={reload}
             />
-            <Section caption="入口顯示" info="只決定入口列表的可見性，不影響誰能開啟。">
+            <Section caption="入口顯示" info="只決定會不會出現在我的應用，不影響誰能開啟。">
               <NavigationRow
                 icon={UsersRound}
                 title="誰看得到"

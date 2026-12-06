@@ -576,7 +576,7 @@ export function ListingFields({ draft, set, roles, categories = [], inset }: Pro
         <Section
           caption="誰在入口看得到"
           inset={inset}
-          info="只決定入口列表的可見性，不影響誰能開啟。"
+          info="只決定會不會出現在我的應用，不影響誰能開啟。"
         >
           <CheckRows
             options={roleOptions(roles)}

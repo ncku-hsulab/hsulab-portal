@@ -128,7 +128,7 @@ export function AppsPage({ services }: { services: boolean }) {
         actions={
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="應用列表選項"
+              aria-label="應用選項"
               data-tour="apps-recent"
               className="grid size-10 place-items-center rounded-full text-primary hover:bg-muted data-[state=open]:bg-muted"
             >
