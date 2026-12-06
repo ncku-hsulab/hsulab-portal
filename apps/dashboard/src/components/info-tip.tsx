@@ -12,7 +12,9 @@ import type { ReactNode } from "react";
  * - its circle sits max(4 px, 0.2em) after the label's last character: 4 px beside body text,
  *   6 px beside a large title (CJK glyphs fill their box, so less reads as touching; the
  *   icon's own margin is 1/12 of its size);
- * - it is centred on the label's line (`1lh` of the label's own element);
+ * - it is centred on the label's text, not its line box: `vertical-align: middle` (baseline +
+ *   half the x-height), raised 0.115em to the CJK glyphs' centre, so a taller neighbour (a
+ *   menu button in a caption) or a loose line height does not move it (2026-12-07);
  * - the tap target grows invisibly to 44 px.
  *
  * It must be rendered inside the same element as the label's text, so `em` and `lh` are the
@@ -30,7 +32,7 @@ export function InfoTip({
     <>
       {"⁠"}
       <span
-        className="ml-[calc(max(4px,0.2em)_-_max(14px,0.64em)/12)] inline-flex h-[1lh] items-center align-top"
+        className="ml-[calc(max(4px,0.2em)_-_max(14px,0.64em)/12)] inline-flex h-[1lh] -translate-y-[0.115em] items-center align-middle"
         data-info-tip=""
       >
         <Popover.Root>
