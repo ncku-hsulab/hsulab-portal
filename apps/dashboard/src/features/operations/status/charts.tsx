@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { percent, slotTone, slotWindow, windowText, type Tone } from "./model";
 
@@ -150,7 +150,7 @@ export type LineSeries = {
   /** The first series is ink, the second the chart blue. */
   tone: "ink" | "blue";
 };
-const strokeClass = { ink: "text-foreground", blue: "text-chart-2" } as const;
+const strokeClass = { ink: "text-foreground/80", blue: "text-chart-2" } as const;
 const keyClass = { ink: "bg-foreground", blue: "bg-chart-2" } as const;
 
 /** An SVG path through the slot centres; nulls lift the pen, lone points draw a dot. */
@@ -171,6 +171,31 @@ export function linePath(
     if (lone) path += `h0.1`;
   });
   return path;
+}
+
+/** The area under `linePath`: one closed shape per unbroken run of two or more points. */
+export function areaPath(
+  values: readonly (number | null)[],
+  width: number,
+  height: number,
+  ceiling: number,
+): string {
+  const x = (index: number) => ((index + 0.5) / values.length) * width;
+  const y = (value: number) => height - (Math.min(value, ceiling) / ceiling) * height;
+  let path = "";
+  let start = -1;
+  values.forEach((value, index) => {
+    if (value === null) return;
+    if (index === 0 || values[index - 1] == null) start = index;
+    path += `${start === index ? "M" : "L"}${x(index).toFixed(1)},${y(value).toFixed(1)}`;
+    if (values[index + 1] == null)
+      path +=
+        index === start
+          ? ""
+          : `L${x(index).toFixed(1)},${height}L${x(start).toFixed(1)},${height}Z`;
+  });
+  // A lone point has no area: drop its stray move.
+  return path.replace(/M[\d.]+,[\d.]+(?=M|$)/g, "");
 }
 
 const WIDTH = 600;
@@ -207,6 +232,8 @@ export function LineChart({
   className?: string;
 }) {
   const count = series[0]?.values.length ?? 0;
+  // An id usable in url(#…): useId's colons would need escaping.
+  const fillId = `fill${useId().replace(/[^\w-]/g, "")}`;
   const own = useScrub(count);
   const scrub = shared ?? own;
   const active = scrub.index;
@@ -216,7 +243,7 @@ export function LineChart({
   return (
     <figure className={cn("m-0", className)}>
       {readout !== "none" && (
-        <p className="mb-2 flex min-h-5 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground tabular-nums">
+        <p className="mb-3.5 flex min-h-5 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground tabular-nums">
           {readout === "values" && (
             <span>{window ? windowText(window.start, window.end) : "最新"}</span>
           )}
@@ -253,18 +280,31 @@ export function LineChart({
           className="absolute inset-0 size-full overflow-visible"
           aria-hidden
         >
-          {[0.5, 1].map((share) => (
-            <line
-              key={share}
-              x1={0}
-              x2={WIDTH}
-              y1={height - share * height}
-              y2={height - share * height}
-              className="stroke-border"
-              strokeDasharray="3 5"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
+          <defs>
+            {series.map((line, index) => (
+              <linearGradient
+                key={line.label}
+                id={`${fillId}-${index}`}
+                x1="0"
+                x2="0"
+                y1="0"
+                y2="1"
+                className={strokeClass[line.tone]}
+              >
+                <stop offset="0" stopColor="currentColor" stopOpacity={index === 0 ? 0.14 : 0.1} />
+                <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+              </linearGradient>
+            ))}
+          </defs>
+          {/* One faint gridline at the ceiling and the baseline; the label names the ceiling. */}
+          <line
+            x1={0}
+            x2={WIDTH}
+            y1={0}
+            y2={0}
+            className="stroke-border/70"
+            vectorEffect="non-scaling-stroke"
+          />
           <line
             x1={0}
             x2={WIDTH}
@@ -273,6 +313,14 @@ export function LineChart({
             className="stroke-border"
             vectorEffect="non-scaling-stroke"
           />
+          {series.map((line, index) => (
+            <path
+              key={`${line.label}-area`}
+              d={areaPath(line.values, WIDTH, height, ceiling)}
+              fill={`url(#${fillId}-${index})`}
+              stroke="none"
+            />
+          ))}
           {series.map((line) => (
             <path
               key={line.label}
@@ -280,7 +328,7 @@ export function LineChart({
               className={strokeClass[line.tone]}
               fill="none"
               stroke="currentColor"
-              strokeWidth={line.tone === "ink" ? 1.75 : 1.5}
+              strokeWidth={1.25}
               strokeLinejoin="round"
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
@@ -314,7 +362,7 @@ export function LineChart({
             })}
           </>
         )}
-        <span className="pointer-events-none absolute top-0 right-0 -translate-y-1/2 bg-background pl-1.5 text-[11px] text-muted-foreground tabular-nums">
+        <span className="pointer-events-none absolute right-0 bottom-full mb-0.5 text-[10px] leading-none text-muted-foreground/70 tabular-nums">
           {format(ceiling)}
         </span>
       </div>
