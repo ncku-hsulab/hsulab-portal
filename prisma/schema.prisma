@@ -63,6 +63,7 @@ model InventoryRun {
 
   @@index([status, availableAt, leaseUntil])
   @@index([provider, createdAt])
+  @@index([createdAt, id])
 }
 
 enum UserStatus {
@@ -489,6 +490,8 @@ model MfaChallenge {
   @@index([userId, createdAt])
 }
 
+/// UNLOGGED (migration 202612062002): emptied by crash recovery, which only fails a ceremony in
+/// progress.
 model PasskeyChallenge {
   id         String    @id @default(uuid()) @db.Uuid
   userId     String?   @db.Uuid
@@ -500,6 +503,8 @@ model PasskeyChallenge {
   createdAt  DateTime  @default(now())
 
   @@index([expiresAt])
+  @@index([purpose, createdAt])
+  @@index([userId, purpose, createdAt])
 }
 
 model Application {
@@ -1130,7 +1135,8 @@ model AccessTokenRoute {
 }
 
 /// A reachability check of one upstream that a lab-services manager asked the gateways to run.
-/// Kept for 10 minutes; agents pick it up over their access-state long poll.
+/// Kept for 10 minutes; agents pick it up over their access-state long poll. UNLOGGED, with its
+/// results (migration 202612062002); `seq` stays a logged sequence, so it never goes back.
 model GatewayProbe {
   id        String               @id @default(uuid()) @db.Uuid
   /// Increases with every probe, so a waiting agent sees a new one without reading them all.
@@ -1276,7 +1282,8 @@ model NotificationDelivery {
   errorCode      String?         @db.VarChar(40)
 
   @@unique([notificationId, channel])
-  @@index([state, nextAt])
+  // Pending rows by due time: a partial index in the migrations
+  // (NotificationDelivery_pending_nextAt_idx), which Prisma cannot declare.
 }
 
 /// A saved switch of the category × channel matrix; no row means the category default.
@@ -1690,6 +1697,7 @@ model AutomationChallenge {
 
 /// One fixed-window counter per rate limit and subject (see lib/rate-limit.ts). Shared by every
 /// API replica; rows past their window are reset on the next hit and removed by retention.
+/// UNLOGGED (migration 202612062002): a crash starts every window again.
 model RateLimitBucket {
   /// `<limit name>:<subject>`, e.g. `email-start:203.0.113.0` or `nas-request:<user id>`.
   key       String   @id @db.VarChar(200)
@@ -1701,7 +1709,8 @@ model RateLimitBucket {
 
 /// Realtime events for open pages (docs/REALTIME.md): what changed and who may hear it, never the
 /// details. Inserting notifies `hsulab_events`; the id orders events across replicas and lets a
-/// reconnecting page resume. Kept for a short replay window, then pruned.
+/// reconnecting page resume. Kept for a short replay window, then pruned. UNLOGGED (migration
+/// 202612062002): after a crash pages resync; the id sequence stays logged, so ids keep growing.
 model RealtimeEvent {
   id        BigInt   @id @default(autoincrement())
   kind      String   @db.VarChar(40)

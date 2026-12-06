@@ -116,6 +116,29 @@ down.
 job deletes rows older than 15 minutes in batches (`pruneHistory`, indexed on `createdAt`), so
 the table holds at most a little over an hour of events and never grows with time.
 
+The table is `UNLOGGED` (no WAL, so publishing adds no fsync of its own): crash recovery empties
+it, and a page resuming against an empty table gets `resync`. Its id sequence stays logged, so
+ids keep growing across a crash and no replica or page ever sees an id go back.
+
+## Background jobs
+
+The same `PgBus` session serves the shared background jobs (`lib/schedule.ts`, wired in
+`server.ts`):
+
+- **One replica at a time.** Before each run a job takes a session advisory lock
+  (`pg_try_advisory_lock`, key `job:<name>`) on the bus connection and keeps it; the other replica
+  skips its turns. A replica that stops, dies or loses the connection frees the lock, and the other
+  takes the job at its next turn. While the connection is down a job runs without the lock, as it
+  did before. Per-process jobs (directory usage counters) are not locked.
+- **Wake on a topic.** Triggers notify `hsulab_jobs` with a topic, at commit:
+  `notification-delivery` (a `NotificationDelivery` insert) and `nas` (a `User` change NAS reads:
+  status, NAS tier, username, email, opt-in). The job runs at once on whichever replica holds it;
+  its timer (60 s) only covers retries, expired leases and periodic checks, and drops to 15 s while
+  the listener is down.
+- **Connect directory (P1).** `ConnectDirectoryState.generation` notifies `connect-directory` on
+  `hsulab_gateway`. Each replica caches the generation (`CachedGeneration`) and drops it on that
+  notification, with a 30 s safety re-read, so P1 long polls no longer read it every 200 ms.
+
 ## Why PostgreSQL LISTEN/NOTIFY, not Redis
 
 - Every event already comes from a PostgreSQL transaction; NOTIFY is transactional, so "event
