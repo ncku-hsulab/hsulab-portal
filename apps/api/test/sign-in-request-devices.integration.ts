@@ -37,7 +37,12 @@ async function account(label: string) {
 
 async function device(
   userId: string,
-  options: { verifiedAgoMs?: number; recoveryOnly?: boolean; revoked?: boolean } = {},
+  options: {
+    verifiedAgoMs?: number;
+    recoveryOnly?: boolean;
+    revoked?: boolean;
+    userAgent?: string;
+  } = {},
 ) {
   const token = sessionToken();
   const session = await db.session.create({
@@ -49,7 +54,7 @@ async function device(
       verifiedAt: new Date(Date.now() - (options.verifiedAgoMs ?? 0)),
       recoveryOnly: options.recoveryOnly ?? false,
       revokedAt: options.revoked ? new Date() : null,
-      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+      userAgent: options.userAgent ?? "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
     },
   });
   return { session, cookie: `${cookieName}=${token}` };
@@ -77,6 +82,20 @@ const stale = await device(user.id, { verifiedAgoMs: 2 * HOUR });
 const recovery = await device(user.id, { recoveryOnly: true });
 const ended = await device(user.id, { revoked: true });
 const theirs = await device(other.id);
+// An hsulab CLI sign-in, as an older Portal made it (accepting) and with a push subscription and
+// an open stream it should never have: still never asked, listed or switchable (2026-12-07).
+const cli = await device(user.id, { userAgent: "HsuLab CLI (lab-pc)" });
+await db.session.update({ where: { id: cli.session.id }, data: { streamSeenAt: new Date() } });
+await db.pushSubscription.create({
+  data: {
+    userId: user.id,
+    sessionId: cli.session.id,
+    endpoint: `https://fcm.googleapis.com/fcm/send/${randomUUID()}`,
+    p256dh: "p",
+    auth: "a",
+    label: "cli",
+  },
+});
 
 // The phone could be asked: it has a push subscription and signed in just now.
 await db.pushSubscription.create({
@@ -96,13 +115,24 @@ const phoneAsked = async () =>
 
 try {
   assert.equal(await phoneAsked(), true, "the phone is asked while it accepts requests");
+  const eligible = await db.$transaction((tx) => eligibleDevices(tx, user.id, new Date()));
+  assert.ok(
+    !eligible.push.some((entry) => entry.sessionId === cli.session.id) &&
+      !eligible.inApp.includes(cli.session.id),
+    "a CLI sign-in is never asked",
+  );
   // 登入裝置 lists each device's switch; a recovery-only sign-in can never approve (null).
   const listed = (await (
     await app.request("/api/v1/me/sessions", {
       headers: { cookie: laptop.cookie, origin, "x-requested-with": "XMLHttpRequest" },
     })
-  ).json()) as { id: string; acceptsSignInRequests: boolean | null }[];
+  ).json()) as { id: string; kind: string; acceptsSignInRequests: boolean | null }[];
   const shown = new Map(listed.map((row) => [row.id, row.acceptsSignInRequests]));
+  assert.equal(shown.get(cli.session.id), null, "a CLI sign-in has no switch");
+  assert.deepEqual(
+    listed.filter((row) => row.kind === "cli").map((row) => row.id),
+    [cli.session.id],
+  );
   assert.equal(shown.get(phone.session.id), true);
   assert.equal(shown.get(recovery.session.id), null);
   assert.ok(!shown.has(ended.session.id));
@@ -141,6 +171,7 @@ try {
   assert.equal(await accepts(theirs.session.id), true, "another account's device is untouched");
   assert.equal((await put(ended.session.id, laptop.cookie, false)).status, 404);
   assert.equal((await put(recovery.session.id, laptop.cookie, false)).status, 404);
+  assert.equal((await put(cli.session.id, laptop.cookie, true)).status, 404);
   assert.equal((await put(randomUUID(), laptop.cookie, false)).status, 404);
   // Signed out: 401.
   assert.equal((await put(phone.session.id, "", false)).status, 401);

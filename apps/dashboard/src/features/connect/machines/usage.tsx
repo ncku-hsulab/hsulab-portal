@@ -35,27 +35,50 @@ import { useConnect } from "../lib/query";
  */
 
 type Range = "live" | "24h";
-type Series = { values: (number | null)[]; now: number | null };
+type Series = {
+  /** One reading per slot, for the readout; null where there is no reading near it. */
+  values: (number | null)[];
+  /** What the chart draws: `values` with the joined gaps interpolated, null where the pen lifts. */
+  path: (number | null)[];
+  now: number | null;
+};
 
 const DAY_SLOTS = 288;
 const DAY_STEP = 300;
+/**
+ * The longest time between two readings that the 即時 line still joins: one missed 60-second
+ * sample. The history it opens with is 60 s apart and the stream 2 s apart (and a relay may hand
+ * on a few at once); a longer silence is an outage and the pen lifts (2026-12-07).
+ */
+export const LIVE_JOIN_SECONDS = 75;
 
-/** Samples into evenly spaced slots ending now; empty slots stay null (the pen lifts), except a
- * single one between two readings. */
+/**
+ * Samples into evenly spaced slots ending now. Two readings at most `joinSeconds` apart are
+ * joined: the line runs straight between them, and a slot between them reads the nearer one (the
+ * mean, for a single slot: timing jitter put two samples in the slot before it). Longer gaps stay
+ * empty: the pen lifts. By default only a single empty slot is joined.
+ */
 export function toSlots(
   samples: MetricsSample[],
   read: (sample: MetricsSample) => number | null | undefined,
   slots: number,
   stepSeconds: number,
   end: number,
+  joinSeconds = 2 * stepSeconds,
 ): Series {
   const values: (number | null)[] = Array.from({ length: slots }, () => null);
   const sums = Array.from({ length: slots }, () => ({ total: 0, count: 0 }));
+  let latest: { at: number; value: number } | null = null;
+  let edge: { index: number; value: number } | null = null;
   for (const sample of samples) {
     const value = read(sample);
     if (value === null || value === undefined) continue;
-    const back = Math.floor((end - Date.parse(sample.t)) / 1000 / stepSeconds);
+    const at = Date.parse(sample.t);
+    if (!latest || at >= latest.at) latest = { at, value };
+    const back = Math.floor((end - at) / 1000 / stepSeconds);
     const index = slots - 1 - back;
+    // The newest reading before the window: the line enters from the left edge towards it.
+    if (index < 0 && (!edge || index > edge.index)) edge = { index, value };
     if (index < 0 || index >= slots) continue;
     sums[index]!.total += value;
     sums[index]!.count++;
@@ -63,16 +86,24 @@ export function toSlots(
   sums.forEach((slot, index) => {
     if (slot.count) values[index] = slot.total / slot.count;
   });
-  // One empty slot between two readings is timing jitter (two samples landed in the slot
-  // before it), not an outage: bridge it so the line does not break. Longer gaps stay empty.
-  for (let index = 1; index < slots - 1; index++) {
-    const before = values[index - 1];
-    const after = values[index + 1];
-    if (values[index] === null && before != null && after != null && sums[index + 1]!.count)
-      values[index] = (before + after) / 2;
-  }
-  const last = samples.length ? read(samples[samples.length - 1]!) : null;
-  return { values, now: last ?? null };
+  const path = [...values];
+  const join = Math.floor(joinSeconds / stepSeconds);
+  let before = edge?.index ?? null;
+  let from = edge?.value ?? 0;
+  values.forEach((value, index) => {
+    if (value === null) return;
+    const gap = before === null ? 0 : index - before;
+    if (before !== null && gap > 1 && gap <= join) {
+      for (let slot = Math.max(0, before + 1); slot < index; slot++) {
+        const along = (slot - before) / gap;
+        path[slot] = from + (value - from) * along;
+        values[slot] = gap === 2 ? (from + value) / 2 : along <= 0.5 ? from : value;
+      }
+    }
+    before = index;
+    from = value;
+  });
+  return { values, path, now: latest?.value ?? null };
 }
 
 /** Where an interface is in a sample: its rate; 0 when the sample lists others (idle ones are left
@@ -216,6 +247,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
   const samples = showLive ? live.samples : day.status === "ready" ? day.value : [];
   const slots = showLive ? LIVE_SLOTS : DAY_SLOTS;
   const step = showLive ? LIVE_STEP_SECONDS : DAY_STEP;
+  // Samples are in time order (the live hook merges its history and the stream by time).
   const lastAt = samples.length ? Date.parse(samples[samples.length - 1]!.t) : null;
   const end = machine.online ? now : (lastAt ?? now);
   const startLabel = showLive ? "5 分鐘前" : "24 小時前";
@@ -229,7 +261,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
     (sample) => (sample.networkRxBytesPerSec ?? 0) > 0 || (sample.networkTxBytesPerSec ?? 0) > 0,
   );
   const series = (read: (sample: MetricsSample) => number | null | undefined) =>
-    toSlots(samples, read, slots, step, end);
+    toSlots(samples, read, slots, step, end, showLive ? LIVE_JOIN_SECONDS : undefined);
   const line = showLive ? liveLine(live.status, lastAt) : null;
 
   const status = showLive ? (
@@ -320,8 +352,8 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
       clock: current?.smClockMhz ?? null,
       trend:
         unknown && gpu.memoryBytes
-          ? memory.values.map((used) => (used === null ? null : used / gpu.memoryBytes!))
-          : utilization.values,
+          ? memory.path.map((used) => (used === null ? null : used / gpu.memoryBytes!))
+          : utilization.path,
     };
   });
   const receive = series((sample) => sample.networkRxBytesPerSec);

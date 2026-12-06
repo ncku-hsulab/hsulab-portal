@@ -99,6 +99,8 @@ const nestedSections: RoutePath[] = [
   "/notifications",
   "/account/nas",
   "/security/passkeys",
+  // 登入裝置 › 全部登入裝置: /security/sessions/all.
+  "/security/sessions",
   "/admin/users",
   "/services/apps",
   "/admin/apps",

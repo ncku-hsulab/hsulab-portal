@@ -19026,6 +19026,8 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             current: boolean;
+            /** @enum {string} */
+            kind: "browser" | "cli";
             acceptsSignInRequests: boolean | null;
         };
         ChangeUsername: {

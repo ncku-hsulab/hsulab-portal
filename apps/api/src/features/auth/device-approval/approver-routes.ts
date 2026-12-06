@@ -12,7 +12,7 @@ import {
   type Authenticated,
   type RouteContext,
 } from "../../../http/context.ts";
-import { deviceLabel } from "../../../lib/device.ts";
+import { deviceLabel, isCliSession } from "../../../lib/device.ts";
 import { publish } from "../../../lib/realtime/events.ts";
 import { LIMITS } from "../../../lib/api-policy.ts";
 import { overLimit } from "../../../lib/rate-limit.ts";
@@ -74,9 +74,9 @@ export function registerSignInApprovalRoutes(
   async function accepts(sessionId: string) {
     const session = await db.session.findUnique({
       where: { id: sessionId },
-      select: { acceptsSignInRequests: true },
+      select: { acceptsSignInRequests: true, userAgent: true },
     });
-    return session?.acceptsSignInRequests === true;
+    return session?.acceptsSignInRequests === true && !isCliSession(session.userAgent);
   }
   async function view(auth: Authenticated, id: string) {
     await expireIfDue(db, id).then((pushes) => dispatch(db, deps.sendPush, pushes));
@@ -408,9 +408,10 @@ export function registerSignInApprovalRoutes(
           recoveryOnly: false,
           authMethod: { not: "AUTOMATION_KEY" },
         },
-        select: { id: true, acceptsSignInRequests: true },
+        select: { id: true, acceptsSignInRequests: true, userAgent: true },
       });
-      if (!session) return c.json({ error: "not_found" }, 404);
+      // A CLI sign-in has no switch: it is never asked (2026-12-07).
+      if (!session || isCliSession(session.userAgent)) return c.json({ error: "not_found" }, 404);
       const here = auth.via === "cookie" && id === auth.sessionId;
       if (value && !session.acceptsSignInRequests && !here && !isRecentlyVerified(auth))
         return c.json({ error: "recent_login_required" }, 403);

@@ -55,7 +55,13 @@ import {
   signerFor,
   signingState,
 } from "../src/features/connect/signing-devices/signers";
-import { interfaceNames, interfaceRate, toSlots } from "../src/features/connect/machines/usage";
+import {
+  interfaceNames,
+  interfaceRate,
+  LIVE_JOIN_SECONDS,
+  toSlots,
+} from "../src/features/connect/machines/usage";
+import { mergeSamples } from "../src/features/connect/api/live";
 import { requestStatus, requestTitle } from "../src/features/connect/requests/inbox";
 import { extraRows, resultTitle, signVerb } from "../src/features/connect/signing/sign-stage";
 import { appliedToastTitle } from "../src/features/connect/signing/review";
@@ -350,6 +356,56 @@ describe("requests, enrollment and wording", () => {
     expect(slots([at(0, 10), at(1, 30), at(5, 40), at(9, 60)])).toEqual([10, 30, 35, 40, 50, 60]);
     // Two empty slots in a row are an outage: the pen lifts.
     expect(slots([at(0, 10), at(5, 40), at(9, 60)])).toEqual([10, null, null, 40, 50, 60]);
+  });
+
+  test("即時 joins the minute-apart history to the stream; a longer silence lifts the pen", () => {
+    // Production (2026-12-07): the stream opens with one stored sample, the page reads the
+    // minutes before (60 s apart), then samples arrive every 2 s. A line joins all of them.
+    const end = Date.parse("2026-12-07T12:05:00Z");
+    const sample = (at: number, cpu: number) => ({
+      t: new Date(at).toISOString(),
+      cpuPercent: cpu,
+      memoryUsedBytes: 0,
+    });
+    const history = [0, 60, 120, 180].map((second) =>
+      sample(Date.parse("2026-12-07T12:00:30Z") + second * 1000, 20),
+    );
+    const stream = Array.from({ length: 20 }, (_, index) => sample(end - 1000 - index * 2002, 40));
+    const series = toSlots(
+      [...history, ...stream],
+      (entry) => entry.cpuPercent,
+      150,
+      2,
+      end,
+      LIVE_JOIN_SECONDS,
+    );
+    const firstDrawn = series.path.findIndex((value) => value !== null);
+    const drawn = series.path.slice(firstDrawn);
+    expect(drawn.every((value) => value !== null)).toBe(true);
+    // The readout between two readings is the nearer reading, never a made-up one.
+    expect(new Set(series.values.filter((value) => value !== null))).toEqual(new Set([20, 40]));
+    expect(series.now).toBe(40);
+    // Two minutes without a sample is an outage.
+    const gap = toSlots(
+      [sample(end - 200_000, 10), sample(end - 1000, 10)],
+      (entry) => entry.cpuPercent,
+      150,
+      2,
+      end,
+      LIVE_JOIN_SECONDS,
+    );
+    expect(gap.path.filter((value) => value !== null)).toHaveLength(2);
+  });
+
+  test("live samples merge by time, once each, within the window", () => {
+    const now = Date.parse("2026-12-07T12:05:00Z");
+    const sample = (second: number) => ({
+      t: new Date(now - second * 1000).toISOString(),
+      cpuPercent: second,
+      memoryUsedBytes: 0,
+    });
+    const merged = mergeSamples([sample(4), sample(2)], [sample(60), sample(2), sample(3600)], now);
+    expect(merged.map((entry) => entry.cpuPercent)).toEqual([60, 4, 2]);
   });
 });
 

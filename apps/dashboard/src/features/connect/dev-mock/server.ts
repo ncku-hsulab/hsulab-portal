@@ -16,9 +16,10 @@
  * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|ended|retired|default` switches while running and puts
  * the pending link K7QM-3XPD back to waiting. MOCK_CONNECT_DOWN=1 (or
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
- * hidden nav entry and the section's unavailable state. MOCK_LIVE=quiet|slow|bad|forbidden|busy|offline
+ * hidden nav entry and the section's unavailable state. MOCK_LIVE=quiet|slow|bad|forbidden|busy|offline|backfill
  * (or `curl -X POST 'localhost:3012/__mock/live?mode=…'`) changes the live stream: no samples, the
- * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20) or 503.
+ * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20), 503,
+ * or a full 5-minute window at once (by default only the latest stored sample, as Connect sends).
  * `curl -X POST 'localhost:3012/__mock/machine-event?name=gpu1&change=offline|online|transport|update|old|applied'`
  * changes a machine and sends Portal's realtime `connect` event (GET /api/v1/events), as Connect's P8 would. MOCK_TAMPER_WORDS=1 serves wrong
  * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
@@ -54,6 +55,77 @@ const keyId = (label: string) => keyIdOf(publicKeyFor(label));
 const iso = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString();
 const policyTime = (date: Date) => `${date.toISOString().slice(0, 19)}Z`;
 const HOUR = 3_600_000;
+
+/**
+ * 帳號安全 › 登入裝置 (2026-12-07): this iPhone, browsers signed in again and again (the same
+ * Safari on one Mac three times), and hsulab CLI sign-ins, which never take sign-in requests.
+ */
+type MockSession = {
+  id: string;
+  authMethod: "PASSKEY" | "EMAIL" | "DEVICE";
+  device: string;
+  ipAddress: string | null;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+  kind: "browser" | "cli";
+  approvedBy?: string | null;
+  acceptsSignInRequests: boolean | null;
+};
+const mockSession = (
+  id: string,
+  device: string,
+  hoursAgo: number,
+  others: Partial<MockSession> = {},
+): MockSession => ({
+  id: `00000000-0000-4000-8000-${id.padStart(12, "0")}`,
+  authMethod: "PASSKEY",
+  device,
+  ipAddress: "10.70.0.33",
+  createdAt: iso(-hoursAgo * HOUR),
+  expiresAt: iso((30 * 24 - hoursAgo) * HOUR),
+  current: false,
+  kind: "browser",
+  acceptsSignInRequests: true,
+  ...others,
+});
+const mockSessions: MockSession[] =
+  process.env.MOCK_SESSIONS === "few"
+    ? [
+        mockSession("1", "Safari · iOS", 2, { current: true, ipAddress: "10.70.0.21" }),
+        mockSession("2", "Chrome · macOS", 26),
+      ]
+    : [
+        mockSession("1", "Safari · iOS", 2, { current: true, ipAddress: "10.70.0.21" }),
+        mockSession("2", "Safari · macOS", 5),
+        mockSession("3", "HsuLab CLI (gpu-lab)", 20, {
+          kind: "cli",
+          acceptsSignInRequests: null,
+          ipAddress: "10.70.10.8",
+        }),
+        mockSession("4", "Chrome · Windows", 30, {
+          authMethod: "EMAIL",
+          ipAddress: "140.116.1.20",
+        }),
+        mockSession("5", "Safari · macOS", 50),
+        mockSession("6", "HsuLab CLI (henry-mbp)", 72, {
+          kind: "cli",
+          acceptsSignInRequests: null,
+        }),
+        mockSession("7", "Safari · macOS", 96, { acceptsSignInRequests: false }),
+        mockSession("8", "Chrome · Android", 140, {
+          authMethod: "DEVICE",
+          approvedBy: "Safari · iOS",
+          ipAddress: "10.70.0.45",
+        }),
+        mockSession("9", "Firefox · Linux", 200, { ipAddress: "10.70.0.60" }),
+        mockSession("10", "HsuLab CLI (lab-a100)", 300, {
+          kind: "cli",
+          acceptsSignInRequests: null,
+          ipAddress: "10.70.10.9",
+        }),
+        mockSession("11", "Edge · Windows", 400, { authMethod: "EMAIL", ipAddress: null }),
+      ];
 const GB = 1024 ** 3;
 
 const me = {
@@ -1488,36 +1560,38 @@ createServer(async (req, res) => {
       { provider: "github", configured: true },
       { provider: "discord", configured: true },
     ]);
-  if (path === "/me/sessions")
-    return send(res, 200, [
-      {
-        id: "s-1",
-        authMethod: "PASSKEY",
-        device: "iPhone · Safari",
-        ipAddress: "10.70.0.21",
-        createdAt: iso(-2 * HOUR),
-        expiresAt: iso(29 * 24 * HOUR),
-        current: true,
-      },
-      {
-        id: "s-2",
-        authMethod: "PASSKEY",
-        device: "macOS · Chrome",
-        ipAddress: "10.70.0.33",
-        createdAt: iso(-26 * HOUR),
-        expiresAt: iso(28 * 24 * HOUR),
-        current: false,
-      },
-      {
-        id: "s-3",
-        authMethod: "EMAIL",
-        device: "Windows · Edge",
-        ipAddress: null,
-        createdAt: iso(-6 * 24 * HOUR),
-        expiresAt: iso(24 * 24 * HOUR),
-        current: false,
-      },
-    ]);
+  if (path === "/me/sessions") return send(res, 200, mockSessions);
+  if (path === "/me/sessions/revoke-all" && req.method === "POST") {
+    mockSessions.length = 0;
+    return send(res, 200, { ok: true });
+  }
+  const revoking = /^\/me\/sessions\/([^/]+)\/revoke$/.exec(path);
+  if (revoking && req.method === "POST") {
+    const index = mockSessions.findIndex((session) => session.id === revoking[1]);
+    if (index < 0) return send(res, 404, { error: "not_found" });
+    mockSessions.splice(index, 1);
+    return send(res, 200, { ok: true });
+  }
+  if (path === "/me/security/device-approval" && req.method === "GET")
+    return send(res, 200, {
+      enabled: true,
+      thisDevice: mockSessions[0]?.acceptsSignInRequests ?? false,
+    });
+  if (path === "/me/sessions/current/sign-in-requests" && req.method === "PUT") {
+    const input = await body(req);
+    const current = mockSessions.find((session) => session.current);
+    if (current) current.acceptsSignInRequests = input.accepts === true;
+    return send(res, 200, { enabled: true, thisDevice: input.accepts === true });
+  }
+  const switching = /^\/me\/sessions\/([^/]+)\/sign-in-requests$/.exec(path);
+  if (switching && req.method === "PUT") {
+    const input = await body(req);
+    const session = mockSessions.find((entry) => entry.id === switching[1]);
+    if (!session || session.acceptsSignInRequests === null)
+      return send(res, 404, { error: "not_found" });
+    session.acceptsSignInRequests = input.accepts === true;
+    return send(res, 200, { accepts: session.acceptsSignInRequests });
+  }
   // Notification settings and push devices (the device setup's step 2). MOCK_PUSH=off: no keys.
   if (path === "/me/notification-preferences")
     return send(res, 200, {
@@ -1992,9 +2066,13 @@ createServer(async (req, res) => {
         req.on("close", () => clearInterval(keepalive));
         return;
       }
+      // As Connect does: the latest stored (60-second) sample, then the daemon's 2-second ones;
+      // the page reads the minutes before from /metrics. MOCK_LIVE=backfill sends a full window.
       const start = () => {
         const now = Date.now();
-        for (let back = 149; back > 0; back--) write(now - back * 2000);
+        if (liveMode === "backfill")
+          for (let back = 149; back > 0; back--) write(now - back * 2000);
+        else write(now - (now % 60_000));
         return setInterval(() => write(Date.now()), 2000);
       };
       let timer: ReturnType<typeof setInterval> | undefined;
