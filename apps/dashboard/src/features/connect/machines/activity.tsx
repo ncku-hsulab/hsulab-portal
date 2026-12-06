@@ -2,7 +2,8 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Bleed } from "@ncku-hsulab/ui/bleed";
 import { Activity } from "lucide-react";
 import { useState } from "react";
-import { ActionRow, ColumnsHeader, ColumnsRow, Section } from "@ncku-hsulab/ui/list";
+import { DataTable, DataTableGroup, DataTableRow } from "@ncku-hsulab/ui/data-table";
+import { ActionRow, Section } from "@ncku-hsulab/ui/list";
 import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { errorMessage } from "@/lib/errors";
@@ -45,7 +46,7 @@ export function line(event: ActivityEvent) {
     event.person,
     what,
     event.deviceLabel ? `從 ${event.deviceLabel}` : null,
-    event.durationSec ? spanText(event.durationSec) : event.durationSec === null ? "連線中" : null,
+    event.durationSec ? spanText(event.durationSec) : event.durationSec === null ? "進行中" : null,
     bytes > 0 ? bytesText(bytes) : null,
   ]
     .filter(Boolean)
@@ -60,23 +61,26 @@ const what = (event: ActivityEvent) =>
       : event.kind === "ROUTE"
         ? `自架服務${event.service ? ` ${event.service}` : ""}`
         : event.kind;
+/** How long it lasted; 「進行中」 while it is still open; nothing when unknown. */
 const duration = (event: ActivityEvent) =>
-  event.durationSec ? spanText(event.durationSec) : event.durationSec === null ? "連線中" : "";
+  event.durationSec === null ? "進行中" : event.durationSec ? spanText(event.durationSec) : "";
 const traffic = (event: ActivityEvent) => {
   const bytes = event.bytesIn + event.bytesOut;
   return bytes > 0 ? bytesText(bytes) : "";
 };
 
-/** Wide screens read the log as a table: these columns, under one header. */
-const template = "4rem minmax(6rem,1fr) minmax(8rem,1.4fr) minmax(7rem,1fr) 6rem 6rem";
+/** Where it fits, the log reads as a table: these columns, one grid for the header and rows. */
 const columns = [
-  { label: "時間" },
-  { label: "誰" },
-  { label: "連線" },
-  { label: "裝置" },
-  { label: "時長", align: "end" as const },
-  { label: "流量", align: "end" as const },
+  { key: "time", label: "時間", width: "3.5rem", muted: true },
+  { key: "who", label: "誰", width: "minmax(4.5rem,0.8fr)" },
+  { key: "what", label: "連線", width: "minmax(7rem,2fr)" },
+  { key: "device", label: "裝置", width: "minmax(5.5rem,1fr)", muted: true },
+  { key: "duration", label: "時長", width: "5.5rem", align: "end" as const },
+  { key: "traffic", label: "流量", width: "5.5rem", align: "end" as const, muted: true },
 ];
+
+/** The kind switch's sticky bar: its padding and the segmented control (tokens toolbarPad, md). */
+const TOOLBAR_HEIGHT = "52px";
 
 /** 最近連線 (proposal §2.7, O5): the 30-day audit trail, one group per day. */
 export function ActivityPage({ machine }: MachineProps) {
@@ -98,12 +102,9 @@ export function ActivityPage({ machine }: MachineProps) {
   return (
     <>
       <MachineHeader title="活動" />
-      <div className="sticky top-[var(--sticky-top)] isolate z-10 -mx-4 mb-4 px-4 py-2 sm:mx-0 sm:px-0">
+      <div className="sticky top-[var(--sticky-top)] isolate z-20 -mx-4 mb-4 px-4 py-2 sm:mx-0 sm:px-0">
         <Bleed />
         <Segmented label="連線類型" value={kind} onChange={setKind} options={kinds} />
-        {events.length > 0 && (
-          <ColumnsHeader template={template} columns={columns} className="mt-3" />
-        )}
       </div>
       {query.status === "pending" ? (
         <DataState status="loading" onRetry={() => void query.refetch()} />
@@ -117,51 +118,48 @@ export function ActivityPage({ machine }: MachineProps) {
         <EmptyState icon={<Activity />} title="最近 30 天沒有連線" />
       ) : (
         <>
-          {[...days].map(([day, items]) => (
-            <Section key={day} caption={day}>
-              {items.map((event) => {
-                const time = (
-                  <time dateTime={event.at} className="tabular-nums">
-                    {timeFormat.format(new Date(event.at))}
-                  </time>
-                );
-                return (
-                  <ColumnsRow
-                    key={event.id}
-                    template={template}
-                    label={`${event.person} · ${what(event)}`}
-                    detail={[
-                      event.deviceLabel && `從 ${event.deviceLabel}`,
-                      duration(event),
-                      traffic(event),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    value={time}
-                    cells={[
-                      <span key="time" className="text-muted-foreground">
-                        {time}
-                      </span>,
-                      event.person,
-                      what(event),
-                      <span key="device" className="text-muted-foreground">
-                        {event.deviceLabel ?? "—"}
-                      </span>,
-                      <span key="duration" className="block text-right tabular-nums">
-                        {duration(event)}
-                      </span>,
-                      <span
-                        key="traffic"
-                        className="block text-right text-muted-foreground tabular-nums"
-                      >
-                        {traffic(event)}
-                      </span>,
-                    ]}
-                  />
-                );
-              })}
-            </Section>
-          ))}
+          <DataTable
+            label="最近連線"
+            columns={columns}
+            stickyTop={`calc(var(--sticky-top) + ${TOOLBAR_HEIGHT})`}
+            busy={query.isFetching}
+          >
+            {[...days].map(([day, items]) => (
+              <DataTableGroup key={day} label={day}>
+                {items.map((event) => {
+                  const time = (
+                    <time dateTime={event.at}>{timeFormat.format(new Date(event.at))}</time>
+                  );
+                  const ongoing = event.durationSec === null;
+                  return (
+                    <DataTableRow
+                      key={event.id}
+                      cells={{
+                        time,
+                        who: event.person,
+                        what: what(event),
+                        device: event.deviceLabel,
+                        duration: (
+                          <span className={ongoing ? "text-muted-foreground" : undefined}>
+                            {duration(event)}
+                          </span>
+                        ),
+                        traffic: traffic(event),
+                      }}
+                      compact={{
+                        title: `${event.person} · ${what(event)}`,
+                        subtitle:
+                          [duration(event), event.deviceLabel].filter(Boolean).join(" · ") ||
+                          undefined,
+                        trailing: time,
+                        trailingDetail: traffic(event) || undefined,
+                      }}
+                    />
+                  );
+                })}
+              </DataTableGroup>
+            ))}
+          </DataTable>
           {query.hasNextPage && (
             <Section label="更早">
               <ActionRow

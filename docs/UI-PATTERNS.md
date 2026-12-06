@@ -135,7 +135,7 @@ Below 1024 px the shell's bottom bar has four tabs, then 「更多」 (`app/tab-
   - Mouse and keyboard: a trash button after the value on hover or focus (「刪除」 tooltip); on touch screens it stays for screen readers and shows when focused.
   - `actions`: more buttons beside 刪除 (left of it); a full swipe lets 刪除 cover them.
   - Reduced motion: the row still follows the finger (the person moves it), but settles, opens and deletes without animation.
-- `ColumnsRow` / `ColumnsHeader`: on wide pages, a log whose entries share fields (a machine's 活動) reads as columns from `md` up, with the header in the sticky bar; phones keep the two-line row from `label`/`detail`/`value`.
+- `DataTable` (`@ncku-hsulab/ui/data-table`, 2026-12-07): a log or table whose entries share fields (a machine's 活動, 稽核紀錄). `columns` (`width` a grid track, `align: "end"` for numbers, `muted`, `wrap`) is the one grid for the header and every row, all in one inset surface; the header can stick under the page's bars (`stickyTop`), and `DataTableGroup` labels (a day) sit on the same grid. Where the table is under 672 px wide (a container query: phones, a tablet's split view) it is a list: inset groups with captions, each `DataTableRow` its `compact` row (title, subtitle of the known facts, trailing time and number). An unknown value leaves its cell empty, never a lone 「—」; a session still open says 「進行中」. `ColumnsRow` / `ColumnsHeader` are superseded.
 - `DataState` shows a loading section of placeholder rows, or the error with 再試一次. `EmptyState`: one line, `info`, at most one action.
 
 ### ⓘ

@@ -2230,18 +2230,20 @@ createServer(async (req, res) => {
     }
     if (rest === "activity") {
       const kinds = ["SSH", "FORWARD", "ROUTE"] as const;
-      const items = Array.from({ length: 24 }, (_, index) => ({
+      // Many rows over several days: index 0 and 1 are still going, every fourth one has no
+      // known device, every fifth moved no bytes.
+      const items = Array.from({ length: 60 }, (_, index) => ({
         id: `act-${index}`,
-        at: iso(-(index * 5 + 1) * HOUR),
+        at: iso(-(index * 3 + 0.2) * HOUR),
         kind: kinds[index % 3],
         person: index % 2 ? "王小明" : "陳同學",
         service: index % 3 === 1 ? "jupyter" : index % 3 === 2 ? "jupyter.hsulab.net" : null,
-        device: keyId(index % 2 ? "wang-mba" : "chen-x1"),
-        deviceLabel: index % 2 ? "MacBook Air" : "ThinkPad X1",
+        device: index % 4 === 3 ? null : keyId(index % 2 ? "wang-mba" : "chen-x1"),
+        deviceLabel: index % 4 === 3 ? null : index % 2 ? "MacBook Air" : "ThinkPad X1",
         grantId: null,
-        durationSec: index === 0 ? null : 600 + index * 300,
-        bytesIn: 12_000_000 + index * 3_000_000,
-        bytesOut: 2_000_000 + index * 500_000,
+        durationSec: index < 2 ? null : 600 + index * 300,
+        bytesIn: index % 5 === 4 ? 0 : 12_000_000 + index * 3_000_000,
+        bytesOut: index % 5 === 4 ? 0 : 2_000_000 + index * 500_000,
       }));
       return send(res, 200, { items, next: null });
     }
