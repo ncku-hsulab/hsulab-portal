@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
-import { floatingItem, floatingMotion, floatingSurface } from "./surface";
+import { floatingItem, floatingMotion, floatingSurface, rememberMenuTrigger } from "./surface";
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -19,7 +19,20 @@ function DropdownMenuPortal({
 function DropdownMenuTrigger({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
-  return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
+  return (
+    <DropdownMenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      {...props}
+      onPointerDown={(event) => {
+        rememberMenuTrigger(event.currentTarget);
+        props.onPointerDown?.(event);
+      }}
+      onKeyDown={(event) => {
+        rememberMenuTrigger(event.currentTarget);
+        props.onKeyDown?.(event);
+      }}
+    />
+  );
 }
 
 function DropdownMenuContent({

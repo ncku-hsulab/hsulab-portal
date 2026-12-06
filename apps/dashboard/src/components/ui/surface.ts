@@ -27,11 +27,23 @@ export const overlayClose =
  * `Trigger`, but most Portal sheets open from state (a row's button), which left focus on
  * <body>: Tab then started at the top of the page. `onOpen` runs before focus moves in.
  */
+let lastMenu: { trigger: HTMLElement; at: number } | null = null;
+/** A menu's trigger, so a dialog opened from one of its items returns there (the item is gone). */
+export function rememberMenuTrigger(trigger: HTMLElement) {
+  lastMenu = { trigger, at: Date.now() };
+}
+
 export function useReturnFocus() {
   const opener = useRef<Element | null>(null);
   return {
     onOpen: () => {
-      opener.current = document.activeElement;
+      const active = document.activeElement;
+      // From a menu item (or just after one closed, focus on <body>): its menu's trigger.
+      const fromMenu =
+        lastMenu !== null &&
+        (active?.closest('[role="menu"]') ||
+          (active === document.body && Date.now() - lastMenu.at < 5_000));
+      opener.current = fromMenu && lastMenu ? lastMenu.trigger : active;
     },
     onClose: (event: Event) => {
       const target = opener.current;

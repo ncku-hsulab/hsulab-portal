@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 
 import { Button } from "./button";
+import { useReturnFocus } from "./surface";
 
 function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
@@ -40,6 +41,7 @@ function AlertDialogContent({
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm";
 }) {
+  const returnFocus = useReturnFocus();
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
@@ -49,6 +51,14 @@ function AlertDialogContent({
         // Centred card on desktop, bottom sheet on phones; see styles/dialog.css.
         className={cn("group/alert-dialog-content dialog-surface", className)}
         {...props}
+        onOpenAutoFocus={(event) => {
+          returnFocus.onOpen();
+          props.onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={(event) => {
+          returnFocus.onClose(event);
+          props.onCloseAutoFocus?.(event);
+        }}
       />
     </AlertDialogPortal>
   );
