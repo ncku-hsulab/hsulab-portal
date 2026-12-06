@@ -104,10 +104,7 @@ export function AppRow({
             <DropdownMenuTrigger aria-label={`${app.name}的其他連結`} className={trailingButton}>
               <ChevronDown className="size-[18px]" aria-hidden />
             </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="w-64 max-w-[calc(100vw-2rem)] rounded-xl border-0 p-1.5 shadow-lg"
-            >
+            <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)]">
               <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
                 {app.name}
               </DropdownMenuLabel>

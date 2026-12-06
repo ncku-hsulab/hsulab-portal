@@ -306,7 +306,7 @@ export function TourHost() {
           exit={{ opacity: 0 }}
           transition={fade}
           className={cn(
-            "pointer-events-auto fixed z-[81] bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
+            "pointer-events-auto fixed z-[81] bg-popover text-popover-foreground shadow-(--shadow-float) ring-1 ring-foreground/[0.06]",
             compact
               ? cn(
                   "flex items-center gap-2 py-1.5 pr-1.5 pl-4",

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { fromTourNote } from "@/features/tours/note-guard";
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
+import { overlayClose, useReturnFocus } from "./surface";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
@@ -31,10 +32,8 @@ function SheetOverlay({
   return (
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
-      className={cn(
-        "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
-        className,
-      )}
+      // The shared tint and fade (styles/dialog.css).
+      className={cn("dialog-overlay fixed inset-0 z-50", className)}
       {...props}
     />
   );
@@ -44,6 +43,11 @@ function SheetOverlay({
  * Sheets sit on the visible screen: above a software keyboard (and its accessory bar), never
  * taller than what is left, easing with the keyboard (lib/keyboard-viewport, keyboard.css).
  * A bottom sheet's height cap is `--sheet-max` (default 92dvh); its content scrolls inside.
+ *
+ * The look is the shared floating surface (2026-12-06): no outline borders, a large radius and
+ * a layered shadow. `"center"` is a card in the middle of the visible screen (a short task on
+ * a tablet or desktop; styles/dialog.css `.sheet-center`); a bottom sheet has rounded top
+ * corners; a side sheet floats inside the window's edge.
  */
 const keyboardEase = keyboardTransition("top, bottom, max-height, padding-bottom");
 
@@ -55,32 +59,73 @@ function SheetContent({
   style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
-  side?: "top" | "right" | "bottom" | "left";
+  side?: "top" | "right" | "bottom" | "left" | "center";
   showCloseButton?: boolean;
 }) {
   useKeyboardViewport();
+  const returnFocus = useReturnFocus();
+  if (side === "center")
+    return (
+      <SheetPortal>
+        <SheetOverlay />
+        <SheetPrimitive.Content
+          data-slot="sheet-content"
+          className={cn("sheet-center flex flex-col", className)}
+          style={style}
+          {...props}
+          onCloseAutoFocus={(event) => {
+            returnFocus.onClose(event);
+            props.onCloseAutoFocus?.(event);
+          }}
+          onOpenAutoFocus={(event) => {
+            returnFocus.onOpen();
+            props.onOpenAutoFocus?.(event);
+          }}
+          onInteractOutside={(event) => {
+            if (fromTourNote(event.target)) event.preventDefault();
+            props.onInteractOutside?.(event);
+          }}
+        >
+          {children}
+          {showCloseButton && (
+            <SheetPrimitive.Close className={overlayClose}>
+              <XIcon />
+              <span className="sr-only">關閉</span>
+            </SheetPrimitive.Close>
+          )}
+        </SheetPrimitive.Content>
+      </SheetPortal>
+    );
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-background shadow-lg ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
+          "fixed z-50 flex flex-col gap-4 bg-background outline-none ease-[cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:ease-in data-[state=open]:animate-in data-[state=open]:duration-300 motion-reduce:data-[state=closed]:slide-out-to-bottom-0 motion-reduce:data-[state=open]:slide-in-from-bottom-0 motion-reduce:data-[state=closed]:fade-out-0 motion-reduce:data-[state=open]:fade-in-0",
           (side === "right" || side === "left") &&
-            "top-[var(--dialog-viewport-top,0px)] bottom-[var(--dialog-viewport-bottom,0px)] w-3/4 sm:max-w-sm",
+            "top-[calc(var(--dialog-viewport-top,0px)+0.5rem)] bottom-[calc(var(--dialog-viewport-bottom,0px)+0.5rem)] w-[calc(100%-1rem)] rounded-[22px] shadow-[0_1px_2px_rgb(20_24_18/0.06),0_24px_64px_-24px_rgb(20_24_18/0.38)] sm:max-w-sm motion-reduce:data-[state=closed]:slide-out-to-right-0 motion-reduce:data-[state=open]:slide-in-from-right-0 motion-reduce:data-[state=closed]:slide-out-to-left-0 motion-reduce:data-[state=open]:slide-in-from-left-0",
           side === "right" &&
-            "right-0 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
+            "right-2 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
           side === "left" &&
-            "left-0 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+            "left-2 data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
           side === "top" &&
-            "inset-x-0 top-[var(--dialog-viewport-top,0px)] h-auto max-h-[min(var(--sheet-max,92dvh),var(--dialog-viewport-height,100dvh))] border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
+            "inset-x-0 top-[var(--dialog-viewport-top,0px)] h-auto max-h-[min(var(--sheet-max,92dvh),var(--dialog-viewport-height,100dvh))] rounded-b-[28px] shadow-[0_16px_48px_-24px_rgb(20_24_18/0.32)] data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
           side === "bottom" &&
             // The home indicator's inset, unless the keyboard already covers it.
-            "inset-x-0 bottom-[var(--dialog-viewport-bottom,0px)] h-auto max-h-[min(var(--sheet-max,92dvh),calc(var(--dialog-viewport-height,100dvh)-max(8px,env(safe-area-inset-top))))] border-t pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--dialog-viewport-bottom,0px)))] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+            "inset-x-0 bottom-[var(--dialog-viewport-bottom,0px)] h-auto max-h-[min(var(--sheet-max,92dvh),calc(var(--dialog-viewport-height,100dvh)-max(8px,env(safe-area-inset-top))))] rounded-t-[28px] pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--dialog-viewport-bottom,0px)))] shadow-[0_-16px_48px_-24px_rgb(20_24_18/0.32)] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
           className,
         )}
         style={{ ...keyboardEase, ...style }}
         {...props}
+        onCloseAutoFocus={(event) => {
+          returnFocus.onClose(event);
+          props.onCloseAutoFocus?.(event);
+        }}
+        onOpenAutoFocus={(event) => {
+          returnFocus.onOpen();
+          props.onOpenAutoFocus?.(event);
+        }}
         onInteractOutside={(event) => {
           // Using a tour's note is not a click outside the panel.
           if (fromTourNote(event.target)) event.preventDefault();
@@ -89,8 +134,8 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
-            <XIcon className="size-4" />
+          <SheetPrimitive.Close className={overlayClose}>
+            <XIcon />
             <span className="sr-only">關閉</span>
           </SheetPrimitive.Close>
         )}
@@ -123,7 +168,7 @@ function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPr
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn("font-semibold text-foreground", className)}
+      className={cn("text-[17px] leading-snug font-semibold text-foreground", className)}
       {...props}
     />
   );
@@ -136,7 +181,7 @@ function SheetDescription({
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-[13px] leading-[1.45] text-muted-foreground", className)}
       {...props}
     />
   );

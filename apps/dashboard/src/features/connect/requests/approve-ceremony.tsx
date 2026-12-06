@@ -428,7 +428,7 @@ function DurationChip({
         {label(value)}
         <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="center" className="min-w-56 rounded-2xl p-1.5">
+      <DropdownMenuContent align="center" className="min-w-56">
         <DropdownMenuRadioGroup
           value={value.value}
           onValueChange={(next) => {

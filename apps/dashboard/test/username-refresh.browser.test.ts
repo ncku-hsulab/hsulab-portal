@@ -62,7 +62,7 @@ try {
     document.querySelector('a[href="#username"]').click();
     await wait(() => document.querySelector('[role="dialog"] input'));
     const sheet = document.querySelector('[data-slot="sheet-content"]');
-    check(sheet.className.includes(matchMedia("(min-width: 640px)").matches ? "slide-in-from-right" : "slide-in-from-bottom"), "sheet must use the existing responsive side");
+    check(sheet.className.includes(matchMedia("(min-width: 640px)").matches ? "sheet-center" : "slide-in-from-bottom"), "sheet must use the existing responsive side");
     check(document.querySelectorAll("form").length === 1, "sheet must not nest forms");
   }
   await wait(() => document.querySelector("input"));

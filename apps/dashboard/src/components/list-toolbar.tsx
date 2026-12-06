@@ -1,6 +1,5 @@
 import { ListFilter, Search, X } from "lucide-react";
 import { Bleed } from "@/components/bleed";
-import { Popover } from "radix-ui";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   Sheet,
@@ -9,6 +8,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { ChoiceRows } from "./choice-rows";
@@ -241,19 +241,15 @@ function FilterButton({
   );
   if (wide)
     return (
-      <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger asChild>{button}</Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content
-            align="end"
-            sideOffset={8}
-            collisionPadding={12}
-            className="z-50 max-h-[min(70vh,var(--radix-popover-content-available-height))] w-80 overflow-y-auto overscroll-contain rounded-2xl bg-background p-3 shadow-xl ring-1 ring-border outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
-          >
-            {panel}
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>{button}</PopoverTrigger>
+        <PopoverContent
+          align="end"
+          className="max-h-[min(70vh,var(--radix-popover-content-available-height))] w-80 overflow-y-auto overscroll-contain bg-background p-3"
+        >
+          {panel}
+        </PopoverContent>
+      </Popover>
     );
   return (
     <>

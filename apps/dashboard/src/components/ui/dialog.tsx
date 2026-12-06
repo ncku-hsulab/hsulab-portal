@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { fromTourNote } from "@/features/tours/note-guard";
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
+import { overlayClose, useReturnFocus } from "./surface";
 
 import { Button } from "./button";
 
@@ -32,12 +33,9 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
-      className={cn(
-        surface === "adaptive"
-          ? "dialog-overlay fixed inset-0 z-50"
-          : "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
-        className,
-      )}
+      // One tint and fade for every dialog (styles/dialog.css).
+      data-surface={surface}
+      className={cn("dialog-overlay fixed inset-0 z-50", className)}
       {...props}
     />
   );
@@ -45,8 +43,8 @@ function DialogOverlay({
 
 /**
  * "adaptive" is the shared dialog surface (styles/dialog.css): a borderless centred card on
- * desktop and a bottom sheet on phones. "classic" keeps the original layout for wide
- * previews and editors that size themselves.
+ * desktop and a bottom sheet on phones. "classic" stays a centred card on every screen, for
+ * previews and pickers that size themselves; it has the same borderless look (2026-12-06).
  */
 type DialogSurface = "classic" | "adaptive";
 
@@ -63,6 +61,7 @@ function DialogContent({
 }) {
   // Both surfaces stay on the visible screen above a software keyboard (keyboard-viewport).
   useKeyboardViewport();
+  const returnFocus = useReturnFocus();
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay surface={surface} />
@@ -71,13 +70,21 @@ function DialogContent({
         className={cn(
           surface === "adaptive"
             ? "dialog-surface"
-            : "fixed top-[calc(var(--dialog-viewport-top,0px)+var(--dialog-viewport-height,100dvh)/2)] left-[50%] z-50 grid max-h-[calc(var(--dialog-viewport-height,100dvh)-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto overscroll-contain rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+            : "fixed top-[calc(var(--dialog-viewport-top,0px)+var(--dialog-viewport-height,100dvh)/2)] left-[50%] z-50 grid max-h-[calc(var(--dialog-viewport-height,100dvh)-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto overscroll-contain rounded-[22px] bg-background p-6 shadow-[0_1px_2px_rgb(20_24_18/0.06),0_24px_64px_-24px_rgb(20_24_18/0.38)] duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.96] motion-reduce:data-[state=closed]:zoom-out-100 motion-reduce:data-[state=open]:zoom-in-100 sm:max-w-lg",
           className,
         )}
         style={
           surface === "adaptive" ? style : { ...keyboardTransition("top, max-height"), ...style }
         }
         {...props}
+        onCloseAutoFocus={(event) => {
+          returnFocus.onClose(event);
+          props.onCloseAutoFocus?.(event);
+        }}
+        onOpenAutoFocus={(event) => {
+          returnFocus.onOpen();
+          props.onOpenAutoFocus?.(event);
+        }}
         onInteractOutside={(event) => {
           // Using a tour's note is not a click outside the panel.
           if (fromTourNote(event.target)) event.preventDefault();
@@ -86,10 +93,7 @@ function DialogContent({
       >
         {children}
         {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-          >
+          <DialogPrimitive.Close data-slot="dialog-close" className={overlayClose}>
             <XIcon />
             <span className="sr-only">關閉</span>
           </DialogPrimitive.Close>
@@ -103,7 +107,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("grid gap-1.5 pr-8 text-left", className)}
       {...props}
     />
   );
@@ -120,13 +124,17 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
-      className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)}
+      // Cancel first, the action last: stacked on phones the action sits under the thumb.
+      className={cn(
+        "flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-end [&>button]:h-11 [&>button]:rounded-full max-sm:[&>button]:w-full sm:[&>button]:min-w-24 sm:[&>button]:px-5",
+        className,
+      )}
       {...props}
     >
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">關閉</Button>
+          <Button variant="ghost">關閉</Button>
         </DialogPrimitive.Close>
       )}
     </div>
@@ -137,7 +145,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg leading-none font-semibold", className)}
+      className={cn("text-[17px] leading-snug font-semibold", className)}
       {...props}
     />
   );
@@ -150,7 +158,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-[15px] leading-relaxed text-muted-foreground", className)}
       {...props}
     />
   );
