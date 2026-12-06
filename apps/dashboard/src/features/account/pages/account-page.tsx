@@ -4,6 +4,8 @@ import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { CopyRow, NavigationRow, ProfileRow, Section, ValueRow } from "@/components/list";
+import { DRILL_IN_QUERY } from "@/components/section-layout";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { roleText } from "@/lib/roles";
 import { UsernameEditor } from "../components/username-editor";
 import { EmailEditor } from "../email/email-editor";
@@ -28,6 +30,7 @@ export function AccountPage({
   onMeChanged: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<"username" | "email" | null>(null);
+  const wide = useMediaQuery(DRILL_IN_QUERY);
   const settings = useRef<HTMLDivElement>(null);
   function closeEditor() {
     const href = `#${editing}`;
@@ -75,12 +78,15 @@ export function AccountPage({
             label="角色"
             value={me.roles.length ? roleText(me.roles) : "沒有"}
           />
-          <NavigationRow
-            icon={Shield}
-            title="帳號安全"
-            href="/security"
-            onNavigate={() => goTo("/security")}
-          />
+          {/* Phones list 帳號安全 with the section's pages, at the top (AccountSection). */}
+          {wide && (
+            <NavigationRow
+              icon={Shield}
+              title="帳號安全"
+              href="/security"
+              onNavigate={() => goTo("/security")}
+            />
+          )}
         </Section>
       </div>
       <UsernameEditor

@@ -399,7 +399,9 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
               >
                 <NavigationRow
                   as="div"
-                  onClick={() => open(item)}
+                  // A real link: ⌘/Ctrl-click opens it in a new tab.
+                  href={viewPath({ name: "item", id: item.id })}
+                  onNavigate={() => open(item)}
                   chevron={false}
                   leading={<NotificationLeading item={item} />}
                   title={
@@ -445,7 +447,10 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
       />
       {editing && (
         // 編輯's own bar, at the bottom like iOS Mail: select all, delete the chosen ones.
-        <div className="sticky bottom-0 z-20 -mx-4 mt-4 -mb-6 flex items-center gap-2 border-t border-border bg-background/90 px-4 py-2.5 backdrop-blur lg:mx-0 lg:-mb-9 lg:rounded-t-2xl">
+        <div
+          data-scroll-inset=""
+          className="sticky bottom-0 z-20 -mx-4 mt-4 -mb-6 flex items-center gap-2 border-t border-border bg-background/90 px-4 py-2.5 backdrop-blur lg:mx-0 lg:-mb-9 lg:rounded-t-2xl"
+        >
           <Button
             type="button"
             variant="ghost"

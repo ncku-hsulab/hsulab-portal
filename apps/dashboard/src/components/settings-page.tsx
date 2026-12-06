@@ -117,7 +117,10 @@ export function SaveBar({
   const live = actions?.isConnected && !(phone && secondary) ? actions : null;
   if (!live)
     return (
-      <div className="sticky bottom-0 z-20 -mx-4 mt-6 -mb-6 bg-background/90 px-4 py-3 backdrop-blur lg:mx-0 lg:-mb-9 lg:px-0">
+      <div
+        data-scroll-inset=""
+        className="sticky bottom-0 z-20 -mx-4 mt-6 -mb-6 bg-background/90 px-4 py-3 backdrop-blur lg:mx-0 lg:-mb-9 lg:px-0"
+      >
         {error && (
           <p role="alert" className="mb-2 text-sm text-destructive">
             {error}

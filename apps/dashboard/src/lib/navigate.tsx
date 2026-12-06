@@ -5,7 +5,14 @@ import { createContext, useContext, type MouseEvent, type ReactNode } from "reac
  * dashboard provides its router here, so a component only needs an href. Without a provider
  * (tests, isolated renders) a link is an ordinary page load.
  */
-export type Navigate = (href: string) => void;
+export type NavigateOptions = {
+  /**
+   * Toward a parent (‹, a breadcrumb): when the previous history entry is that page, it pops
+   * back to it (its scroll position, a back transition) instead of opening it again.
+   */
+  back?: boolean;
+};
+export type Navigate = (href: string, options?: NavigateOptions) => void;
 
 const NavigateContext = createContext<Navigate>((href) => window.location.assign(href));
 
@@ -37,12 +44,15 @@ export function isPlainClick(event: MouseEvent<HTMLElement>): boolean {
 export function AppLink({
   href,
   onNavigate,
+  back,
   children,
   ...props
 }: Omit<React.ComponentProps<"a">, "href"> & {
   href: string;
   /** Instead of the app's router (e.g. a section's own nested-page navigation). */
   onNavigate?: () => void;
+  /** A link to a parent page (NavigateOptions.back). */
+  back?: boolean;
 }) {
   const navigate = useNavigate();
   return (
@@ -54,7 +64,7 @@ export function AppLink({
         if (!isPlainClick(event)) return;
         event.preventDefault();
         if (onNavigate) onNavigate();
-        else navigate(href);
+        else navigate(href, { back });
       }}
     >
       {children}

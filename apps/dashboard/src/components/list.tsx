@@ -239,43 +239,52 @@ export function Row({
             ))}
         </span>
       )}
-      <span className={cn(row.body, stacked && "max-sm:flex-wrap max-sm:gap-y-0.5")}>
-        <span className={cn("min-w-0 flex-1", stacked && "max-sm:basis-full")}>
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className={row.body}>
+        {/* Label and value. A long value moves under the label on phones (`stacked`); it never
+            pushes the trailing controls and the chevron, which stay on the first line's end. */}
+        <span
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-3",
+            stacked && "max-sm:flex-wrap max-sm:gap-y-0.5",
+          )}
+        >
+          <span className={cn("min-w-0 flex-1", stacked && "max-sm:basis-full")}>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span
+                className={cn(
+                  "min-w-0 break-words",
+                  type.rowLabel,
+                  destructive ? "text-destructive" : action ? "text-link" : "text-foreground",
+                  (disabled || muted) && "text-muted-foreground",
+                )}
+              >
+                {label}
+                {info && <InfoTip label={labelText}>{info}</InfoTip>}
+              </span>
+              {badges}
+            </span>
+            {detail && (
+              <span className={cn("mt-0.5 block [overflow-wrap:anywhere]", type.secondary)}>
+                {detail}
+              </span>
+            )}
+          </span>
+          {hasValue && (
             <span
               className={cn(
-                "min-w-0 break-words",
+                "min-w-0 shrink-0 text-right",
                 type.rowLabel,
-                destructive ? "text-destructive" : action ? "text-link" : "text-foreground",
-                (disabled || muted) && "text-muted-foreground",
+                toneClass[tone],
+                mono && "font-mono text-[13px]",
+                stacked
+                  ? "max-sm:basis-full max-sm:text-left max-sm:[overflow-wrap:anywhere] sm:max-w-[55%] sm:truncate"
+                  : "max-w-[55%] truncate",
               )}
             >
-              {label}
-              {info && <InfoTip label={labelText}>{info}</InfoTip>}
-            </span>
-            {badges}
-          </span>
-          {detail && (
-            <span className={cn("mt-0.5 block [overflow-wrap:anywhere]", type.secondary)}>
-              {detail}
+              {value}
             </span>
           )}
         </span>
-        {hasValue && (
-          <span
-            className={cn(
-              "min-w-0 shrink-0 text-right",
-              type.rowLabel,
-              toneClass[tone],
-              mono && "font-mono text-[13px]",
-              stacked
-                ? "max-sm:basis-full max-sm:text-left max-sm:[overflow-wrap:anywhere] sm:max-w-[55%] sm:truncate"
-                : "max-w-[55%] truncate",
-            )}
-          >
-            {value}
-          </span>
-        )}
         {busy && (
           <Loader2
             className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"

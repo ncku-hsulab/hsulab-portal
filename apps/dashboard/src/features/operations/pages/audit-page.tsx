@@ -13,7 +13,7 @@ import { VIRTUAL_FROM, type VirtualListHandle } from "@/components/virtual-list"
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useListQuery } from "@/hooks/use-list-query";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useScrollMemory } from "@/hooks/use-scroll-memory";
+import { useRowSizes } from "@/hooks/use-row-sizes";
 import {
   auditActionGroups,
   auditActionLabel,
@@ -57,7 +57,7 @@ export function AuditPage() {
   const [openedAt] = useState(Date.now);
   const filters = auditFiltersFor(query, openedAt);
   const list = useCursorList(auditQueryList(filters), { retainPrevious: true });
-  const memory = useScrollMemory(`audit:${JSON.stringify(filters)}`, list.status === "ready");
+  const memory = useRowSizes(`audit:${JSON.stringify(filters)}`);
   const rows = list.items;
   const narrowed = isAuditNarrowed(query);
   // Phones read events as stacked rows; the table needs the width.

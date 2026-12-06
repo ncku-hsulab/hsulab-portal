@@ -22,6 +22,7 @@ export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: 
       <AppLink
         href={parent.href}
         onNavigate={parent.onNavigate}
+        back
         className="group -ml-1 inline-flex min-h-9 items-center gap-0.5 rounded-full pr-2 text-muted-foreground hover:text-foreground sm:hidden"
       >
         <ChevronLeft
@@ -44,6 +45,7 @@ export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: 
                   <AppLink
                     href={item.href}
                     onNavigate={item.onNavigate}
+                    back
                     className="truncate rounded text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                   >
                     {item.label}

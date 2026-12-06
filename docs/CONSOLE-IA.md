@@ -24,7 +24,7 @@ Updated 2026-12-02 (user feedback from an iPhone): the home page is the app list
 
 ## 2. Navigation hierarchy (sidebar)
 
-Sidebar entries are grouped by product. A product with sub-pages expands in place: one level of children shows under the active product. Phones keep the bottom tab bar: 應用 · 信箱 · Connect (only while Connect answers) · 安全 · 更多 in 我的工作區.
+Sidebar entries are grouped by product. A product with sub-pages expands in place: one level of children shows under the active product. Phones keep the bottom tab bar: by default 個人 · 應用 · 信箱 · Connect · 更多 in 我的工作區, and each person may choose the four (UI-PATTERNS.md §2a).
 
 **我的工作區**
 - 應用 `/` — the launcher is the home page (in both sidebars; `/apps` redirects here), see §5

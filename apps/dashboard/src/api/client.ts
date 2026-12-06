@@ -9,6 +9,8 @@ import {
   parseAudit,
   parseIdentities,
   parseMe,
+  parseFullMe,
+  parseTabBar,
   parseMfaStatus,
   parseRecoveryCodes,
   parseTotpSetup,
@@ -37,6 +39,8 @@ import {
   type Application,
   type LinkedIdentity,
   type Me,
+  type TabBar,
+  type TabBarUpdate,
   type MfaStatus,
   type TotpSetup,
   type UserSecurity,
@@ -305,7 +309,12 @@ export async function getWebsiteApiBase(signal?: AbortSignal): Promise<string | 
 }
 
 export async function getMe(signal?: AbortSignal): Promise<Me> {
-  return parseMe(await request("/me", { signal }));
+  return parseFullMe(await request("/me", { signal }));
+}
+
+/** The four phone tabs before 更多 in one context; an empty list restores the default. */
+export async function saveTabBar(update: TabBarUpdate): Promise<TabBar> {
+  return parseTabBar(await request("/me/tab-bar", jsonBody("PUT", update)));
 }
 
 export async function changeUsername(

@@ -50,6 +50,7 @@ import { registerSignInRequestRoutes } from "./features/auth/device-approval/req
 import { createPushSender, type PushSender } from "./features/notifications/web-push.ts";
 import { registerDestinationRoutes } from "./features/auth/destination.ts";
 import { registerDirectoryRoutes } from "./features/directory/routes.ts";
+import { registerTabBarRoutes } from "./features/tab-bar/routes.ts";
 import { registerClientDiagnostics } from "./features/client-diagnostics/routes.ts";
 import { registerInventoryRoutes } from "./features/inventory/routes.ts";
 import { registerGateway } from "./features/gateway/gateway.ts";
@@ -286,6 +287,7 @@ export function createApp({
   registerAppDeletionRoutes(context);
   registerRouteSsoRoutes(context);
   registerDirectoryRoutes(context);
+  registerTabBarRoutes(context);
   registerAdminUserRoutes(context);
   registerAutomationRoutes(context);
   registerAdminSecurityRoutes(context);

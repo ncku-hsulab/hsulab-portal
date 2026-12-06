@@ -15,7 +15,7 @@ import { ViewTransition } from "@/components/view-transition";
 import { VirtualList } from "@/components/virtual-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useListQuery } from "@/hooks/use-list-query";
-import { useScrollMemory } from "@/hooks/use-scroll-memory";
+import { useRowSizes } from "@/hooks/use-row-sizes";
 import { queryClient } from "@/lib/query-client";
 import { roleChoices, roleText } from "@/lib/roles";
 import { Segmented, segmentedPanelId, segmentedTabId } from "@/components/segmented";
@@ -150,7 +150,7 @@ function UserList({ go }: { go: (view: View) => void }) {
   }, [typed]);
   useEffect(() => setText(query.q), [query.q]);
   const list = useCursorList(userList(query), { retainPrevious: true });
-  const memory = useScrollMemory(`users:${JSON.stringify(query)}`, list.status === "ready");
+  const memory = useRowSizes(`users:${JSON.stringify(query)}`);
   const users = list.items;
   const total = list.pages?.[0]?.total;
   const narrowed = isUserQueryNarrowed(query);

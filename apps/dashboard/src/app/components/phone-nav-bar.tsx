@@ -5,6 +5,7 @@ import { InfoTip } from "@/components/info-tip";
 import { setNavActionsSlot, type NavInfo } from "@/components/nav-bar-state";
 import { type } from "@/components/tokens";
 import { AppLink } from "@/lib/navigate";
+import { useNavigationMotion } from "@/lib/navigation/history";
 import { cn } from "@/lib/utils";
 
 /** What the back link says when the parent's name does not fit (iOS: “Back”). */
@@ -52,6 +53,7 @@ export function PhoneNavBar({
   className?: string;
 } & Omit<React.ComponentProps<"header">, "title" | "children">) {
   const bar = useRef<HTMLElement>(null);
+  const navigation = useNavigationMotion();
   const titleText = useRef<HTMLSpanElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
@@ -139,7 +141,12 @@ export function PhoneNavBar({
             href={back.href}
             onNavigate={back.onNavigate ?? onBack}
             aria-label={`返回${back.label}`}
-            className="-ml-2 flex h-10 min-w-0 shrink-0 items-center gap-0.5 rounded-full pr-2 pl-1 text-[17px] whitespace-nowrap text-primary hover:bg-accent motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2"
+            className={cn(
+              "-ml-2 flex h-10 min-w-0 shrink-0 items-center gap-0.5 rounded-full pr-2 pl-1 text-[17px] whitespace-nowrap text-primary hover:bg-accent",
+              // The system already moved it during a swipe back: no second entrance.
+              navigation.animate &&
+                "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2",
+            )}
           >
             <ChevronLeft className="size-6 shrink-0" strokeWidth={2.25} aria-hidden />
             <span>{candidates[chosen] ?? BACK_FALLBACK}</span>

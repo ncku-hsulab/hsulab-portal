@@ -77,6 +77,8 @@ export function Bleed({ className }: { className?: string }) {
       ref={self}
       aria-hidden
       data-bleed=""
+      // The scroll indicator runs below (or above) the bar (scroll-indicator.tsx).
+      data-scroll-inset=""
       className={cn(
         "pointer-events-none absolute inset-y-0 -z-10 bg-background/90 backdrop-blur-xl backdrop-saturate-150",
         // Until measured (and without a scroll area): the bar's own width.

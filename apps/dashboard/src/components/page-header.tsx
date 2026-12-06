@@ -21,6 +21,7 @@ import {
   setNavBarCollapsed,
   useNavBarState,
 } from "./nav-bar-state";
+import { parentOf } from "@/lib/navigation/parent";
 import { sectionSurface } from "./list";
 import { headerGap, type } from "./tokens";
 
@@ -89,8 +90,7 @@ export function PageHeader({
   const plain = navTitle ?? (typeof title === "string" ? title : undefined);
   // A product's own page (我的工作區 › 帳號安全) has no back link; deeper pages do.
   const section = useContext(SectionCrumbs);
-  const trail = section ?? breadcrumbs;
-  const back = trail && trail.length >= 3 ? trail.at(-2) : undefined;
+  const back = parentOf(section ?? breadcrumbs);
   const heading = useRef<HTMLHeadingElement>(null);
   const actionSlot = useRef<HTMLDivElement>(null);
   const noticeSlot = useRef<HTMLDivElement>(null);

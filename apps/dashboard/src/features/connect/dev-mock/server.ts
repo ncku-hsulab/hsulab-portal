@@ -65,6 +65,11 @@ const me = {
   // MOCK_ROLES=member: a member without the console (switcher hidden, /admin/* redirected or refused).
   roles: process.env.MOCK_ROLES === "member" ? ["member"] : ["member", "admin"],
 };
+/** GET /me's tab bar (MOCK_TABS=a,b,c,d starts with a workspace choice). */
+const tabBar: { workspace: string[]; console: string[] } = {
+  workspace: process.env.MOCK_TABS?.split(",") ?? [],
+  console: [],
+};
 const people = {
   wang: { id: "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60", username: "xiaoming", name: "王小明" },
   li: { id: "9c3d7e10-6b2a-4d8f-a4c1-2e3f4a5b6c70", username: "li", name: "李老師" },
@@ -1290,7 +1295,19 @@ createServer(async (req, res) => {
     return;
   }
   if (path === "/me" && asGuest) return send(res, 401, { error: "unauthorized" });
-  if (path === "/me") return send(res, 200, me);
+  if (path === "/me") return send(res, 200, { ...me, tabBar });
+  // The phone tab bar's choice (the real API validates the IDs; here, only the shape).
+  if (path === "/me/tab-bar" && req.method === "PUT") {
+    const input = await body(req);
+    const tabs = Array.isArray(input.tabs) ? input.tabs.map(String) : [];
+    if (
+      (input.context !== "workspace" && input.context !== "console") ||
+      ![0, 4].includes(tabs.length)
+    )
+      return send(res, 400, { error: "invalid_request" });
+    tabBar[input.context] = tabs;
+    return send(res, 200, tabBar);
+  }
   if (path === "/me/connect-token" && req.method === "POST")
     return send(res, 200, {
       access_token: token(),

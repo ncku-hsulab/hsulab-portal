@@ -6,10 +6,11 @@ import {
   pagesOf,
   productOf,
   switchTarget,
-  tabBarPaths,
+  tabHolds,
   trailFor,
 } from "../src/app/navigation";
 import { searchPalette, type PaletteItem } from "../src/app/palette";
+import { moveItem, tabBarUpdate, tabNodes } from "../src/app/tab-bar";
 import {
   canOpenRoute,
   canUseServices,
@@ -115,15 +116,55 @@ describe("routes and redirects", () => {
     expect(all("console", admin)).toContain("/");
   });
 
-  test("phone tab bar: 應用 · 信箱 · Connect · 安全, Connect only while it answers", () => {
-    const bar = (connect: "up" | "down") => {
-      const paths = navTree("workspace", { roles: member, connect }).flatMap((group) =>
-        group.items.map((item) => item.path),
-      );
-      return tabBarPaths.workspace.filter((path) => paths.includes(path));
+  test("phone tab bar: 個人 · 應用 · 信箱 · Connect by default, filled when one is missing", () => {
+    const bar = (connect: "up" | "down", chosen?: string[], roles = member) => {
+      const nodes = navTree("workspace", { roles, connect }).flatMap((group) => group.items);
+      return tabNodes("workspace", chosen, nodes).map((node) => node.path);
     };
-    expect(bar("up")).toEqual(["/", "/mailbox", "/connect", "/security"]);
-    expect(bar("down")).toEqual(["/", "/mailbox", "/security"]);
+    expect(bar("up")).toEqual(["/account", "/", "/mailbox", "/connect"]);
+    // Connect not answering: the next page in the default order takes its place.
+    expect(bar("down")).toEqual(["/account", "/", "/mailbox", "/announcements"]);
+    // The person's own order wins; a page that cannot show is replaced, never left empty.
+    expect(bar("up", ["/docs", "/connect", "/", "/status"])).toEqual([
+      "/docs",
+      "/connect",
+      "/",
+      "/status",
+    ]);
+    expect(bar("down", ["/docs", "/connect", "/", "/status"])).toEqual([
+      "/docs",
+      "/",
+      "/status",
+      "/account",
+    ]);
+    // 帳號安全 is part of 個人, never a tab of its own, even if asked for.
+    expect(bar("up", ["/security", "/docs", "/", "/status"])).not.toContain("/security");
+    // The console's default.
+    const console = navTree("console", { roles: admin, connect: "up" }).flatMap((g) => g.items);
+    expect(tabNodes("console", [], console).map((node) => node.path)).toEqual([
+      "/admin",
+      "/admin/users",
+      "/admin/apps",
+      "/admin/connect",
+    ]);
+  });
+
+  test("個人 stays selected on 帳號安全's pages", () => {
+    const nodes = navTree("workspace", { roles: member, connect: "up" }).flatMap((g) => g.items);
+    const personal = nodes.find((node) => node.path === "/account")!;
+    expect(tabHolds(personal, "/security/passkeys")).toBe(true);
+    expect(tabHolds(personal, "/account/nas")).toBe(true);
+    expect(tabHolds(personal, "/cli")).toBe(false);
+  });
+
+  test("tab bar edits: moves, and the request keeps only the context's tab IDs, in order", () => {
+    expect(moveItem(["a", "b", "c", "d"], 3, 0)).toEqual(["d", "a", "b", "c"]);
+    expect(moveItem(["a", "b"], 0, 5)).toEqual(["a", "b"]);
+    expect(tabBarUpdate("workspace", ["/docs", "/admin", "/", "/account"])).toEqual({
+      context: "workspace",
+      tabs: ["/docs", "/", "/account"],
+    });
+    expect(tabBarUpdate("console", [])).toEqual({ context: "console", tabs: [] });
   });
 
   test("Connect's old 全部 tab moves to the console (members: their own machines)", () => {

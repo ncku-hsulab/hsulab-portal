@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { m, useReducedMotion, type Variants } from "motion/react";
 import { useState, type ReactNode } from "react";
+import { useNavigationMotion } from "@/lib/navigation/history";
 import { pageWidth, type PageWidth } from "./tokens";
 
 const variants: Variants = {
@@ -15,6 +16,10 @@ const fixedVariants: Variants = {
 
 /**
  * Portal's hierarchy: forward from the right, back from the left, siblings rise.
+ *
+ * Whether a change of view animates at all is the navigation module's call (lib/navigation):
+ * a page the browser brought back by itself (the iOS edge swipe, the back/forward buttons) is
+ * shown still, where it was; only the app's own navigation and its own back animate.
  *
  * Only the new view animates; the old one is removed at once. Keeping the old view for an exit
  * animation (AnimatePresence) blanked the screen on phones (2026-12-02): tapping again while a
@@ -39,10 +44,22 @@ export function ViewTransition({
   className?: string;
 }) {
   const reduced = useReducedMotion();
-  const [entry, setEntry] = useState({ key: viewKey, depth, direction: 0 });
+  const navigation = useNavigationMotion();
+  const [entry, setEntry] = useState(() => ({
+    key: viewKey,
+    depth,
+    direction: 0,
+    still: !navigation.animate,
+  }));
   if (entry.key !== viewKey) {
-    setEntry({ key: viewKey, depth, direction: Math.sign(depth - entry.depth) });
+    setEntry({
+      key: viewKey,
+      depth,
+      direction: Math.sign(depth - entry.depth),
+      still: !navigation.animate,
+    });
   }
+  const still = reduced || entry.still;
   // No clipping here: pages may bleed into the shell's padding (full-width readers, save
   // bars). The shell's scroll area hides the sideways overflow of the slide instead.
   return (
@@ -50,10 +67,10 @@ export function ViewTransition({
       <m.div
         key={viewKey}
         custom={entry.direction}
-        variants={reduced ? undefined : viewportFixed ? fixedVariants : variants}
-        initial={reduced ? false : "enter"}
+        variants={still ? undefined : viewportFixed ? fixedVariants : variants}
+        initial={still ? false : "enter"}
         animate="center"
-        transition={{ duration: reduced ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: still ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }}
         // Narrow pages sit in the middle of the shell, not against its left.
         className={cn("mx-auto w-full", width && pageWidth[width], className)}
         data-view-key={viewKey}

@@ -7,11 +7,12 @@ import {
   SquareTerminal,
   UserRound,
 } from "lucide-react";
-import { useState, type ReactNode, type SyntheticEvent } from "react";
+import { useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { pageInfo, useNavBarState } from "@/components/nav-bar-state";
+import { ScrollIndicator } from "@/components/scroll-indicator";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,13 +23,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { NotificationBell } from "@/features/notifications/notification-bell";
-import { AppLink } from "@/lib/navigate";
+import { AppLink, type Navigate } from "@/lib/navigate";
+import { parentOf } from "@/lib/navigation/parent";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import { useFocusLayoutState } from "../focus-layout";
 import {
   contextHome,
   contextLabel,
+  fallbackParent,
   navTree,
   type ConsoleContext,
   type NavGroup,
@@ -38,6 +41,8 @@ import { prepareRouteData } from "../route-data";
 import { canOpenRoute, routeOf, type RoutePath } from "../routes";
 import { BrandLockup } from "./brand-mark";
 import { ContextSwitcher } from "./context-switcher";
+import { tabBarUpdate, tabNodes } from "../tab-bar";
+import { useTabBar } from "../use-tab-bar";
 import { MobileTabBar, MoreSheet } from "./mobile-nav";
 import { PhoneNavBar } from "./phone-nav-bar";
 import { SidebarNav } from "./sidebar-nav";
@@ -134,13 +139,8 @@ function AccountMenu({
 
 /** A product's tab-bar name (「Connect」 for HsuLab Connect), for the phone's back link. */
 function shortLabel(groups: NavGroup[], href: string): string | undefined {
-  const nodes = groups.flatMap((group) => group.items);
-  const node = nodes.find((item) => item.path === href);
-  if (!node || node.short === node.label) return undefined;
-  // 我的應用's 「應用」 would read as the launcher: keep the full name then.
-  return nodes.some((other) => other !== node && other.label === node.short)
-    ? undefined
-    : node.short;
+  const node = groups.flatMap((group) => group.items).find((item) => item.path === href);
+  return node && node.short !== node.label ? node.short : undefined;
 }
 
 /** ⌘K on Macs, Ctrl K elsewhere. */
@@ -174,7 +174,7 @@ export function AppShell({
   context: ConsoleContext;
   /** The shell-level breadcrumbs of the page; phones show its parent in the top bar. */
   trail: Crumb[];
-  navigate: (href: string) => void;
+  navigate: Navigate;
   onSwitchContext: (to: ConsoleContext) => void;
   onOpenPalette: () => void;
   onSignOut: () => void;
@@ -192,9 +192,16 @@ export function AppShell({
   // A confirmation or binding step (ceremony) fills the screen: no bars, no sidebar.
   const [focus, withFocus] = useFocusLayoutState();
   const bar = useNavBarState();
-  // The page header's parent, or (pages without one) the shell's trail.
-  const back: Crumb | undefined = bar.back ?? (trail.length >= 3 ? trail.at(-2) : undefined);
+  // The page header's parent, else the shell's trail, else the navigation's (UI-PATTERNS §5a).
+  const back: Crumb | undefined =
+    bar.back ?? parentOf(trail) ?? fallbackParent(groups, route, pathname);
   const [moreOpen, setMoreOpen] = useState(false);
+  const scrollArea = useRef<HTMLDivElement>(null);
+  const [editingTabs, setEditingTabs] = useState(false);
+  const tabBar = useTabBar(me.tabBar);
+  const nodes = groups.flatMap((group) => group.items);
+  const tabs = tabNodes(context, tabBar.bar[context], nodes);
+  const defaultTabs = tabNodes(context, undefined, nodes);
   const inConsole = context === "console";
   const warmLink = (event: SyntheticEvent) => {
     if (!(event.target instanceof Element)) return;
@@ -296,7 +303,7 @@ export function AppShell({
           className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden"
           back={back}
           shortLabel={back ? shortLabel(groups, back.href) : undefined}
-          onBack={() => back && navigate(back.href)}
+          onBack={() => back && navigate(back.href, { back: true })}
           title={bar.title}
           collapsed={bar.collapsed}
           pinned={bar.pinned}
@@ -330,39 +337,52 @@ export function AppShell({
             </>
           }
         />
-        {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. */}
-        <div
-          id={SCROLL_ROOT_ID}
-          // --sticky-top: where sticky tab rows and filter bars pin (under the wide-screen
-          // compact title bar; phones and tablets have the shell's own bar outside this area).
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable] [--sticky-top:0px] lg:[--sticky-top:3rem]"
-        >
-          <main
-            id="main-content"
-            tabIndex={-1}
-            className="mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
+        {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. Its
+            indicator runs between the bars pinned in it, never under them. */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={scrollArea}
+            id={SCROLL_ROOT_ID}
+            // --sticky-top: where sticky tab rows and filter bars pin (under the wide-screen
+            // compact title bar; phones and tablets have the shell's own bar outside this area).
+            className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] [--sticky-top:0px] lg:[--sticky-top:3rem]"
           >
-            {children}
-          </main>
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
+            >
+              {children}
+            </main>
+          </div>
+          <ScrollIndicator target={scrollArea} />
         </div>
       </div>
 
       <MobileTabBar
         hidden={focus}
-        context={context}
-        groups={groups}
+        tabs={tabs}
+        others={nodes.filter((node) => !tabs.includes(node))}
         route={route}
         onNavigate={navigate}
         onMore={() => setMoreOpen(true)}
+        onEdit={() => {
+          setEditingTabs(true);
+          setMoreOpen(true);
+        }}
         badges={badges}
       />
       <MoreSheet
         open={moreOpen}
         onOpenChange={setMoreOpen}
+        editing={editingTabs}
+        onEditingChange={setEditingTabs}
         context={context}
         isAdmin={isAdmin}
         groups={groups}
-        route={route}
+        tabs={tabs}
+        defaultTabs={defaultTabs}
+        onSaveTabs={(paths) => void tabBar.save(tabBarUpdate(context, paths))}
         onNavigate={navigate}
         onSwitch={onSwitchContext}
         onSearch={onOpenPalette}

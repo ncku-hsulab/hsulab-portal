@@ -81,6 +81,17 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
 
 **Sticky bars bleed (2026-12-04).** The desktop compact title bar, a list's toolbar and a section's tab row keep their contents on the page's column, but their backdrop (translucent, blurred) and hairline span the whole area they pin in: the content area from the sidebar edge to the window edge, or a split view's own pane (`data-bleed-area`). They draw it with `Bleed` (`components/bleed.tsx`); pages never style a sticky bar's background themselves. The compact bar's refresh spinner sits after the title, outside its box, so the centred title never moves.
 
+### 2a. Phone tab bar (2026-12-06)
+
+Below 1024 px the shell's bottom bar has four tabs, then 「更多」 (`app/tab-bar.ts`, `app/components/mobile-nav.tsx`).
+
+- **Default order**, by priority: 我的工作區 個人 · 應用 · 信箱 · Connect; 管理主控台 總覽 · 成員 · 目錄 · Connect. A page the person cannot open (Connect not answering) is replaced by the next one in `tabPriority`, so the bar always has four.
+- **個人** (`/account`) also stands for 帳號安全 (`tabHolds`): the tab stays selected on `/security/**`, and the 個人 list on phones has a 帳號安全 row. 帳號安全 is never a tab of its own.
+- **Each person chooses the four**, per context: 「更多」 › 編輯, or hold 「更多」. Edit mode is iOS Control Center style: the tabs with ⊖ and a ≡ handle (drag, or ↑ ↓ on the focused handle, announced), the other pages with ⊕, and 回復預設順序. 完成 saves; fewer than four fill up from the default order.
+- **Stored on the account** (`User.workspaceTabs`, `consoleTabs`), written by `PUT /api/v1/me/tab-bar`, which accepts only the tab IDs in the contract (four different ones, or none for the default; the console's only for administrators). `GET /api/v1/me` carries `tabBar`, and the dashboard renders nothing but the sign-in check until `/me` answers (after a sign-in it reads `/me` once more), so the bar is the person's own from its first frame: no default that then jumps, and no local copy to reconcile.
+- Anything held for a long press is a button, never a link (iOS would open its link preview), with `select-none` and `-webkit-touch-callout: none`, and is timed with pointer events.
+- 「更多」 is a sheet of inset groups (the sidebar's groups, without the pages already in the bar), any number of rows reads evenly. It never repeats a grid.
+
 ## 3. Lists, sections and rows
 
 `components/list.tsx`:
@@ -97,6 +108,7 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
 
 - `Section`: `caption`, `info` (ⓘ after the caption; only with a caption), `action`, `footer` (one line), `label` (accessible name without a caption), `inset` (always rounded: sheets and dialogs). One surface (`bg-card`, `group-surface`), inset and rounded at every width like iOS 26 Settings: 16 px from the screen edge on phones, a large continuous corner (`corner-shape: squircle` where supported, a plain radius elsewhere), no border; hairlines run between rows. The page background is the grouped background: groups are separated by spacing only, never by bands. Captions and footnotes start at the rows' text (`px-4`). An element that cannot be a Section (a virtual list) uses `sectionSurface`. `List` optionally wraps a page of sections.
 - Every row is ≥ 44 px (48 px on touch), takes `info` for its ⓘ, and adapts on its own:
+  - The trailing controls and the chevron never wrap: they stay at the row's end, centred on the row. A long text value (`stack`) moves under the label on phones; otherwise the value truncates (2026-12-06).
   - `NavigationRow`: opens a page. `icon` or `leading`, `title`, `badges` (chips after the title), `subtitle`, `value`, chevron. Lists of things (apps, routes, tokens, mailboxes) are NavigationRows in a Section, never loose on the background.
   - `ProfileRow`: a person or account: `avatar`, `name`, `badges`, `subtitle`, link or `trailing` `RowButton`.
   - `ValueRow`: label · value to read. A long text value goes under the label on phones (`stack`); `mono` for addresses.
@@ -108,6 +120,13 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
   - `RowButton`: a text button at a row's end (「登出」). `Row` is the shared base; prefer the named variants.
 - `inset` is deprecated: every `Section` is inset now (2026-12-07). Remove it from callers.
 - `DrillList` (`components/drill-list.tsx`): rows that each open a nested page.
+- `SwipeRow` (`components/swipe-row.tsx`, 2026-12-06): a row that can be deleted, the iOS Mail way; wrap a `NavigationRow as="div"`. Built on Motion's drag (`drag="x"`, `dragDirectionLock`, started only by a touch through `useDragControls`), the row's `x` a motion value, so a drag only changes a transform.
+  - Touch: the row follows the finger 1:1 and stays opaque (its tints are mixed into `--card`, never translucent). The actions ride on its trailing edge, so 刪除 grows with the drag. Past closed a rubber band. On release `settle()` decides by distance and speed: past 60 % of the row (or flung hard past the buttons) 刪除 runs, with a tick (`navigator.vibrate` where there is one) and a pulse at the point it arms; else it springs open (88 px a button) or closed. The axis locks on the first move and the row is `touch-action: pan-y`, so vertical scrolling is never taken.
+  - One row open at a time; a tap anywhere else or 編輯 closes it; a tap on an open row only closes it.
+  - Deleting slides the row out, closes its height, then calls `onDelete` (the list hides it and offers 復原; deletion is never blocked). A list that keeps the row gets it back.
+  - Mouse and keyboard: a trash button after the value on hover or focus (「刪除」 tooltip); on touch screens it stays for screen readers and shows when focused.
+  - `actions`: more buttons beside 刪除 (left of it); a full swipe lets 刪除 cover them.
+  - Reduced motion: the row still follows the finger (the person moves it), but settles, opens and deletes without animation.
 - `ColumnsRow` / `ColumnsHeader`: on wide pages, a log whose entries share fields (a machine's 活動) reads as columns from `md` up, with the header in the sticky bar; phones keep the two-line row from `label`/`detail`/`value`.
 - `DataState` shows a loading section of placeholder rows, or the error with 再試一次. `EmptyState`: one line, `info`, at most one action.
 
@@ -172,12 +191,36 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
   - `ListToolbar` (search, 篩選, active filter chips, scopes);
   - long-list section captions, when useful.
 - A sticky element must be a direct child of the page container, or it stops at its parent's end.
-- Scroll containers use `overscroll-behavior: contain`. The scroll root reserves its scrollbar gutter, so the layout never jumps.
+- Scroll containers use `overscroll-behavior: contain`.
+- **Scroll indicator (2026-12-06).** `#app-scroll` and every `Pane` body hide the native scrollbar and draw `ScrollIndicator` (`components/scroll-indicator.tsx`) instead, like iOS's scroll indicator insets: it runs only between the bars pinned at the top and bottom edges, never under them, while content still passes under a translucent bar. A pinned bar is anything marked `data-scroll-inset`; every `Bleed` backdrop is, so a new sticky bar with `Bleed` needs nothing more. A sticky bar without `Bleed` (a save bar, a pane's reader bar) adds the attribute. A bar set aside with `inert` (the desktop compact title before it shows) does not count.
+  - Classic scrollbars (Windows, Linux, macOS "always show"): always shown, the thumb drags, a click beside it pages. Overlay scrollbars (macOS, iOS, Android): shown while scrolling or hovered, then fades. Touch never grabs it. No layout gutter either way.
+  - Tests: `test/scroll-indicator.browser.test.ts`.
 - Sideways rails (filter chips) use the `rail` utility (`styles/globals.css`):
   - `overflow-x: auto` and `overflow-y: hidden`;
   - `touch-action: pan-x` and `overscroll-behavior-x: contain`;
   - no scrollbar and no stray height.
 - Views only enter (`components/view-transition.tsx`). A leaving copy is never kept: rapid taps once left a blank screen (`test/view-transition.browser.test.ts`).
+
+## 5a. Navigation: history, transitions, scroll (2026-12-06)
+
+One module, `src/lib/navigation/`, owns the History API, whether a change of page animates, and scroll positions. Pages never call `history.pushState`, `history.back` or restore a scroll position themselves: the app's `navigate`, `useNestedPages` and `SectionLayout` go through it (`pushUrl`, `replaceUrl`, `appBack`). `installNavigation()` runs first in `main.tsx`.
+
+- Every entry carries a key and its index in the session (`history.state.hsulabNav`), and the module keeps each entry's URL (sessionStorage), so it knows a back from a forward and what the previous page was.
+- **What animates.** A push or replace (a tap, a link) animates as before. A traverse animates only when the app started it: the nav bar's ‹, a breadcrumb, a section's up (`navigate(href, { back: true })` pops when the previous entry is that page, else opens it). Any other traverse is the browser's or the system's: the iOS edge swipe (Safari and the home-screen app), Android's back gesture, the browser's back/forward buttons. The system has already shown its own transition, so the page appears still, where it was. `PopStateEvent.hasUAVisualTransition` (Safari 18, Chrome 118, Firefox 149) is a second veto, never required: no documentation says an iOS home-screen app sets it on a swipe.
+- `ViewTransition` and the phone bar's back link read `useNavigationMotion()`; reduced motion is always still.
+- **The phone's back link** (2026-12-06) comes from one rule, never per page: the page header's breadcrumbs (or the section's), else the shell's trail, name the parent, the crumb before the page (`lib/navigation/parent.ts` `parentOf`); a context's home (我的工作區, 管理主控台) is never a parent. Without one, `fallbackParent` (`app/navigation.ts`) goes from a section a tab stands for to that tab (帳號安全 → 個人, `tabHolds`), and from a page below its route (an item, even one that failed to load) to the route. Tests: `test/phone-back.test.ts`.
+- **Scroll memory.** `history.scrollRestoration = "manual"`. Positions are kept per entry for the shell's `#app-scroll` and every inner scroller marked `data-scroll-memory="<name>"` (each `Pane`'s body, by its label). A push starts at the top; a traverse puts each scroller back and holds the position on every frame until the page can show it and has stopped growing (a lazy chunk, rows that arrive after back), up to 3 s; any touch, wheel or key ends that. Positions survive a reload (sessionStorage).
+- Long virtual lists also keep their measured row sizes per entry (`useRowSizes`), so they are as tall as before at once.
+- Tests: `test/navigation-history.browser.test.ts` (browser back still and restored, the app's back animated, late content, forward).
+
+## 5b. Native feel: selection, long press, taps (2026-12-06)
+
+`styles/globals.css`, once for the whole app; pages add nothing but `data-selectable` where it is needed.
+
+- **Selection.** Interface text is not selectable (`user-select: none` on `body`): labels, titles, rows and buttons behave like an app's. Selectable by default: `input`, `textarea`, `contenteditable` (the editor), `pre`, `code`, `kbd`, `samp`, anything `font-mono` (IDs, commands, addresses, keys, a token shown once: `CopyRow` and `CopyId` are mono), and `article` (說明 topics, an announcement). Other reading content opts in with `data-selectable` (a notification's message, a plain-text mail). Copy buttons keep working either way.
+- **Long press on touch screens.** `@media (hover: none) and (pointer: coarse)`: links and buttons get `-webkit-touch-callout: none`, so holding one never opens iOS's link preview or callout; the app's own long presses (編輯分頁列 on 更多, the tab bar editor's handle) and swipe rows still work. Mice and trackpads keep the context menu, middle-click and ⌘/Ctrl-click.
+- **Every navigation is a real `<a href>`** (`AppLink`, rows with `href`, a `SwipeRow`'s row), so a new tab works everywhere on desktop; `AppLink` leaves modified and middle clicks to the browser. Buttons are for actions (新增, a sheet), not for going to a page.
+- **Taps.** No grey tap highlight (`-webkit-tap-highlight-color: transparent`); pressed states come from `:active` instead (rows tint, `Button` dims to 75 %, tab bar items to 60 %).
 
 ## 6. Copy
 

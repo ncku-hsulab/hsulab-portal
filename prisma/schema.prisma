@@ -124,6 +124,10 @@ model User {
   connectChainCreatedAt DateTime?
   /// 用其他裝置核准登入: sign-in may ask this person's recent devices instead of mailing a code.
   deviceApprovalSignIn  Boolean                  @default(true)
+  /// The phone tab bar's four entries before 更多 (route paths, see features/tab-bar), per
+  /// context. Empty: the default order.
+  workspaceTabs         String[]                 @default([])
+  consoleTabs           String[]                 @default([])
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
   roles                 UserRole[]
