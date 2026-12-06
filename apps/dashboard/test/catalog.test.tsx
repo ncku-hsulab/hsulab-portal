@@ -292,17 +292,30 @@ test("an entry's tabs follow its kind and context", () => {
   expect(tabsOf(nas, true)).toEqual(["overview", "sso", "access", "activity", "settings"]);
 });
 
-test("新增 shows the three kinds, what each protects, and why a route cannot be added yet", () => {
-  const markup = (blocked: string | null) =>
-    renderToStaticMarkup(<NewItemChooser pick={() => {}} routeBlocked={blocked} />);
+test("新增 shows the three kinds, the picture of the chosen one, and why a route cannot be added yet", () => {
+  const markup = (blocked: string | null, via: "address" | "machine" = "address") =>
+    renderToStaticMarkup(
+      <NewItemChooser
+        kind="route"
+        setKind={() => {}}
+        via={via}
+        setVia={() => {}}
+        routeBlocked={blocked}
+        onNext={() => {}}
+      />,
+    );
   const open = markup(null);
-  expect(open).toContain('data-tour="app-new-type"');
   for (const name of ["書籤", "單一登入", "自架服務"]) expect(open).toContain(name);
-  // 自架服務 is chosen first: its 入口 and the protections it adds are on the stage.
-  for (const shield of ["單一登入", "角色", "外部人員", "路徑規則", "路由存取權杖"])
-    expect(open).toContain(`>${shield}</button>`);
+  // 自架服務 is chosen first: 直接連線 puts the service inside 實驗室內網 with the 入口.
+  expect(open).toContain('data-scene="route-address"');
+  expect(open).toContain("實驗室內網");
+  expect(open).toContain("服務要能從實驗室內網連到。");
   expect(open).toContain("入口強制");
-  expect(open).not.toContain("差在哪裡");
+  // Connect: the machine is outside, across 網際網路.
+  const machine = markup(null, "machine");
+  expect(machine).toContain('data-scene="route-machine"');
+  expect(machine).toContain("網際網路");
+  expect(machine).toContain('data-tour="app-new-via-machine"');
   const blocked = markup("伺服器尚未設定應用路由網域");
   expect(blocked).toContain("伺服器尚未設定應用路由網域");
   expect(blocked).toMatch(/<button[^>]*disabled=""[^>]*>下一步<\/button>/);

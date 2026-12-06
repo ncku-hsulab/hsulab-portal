@@ -1,6 +1,7 @@
 import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { m, useReducedMotion } from "motion/react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useFlowDialog } from "@/components/flow-dialog";
 import { isAssignedRole, type AdminApp, type DirectoryApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
 import { FieldRow, Section, ValueRow, insetControl } from "@/components/list";
@@ -88,6 +89,8 @@ export function NewAppView({
   isAdmin?: boolean;
 }) {
   const reduced = useReducedMotion();
+  // In 新增應用's dialog: its body scrolls, its footer holds the buttons, closing asks first.
+  const flow = useFlowDialog();
   const [type, setType] = useState<AppType>(kind === "sso" ? "OIDC" : "BOOKMARK");
   const [name, setName] = useState(forRoute?.name ?? "");
   const [slug, setSlug] = useState(forRoute?.slug ?? "");
@@ -135,8 +138,14 @@ export function NewAppView({
   const moveTo = (next: number) => {
     setDirection(next > step ? 1 : -1);
     setStep(next);
-    scrollContentTo(0);
+    if (flow) flow.scrollTop();
+    else scrollContentTo(0);
   };
+  const dirty = step > 0 || [name, slug, url, description].some((value) => value.trim() !== "");
+  useEffect(() => {
+    flow?.setDirty(dirty);
+    return () => flow?.setDirty(false);
+  }, [flow, dirty]);
   const blocked =
     (current.key === "basics" &&
       (!name.trim() || !/^[a-z][a-z0-9-]{2,63}$/.test(slug) || !category.trim() || !url.trim())) ||
@@ -356,8 +365,13 @@ export function NewAppView({
         disabled={blocked}
         error={error}
         secondary={{
-          label: step === 0 ? "取消" : "上一步",
-          onClick: () => (step === 0 ? back() : moveTo(step - 1)),
+          // In the dialog the first step goes back to what to add.
+          label: step === 0 && !flow ? "取消" : "上一步",
+          onClick: () => {
+            if (step > 0) moveTo(step - 1);
+            else if (flow) flow.leave(back);
+            else back();
+          },
         }}
       />
     </form>

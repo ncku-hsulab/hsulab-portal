@@ -15,6 +15,7 @@ import {
   type CreateApplicationInput,
 } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
+import { FlowDialog } from "@/components/flow-dialog";
 import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
@@ -38,6 +39,7 @@ import { DirectoryList } from "./directory-list";
 import { EntryScreen, type EntryNav, type RouteState } from "./entry-screen";
 import { kindOf, mergeCategories, ownedByViewer } from "./model";
 import { NewItemChooser, type RouteVia } from "./new-item";
+import type { NewKind } from "./views";
 import {
   catalogDepth,
   catalogPath,
@@ -122,6 +124,8 @@ export function CatalogPage({
   const [busy, setBusy] = useState(false);
   /** 自架服務's 連線 as picked in 新增應用 (null: the flow's own default). */
   const [via, setVia] = useState<RouteVia | null>(null);
+  /** The kind 新增應用 shows, kept while its steps go back and forth. */
+  const [chosen, setChosen] = useState<NewKind>("route");
   const [ssoBusy, setSsoBusy] = useState(false);
   const [createError, setCreateError] = useState("");
   const reauth = useReauth();
@@ -244,9 +248,39 @@ export function CatalogPage({
     (appsResource.status === "ready" && appsResource.refreshing) ||
     (routesResource.status === "ready" && routesResource.refreshing);
   const listLevel = view.name === "list";
+  // 新增應用 is a dialog over the list; its steps keep their URLs (/new, /new/<kind>).
+  const inFlow = view.name === "new" || view.name === "new-kind";
   const newRoute = hrefOf({ name: "new-kind", kind: "route" });
   const blocked = routeBlocked(routes);
   const openNetworks = () => navigate("/admin/system/networks");
+
+  /**
+   * The dialog's steps are history entries. Each remembers how many entries lie between it and
+   * the list it was opened from (`newFlow`), so closing goes back to that list instead of
+   * leaving the chooser behind the back button. Opened by a link (no count): the list replaces it.
+   */
+  const flowDepth = () => {
+    const depth: unknown = window.history.state?.newFlow;
+    return typeof depth === "number" ? depth : null;
+  };
+  const markFlow = (depth: number | null) => {
+    if (depth !== null)
+      window.history.replaceState({ ...window.history.state, newFlow: depth }, "");
+  };
+  const openNew = () => {
+    go({ name: "new" });
+    markFlow(1);
+  };
+  const openKind = (kind: NewKind) => {
+    const depth = flowDepth();
+    go({ name: "new-kind", kind });
+    markFlow(depth === null ? null : depth + 1);
+  };
+  const closeFlow = () => {
+    const depth = flowDepth();
+    if (depth !== null) window.history.go(-depth);
+    else replace({ name: "list" });
+  };
 
   const section = (children: ReactNode) => (
     <>
@@ -257,7 +291,7 @@ export function CatalogPage({
         info={descriptions[base]}
         refreshing={refreshing}
         actions={
-          <NavButton strong={false} tour="apps-new" onClick={() => go({ name: "new" })}>
+          <NavButton strong={false} tour="apps-new" onClick={openNew}>
             新增
           </NavButton>
         }
@@ -283,135 +317,26 @@ export function CatalogPage({
         rows={4}
       />
     );
-    content = listLevel ? (
-      section(state)
-    ) : (
-      <>
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs([])} title={title} />
-        {state}
-      </>
-    );
-  } else if (view.name === "list")
+    content =
+      listLevel || inFlow ? (
+        section(state)
+      ) : (
+        <>
+          <PageHeader phoneTitle="bar" breadcrumbs={crumbs([])} title={title} />
+          {state}
+        </>
+      );
+  } else if (view.name === "list" || inFlow)
     content = section(
       <DirectoryList
         apps={apps}
         viewer={viewer}
         hrefOf={(id) => hrefOf(entryView(id))}
         open={(id) => go(entryView(id))}
-        create={() => go({ name: "new" })}
+        create={openNew}
       />,
     );
-  else if (view.name === "new" || view.name === "new-kind") {
-    const categories = mergeCategories(
-      categoriesResource.status === "ready" ? categoriesResource.value : [],
-      apps,
-    );
-    const kind = view.name === "new-kind" ? view.kind : null;
-    const levels: Crumb[] = kind
-      ? [
-          {
-            label: "新增",
-            href: hrefOf({ name: "new" }),
-            onNavigate: () => back({ name: "new" }),
-          },
-          { label: newTitles[kind], href: "" },
-        ]
-      : [{ label: kind ? newTitles[kind] : "新增", href: "" }];
-    let body: ReactNode;
-    if (!kind)
-      body = (
-        <NewItemChooser
-          pick={(next, how) => {
-            setVia(how ?? null);
-            go({ name: "new-kind", kind: next });
-          }}
-          routeBlocked={blocked}
-          onCancel={() => back({ name: "list" })}
-        />
-      );
-    else if (kind === "route")
-      body = !routes ? (
-        <DataState
-          status={routesResource.status === "error" ? "error" : "loading"}
-          message={routesResource.status === "error" ? routesResource.message : undefined}
-          onRetry={reloadRoutes}
-        />
-      ) : blocked ? (
-        // Checked before the first step: a form that cannot succeed is not offered.
-        <EmptyState
-          icon={<Network />}
-          title="還不能新增自架服務"
-          info={blocked}
-          action={
-            viewer.isAdmin &&
-            routes.suffix && (
-              <Button className="rounded-full" onClick={openNetworks}>
-                <Network />
-                設定可轉送網段
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <NewRouteView
-          via={via}
-          data={routes}
-          categories={categories}
-          machineScope={viewer.isAdmin ? "all" : "mine"}
-          back={() => back({ name: "new" })}
-          onCreated={(created) => replace(entryView(created.applicationId))}
-          reload={reload}
-          directory={directory}
-          isAdmin={person.isAdmin}
-          viewer={{ id: person.id, username: person.username, isAdmin: viewer.isAdmin }}
-        />
-      );
-    else
-      body = (
-        <NewAppView
-          key={kind}
-          kind={kind}
-          categories={categories}
-          customClientId={viewer.isAdmin}
-          busy={busy}
-          error={createError}
-          back={() => back({ name: "new" })}
-          onSubmit={create}
-          apps={directory}
-          isAdmin={person.isAdmin}
-        />
-      );
-    content = (
-      <>
-        <PageHeader
-          phoneTitle="bar"
-          breadcrumbs={crumbs(levels)}
-          title={kind ? newTitles[kind] : "新增應用"}
-          info={
-            kind === "route" ? (
-              <>
-                用 名稱.apps.hsulab.net 開放你架的服務，可以要求先登入 HsuLab。建立後立即生效。{" "}
-                <DocLink topic="access-protection" variant="info" />
-              </>
-            ) : kind === "sso" ? (
-              <>
-                建立後是未啟用的草稿：填好服務端的設定再啟用。{" "}
-                <DocLink topic="sso-apps" variant="info" />
-              </>
-            ) : kind ? (
-              "建立後是未啟用的草稿：確認設定後再啟用。"
-            ) : (
-              <>
-                三種應用差在誰檢查登入。 <DocLink topic="app-kinds" variant="info" />
-              </>
-            )
-          }
-          actions={kind ? undefined : <AppKindsHelpButton compact />}
-        />
-        {body}
-      </>
-    );
-  } else if (!app)
+  else if (!app)
     content = (
       <>
         <PageHeader
@@ -509,11 +434,137 @@ export function CatalogPage({
     );
   }
 
-  // Tabs of one list or of one entry keep one key, so only a change of depth slides.
-  const viewKey = listLevel ? "list" : "id" in view ? `entry/${view.id}` : catalogPath(base, view);
+  let flow: ReactNode = null;
+  if (inFlow) {
+    const kind = view.name === "new-kind" ? view.kind : null;
+    const categories = mergeCategories(
+      categoriesResource.status === "ready" ? categoriesResource.value : [],
+      apps,
+    );
+    let body: ReactNode;
+    if (!kind)
+      body = (
+        <NewItemChooser
+          kind={chosen}
+          setKind={setChosen}
+          via={via ?? "address"}
+          setVia={setVia}
+          routeBlocked={blocked}
+          onNext={() => {
+            if (chosen !== "route") setVia(null);
+            else setVia(via ?? "address");
+            openKind(chosen);
+          }}
+        />
+      );
+    else if (!loaded || (kind === "route" && !routes))
+      body = (
+        <DataState
+          status={
+            appsResource.status === "error" || routesResource.status === "error"
+              ? "error"
+              : "loading"
+          }
+          message={
+            appsResource.status === "error"
+              ? appsResource.message
+              : routesResource.status === "error"
+                ? routesResource.message
+                : undefined
+          }
+          onRetry={reload}
+        />
+      );
+    else if (kind === "route" && routes)
+      body = blocked ? (
+        // Checked before the first step: a form that cannot succeed is not offered.
+        <EmptyState
+          icon={<Network />}
+          title="還不能新增自架服務"
+          info={blocked}
+          action={
+            viewer.isAdmin &&
+            routes.suffix && (
+              <Button className="rounded-full" onClick={openNetworks}>
+                <Network />
+                設定可轉送網段
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <NewRouteView
+          via={via}
+          data={routes}
+          categories={categories}
+          machineScope={viewer.isAdmin ? "all" : "mine"}
+          back={() => back({ name: "new" })}
+          onCreated={(created) => replace(entryView(created.applicationId))}
+          reload={reload}
+          directory={directory}
+          isAdmin={person.isAdmin}
+          viewer={{ id: person.id, username: person.username, isAdmin: viewer.isAdmin }}
+        />
+      );
+    else
+      body = (
+        <NewAppView
+          key={kind}
+          kind={kind === "sso" ? "sso" : "bookmark"}
+          categories={categories}
+          customClientId={viewer.isAdmin}
+          busy={busy}
+          error={createError}
+          back={() => back({ name: "new" })}
+          onSubmit={create}
+          apps={directory}
+          isAdmin={person.isAdmin}
+        />
+      );
+    flow = (
+      <FlowDialog
+        open
+        onClose={closeFlow}
+        tour="app-new-type"
+        stepKey={kind ?? "choose"}
+        title={kind ? newTitles[kind] : "新增應用"}
+        description={kind ? `${newTitles[kind]}的步驟` : "選擇要新增的應用種類"}
+        info={
+          kind === "route" ? (
+            <>
+              用 名稱.apps.hsulab.net 開放你架的服務，可以要求先登入 HsuLab。建立後立即生效。{" "}
+              <DocLink topic="access-protection" variant="info" />
+            </>
+          ) : kind === "sso" ? (
+            <>
+              建立後是未啟用的草稿：填好服務端的設定再啟用。{" "}
+              <DocLink topic="sso-apps" variant="info" />
+            </>
+          ) : kind ? (
+            "建立後是未啟用的草稿：確認設定後再啟用。"
+          ) : (
+            <>
+              三種應用差在誰檢查登入。 <DocLink topic="app-kinds" variant="info" />
+            </>
+          )
+        }
+        actions={kind ? undefined : <AppKindsHelpButton compact />}
+      >
+        {body}
+      </FlowDialog>
+    );
+  }
+
+  // Tabs of one list or of one entry keep one key, so only a change of depth slides. The list
+  // stays still under 新增應用's dialog.
+  const viewKey =
+    listLevel || inFlow ? "list" : "id" in view ? `entry/${view.id}` : catalogPath(base, view);
   return (
-    <ViewTransition viewKey={viewKey} depth={catalogDepth(view)}>
-      {content}
-    </ViewTransition>
+    <>
+      <ViewTransition viewKey={viewKey} depth={inFlow ? 0 : catalogDepth(view)}>
+        {content}
+      </ViewTransition>
+      {flow}
+    </>
   );
 }

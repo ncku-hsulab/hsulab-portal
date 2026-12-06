@@ -1,5 +1,5 @@
 import { Laptop, Plus, Server, Settings2, TriangleAlert, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChoiceRows } from "@/components/choice-rows";
 import { ActionRow, NavigationRow, Section, ValueRow } from "@/components/list";
 import { EmptyState, Notice } from "@/components/page-layout";
@@ -10,6 +10,7 @@ import type { Machine, MachineDetail } from "@/features/connect/api/types";
 import type { ConnectNav, Viewer } from "@/features/connect/connect-page";
 import { AddMachineBody } from "@/features/connect/enroll/add-page";
 import { EnrollPage } from "@/features/connect/enroll/enroll-page";
+import { CeremonyOverlay } from "@/features/connect/lib/ceremony";
 import { usePolicySigner } from "@/features/connect/machines/policy-signer";
 import { PublishSheet } from "@/features/connect/machines/services";
 import { useConnect } from "@/features/connect/lib/query";
@@ -61,6 +62,17 @@ export function MachinePicker({
 }) {
   // 加入機器 inside the flow: its instructions, then (with a code) the signing ceremony.
   const [adding, setAdding] = useState<null | "add" | { code: string }>(null);
+  // Leaving the ceremony, focus comes back here (what opened it is gone): the add group, or the
+  // picker itself once a machine was added.
+  const addGroup = useRef<HTMLDivElement>(null);
+  const pickerRoot = useRef<HTMLDivElement>(null);
+  const ceremony = typeof adding === "object" && adding !== null;
+  const wasCeremony = useRef(false);
+  useEffect(() => {
+    if (wasCeremony.current && !ceremony)
+      (addGroup.current ?? pickerRoot.current)?.focus({ preventScroll: true });
+    wasCeremony.current = ceremony;
+  }, [ceremony]);
   // A machine just added (by name), selected once the list shows it.
   const [joined, setJoined] = useState<string | null>(null);
   const [machines, reloadMachines] = useConnect(
@@ -118,20 +130,29 @@ export function MachinePicker({
 
   if (viewer && adding !== null)
     return typeof adding === "object" ? (
-      // The ceremony is a full-screen step of its own; its exits come back here.
-      <EnrollPage
-        code={adding.code}
-        viewer={viewer}
-        nav={enrollNav((view) => {
-          if (view.name === "machine") {
-            setJoined(view.machine ?? null);
-            setAdding(null);
-            reloadMachines();
-          } else setAdding(view.name === "add" ? "add" : null);
-        })}
-      />
+      // The ceremony is a full-screen step of its own, over 新增應用's dialog (a layer of the
+      // same stack, so focus and taps reach it); its exits, and Esc, come back here.
+      <CeremonyOverlay open busy={false} onCancel={() => setAdding("add")}>
+        <EnrollPage
+          code={adding.code}
+          viewer={viewer}
+          nav={enrollNav((view) => {
+            if (view.name === "machine") {
+              setJoined(view.machine ?? null);
+              setAdding(null);
+              reloadMachines();
+            } else setAdding(view.name === "add" ? "add" : null);
+          })}
+        />
+      </CeremonyOverlay>
     ) : (
-      <div role="group" aria-labelledby="route-add-machine">
+      <div
+        ref={addGroup}
+        tabIndex={-1}
+        role="group"
+        aria-labelledby="route-add-machine"
+        className="outline-none"
+      >
         <div className="mb-1.5 flex min-h-7 items-end justify-between gap-3 sm:px-4">
           <h3 id="route-add-machine" className="text-[13px] font-medium text-muted-foreground">
             加入機器
@@ -152,7 +173,7 @@ export function MachinePicker({
           form={false}
           onCode={(code) => setAdding({ code })}
         />
-        <p className="-mt-2 mb-6 text-[13px] text-muted-foreground sm:px-4">
+        <p className="mb-6 px-4 text-[13px] text-muted-foreground">
           用 SSH 加入時，機器上線後會自動選好。
         </p>
       </div>
@@ -185,7 +206,7 @@ export function MachinePicker({
 
   const offline = chosen && !chosen.online;
   return (
-    <>
+    <div ref={pickerRoot} tabIndex={-1} className="outline-none">
       <Section
         caption="機器"
         inset={inset}
@@ -222,7 +243,7 @@ export function MachinePicker({
           reload={reloadDetail}
         />
       )}
-    </>
+    </div>
   );
 }
 

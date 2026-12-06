@@ -457,6 +457,9 @@ export function CeremonyHeader({ children }: { children: ReactNode }) {
  * does (a fade: the stage brings its own rise), revealing the shell that never moved.
  */
 function CeremonyLayer({ children }: { children: ReactNode }) {
+  // Opened over a dialog (加入機器 inside 新增應用), the CeremonyOverlay around it is the layer: a
+  // second layer in <body> would sit under the dialog and outside its focus trap.
+  if (useContext(OverlayContext)) return children;
   return createPortal(
     <FocusScreen
       fade

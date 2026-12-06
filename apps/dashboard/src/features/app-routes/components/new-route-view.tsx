@@ -2,7 +2,8 @@ import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { scrollContentTo } from "@/lib/scroll-root";
 import { routeSuffixes, suffixOf } from "../client";
 import { m, useReducedMotion } from "motion/react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useFlowDialog } from "@/components/flow-dialog";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Section, ValueRow } from "@/components/list";
@@ -117,6 +118,8 @@ export function NewRouteView({
   via?: "address" | "machine" | null;
 }) {
   const reduced = useReducedMotion();
+  // In 新增應用's dialog: its body scrolls, its footer holds the buttons, closing asks first.
+  const flow = useFlowDialog();
   const member = data.roles.some((role) => role.key === "member") ? ["member"] : [];
   const [draft, setDraft] = useState<Draft>({
     name: "",
@@ -153,8 +156,14 @@ export function NewRouteView({
     setDirection(next > step ? 1 : -1);
     setStep(next);
     setError("");
-    scrollContentTo(0);
+    if (flow) flow.scrollTop();
+    else scrollContentTo(0);
   };
+  const dirty = step > 0 || draft.name.trim() !== "" || draft.hostnameLabel.trim() !== "";
+  useEffect(() => {
+    flow?.setDirty(dirty);
+    return () => flow?.setDirty(false);
+  }, [flow, dirty]);
 
   async function create() {
     if (busy) return;
@@ -292,8 +301,13 @@ export function NewRouteView({
         }
         error={error}
         secondary={{
-          label: step === 0 ? "取消" : "上一步",
-          onClick: () => (step === 0 ? back() : moveTo(step - 1)),
+          // In the dialog the first step goes back to what to add.
+          label: step === 0 && !flow ? "取消" : "上一步",
+          onClick: () => {
+            if (step > 0) moveTo(step - 1);
+            else if (flow) flow.leave(back);
+            else back();
+          },
         }}
       />
       <ConfirmDialog
