@@ -1767,7 +1767,58 @@ function sample(m: MockMachine, at: number) {
       ),
     );
   const memory = Number((m.inventory.memory as JsonObject | undefined)?.totalBytes ?? 32 * GB);
+  const threads = Number((m.inventory.cpu as JsonObject | undefined)?.threads ?? 8);
+  const rx = Math.round(wave(4, 30, 45) * 260_000);
+  const tx = Math.round(wave(5, 20, 25) * 45_000);
+  // Protocol v0.4.1 readings. gpu-duo plays an older daemon: none of them. lab-a100 is a vGPU
+  // like gpu-lab: temperature and power [N/A], the SM clock known. gpu-h100 has no swap.
+  const legacy = m.name === "gpu-duo";
+  const load = (minutes: number) =>
+    Math.round(threads * (wave(minutes / 5, 12, 38) / 100) * 100) / 100;
+  const interfaces: Record<string, [string, number, number][]> = {
+    gpu1: [
+      ["eno1", rx, tx],
+      ["docker0", Math.round(tx * 0.6), Math.round(rx * 0.05)],
+      ["tailscale0", Math.round(wave(6, 10, 12) * 9_000), Math.round(wave(7, 10, 8) * 3_000)],
+    ],
+    "lin-mbp": [
+      ["en0", rx, tx],
+      ["utun4", Math.round(rx * 0.2), Math.round(tx * 0.3)],
+      ["bridge100", 0, 0],
+    ],
+  };
+  const extras = legacy
+    ? {}
+    : {
+        load1: load(1),
+        load5: load(5),
+        load15: load(15),
+        swapUsedBytes:
+          m.name === "gpu-h100" ? 0 : Math.round(memory * 0.02 * (wave(8, 20, 40) / 50)),
+        swapTotalBytes: m.name === "gpu-h100" ? 0 : Math.min(memory / 4, 8 * GB),
+        memoryCacheBytes: Math.round(memory * (wave(9, 3, 22) / 100)),
+        interfaces: (interfaces[m.name] ?? [])
+          .filter(([, inbound, outbound]) => inbound + outbound > 0)
+          .map(([name, inbound, outbound]) => ({
+            name,
+            rxBytesPerSec: inbound,
+            txBytesPerSec: outbound,
+          })),
+      };
+  const gpuExtras = (gpu: JsonObject, index: number) => {
+    if (legacy || gpu.vendor === "Apple") return {};
+    if (m.name === "lab-a100") return { smClockMhz: 1785 };
+    const busy = index === 0 ? wave(2, 6, 90) : wave(3 + index, 6, (index * 37) % 80);
+    const limit = String(gpu.model).includes("H100") ? 700 : 450;
+    return {
+      temperatureCelsius: Math.round(38 + busy * 0.42),
+      powerWatts: Math.round(limit * (0.12 + busy * 0.0085) * 10) / 10,
+      powerLimitWatts: limit,
+      smClockMhz: Math.round(1200 + busy * 13),
+    };
+  };
   return {
+    ...extras,
     t: new Date(at).toISOString(),
     cpuPercent: wave(0, 18, 37),
     memoryUsedBytes: Math.round(memory * (wave(1, 6, 41) / 100)),
@@ -1785,14 +1836,15 @@ function sample(m: MockMachine, at: number) {
             Number(gpu.memoryBytes) * (index === 0 ? 0.9 : ((index * 29) % 70) / 100 + 0.02),
           )
         : 0,
+      ...gpuExtras(gpu, index),
     })),
     // Like the relay: mounts and used bytes; the sizes are in the inventory.
     disks: ((m.inventory.disks as JsonObject[] | undefined) ?? []).map((disk, index) => ({
       mount: disk.mount,
       usedBytes: Math.round(Number(disk.totalBytes) * (index === 0 ? 0.71 : 0.38)),
     })),
-    networkRxBytesPerSec: Math.round(wave(4, 30, 45) * 260_000),
-    networkTxBytesPerSec: Math.round(wave(5, 20, 25) * 45_000),
+    networkRxBytesPerSec: rx,
+    networkTxBytesPerSec: tx,
   };
 }
 

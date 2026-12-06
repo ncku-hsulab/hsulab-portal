@@ -55,7 +55,7 @@ import {
   signerFor,
   signingState,
 } from "../src/features/connect/signing-devices/signers";
-import { toSlots } from "../src/features/connect/machines/usage";
+import { interfaceNames, interfaceRate, toSlots } from "../src/features/connect/machines/usage";
 import { requestStatus, requestTitle } from "../src/features/connect/requests/inbox";
 import { extraRows, resultTitle, signVerb } from "../src/features/connect/signing/sign-stage";
 import { appliedToastTitle } from "../src/features/connect/signing/review";
@@ -350,6 +350,44 @@ describe("requests, enrollment and wording", () => {
     expect(slots([at(0, 10), at(1, 30), at(5, 40), at(9, 60)])).toEqual([10, 30, 35, 40, 50, 60]);
     // Two empty slots in a row are an outage: the pen lifts.
     expect(slots([at(0, 10), at(5, 40), at(9, 60)])).toEqual([10, null, null, 40, 50, 60]);
+  });
+});
+
+describe("network interfaces under 網路", () => {
+  const at = (interfaces?: { name: string; rxBytesPerSec: number; txBytesPerSec: number }[]) => ({
+    t: "2026-12-06T12:00:00Z",
+    cpuPercent: 0,
+    memoryUsedBytes: 0,
+    interfaces,
+  });
+  test("hardware first in inventory order, then the rest by traffic", () => {
+    const samples = [
+      at([
+        { name: "docker0", rxBytesPerSec: 50, txBytesPerSec: 0 },
+        { name: "eno2", rxBytesPerSec: 1, txBytesPerSec: 0 },
+        { name: "tailscale0", rxBytesPerSec: 90, txBytesPerSec: 0 },
+      ]),
+      at([{ name: "eno1", rxBytesPerSec: 5, txBytesPerSec: 5 }]),
+    ];
+    expect(interfaceNames(samples, ["eno1", "eno2"])).toEqual([
+      "eno1",
+      "eno2",
+      "tailscale0",
+      "docker0",
+    ]);
+    expect(interfaceNames(samples, [], 2)).toEqual(["tailscale0", "docker0"]);
+  });
+  test("one interface is the totals again: no rows; older daemons send none", () => {
+    expect(
+      interfaceNames([at([{ name: "eth0", rxBytesPerSec: 1, txBytesPerSec: 1 }])], []),
+    ).toEqual([]);
+    expect(interfaceNames([at(), at()], ["eth0"])).toEqual([]);
+  });
+  test("an interface missing from a list is idle; a sample without a list is unknown", () => {
+    const listed = at([{ name: "eth0", rxBytesPerSec: 7, txBytesPerSec: 3 }]);
+    expect(interfaceRate(listed, "eth0", "txBytesPerSec")).toBe(3);
+    expect(interfaceRate(listed, "wg0", "rxBytesPerSec")).toBe(0);
+    expect(interfaceRate(at(), "eth0", "rxBytesPerSec")).toBeNull();
   });
 });
 

@@ -332,6 +332,10 @@ export function parseSample(value: unknown): MetricsSample {
         return {
           utilizationPercent: optional(item.utilizationPercent, num),
           memoryUsedBytes: optional(item.memoryUsedBytes, num),
+          temperatureCelsius: optional(item.temperatureCelsius, num),
+          powerWatts: optional(item.powerWatts, num),
+          powerLimitWatts: optional(item.powerLimitWatts, num),
+          smClockMhz: optional(item.smClockMhz, num),
         };
       }),
     ),
@@ -347,6 +351,24 @@ export function parseSample(value: unknown): MetricsSample {
     ),
     networkRxBytesPerSec: optional(data.networkRxBytesPerSec, num),
     networkTxBytesPerSec: optional(data.networkTxBytesPerSec, num),
+    // Protocol v0.4.1 readings: optional, and a malformed one is dropped rather than failing
+    // the whole sample.
+    load1: optional(data.load1, num),
+    load5: optional(data.load5, num),
+    load15: optional(data.load15, num),
+    swapUsedBytes: optional(data.swapUsedBytes, num),
+    swapTotalBytes: optional(data.swapTotalBytes, num),
+    memoryCacheBytes: optional(data.memoryCacheBytes, num),
+    interfaces: optional(data.interfaces, (items) =>
+      list(items, (entry) => {
+        const item = obj(entry);
+        return {
+          name: str(item.name),
+          rxBytesPerSec: num(item.rxBytesPerSec),
+          txBytesPerSec: num(item.txBytesPerSec),
+        };
+      }),
+    ),
   };
 }
 
