@@ -1694,12 +1694,17 @@ createServer(async (req, res) => {
 // Connect ---------------------------------------------------------------------------------------
 function sample(m: MockMachine, at: number) {
   const phase = at / 60_000;
+  // Smooth load: a slow swell, a gentler ripple over minutes, a little jitter. Fast terms
+  // sampled every 5 minutes read as a broken zigzag.
   const wave = (offset: number, amplitude: number, base: number) =>
     Math.max(
       0,
       Math.min(
         100,
-        base + amplitude * Math.sin(phase / 7 + offset) + 4 * Math.sin(phase * 1.7 + offset),
+        base +
+          amplitude * Math.sin(phase / 180 + offset) +
+          0.2 * amplitude * Math.sin(phase / 47 + 2 * offset) +
+          0.6 * Math.sin(phase * 2.3 + offset),
       ),
     );
   const memory = Number((m.inventory.memory as JsonObject | undefined)?.totalBytes ?? 32 * GB);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { sectionSurface } from "@/components/list";
 import { Segmented } from "@/components/segmented";
 import { cn } from "@/lib/utils";
@@ -224,7 +224,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
 
   return (
     <section aria-labelledby="usage-title" className="mb-6">
-      <div className="mb-2 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 sm:px-4">
+      <div className="mb-2 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 px-4">
         <h2
           id="usage-title"
           className="text-[13px] leading-[1.4] font-medium text-muted-foreground"
@@ -278,26 +278,56 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
               startLabel={startLabel}
             />
             {gpus.map((gpu, index) => {
+              const label = `GPU ${index}${gpu.model ? ` · ${gpu.model}` : ""}`;
+              const memoryText = (used: number | undefined) =>
+                used !== undefined && gpu.memoryBytes
+                  ? `${bytesText(used)} / ${bytesText(gpu.memoryBytes)}`
+                  : undefined;
               const utilization = series((sample) => {
                 const value = sample.gpus?.[index]?.utilizationPercent;
                 return value === undefined ? null : value / 100;
               });
-              // A vGPU reports memory but no utilization: show "—" and the memory, without an
-              // empty chart.
+              // A vGPU reports memory but no utilization: memory used is the headline and the
+              // chart (2026-12-07).
               const reported = latest?.gpus?.[index] !== undefined;
-              const noUtilization = reported && utilization.values.every((value) => value === null);
+              if (reported && utilization.values.every((value) => value === null)) {
+                const total = gpu.memoryBytes;
+                return (
+                  <Metric
+                    key={index}
+                    label={label}
+                    series={series((sample) => {
+                      const used = sample.gpus?.[index]?.memoryUsedBytes;
+                      return used === undefined || !total ? null : used / total;
+                    })}
+                    chart={Boolean(total)}
+                    toned={false}
+                    value={(ratio) => {
+                      const used =
+                        total && ratio !== null
+                          ? ratio * total
+                          : latest?.gpus?.[index]?.memoryUsedBytes;
+                      return used === undefined ? "—" : bytesText(used);
+                    }}
+                    detail={() => (
+                      <StatusText
+                        tone="quiet"
+                        label="使用率無法讀取"
+                        info={`這張 GPU 不回報使用率（例如虛擬 GPU），這裡顯示已用的顯示記憶體${total ? `，共 ${bytesText(total)}` : ""}。`}
+                      />
+                    )}
+                    end={end}
+                    step={step}
+                    startLabel={startLabel}
+                  />
+                );
+              }
               return (
                 <Metric
                   key={index}
-                  label={`GPU ${index}${gpu.model ? ` · ${gpu.model}` : ""}`}
+                  label={label}
                   series={utilization}
-                  chart={!noUtilization}
-                  detail={() => {
-                    const used = latest?.gpus?.[index]?.memoryUsedBytes;
-                    return used !== undefined && gpu.memoryBytes
-                      ? `${bytesText(used)} / ${bytesText(gpu.memoryBytes)}`
-                      : undefined;
-                  }}
+                  detail={() => memoryText(latest?.gpus?.[index]?.memoryUsedBytes)}
                   end={end}
                   step={step}
                   startLabel={startLabel}
@@ -362,14 +392,20 @@ function Metric({
   series,
   detail,
   chart = true,
+  value: valueText = percentWhole,
+  toned = true,
   end,
   step,
   startLabel,
 }: {
   label: string;
   series: Series;
-  detail?: (value: number | null) => string | undefined;
+  detail?: (value: number | null) => ReactNode;
   chart?: boolean;
+  /** The headline and the chart's scale label; a percentage by default. */
+  value?: (value: number | null) => string;
+  /** Colour the headline when it runs high (not for GPU memory, which jobs fill on purpose). */
+  toned?: boolean;
   end: number;
   step: number;
   startLabel: string;
@@ -383,20 +419,20 @@ function Metric({
     <div className="min-w-0">
       <Figure
         label={slot ? `${label} · ${windowText(slot.start, slot.end)}` : label}
-        value={percentWhole(value)}
+        value={valueText(value)}
         detail={detail?.(value)}
-        tone={usageTone(value)}
+        tone={toned ? usageTone(value) : "none"}
         stacked
       />
       {chart && (
         <LineChart
           series={[{ label, values: series.values, tone: "ink" }]}
           ceiling={1}
-          format={percentWhole}
+          format={valueText}
           end={endIso}
           stepSeconds={step}
           startLabel={startLabel}
-          summary={`${label}，${startLabel}到現在，目前 ${percentWhole(series.now)}`}
+          summary={`${label}，${startLabel}到現在，目前 ${valueText(series.now)}`}
           scrub={scrub}
           height={56}
           readout="none"
