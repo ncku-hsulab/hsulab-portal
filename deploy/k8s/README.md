@@ -75,6 +75,8 @@ The generated initial manifest deliberately starts connectors at zero replicas u
 
 Before any change the receiver runs `migration-plan.mjs` (installed next to it in `/opt/hsulab/bin`) inside the new image. If every pending migration only adds (new tables, nullable or defaulted columns, indexes), the release is online: backup while the old release serves, migrate, then roll pods one at a time. Anything that drops, renames, tightens or deletes uses the stopped-writer flow (maintenance route, replicas 0, backup, migrate, start). Write schema changes expand-then-contract across two releases to stay online; a reviewed migration can carry `-- hsulab:online-safe` or `-- hsulab:requires-downtime` to override the heuristics.
 
+An online migration that rewrites a table under an exclusive lock sets `SET LOCAL lock_timeout = '5s'`. If the old release keeps that lock busy, the migration fails and rolls back whole, and the old release keeps serving. Prisma still records the attempt as failed, so before a retry run `prisma migrate resolve --rolled-back <migration>` in the image, then deliver a new release ID (the failed Job's ID stays under review).
+
 ### Gateway agent preflight
 
 The apps-gateway agent runs from the Portal API image but is pinned separately in infra (`clusters/lab/infrastructure/public-ingress/apps-gateway/gateway-resources.yaml`). An agent older than what Portal sends answers 503 on every 單一登入 route once its copy expires (2026-12-04, about 40 minutes). So the same plan Job also prints one `GATEWAY` line for Portal images:

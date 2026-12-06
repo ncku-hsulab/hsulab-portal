@@ -7,6 +7,13 @@
 -- UNLOGGED, and an unlogged sequence restarts after a crash: ids that clients and replicas
 -- compare (RealtimeEvent.id, GatewayProbe.seq) must keep growing, so those stay LOGGED.
 -- SET UNLOGGED rewrites each table under a short exclusive lock; all of them are small.
+-- RateLimitBucket too (accepted 2026-12-06): a crash restarts the open windows, a rare and
+-- visible event; sign-in lockouts (SignInBlock) stay logged.
+--
+-- Prisma runs this file as one transaction. A lock the old release keeps busy for 5 s fails
+-- the migration and rolls it all back, so the receiver keeps the old release, instead of
+-- queueing every request behind the waiting ALTER.
+SET LOCAL lock_timeout = '5s';
 
 -- Rate-limit windows (lib/rate-limit.ts).
 ALTER TABLE "RateLimitBucket" SET UNLOGGED;
