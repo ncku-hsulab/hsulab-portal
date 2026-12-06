@@ -317,7 +317,7 @@ export function Diagram({
                   setPhase(index);
                   setPaused(true);
                 }}
-                className="grid size-8 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="grid size-8 place-items-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
                 <span
                   className={cn(

@@ -316,7 +316,7 @@ function MeasureMenu({ value, onChange }: { value: Measure; onChange: (value: Me
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`時間計算：${measureLabel[value]}`}
-        className="-mx-1.5 inline-flex min-h-7 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-medium text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none data-[state=open]:bg-muted"
+        className="-mx-1.5 inline-flex min-h-7 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-medium text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[state=open]:bg-muted"
       >
         {measureLabel[value]}
         <ChevronsUpDown className="size-3.5" aria-hidden />

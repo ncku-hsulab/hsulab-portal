@@ -37,7 +37,10 @@ p{margin:0;color:#676c63}
 .primary:hover{background:#2c4d3b}
 .secondary{justify-self:center;color:#676c63;font-size:14px;text-decoration:none}
 .secondary:hover{color:#191c18;text-decoration:underline;text-underline-offset:4px}
-:focus-visible{outline:2px solid #4b7a5c;outline-offset:3px}
+:focus-visible{outline:2px solid #4b7a5c;outline-offset:-2px}
+.primary:focus-visible{outline-color:#f6f5f0;outline-offset:-4px}
+.secondary:focus-visible{outline:none;color:#191c18;text-decoration:underline 2px;text-underline-offset:4px}
+.code:focus,.code:focus-visible{outline:none;border-color:#4b7a5c}
 form{margin:0}
 label{display:block;margin:22px 0 8px;font-size:14px;font-weight:600}
 .code{width:100%;min-height:52px;border:1px solid #d6d3c8;border-radius:14px;padding:0 16px;font:600 22px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-align:center;text-transform:uppercase;color:#191c18;background:#fbfaf7}

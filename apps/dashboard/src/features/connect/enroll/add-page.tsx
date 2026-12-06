@@ -164,7 +164,7 @@ export function AddMachineBody({
                   type={form ? "submit" : "button"}
                   onClick={form ? undefined : go}
                   disabled={code.length !== CODE_LENGTH}
-                  className="mt-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-primary text-[14px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-40"
+                  className="mt-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-primary text-[14px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-primary-foreground focus-visible:-outline-offset-4 disabled:opacity-40"
                 >
                   繼續
                   <ArrowRight className="size-4" aria-hidden />

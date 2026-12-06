@@ -37,7 +37,7 @@ export function ActorPicker({
           <DialogTitle>選擇操作者</DialogTitle>
           <DialogDescription>只顯示這個人做的操作。</DialogDescription>
         </DialogHeader>
-        <label className="relative flex h-11 items-center rounded-full bg-muted/70 focus-within:ring-2 focus-within:ring-ring/40">
+        <label className="relative flex h-11 items-center rounded-full bg-muted/70 focus-within:inset-ring focus-within:inset-ring-ring/60">
           <Search
             className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground"
             aria-hidden
@@ -57,7 +57,7 @@ export function ActorPicker({
               <button
                 type="button"
                 onClick={() => onPick(person.id)}
-                className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
                 <InitialAvatar name={person.displayName} className="size-8 text-xs" />
                 <span className="min-w-0 flex-1">
