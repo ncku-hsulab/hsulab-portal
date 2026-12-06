@@ -13,7 +13,9 @@ import {
 import type { DirectoryApp } from "@/api/contract";
 import { Section } from "@ncku-hsulab/ui/list";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Button } from "@ncku-hsulab/ui/button";
 import { DropdownMenuCheckboxItem } from "@ncku-hsulab/ui/dropdown-menu";
 import { useListQuery } from "@/hooks/use-list-query";
@@ -49,6 +51,8 @@ export function AppsPage({ services }: { services: boolean }) {
   // read falls back to showing it.
   const ready = resource.status === "ready" && settings.status !== "loading";
   const apps = resource.status === "ready" ? resource.value : [];
+  // Rows per placeholder group: the apps seen last, spread over the three groups drawn.
+  const rows = useRememberedCount("apps", ready ? Math.ceil(apps.length / 3) : undefined, 4);
   // Categories, then 成員的應用, then 未分類: the order of the sections below.
   const categories = [all, ...groupBySection(apps).map((group) => group.title)];
   // A category that is gone (or a mistyped link) shows everything.
@@ -153,44 +157,45 @@ export function AppsPage({ services }: { services: boolean }) {
             : []
         }
       />
-      {!ready ? (
-        <DataState
-          status={resource.status === "ready" ? "loading" : resource.status}
-          message={resource.status === "error" ? resource.message : undefined}
-          onRetry={reload}
-        />
-      ) : (
-        <>
-          <p className="sr-only" aria-live="polite">
-            顯示 {filtered.length} 個應用
-          </p>
-          {apps.length === 0 ? (
-            <EmptyState icon={<LayoutGrid />} title="還沒有可用的應用" />
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={<Search />}
-              title={term ? `找不到「${query.trim()}」` : "沒有符合的應用"}
-              action={
-                <Button
-                  variant="ghost"
-                  className="rounded-full"
-                  onClick={() => setList(launcherDefaults)}
-                >
-                  清除篩選
-                </Button>
-              }
-            />
-          ) : (
-            <>
-              {favorites.length > 0 && group("收藏", favorites)}
-              {showRecent && recent.length > 0 && group("最近使用", recent)}
-              {groups.map((section) =>
-                group(section.title, section.items, section.section === "member"),
-              )}
-            </>
-          )}
-        </>
-      )}
+      <PageState
+        status={ready ? "ready" : resource.status === "error" ? "error" : "loading"}
+        message={resource.status === "error" ? resource.message : undefined}
+        onRetry={reload}
+        skeleton={<ListSkeleton variant="navigation" caption groups={3} rows={rows} />}
+      >
+        {ready && (
+          <>
+            <p className="sr-only" aria-live="polite">
+              顯示 {filtered.length} 個應用
+            </p>
+            {apps.length === 0 ? (
+              <EmptyState icon={<LayoutGrid />} title="還沒有可用的應用" />
+            ) : filtered.length === 0 ? (
+              <EmptyState
+                icon={<Search />}
+                title={term ? `找不到「${query.trim()}」` : "沒有符合的應用"}
+                action={
+                  <Button
+                    variant="ghost"
+                    className="rounded-full"
+                    onClick={() => setList(launcherDefaults)}
+                  >
+                    清除篩選
+                  </Button>
+                }
+              />
+            ) : (
+              <>
+                {favorites.length > 0 && group("收藏", favorites)}
+                {showRecent && recent.length > 0 && group("最近使用", recent)}
+                {groups.map((section) =>
+                  group(section.title, section.items, section.section === "member"),
+                )}
+              </>
+            )}
+          </>
+        )}
+      </PageState>
     </>
   );
 }

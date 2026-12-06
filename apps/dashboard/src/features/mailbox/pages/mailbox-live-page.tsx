@@ -44,6 +44,8 @@ export function MailboxLivePage() {
           queryClient.fetchQuery({
             queryKey: ["mailbox", "message", id],
             queryFn: ({ signal }) => getMessage(id, signal),
+            // A message body is private reading: kept 5 minutes, not the session's hour.
+            gcTime: 5 * 60_000,
           }),
         act: changeMail,
         filter: (next) =>

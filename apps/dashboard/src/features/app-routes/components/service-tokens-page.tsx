@@ -259,7 +259,7 @@ function TokenSheet({
     <>
       <EditSheet open onOpenChange={(value) => !value && onClose()} title={token.name}>
         <Section label="權杖">
-          <ValueRow label="開頭" value={<span className="font-mono">{token.prefix}…</span>} />
+          <ValueRow label="開頭" value={`${token.prefix}…`} mono />
           <ValueRow
             label="用途"
             value={token.scopes.map((scope) => scopeLabel[scope]).join("、")}

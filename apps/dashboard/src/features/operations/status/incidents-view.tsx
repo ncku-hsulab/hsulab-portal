@@ -1,5 +1,6 @@
 import { Section, Row } from "@ncku-hsulab/ui/list";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { StateDot } from "./charts";
@@ -100,10 +101,11 @@ export function IncidentsView({ onOpen }: { onOpen: (id: string) => void }) {
   );
   if (resource.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
+        skeleton={<ListSkeleton variant="two-line" rows={4} />}
       />
     );
   const log = resource.value;

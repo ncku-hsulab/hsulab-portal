@@ -47,18 +47,21 @@ export const isSso = (app: Pick<AdminApp, "type">) => app.type === "OIDC" || app
 
 /**
  * One value to copy into the other application, as a row of a Section: the list's CopyRow (one
- * behaviour everywhere), skipped when there is no value. Line breaks (several redirect URIs) stay.
+ * behaviour everywhere), skipped when there is no value. Several values (one redirect URI per
+ * line) are one row each, numbered, so each is copied on its own.
  */
 export function CopyRow({ label, value }: { label: string; value: string | null }) {
-  if (value === null || value === "") return null;
+  const values = (value ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (values.length === 1) return <ListCopyRow label={label} value={values[0]!} />;
   return (
-    <ListCopyRow
-      label={label}
-      value={value}
-      display={
-        value.includes("\n") ? <span className="whitespace-pre-wrap">{value}</span> : undefined
-      }
-    />
+    <>
+      {values.map((line, index) => (
+        <ListCopyRow key={index} label={`${label} ${index + 1}`} value={line} />
+      ))}
+    </>
   );
 }
 
@@ -129,7 +132,7 @@ export function RoleRows({
 
 /** A textarea inside a stacked FieldRow: no frame of its own. */
 export const textareaControl =
-  "min-h-0 w-full resize-none rounded-none border-0 bg-transparent px-0 py-1 text-[15px] shadow-none focus-visible:ring-0 md:text-[15px] dark:bg-transparent";
+  "min-h-0 w-full resize-none rounded-none border-0 bg-transparent px-0 py-1 text-[15px] shadow-none md:text-[15px] dark:bg-transparent";
 
 const OTHER = "\u0000other";
 

@@ -1,17 +1,11 @@
 import { ArrowUpRight, BookOpen, Braces, Check, Copy, FileText, ListTree } from "lucide-react";
+import { CodeBlock } from "@/features/integration-docs/code-block";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { getWebsiteApiBase } from "@/api/client";
 import { InsetSelect } from "@ncku-hsulab/ui/choice-rows";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
-import {
-  ActionRow,
-  CopyRow,
-  FieldRow,
-  NavigationRow,
-  RowIcon,
-  Section,
-} from "@ncku-hsulab/ui/list";
+import { ActionRow, FieldRow, NavigationRow, RowIcon, Section } from "@ncku-hsulab/ui/list";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { useResource } from "@/hooks/use-resource";
 import { AGENT_PROMPT } from "./agent-prompt";
@@ -36,24 +30,6 @@ async function copyText(text: string): Promise<boolean> {
     toast.error("無法存取剪貼簿，請手動複製。");
     return false;
   }
-}
-
-/** One command as a row: the text wraps instead of scrolling; copied in one tap. */
-function CommandRow({ command, label }: { command: string; label: string }) {
-  return (
-    <CopyRow
-      label={label}
-      value={command}
-      display={
-        <span className="whitespace-pre-wrap">
-          <span aria-hidden className="mr-[1ch] text-muted-foreground select-none">
-            $
-          </span>
-          {command}
-        </span>
-      }
-    />
-  );
 }
 
 /** The prompt itself, read in a sheet; the placeholder after 「My task:」 is not copied. */
@@ -160,8 +136,19 @@ export function CliPage() {
             <option value="windows">{install.windows.label}</option>
           </InsetSelect>
         </FieldRow>
-        <CommandRow command={install[platform].command} label="安裝" />
-        <CommandRow command="hsulab auth login" label="登入" />
+        {/* Commands are code, not row values: one block each, copied whole (DESIGN.md §4.8). */}
+        <CodeBlock
+          caption="安裝"
+          code={install[platform].command}
+          label="安裝指令"
+          className="my-0 rounded-none"
+        />
+        <CodeBlock
+          caption="登入"
+          code="hsulab auth login"
+          label="登入指令"
+          className="my-0 rounded-none border-t border-white/10"
+        />
       </Section>
 
       <section aria-labelledby="cli-can" className="mb-7">

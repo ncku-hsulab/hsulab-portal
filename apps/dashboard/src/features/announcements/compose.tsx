@@ -245,21 +245,21 @@ export function ComposeView({
             <Section caption="發送" className="mt-6">
               <ValueRow
                 label="給"
-                value={`${audienceText({
+                detailLines={2}
+                detail={`${audienceText({
                   all: draft.audience.all,
                   roles: options.roles.filter((role) => draft.audience.roleIds.includes(role.id)),
                   people: options.people.filter((person) =>
                     draft.audience.userIds.includes(person.id),
                   ),
                 })}${people !== undefined ? `（${people} 人）` : ""}`}
-                stack
               />
               <ValueRow label="收件匣" value="一定會收到" />
               <ValueRow label="推播" value={draft.push ? "依每個人的設定" : "不傳送"} />
               <ValueRow
                 label="Email"
-                value={draft.email ? (emailDetail ?? "計算中…") : "不寄送"}
-                stack
+                detailLines={2}
+                detail={draft.email ? (emailDetail ?? "計算中…") : "不寄送"}
               />
               {preview.expiresAt && (
                 <ValueRow

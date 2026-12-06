@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
-import { DataState, EmptyState, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
 import { NavLevel } from "@ncku-hsulab/ui/navigation/nav-level";
 import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
@@ -35,6 +35,8 @@ import { ServicePage, ServicesPage } from "./services";
 import { SettingsPage } from "./settings";
 import { SshPage } from "./ssh";
 import { machineSummaries } from "./summaries";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 /** What the viewer may do on this machine; the server enforces the same rules. */
 export type Role = {
@@ -208,10 +210,11 @@ export function MachineScreen({
     return (
       <>
         <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={current} />
-        <DataState
+        <PageState
           status={failed ? "error" : "loading"}
           message={failed?.message}
           onRetry={failed === resolved ? retryName : reload}
+          skeleton={<ListSkeleton variant="value" caption groups={2} rows={4} />}
         />
       </>
     );

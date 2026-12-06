@@ -10,6 +10,7 @@ import {
   LayoutList,
   RefreshCw,
 } from "lucide-react";
+import { ValueText } from "@ncku-hsulab/ui/value-text";
 import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { Hash, Plus, UserRound } from "lucide-react";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
@@ -233,7 +234,12 @@ function TokenOverview({
       <Section caption="可呼叫的應用">
         {token.routes.length ? (
           token.routes.map((route) => (
-            <ValueRow key={route.id} icon={AppWindow} label={route.name} detail={route.hostname} />
+            <ValueRow
+              key={route.id}
+              icon={AppWindow}
+              label={route.name}
+              detail={<ValueText truncate="middle">{route.hostname}</ValueText>}
+            />
           ))
         ) : (
           <ValueRow label="沒有" disabled />

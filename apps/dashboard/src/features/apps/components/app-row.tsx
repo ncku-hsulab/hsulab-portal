@@ -61,7 +61,7 @@ export function AppRow({
     },
   } as const;
   return (
-    <li className="group/app relative flex items-center gap-3 pl-4 transition-colors has-[a.app-open:hover]:bg-muted/50 has-[a.app-open:focus-visible]:bg-muted/70">
+    <li className="group/app relative flex items-center gap-3 pl-4 transition-colors has-[a.app-open:hover]:bg-muted/50 has-[a.app-open:focus-visible]:bg-muted/70 has-[a.app-open:focus-visible]:rounded-[20px] has-[a.app-open:focus-visible]:outline-2 has-[a.app-open:focus-visible]:-outline-offset-2 has-[a.app-open:focus-visible]:outline-ring">
       <ApplicationIcon app={app} />
       <span className="flex min-h-[3.75rem] min-w-0 flex-1 items-center gap-1 py-2.5 pr-2 [li+li_&]:border-t [li+li_&]:border-border/80">
         <span className="min-w-0 flex-1">

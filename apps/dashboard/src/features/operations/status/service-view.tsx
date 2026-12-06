@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { Section, Row } from "@ncku-hsulab/ui/list";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
-import { DataState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton, StatSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Breakable } from "@ncku-hsulab/ui/resource-list";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
 import {
@@ -91,10 +92,16 @@ export function ServiceView({
     return (
       <>
         <PageHeader phoneTitle="bar" breadcrumbs={trail} title={name} />
-        <DataState
+        <PageState
           status={resource.status === "error" ? "error" : "loading"}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
+          skeleton={
+            <div className="grid gap-6">
+              <StatSkeleton count={2} className="sm:grid-cols-2" />
+              <ListSkeleton variant="value" rows={3} />
+            </div>
+          }
         />
       </>
     );

@@ -3,11 +3,11 @@ import { m, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
-import { DataState, EmptyState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, Notice, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
 import { Pane, PaneEmpty, SplitPanes, paneBar } from "@ncku-hsulab/ui/split-panes";
 import { type } from "@ncku-hsulab/ui/tokens";
 import { Button } from "@ncku-hsulab/ui/button";
-import { Skeleton } from "@ncku-hsulab/ui/skeleton";
+import { DetailHeaderSkeleton, ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import type { MoreStatus } from "@/hooks/use-cursor-list";
 import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { PANES_QUERY } from "@ncku-hsulab/ui/navigation/breakpoints";
@@ -40,7 +40,7 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 /**
  * The open message is a page of its own: /mailbox/m/<id> (also a notification's link). Opening
- * one pushes it, so back (the reader's 返回列表, the browser's, the edge swipe) returns to the
+ * one pushes it, so back (the top bar's ‹, the browser's, the edge swipe) returns to the
  * list; moving between messages beside the list replaces it (docs/UI-PATTERNS.md §4a).
  */
 const openPath = (id: string | null) => (id ? `/mailbox/m/${id}` : "/mailbox");
@@ -165,7 +165,7 @@ export function MailboxPage({
     }
   }, [desktop, readingOnPhone, selectedId, shown]);
 
-  // Escape returns from the phone reader, like its back button.
+  // Escape returns from the phone reader, like the top bar's ‹.
   useEffect(() => {
     if (!readingOnPhone) return;
     const leave = (event: KeyboardEvent) => {
@@ -342,18 +342,7 @@ export function MailboxPage({
   );
 
   const listContent =
-    scenario === "loading" ? (
-      <output aria-label="正在讀取信件" className="grid gap-px">
-        {Array.from({ length: 8 }, (_, index) => (
-          <div key={index} className="grid gap-2 px-4 py-3.5">
-            <Skeleton className="h-3.5 w-2/5" />
-            <Skeleton className="h-3.5 w-4/5" />
-          </div>
-        ))}
-      </output>
-    ) : scenario === "error" ? (
-      <DataState status="error" message="信件列表暫時無法讀取，請稍後重試。" onRetry={onRetry} />
-    ) : visible.length === 0 ? (
+    scenario === "loading" || scenario === "error" ? null : visible.length === 0 ? (
       filtered ? (
         <EmptyState
           icon={<MailSearch />}
@@ -407,6 +396,17 @@ export function MailboxPage({
         </p>
       </>
     );
+  const listState = (
+    <PageState
+      status={scenario === "loading" ? "loading" : scenario === "error" ? "error" : "ready"}
+      message="信件列表暫時無法讀取，請稍後重試。"
+      onRetry={onRetry}
+      label="正在讀取信件"
+      skeleton={<ListSkeleton variant="two-line" rows={8} />}
+    >
+      {listContent}
+    </PageState>
+  );
 
   // Animate a mailbox/folder change once; a response must not restart the list's entrance.
   const listBody = (
@@ -424,7 +424,7 @@ export function MailboxPage({
       {folder === "trash" && (
         <p className={cn("px-4 pb-2 sm:px-6 lg:px-4", type.secondary)}>保留 30 天。</p>
       )}
-      {listContent}
+      {listState}
     </m.div>
   );
 
@@ -439,7 +439,7 @@ export function MailboxPage({
       onAction={(action) => void act(action)}
       busy={busy}
       live={Boolean(remote)}
-      onBack={desktop ? undefined : back}
+      page={!desktop}
     />
   );
 
@@ -503,7 +503,9 @@ export function MailboxPage({
           }
         >
           {/* A linked message not in the list yet shows while it loads. */}
-          {reader ?? <DataState status="loading" onRetry={onRetry} rows={3} />}
+          {reader ?? (
+            <PageState status="loading" skeleton={<DetailHeaderSkeleton leading="avatar" />} />
+          )}
         </NavLevel>
       </div>
     );

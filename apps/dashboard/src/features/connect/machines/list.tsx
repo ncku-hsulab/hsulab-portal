@@ -3,7 +3,9 @@ import { TourLink } from "@/features/tours";
 import { useState } from "react";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { NavigationRow, Section, RowButton, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, Notice, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Button } from "@ncku-hsulab/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
 import { listMachines } from "../api/client";
@@ -56,156 +58,166 @@ export function MachinesPage({
   const query = normalize(raw);
   const [requesting, setRequesting] = useState<Machine | null>(null);
 
-  if (machines.status !== "ready")
-    return (
-      <DataState
-        status={machines.status}
-        message={machines.status === "error" ? machines.message : undefined}
-        onRetry={reload}
-      />
-    );
-  const items = machines.value.items;
-  const inScope = all
-    ? items
-    : scope === "shared"
-      ? items.filter((machine) => !machine.mine && machine.permissions.length > 0)
-      : items.filter((machine) => machine.mine);
-  const shown = filterMachines(inScope, query);
-  const toolbar = inScope.length > 0 && (
-    <ListToolbar
-      search={{
-        value: query.q,
-        onChange: (q) => setQuery({ q }),
-        placeholder: all ? "搜尋名稱、主機或擁有者" : "搜尋名稱或主機",
-      }}
-      filters={[
-        {
-          label: "狀態",
-          value: query.state,
-          onChange: (state) => setQuery({ state: state as MachineQuery["state"] }),
-          options: [
-            { value: "all", label: "全部" },
-            { value: "online", label: "線上" },
-            { value: "offline", label: "離線" },
-          ],
-        },
-        {
-          label: "種類",
-          value: query.kind,
-          onChange: (kind) => setQuery({ kind: kind as MachineQuery["kind"] }),
-          options: [
-            { value: "all", label: "所有種類" },
-            { value: "PERSONAL", label: "個人" },
-            { value: "LAB", label: "實驗室" },
-          ],
-        },
-      ]}
-      sort={{
-        value: query.sort,
-        onChange: (sort) => setQuery({ sort: sort as MachineQuery["sort"] }),
-        options: [
-          { value: "name", label: "名稱" },
-          { value: "state", label: "線上優先" },
-          { value: "seen", label: "最近上線" },
-        ],
-      }}
-    />
+  const count = useRememberedCount(
+    `connect/machines/${all ? "all" : scope}`,
+    machines.status === "ready" ? machines.value.items.length : undefined,
+    3,
   );
-  const rows = (list: Machine[], label: string, detail?: (machine: Machine) => string) => (
-    <Section label={label}>
-      {list.map((machine) => (
-        <MachineRow key={machine.id} machine={machine} nav={nav} detail={detail?.(machine)} />
-      ))}
-    </Section>
-  );
-  const noMatch = (
-    <EmptyState
-      title={query.q.trim() ? `找不到「${query.q.trim()}」` : "沒有符合的機器"}
-      info="換個關鍵字、狀態或種類看看。"
-      action={
-        isNarrowed(query) && (
-          <Button
-            variant="ghost"
-            className="rounded-full"
-            onClick={() => setQuery({ q: "", state: "all", kind: "all" })}
-          >
-            清除篩選
-          </Button>
-        )
-      }
-    />
+  return (
+    <PageState
+      status={machines.status}
+      message={machines.status === "error" ? machines.message : undefined}
+      onRetry={reload}
+      skeleton={<ListSkeleton variant="navigation" rows={count} />}
+    >
+      {machines.status === "ready" && renderMachines(machines.value)}
+    </PageState>
   );
 
-  let content;
-  if (all)
-    content = !inScope.length ? (
-      <EmptyState title="還沒有任何機器" info="成員加入機器後會列在這裡。" />
-    ) : !shown.length ? (
-      noMatch
-    ) : (
-      <ByOwner machines={shown} nav={nav} />
+  function renderMachines(value: Awaited<ReturnType<typeof listMachines>>) {
+    const items = value.items;
+    const inScope = all
+      ? items
+      : scope === "shared"
+        ? items.filter((machine) => !machine.mine && machine.permissions.length > 0)
+        : items.filter((machine) => machine.mine);
+    const shown = filterMachines(inScope, query);
+    const toolbar = inScope.length > 0 && (
+      <ListToolbar
+        search={{
+          value: query.q,
+          onChange: (q) => setQuery({ q }),
+          placeholder: all ? "搜尋名稱、主機或擁有者" : "搜尋名稱或主機",
+        }}
+        filters={[
+          {
+            label: "狀態",
+            value: query.state,
+            onChange: (state) => setQuery({ state: state as MachineQuery["state"] }),
+            options: [
+              { value: "all", label: "全部" },
+              { value: "online", label: "線上" },
+              { value: "offline", label: "離線" },
+            ],
+          },
+          {
+            label: "種類",
+            value: query.kind,
+            onChange: (kind) => setQuery({ kind: kind as MachineQuery["kind"] }),
+            options: [
+              { value: "all", label: "所有種類" },
+              { value: "PERSONAL", label: "個人" },
+              { value: "LAB", label: "實驗室" },
+            ],
+          },
+        ]}
+        sort={{
+          value: query.sort,
+          onChange: (sort) => setQuery({ sort: sort as MachineQuery["sort"] }),
+          options: [
+            { value: "name", label: "名稱" },
+            { value: "state", label: "線上優先" },
+            { value: "seen", label: "最近上線" },
+          ],
+        }}
+      />
     );
-  else if (scope === "shared")
-    content = (
+    const rows = (list: Machine[], label: string, detail?: (machine: Machine) => string) => (
+      <Section label={label}>
+        {list.map((machine) => (
+          <MachineRow key={machine.id} machine={machine} nav={nav} detail={detail?.(machine)} />
+        ))}
+      </Section>
+    );
+    const noMatch = (
+      <EmptyState
+        title={query.q.trim() ? `找不到「${query.q.trim()}」` : "沒有符合的機器"}
+        info="換個關鍵字、狀態或種類看看。"
+        action={
+          isNarrowed(query) && (
+            <Button
+              variant="ghost"
+              className="rounded-full"
+              onClick={() => setQuery({ q: "", state: "all", kind: "all" })}
+            >
+              清除篩選
+            </Button>
+          )
+        }
+      />
+    );
+
+    let content;
+    if (all)
+      content = !inScope.length ? (
+        <EmptyState title="還沒有任何機器" info="成員加入機器後會列在這裡。" />
+      ) : !shown.length ? (
+        noMatch
+      ) : (
+        <ByOwner machines={shown} nav={nav} />
+      );
+    else if (scope === "shared")
+      content = (
+        <>
+          {!inScope.length ? (
+            <EmptyState
+              title="還沒有人分享機器給你"
+              info="需要使用實驗室的伺服器時，可以在下方請求存取。"
+            />
+          ) : !shown.length ? (
+            noMatch
+          ) : (
+            rows(shown, "分享給我的機器", sharedDetail)
+          )}
+          <LabMachines machines={items} onRequest={setRequesting} />
+        </>
+      );
+    else
+      content = !inScope.length ? (
+        <EmptyState
+          title="還沒有加入的機器"
+          info={
+            <>
+              在電腦上執行 <code className={code}>hsulab machine add</code>
+              ，或從筆電用 SSH 加入伺服器。
+            </>
+          }
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button className="rounded-full" onClick={() => nav.go({ name: "add" })}>
+                <Plus aria-hidden />
+                加入機器
+              </Button>
+              <TourLink id="connect.add-machine" />
+            </div>
+          }
+        />
+      ) : !shown.length ? (
+        noMatch
+      ) : (
+        rows(shown, "我的機器")
+      );
+
+    return (
       <>
-        {!inScope.length ? (
-          <EmptyState
-            title="還沒有人分享機器給你"
-            info="需要使用實驗室的伺服器時，可以在下方請求存取。"
-          />
-        ) : !shown.length ? (
-          noMatch
-        ) : (
-          rows(shown, "分享給我的機器", sharedDetail)
+        {!value.relayHealthy && (
+          <Notice tone="warning" className="mb-4">
+            暫時收不到機器回報，狀態可能不是最新的。
+          </Notice>
         )}
-        <LabMachines machines={items} onRequest={setRequesting} />
+        <PortalKeyPinBanner machines={needsPin(items, viewer)} className="mb-4" />
+        {toolbar}
+        {content}
+        {requesting && (
+          <RequestSheet
+            machine={requesting}
+            open
+            onOpenChange={(open) => !open && setRequesting(null)}
+          />
+        )}
       </>
     );
-  else
-    content = !inScope.length ? (
-      <EmptyState
-        title="還沒有加入的機器"
-        info={
-          <>
-            在電腦上執行 <code className={code}>hsulab machine add</code>
-            ，或從筆電用 SSH 加入伺服器。
-          </>
-        }
-        action={
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button className="rounded-full" onClick={() => nav.go({ name: "add" })}>
-              <Plus aria-hidden />
-              加入機器
-            </Button>
-            <TourLink id="connect.add-machine" />
-          </div>
-        }
-      />
-    ) : !shown.length ? (
-      noMatch
-    ) : (
-      rows(shown, "我的機器")
-    );
-
-  return (
-    <>
-      {!machines.value.relayHealthy && (
-        <Notice tone="warning" className="mb-4">
-          暫時收不到機器回報，狀態可能不是最新的。
-        </Notice>
-      )}
-      <PortalKeyPinBanner machines={needsPin(items, viewer)} className="mb-4" />
-      {toolbar}
-      {content}
-      {requesting && (
-        <RequestSheet
-          machine={requesting}
-          open
-          onOpenChange={(open) => !open && setRequesting(null)}
-        />
-      )}
-    </>
-  );
+  }
 }
 
 function MachineRow({

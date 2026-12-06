@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { errorMessage } from "@/lib/errors";
 import { cancelRequest, getRequest } from "../api/client";
 import type { AccessRequest, RequesterDevice } from "../api/types";
@@ -36,16 +36,22 @@ function RequestFlow({ id, nav }: { id: string; nav: ConnectNav }) {
       <Ceremony
         phase="idle"
         eyebrow="存取請求"
-        title={found.status === "error" ? "暫時無法載入這個請求" : "正在載入請求…"}
-        action={{ label: "返回", onClick: back }}
+        title={
+          found.status === "error" ? (
+            "暫時無法載入這個請求"
+          ) : (
+            <PendingIndicator pending label="正在載入請求" />
+          )
+        }
+        lead={found.status === "error" ? found.message : undefined}
+        action={
+          found.status === "error"
+            ? { label: "再試一次", onClick: reload }
+            : { label: "返回", onClick: back }
+        }
+        quiet={found.status === "error" ? [{ label: "返回", onClick: back }] : []}
         exit={back}
-      >
-        <DataState
-          status={found.status}
-          message={found.status === "error" ? found.message : undefined}
-          onRetry={reload}
-        />
-      </Ceremony>
+      />
     );
   if (!found.value)
     return (

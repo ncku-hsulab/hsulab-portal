@@ -3,7 +3,8 @@ import { useIsFetching } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { getSyncOverview } from "@/api/client";
 import type { SyncOverview } from "@/api/contract";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
 import { SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
@@ -99,10 +100,11 @@ export function SyncPage() {
         }
       >
         {!overview ? (
-          <DataState
+          <PageState
             status={resource.status === "error" ? "error" : "loading"}
             message={resource.status === "error" ? resource.message : undefined}
             onRetry={reload}
+            skeleton={<ListSkeleton variant="value" caption groups={2} rows={3} />}
           />
         ) : tab === "log" ? (
           <SyncHistory jobs={overview.jobs} query={query} onQuery={setQuery} />

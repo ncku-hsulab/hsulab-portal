@@ -30,6 +30,7 @@ import { policyPreparer } from "../signing/use-signing";
 import { MachineHeader, namesFor, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
+import { ValueText } from "@ncku-hsulab/ui/value-text";
 
 /** 服務 (proposal §2.3): which ports are reachable through Connect; each opens its own page. */
 export function ServicesPage({ machine, role, nav }: MachineProps) {
@@ -166,7 +167,15 @@ export function ServicePage({
             />
           )}
           {service.routes.map((route) => (
-            <ValueRow key={route.host} icon={Route} label={route.host} />
+            <ValueRow
+              key={route.host}
+              icon={Route}
+              label={
+                <ValueText truncate="middle" mono>
+                  {route.host}
+                </ValueText>
+              }
+            />
           ))}
         </Section>
       )}

@@ -70,7 +70,7 @@ export function AccountPage({
             href="#email"
             onNavigate={() => setEditing("email")}
           />
-          <CopyRow icon={Hash} label="帳號 ID" value={me.id} display={me.id.slice(0, 8)} />
+          <CopyRow icon={Hash} label="帳號 ID" value={me.id} />
         </Section>
         <Section caption="權限" info="角色由入口平台管理；各應用內的資料權限依該應用設定。">
           <ValueRow

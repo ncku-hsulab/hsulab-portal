@@ -241,7 +241,7 @@ function ApprovalCeremony({
           transition={{ delay: reduced ? 0 : 0.2 + index * 0.05, duration: 0.28 }}
           whileTap={reduced ? undefined : { scale: 0.96 }}
           className={cn(
-            "h-20 rounded-3xl bg-card text-[34px] font-semibold tabular-nums shadow-soft outline-none",
+            "h-20 rounded-3xl bg-card text-[34px] font-semibold tabular-nums shadow-soft",
             "focus-inset disabled:opacity-60",
             picked === number && busy && "ring-2 ring-primary",
           )}

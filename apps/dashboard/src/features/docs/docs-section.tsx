@@ -132,6 +132,7 @@ function TopicRow({ topic }: { topic: DocTopic }) {
       icon={BookOpen}
       title={topic.title}
       subtitle={topic.summary}
+      detailLines={2}
     />
   );
 }
@@ -147,6 +148,7 @@ function Hits({ hits }: { hits: DocHit[] }) {
           icon={BookOpen}
           title={hit.context ? `${hit.context} › ${hit.title}` : hit.title}
           subtitle={hit.snippet}
+          detailLines={2}
         />
       ))}
     </Section>

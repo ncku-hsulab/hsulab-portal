@@ -23,6 +23,7 @@ import { announceApplied } from "../signing/review";
 import { SigningSheet } from "../signing/signing-sheet";
 import { policyPreparer } from "../signing/use-signing";
 import { namesFor } from "./machine-screen";
+import { ValueText } from "@ncku-hsulab/ui/value-text";
 
 type Pick = { grantee: Grantee; name: string; username?: string };
 
@@ -182,7 +183,11 @@ export function ShareSheet({
             {accounts.map((account) => (
               <ValueRow
                 key={account}
-                label={<span className="font-mono">{account}</span>}
+                label={
+                  <ValueText truncate="middle" mono>
+                    {account}
+                  </ValueText>
+                }
                 value={account === "root" ? "管理權限" : undefined}
                 tone="warn"
                 trailing={

@@ -1,7 +1,8 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { Skeleton } from "@ncku-hsulab/ui/skeleton";
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
+import { RowSkeleton, rowSkeletonShapes } from "@ncku-hsulab/ui/skeleton";
 import { statusDot, type StatusTone } from "@ncku-hsulab/ui/status-text";
 import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
@@ -9,7 +10,8 @@ import type { Attention } from "./model";
 
 /**
  * A titled group of an overview, with a link to the page that has all of it. Its children are
- * rows (OverviewRow, OverviewNote, SectionState).
+ * rows (OverviewRow, OverviewNote, SectionState). The link is drawn no taller than the caption
+ * line (its 44 px target reaches past it), so groups with and without one start level.
  */
 export function OverviewSection({
   title,
@@ -30,7 +32,7 @@ export function OverviewSection({
         more && (
           <AppLink
             href={more.href}
-            className="group -mr-2 inline-flex min-h-9 items-center gap-0.5 rounded-full px-2.5 text-[13px] text-link hover:bg-muted focus-visible:bg-muted focus-inset"
+            className="group relative -mr-2 inline-flex min-h-7 items-center gap-0.5 rounded-full px-2.5 text-[13px] text-link before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-[''] hover:bg-muted focus-visible:bg-muted focus-inset"
           >
             {more.label}
             <ChevronRight
@@ -109,14 +111,25 @@ export function AttentionList({
   ));
 }
 
-/** A section's own state: placeholder rows while loading, one quiet line when it failed. */
-export function SectionState({ status, error }: { status: "loading" | "error"; error: string }) {
-  return status === "loading" ? (
-    <>
-      <ValueRow label={<Skeleton className="h-3.5 w-40" />} />
-      <ValueRow label={<Skeleton className="h-3.5 w-28" />} />
-    </>
-  ) : (
-    <OverviewNote>{error}</OverviewNote>
-  );
+/**
+ * A section's own state: inside the real group, value-row placeholders once the read has taken
+ * longer than LOADING_DELAY_MS (nothing before, so a fast read never flashes); one quiet line
+ * when it failed.
+ */
+export function SectionState({
+  status,
+  error,
+  rows = 2,
+}: {
+  status: "loading" | "error";
+  error: string;
+  rows?: number;
+}) {
+  const shown = useDelayedPending(status === "loading");
+  if (status === "error") return <OverviewNote>{error}</OverviewNote>;
+  return shown
+    ? Array.from({ length: rows }, (_, index) => (
+        <RowSkeleton key={index} index={index} {...rowSkeletonShapes.value} />
+      ))
+    : null;
 }

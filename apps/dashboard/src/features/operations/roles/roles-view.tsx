@@ -15,7 +15,8 @@ import {
   Section,
   ValueRow,
 } from "@ncku-hsulab/ui/list";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { PageState, useDelayedPending } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton, RowSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -43,10 +44,11 @@ export function RolesList({ open }: { open: (id: string) => void }) {
   const [adding, setAdding] = useState(false);
   if (roles.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={roles.status}
         message={roles.status === "error" ? roles.message : undefined}
         onRetry={reload}
+        skeleton={<ListSkeleton variant="navigation" caption groups={2} rows={3} />}
       />
     );
   const teams = roles.value.filter((role) => role.team);
@@ -126,10 +128,16 @@ export function RoleView({
   }, [name, onTitle]);
   if (role.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={role.status}
         message={role.status === "error" ? role.message : undefined}
         onRetry={reload}
+        skeleton={
+          <div className="grid gap-6">
+            <ListSkeleton variant="profile" caption rows={3} />
+            <ListSkeleton variant="navigation" caption rows={2} />
+          </div>
+        }
       />
     );
   const detail = role.value;
@@ -365,6 +373,7 @@ function MemberSheet({
     enabled: open,
     placeholderData: (previous) => previous,
   });
+  const reading = useDelayedPending(people.isPending);
   const inRole = new Set(role.people.map((person) => person.id));
   const found = (people.data?.items ?? []).filter((person) => !inRole.has(person.id));
   const picked = found.find((person) => person.id === choice);
@@ -405,7 +414,7 @@ function MemberSheet({
       </Section>
       <Section caption="成員">
         {people.isPending ? (
-          <ValueRow label="正在讀取…" busy />
+          reading && <RowSkeleton leading="avatar" />
         ) : people.isError ? (
           <ValueRow label={errorMessage(people.error, "目前無法讀取成員。")} />
         ) : found.length === 0 ? (

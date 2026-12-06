@@ -1,7 +1,8 @@
 import { ClipboardList } from "lucide-react";
 import type { AuditFilters } from "@/api/client";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { sectionSurface } from "@ncku-hsulab/ui/list";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
@@ -36,7 +37,14 @@ export function AuditActivity({
 }) {
   const list = useCursorList(auditQueryList(filters), { retainPrevious: true });
   if (list.status !== "ready")
-    return <DataState status={list.status} message={list.message} onRetry={list.reload} />;
+    return (
+      <PageState
+        status={list.status}
+        message={list.message}
+        onRetry={list.reload}
+        skeleton={<ListSkeleton variant="two-line" rows={8} />}
+      />
+    );
   const events = list.items;
   return (
     <>

@@ -4,7 +4,9 @@ import { toast } from "sonner";
 import { disableTotp, getMfaStatus, regenerateRecoveryCodes, startTotpSetup } from "@/api/client";
 import type { TotpSetup } from "@/api/contract";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
-import { DataState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Notice, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -90,15 +92,7 @@ export function AuthenticatorPage({
   }
 
   let body: ReactNode;
-  if (status.status !== "ready")
-    body = (
-      <DataState
-        status={status.status}
-        message={status.status === "error" ? status.message : undefined}
-        onRetry={reload}
-        rows={2}
-      />
-    );
+  if (status.status !== "ready") body = null;
   else if (step.name === "setup")
     body = (
       <TotpSetupFlow
@@ -201,7 +195,19 @@ export function AuthenticatorPage({
       {/* The recovery screen stands alone; in 帳號安全 the section header names the page. */}
       {recovery && <PageHeader phoneTitle="bar" title="驗證器與復原碼" />}
       <StepSlide stepKey={step.name} direction={direction}>
-        {body}
+        {recovery && status.status === "loading" ? (
+          // The recovery screen is a ceremony: no list placeholder, only the small mark.
+          <PendingIndicator pending className="mx-auto block" />
+        ) : (
+          <PageState
+            status={status.status}
+            message={status.status === "error" ? status.message : undefined}
+            onRetry={reload}
+            skeleton={<ListSkeleton variant="value" groups={2} rows={2} />}
+          >
+            {body}
+          </PageState>
+        )}
       </StepSlide>
       <ConfirmDialog
         open={confirming !== null}

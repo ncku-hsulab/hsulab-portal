@@ -32,8 +32,13 @@ export function ActionText({ action }: { action: string }) {
   );
 }
 
+/**
+ * An event's result, only when it is not the expected one: a success or an accepted request
+ * says nothing (DESIGN.md §6, level 0), so failures, limits and pending steps stand out.
+ */
 export function OutcomeBadge({ outcome }: { outcome: string }) {
   const { label, tone } = auditOutcome(outcome);
+  if (tone === "good") return null;
   return <StatusBadge label={label} tone={tone} />;
 }
 

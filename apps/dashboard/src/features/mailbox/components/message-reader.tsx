@@ -1,7 +1,6 @@
 import {
   Archive,
   ArchiveRestore,
-  ArrowLeft,
   FileWarning,
   ImageOff,
   Mail,
@@ -135,7 +134,7 @@ export function MessageReader({
   shared,
   headingRef,
   onAction,
-  onBack,
+  page = false,
   live = false,
   busy = false,
 }: {
@@ -145,8 +144,8 @@ export function MessageReader({
   shared: boolean;
   headingRef?: Ref<HTMLHeadingElement>;
   onAction: (action: ReaderAction) => void;
-  /** Phones only: returns to the list. */
-  onBack?: () => void;
+  /** Phones and tablets: the reader is its own page, and the top bar's ‹ returns to the list. */
+  page?: boolean;
   live?: boolean;
   busy?: boolean;
 }) {
@@ -166,16 +165,10 @@ export function MessageReader({
         className={cn(
           "sticky top-0 z-20 bg-card/95 backdrop-blur",
           // Desktop panes: the same bar as the sidebar's title and the list's search.
-          onBack ? "flex items-center gap-1 border-b border-border px-2 py-1.5 sm:px-4" : paneBar,
+          page ? "flex items-center gap-1 border-b border-border px-2 py-1.5 sm:px-4" : paneBar,
         )}
       >
-        {onBack && (
-          <Button variant="ghost" className="mr-auto rounded-full" onClick={onBack}>
-            <ArrowLeft />
-            返回列表
-          </Button>
-        )}
-        <fieldset disabled={busy} className={cn("flex items-center", !onBack && "ml-auto")}>
+        <fieldset disabled={busy} className="ml-auto flex items-center">
           {message.trashedAt === null ? (
             <>
               <ActionButton

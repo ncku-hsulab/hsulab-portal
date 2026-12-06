@@ -1,6 +1,6 @@
 import { CloudOff, RefreshCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Button } from "@ncku-hsulab/ui/button";
 import { listMachines } from "./api/client";
 import { setTokenSource, exchangePortalSession } from "./api/token";
@@ -10,12 +10,15 @@ import { useConnect } from "./lib/query";
  * Section-level degradation (proposal §1.3): when the token exchange or Connect itself does
  * not answer, only the Connect page body says so; the shell and every other section keep
  * working. It retries by itself (5 s, 10 s, 30 s, then every 60 s while visible).
+ *
+ * While the probe is still loading the section renders as usual: its header and tabs are real
+ * and the page below shows its own placeholder, so there is one placeholder, not the gate's
+ * and then the list's (DESIGN.md §6.1).
  */
 export function ConnectGate({ children }: { children: ReactNode }) {
   const [probe, retry] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal));
   // Tokens belong to this signed-in visit: dropped when the section closes (and on sign-out).
   useEffect(() => () => setTokenSource(exchangePortalSession), []);
-  if (probe.status === "loading") return <DataState status="loading" onRetry={retry} rows={3} />;
   if (probe.status === "error" && probe.unreachable)
     return (
       <>

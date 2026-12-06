@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { ActionRow, Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
 import { SaveBar } from "@ncku-hsulab/ui/settings-page";
 import { Button } from "@ncku-hsulab/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -36,6 +36,8 @@ import {
   SsoSettingsForm,
 } from "./sso-settings-form";
 import { DocLink } from "@/features/docs/doc-link";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 function download(value: string, name: string, type: string) {
   saveTextFile(name, value, type).catch(() => toast.error("無法儲存檔案，請改用複製。"));
@@ -195,7 +197,10 @@ export function SsoPage({
     </Notice>
   );
   const loading = !view && !error && (
-    <DataState status="loading" onRetry={() => setRevision((value) => value + 1)} />
+    <PageState
+      status="loading"
+      skeleton={<ListSkeleton variant="value" caption groups={2} rows={4} />}
+    />
   );
 
   if (editing)

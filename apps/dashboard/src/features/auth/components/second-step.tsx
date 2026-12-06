@@ -1,4 +1,4 @@
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { ApiError, verifyMfa } from "@/api/client";
@@ -8,6 +8,7 @@ import { Input } from "@ncku-hsulab/ui/input";
 import { Label } from "@ncku-hsulab/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { OtpInput } from "./otp-input";
+import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
 
 /**
  * After email or GitHub / Discord: the authenticator's 6-digit code, or a recovery code when
@@ -115,7 +116,7 @@ export function SecondStep({
             disabled={busy || (mode === "totp" ? code.length < 6 : recovery.trim().length < 8)}
             className="mt-5 h-12 w-full rounded-full text-[15px]"
           >
-            {busy && <Loader2 className="animate-spin" />}
+            <DelayedSpinner busy={busy} />
             登入
           </Button>
           <button

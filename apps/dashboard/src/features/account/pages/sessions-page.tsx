@@ -5,7 +5,9 @@ import type { AccountSession } from "@/api/contract";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { ActionRow, NavigationRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
-import { DataState, EmptyState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, Notice, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -166,25 +168,16 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
     { label: "全部登入裝置", href: viewPath({ name: "all" }) },
   );
 
-  let content: React.ReactNode;
-  if (sessions.status !== "ready")
-    content = (
-      <>
-        {view.name === "all" && (
-          <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="全部登入裝置" />
-        )}
-        <DataState
-          status={sessions.status}
-          message={sessions.status === "error" ? sessions.message : undefined}
-          onRetry={reload}
-          rows={3}
-        />
-      </>
-    );
+  const rows = useRememberedCount(
+    "sessions",
+    sessions.status === "ready" ? Math.min(others.length, RECENT) + 1 : undefined,
+    2,
+  );
+  let body: React.ReactNode = null;
+  if (sessions.status !== "ready") body = null;
   else if (view.name === "all")
-    content = (
+    body = (
       <>
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="全部登入裝置" />
         {error && (
           <Notice tone="error" className="mb-4">
             {error}
@@ -230,7 +223,7 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
       </>
     );
   else
-    content = (
+    body = (
       <>
         {error && (
           <Notice tone="error" className="mb-4">
@@ -266,6 +259,22 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
         )}
       </>
     );
+
+  const content = (
+    <>
+      {view.name === "all" && (
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="全部登入裝置" />
+      )}
+      <PageState
+        status={sessions.status}
+        message={sessions.status === "error" ? sessions.message : undefined}
+        onRetry={reload}
+        skeleton={<ListSkeleton variant="navigation" caption groups={2} rows={rows} />}
+      >
+        {body}
+      </PageState>
+    </>
+  );
 
   const entry = pending?.kind === "entry" ? pending.entry : null;
   return (

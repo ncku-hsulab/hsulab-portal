@@ -3,7 +3,7 @@ import { useCallback, useId, useState, type FormEvent, type ReactNode } from "re
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
-import { FieldRow, Section, ValueRow, insetControl } from "@ncku-hsulab/ui/list";
+import { CopyRow, FieldRow, Section, ValueRow, insetControl } from "@ncku-hsulab/ui/list";
 import { NavButton, Notice } from "@ncku-hsulab/ui/page-layout";
 import { Input } from "@ncku-hsulab/ui/input";
 import { getUserPendingEmail, startUserEmailChange } from "@/features/account/email/client";
@@ -76,7 +76,7 @@ export function UserEmailSection({
         </Notice>
       )}
       <Section caption="目前">
-        <ValueRow icon={Mail} label={<span className="wrap-anywhere">{user.email}</span>} />
+        <CopyRow icon={Mail} label="Email" value={user.email} />
         {waiting && (
           <ValueRow
             icon={MailCheck}

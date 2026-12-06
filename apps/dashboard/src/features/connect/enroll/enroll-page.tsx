@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
-import { DataState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { FieldRow, ProfileRow, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { OtpInput } from "@/features/auth/components/otp-input";
@@ -37,6 +37,7 @@ import { keyWords, signerChainWords } from "../signing/fingerprint";
 import { isObject, type JsonObject } from "../signing/jcs";
 import { CODE_LENGTH } from "./add-page";
 import { DocLink } from "@/features/docs/doc-link";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 
 type Defaults = { ssh: boolean; portalCert: boolean; admins: boolean; autoUpdate: boolean };
 
@@ -592,7 +593,7 @@ function Confirm({
             <Words words={words} label="機器金鑰指紋" />
           </div>
         ) : (
-          <DataState status="loading" rows={1} onRetry={() => undefined} />
+          <PendingIndicator pending label="正在計算指紋" className="justify-self-center" />
         ))}
       <div className="mx-auto w-full max-w-sm text-left">
         <Section label="要求加入的機器">

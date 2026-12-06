@@ -183,7 +183,8 @@ try {
   await wait(() => !form.querySelector('button[type="submit"]').disabled);
   input.focus();
   await fetch("/fixture-stage/applied");
-  await wait(() => root.textContent.includes("已生效") && queryClient.getQueryData(["admin", "app-routes"]).gateways[0].appliedVersion === 3);
+  // Served as saved: the header's 閘道尚未同步 goes and says nothing in its place (DESIGN.md §6).
+  await wait(() => !root.textContent.includes("閘道尚未同步") && queryClient.getQueryData(["admin", "app-routes"]).gateways[0].appliedVersion === 3);
   check(input.value === "unsaved-draft", "applied heartbeat overwrote draft");
   // Every gateway holds the newest version: polling stops (the timer runs every 50 ms here).
   const readsWhenApplied = routeReads;

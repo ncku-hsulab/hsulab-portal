@@ -12,7 +12,9 @@ import {
   Section,
   ValueRow,
 } from "@ncku-hsulab/ui/list";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { ValueText } from "@ncku-hsulab/ui/value-text";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -53,10 +55,11 @@ export function SignInProtectionView() {
   );
   if (resource.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
+        skeleton={<ListSkeleton variant="value" caption groups={2} rows={3} />}
       />
     );
   return <Protection data={resource.value} reload={reload} />;
@@ -121,7 +124,11 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
     <Row
       key={block.id}
       icon={block.kind === "ip" ? Globe : UserRound}
-      label={<span className="font-mono break-all">{block.subject}</span>}
+      label={
+        <ValueText mono truncate="middle" reveal={false}>
+          {block.subject}
+        </ValueText>
+      }
       detail={
         current
           ? `${block.reasonLabel} · ${when(block.expiresAt)} 解除`
@@ -177,7 +184,11 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
           <ValueRow
             key={network.id}
             icon={Network}
-            label={<span className="font-mono">{network.cidr}</span>}
+            label={
+              <ValueText mono truncate="middle" label="網段">
+                {network.cidr}
+              </ValueText>
+            }
             detail={network.label}
             trailing={
               <RowButton

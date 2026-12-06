@@ -1,10 +1,12 @@
-import { CheckCircle2, Loader2, MailX } from "lucide-react";
+import { CheckCircle2, MailX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "@/app/components/brand-mark";
 import { BackToPortal } from "@/components/back-to-portal";
 import { Button } from "@ncku-hsulab/ui/button";
 import { errorMessage } from "@/lib/errors";
 import { confirmEmailLink, previewEmailLink, type LinkPreview } from "./client";
+import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 
 type State =
   | { name: "loading" }
@@ -68,10 +70,9 @@ export function EmailChangeConfirmPage() {
       <div className="w-full max-w-sm text-center">
         <BrandMark className="mx-auto size-11" />
         {state.name === "loading" && (
-          <output className="mt-8 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-            正在讀取連結…
-          </output>
+          <div className="mt-8 flex justify-center">
+            <PendingIndicator pending label="正在讀取連結" />
+          </div>
         )}
         {state.name === "ready" && (
           <>
@@ -87,7 +88,7 @@ export function EmailChangeConfirmPage() {
               disabled={busy}
               onClick={() => void confirm()}
             >
-              {busy && <Loader2 className="animate-spin" aria-hidden />}
+              <DelayedSpinner busy={busy} />
               確認變更
             </Button>
             <p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">

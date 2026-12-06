@@ -8,7 +8,9 @@ import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, NavButton, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { SwipeRow } from "@ncku-hsulab/ui/swipe-row";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
@@ -225,6 +227,12 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
   };
   const chosen = visible.filter((item) => selected.has(item.id));
 
+  const rows = useRememberedCount(
+    "notifications",
+    list.status === "ready" ? visible.length : undefined,
+    8,
+  );
+
   if (view.name === "item")
     return (
       <ViewTransition viewKey={`item/${view.id}`} depth={1}>
@@ -242,7 +250,12 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
             }}
           />
         ) : list.status !== "ready" ? (
-          <DataState status={list.status} message={list.message} onRetry={list.reload} rows={2} />
+          <PageState
+            status={list.status}
+            message={list.message}
+            onRetry={list.reload}
+            skeleton={<ListSkeleton variant="value" rows={2} />}
+          />
         ) : (
           <>
             <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="通知" />
@@ -330,85 +343,90 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
           },
         ]}
       />
-      {list.status !== "ready" ? (
-        <DataState status={list.status} message={list.message} onRetry={list.reload} rows={4} />
-      ) : visible.length === 0 ? (
-        narrowed ? (
-          <EmptyState
-            icon={<BellOff />}
-            title={
-              words.length > 0
-                ? `找不到「${query.q.trim()}」`
-                : unreadOnly
-                  ? "沒有未讀通知"
-                  : "這個類別沒有通知"
-            }
-            info={
-              words.length > 0 && list.hasMore
-                ? "只搜尋已載入的通知；往下捲動會載入更早的。"
-                : undefined
-            }
-            action={
-              <Button
-                variant="ghost"
-                className="rounded-full"
-                onClick={() => setQuery({ q: "", category: "all", read: "all" })}
-              >
-                清除篩選
-              </Button>
-            }
-          />
+      <PageState
+        status={list.status}
+        message={list.message}
+        onRetry={list.reload}
+        skeleton={<ListSkeleton variant="navigation" rows={rows} />}
+      >
+        {list.status !== "ready" ? null : visible.length === 0 ? (
+          narrowed ? (
+            <EmptyState
+              icon={<BellOff />}
+              title={
+                words.length > 0
+                  ? `找不到「${query.q.trim()}」`
+                  : unreadOnly
+                    ? "沒有未讀通知"
+                    : "這個類別沒有通知"
+              }
+              info={
+                words.length > 0 && list.hasMore
+                  ? "只搜尋已載入的通知；往下捲動會載入更早的。"
+                  : undefined
+              }
+              action={
+                <Button
+                  variant="ghost"
+                  className="rounded-full"
+                  onClick={() => setQuery({ q: "", category: "all", read: "all" })}
+                >
+                  清除篩選
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<BellOff />}
+              title="目前沒有通知"
+              info="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
+            />
+          )
         ) : (
-          <EmptyState
-            icon={<BellOff />}
-            title="目前沒有通知"
-            info="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
-          />
-        )
-      ) : (
-        <div ref={listRef}>
-          <Section label="通知">
-            {visible.map((item, index) => (
-              <SwipeRow
-                key={item.id}
-                name={`通知：${item.title}`}
-                onDelete={() => remove(item, index)}
-                selecting={editing}
-                selected={selected.has(item.id)}
-                onSelectedChange={(on) =>
-                  setSelected((current) => {
-                    const next = new Set(current);
-                    if (on) next.add(item.id);
-                    else next.delete(item.id);
-                    return next;
-                  })
-                }
-              >
-                <NavigationRow
-                  as="div"
-                  // A real link: ⌘/Ctrl-click opens it in a new tab.
-                  href={viewPath({ name: "item", id: item.id })}
-                  onNavigate={() => open(item)}
-                  chevron={false}
-                  leading={<NotificationLeading item={item} />}
-                  title={
-                    <span className={item.readAt ? undefined : "font-semibold"}>
-                      {!item.readAt && <span className="sr-only">未讀：</span>}
-                      {item.title}
-                    </span>
+          <div ref={listRef}>
+            <Section label="通知">
+              {visible.map((item, index) => (
+                <SwipeRow
+                  key={item.id}
+                  name={`通知：${item.title}`}
+                  onDelete={() => remove(item, index)}
+                  selecting={editing}
+                  selected={selected.has(item.id)}
+                  onSelectedChange={(on) =>
+                    setSelected((current) => {
+                      const next = new Set(current);
+                      if (on) next.add(item.id);
+                      else next.delete(item.id);
+                      return next;
+                    })
                   }
-                  subtitle={<NotificationBody text={item.body} clamp />}
-                  value={
-                    <time dateTime={item.createdAt} className="text-[13px] tabular-nums">
-                      {when(item.createdAt, now)}
-                    </time>
-                  }
-                />
-              </SwipeRow>
-            ))}
-          </Section>
-        </div>
-      )}
+                >
+                  <NavigationRow
+                    as="div"
+                    // A real link: ⌘/Ctrl-click opens it in a new tab.
+                    href={viewPath({ name: "item", id: item.id })}
+                    onNavigate={() => open(item)}
+                    chevron={false}
+                    leading={<NotificationLeading item={item} />}
+                    title={
+                      <span className={item.readAt ? undefined : "font-semibold"}>
+                        {!item.readAt && <span className="sr-only">未讀：</span>}
+                        {item.title}
+                      </span>
+                    }
+                    subtitle={<NotificationBody text={item.body} clamp />}
+                    value={
+                      <time dateTime={item.createdAt} className="text-[13px] tabular-nums">
+                        {when(item.createdAt, now)}
+                      </time>
+                    }
+                  />
+                </SwipeRow>
+              ))}
+            </Section>
+          </div>
+        )}
+      </PageState>
       {list.status === "ready" && (
         <AutoLoadRow
           hasMore={list.hasMore}

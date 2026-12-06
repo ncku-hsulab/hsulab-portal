@@ -3,7 +3,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Moon } from "lucide-react";
 import { FieldRow, Section, ToggleRow } from "@ncku-hsulab/ui/list";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -56,15 +57,13 @@ export function NotificationSettingsPage() {
   }
 
   return (
-    <>
-      {settings.status !== "ready" ? (
-        <DataState
-          status={settings.status}
-          message={settings.status === "error" ? settings.message : undefined}
-          onRetry={reload}
-          rows={4}
-        />
-      ) : (
+    <PageState
+      status={settings.status}
+      message={settings.status === "error" ? settings.message : undefined}
+      onRetry={reload}
+      skeleton={<ListSkeleton variant="toggle" caption groups={3} rows={4} />}
+    >
+      {settings.status === "ready" && (
         <>
           <Matrix
             settings={settings.value}
@@ -84,7 +83,7 @@ export function NotificationSettingsPage() {
           />
         </>
       )}
-    </>
+    </PageState>
   );
 }
 

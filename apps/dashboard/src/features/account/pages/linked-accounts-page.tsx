@@ -4,7 +4,9 @@ import { getIdentities, getOAuthProviders, startOAuth, unlinkIdentity } from "@/
 import type { ProviderKey } from "@/api/contract";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { ProfileRow, RowButton, Section } from "@ncku-hsulab/ui/list";
-import { DataState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { Notice, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -74,7 +76,11 @@ export function LinkedAccountsPage() {
     }
   }
 
-  const loading = identities.status !== "ready" || providers.status !== "ready";
+  const rows = useRememberedCount(
+    "linked-accounts",
+    providers.status === "ready" ? providers.value.length : undefined,
+    2,
+  );
   return (
     <>
       {error && (
@@ -85,62 +91,66 @@ export function LinkedAccountsPage() {
       {waiting && (
         <output className="mb-4 block text-sm text-muted-foreground">在新視窗完成連結…</output>
       )}
-      {loading ? (
-        <DataState
-          status={
-            identities.status === "error" || providers.status === "error" ? "error" : "loading"
-          }
-          message={
-            identities.status === "error"
-              ? identities.message
-              : providers.status === "error"
-                ? providers.message
-                : undefined
-          }
-          onRetry={() => {
-            reload();
-            reloadProviders();
-          }}
-          rows={2}
-        />
-      ) : (
-        <Section label="連結帳號" footer="連結後可以用它登入。">
-          {providers.value.map(({ provider, configured }) => {
-            const identity = identities.value.find((item) => item.provider === provider);
-            return (
-              <ProfileRow
-                key={provider}
-                avatar={
-                  <span className="grid size-8 place-items-center rounded-[9px] bg-muted">
-                    <ProviderIcon provider={provider} className="size-[18px]" />
-                  </span>
-                }
-                name={providerLabel[provider]}
-                subtitle={identity ? `@${identity.username}` : undefined}
-                value={identity ? undefined : configured ? undefined : "未開放"}
-                tone="muted"
-                trailing={
-                  identity ? (
-                    <RowButton destructive onClick={() => setPending(provider)}>
-                      解除
-                    </RowButton>
-                  ) : (
-                    configured && (
-                      <RowButton
-                        busy={linking === provider}
-                        disabled={linking !== null}
-                        onClick={() => void link(provider)}
-                      >
-                        連結
+      <PageState
+        status={
+          identities.status === "error" || providers.status === "error"
+            ? "error"
+            : identities.status === "ready" && providers.status === "ready"
+              ? "ready"
+              : "loading"
+        }
+        message={
+          identities.status === "error"
+            ? identities.message
+            : providers.status === "error"
+              ? providers.message
+              : undefined
+        }
+        onRetry={() => {
+          reload();
+          reloadProviders();
+        }}
+        skeleton={<ListSkeleton variant="profile" rows={rows} />}
+      >
+        {identities.status === "ready" && providers.status === "ready" && (
+          <Section label="連結帳號" footer="連結後可以用它登入。">
+            {providers.value.map(({ provider, configured }) => {
+              const identity = identities.value.find((item) => item.provider === provider);
+              return (
+                <ProfileRow
+                  key={provider}
+                  avatar={
+                    <span className="grid size-8 place-items-center rounded-[9px] bg-muted">
+                      <ProviderIcon provider={provider} className="size-[18px]" />
+                    </span>
+                  }
+                  name={providerLabel[provider]}
+                  subtitle={identity ? `@${identity.username}` : undefined}
+                  value={identity ? undefined : configured ? undefined : "未開放"}
+                  tone="muted"
+                  trailing={
+                    identity ? (
+                      <RowButton destructive onClick={() => setPending(provider)}>
+                        解除
                       </RowButton>
+                    ) : (
+                      configured && (
+                        <RowButton
+                          busy={linking === provider}
+                          disabled={linking !== null}
+                          onClick={() => void link(provider)}
+                        >
+                          連結
+                        </RowButton>
+                      )
                     )
-                  )
-                }
-              />
-            );
-          })}
-        </Section>
-      )}
+                  }
+                />
+              );
+            })}
+          </Section>
+        )}
+      </PageState>
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}

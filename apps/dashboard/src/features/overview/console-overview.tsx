@@ -183,7 +183,7 @@ function LabCounts({ pending, passkeyless }: { pending?: number; passkeyless?: n
 function LatestAudit() {
   const audit = useCursorList(auditList);
   if (audit.status !== "ready")
-    return <SectionState status={audit.status} error="稽核紀錄暫時無法載入。" />;
+    return <SectionState status={audit.status} error="稽核紀錄暫時無法載入。" rows={5} />;
   if (!audit.items.length) return <OverviewNote>還沒有稽核紀錄。</OverviewNote>;
   return audit.items
     .slice(0, 6)

@@ -1,5 +1,5 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
-import { AlertCircle, ChevronDown, KeyRound, Loader2, Mail, Smartphone } from "lucide-react";
+import { AlertCircle, ChevronDown, KeyRound, Mail, Smartphone } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -32,6 +32,8 @@ import {
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
+import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 
 type CodeMethod = Exclude<ReauthMethod, "passkey">;
 type Step =
@@ -260,7 +262,7 @@ export function ReauthDialog({
               disabled={busy || !codeReady(method, value)}
               className="h-11 flex-1 rounded-full sm:flex-none sm:px-6"
             >
-              {pending === method && <Loader2 className="animate-spin" aria-hidden />}
+              <DelayedSpinner busy={pending === method} />
               驗證並繼續
             </Button>
             {method === "email" && (
@@ -312,10 +314,9 @@ export function ReauthDialog({
         </DialogHeader>
 
         {step.name === "loading" && (
-          <output className="flex h-12 items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-            正在準備驗證方式…
-          </output>
+          <div className="flex h-12 items-center">
+            <PendingIndicator pending label="正在準備驗證方式" />
+          </div>
         )}
 
         {step.name === "unavailable" && <ErrorLine text={step.message} />}
@@ -331,11 +332,10 @@ export function ReauthDialog({
                 }
                 onClick={() => choose(methods.primary)}
               >
-                {pending === methods.primary ? (
-                  <Loader2 className="animate-spin" aria-hidden />
-                ) : (
-                  <MethodIcon method={methods.primary} />
-                )}
+                <DelayedSpinner
+                  busy={pending === methods.primary}
+                  fallback={<MethodIcon method={methods.primary} />}
+                />
                 <span className="truncate">{label(methods.primary)}</span>
               </Button>
               {methods.primary === "passkey" && error?.method === "passkey" && (
@@ -372,11 +372,11 @@ export function ReauthDialog({
                         )}
                       >
                         <span className="grid size-5 place-items-center text-muted-foreground">
-                          {pending === method ? (
-                            <Loader2 className="size-4 animate-spin" aria-hidden />
-                          ) : (
-                            <MethodIcon method={method} />
-                          )}
+                          <DelayedSpinner
+                            busy={pending === method}
+                            fallback={<MethodIcon method={method} />}
+                            className="size-4"
+                          />
                         </span>
                         <span className="min-w-0 flex-1 truncate">{label(method)}</span>
                         {method !== "passkey" && (

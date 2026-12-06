@@ -8,7 +8,9 @@ import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { ProfileRow, sectionSurface } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
 import { Chip } from "@ncku-hsulab/ui/resource-list";
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import { Button } from "@ncku-hsulab/ui/button";
@@ -153,6 +155,11 @@ function UserList({ go }: { go: (view: View) => void }) {
   const list = useCursorList(userList(query), { retainPrevious: true });
   const memory = useRowSizes(`users:${JSON.stringify(query)}`);
   const users = list.items;
+  const rows = useRememberedCount(
+    "admin-users",
+    list.status === "ready" ? users.length : undefined,
+    8,
+  );
   const total = list.pages?.[0]?.total;
   const narrowed = isUserQueryNarrowed(query);
 
@@ -214,7 +221,12 @@ function UserList({ go }: { go: (view: View) => void }) {
         }}
       />
       {list.status !== "ready" ? (
-        <DataState status={list.status} message={list.message} onRetry={list.reload} />
+        <PageState
+          status={list.status}
+          message={list.message}
+          onRetry={list.reload}
+          skeleton={<ListSkeleton variant="profile" rows={rows} />}
+        />
       ) : users.length === 0 ? (
         <EmptyState
           icon={<UsersRound />}

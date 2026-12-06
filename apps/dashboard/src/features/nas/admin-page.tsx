@@ -1,7 +1,9 @@
 import { useIsFetching } from "@tanstack/react-query";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
-import { DataState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Notice, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Settings2, UsersRound } from "lucide-react";
 import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
@@ -42,6 +44,11 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
     onNavigate: () => back({ name: "list" }),
   };
   const up = () => back(nasParent(view));
+  const rows = useRememberedCount(
+    "nas-admin",
+    resource.status === "ready" ? resource.value.items.length : undefined,
+    5,
+  );
 
   let content: React.ReactNode;
   if (resource.status !== "ready")
@@ -52,10 +59,11 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
           breadcrumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
           title="NAS 帳號"
         />
-        <DataState
+        <PageState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
+          skeleton={<ListSkeleton variant="profile" rows={rows} />}
         />
       </>
     );

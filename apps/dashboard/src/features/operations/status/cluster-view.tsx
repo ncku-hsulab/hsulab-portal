@@ -1,5 +1,6 @@
 import { Server } from "lucide-react";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
@@ -32,10 +33,11 @@ export function ClusterView() {
   );
   if (resource.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
+        skeleton={<ListSkeleton variant="value" caption groups={2} rows={4} />}
       />
     );
   const cluster = resource.value;

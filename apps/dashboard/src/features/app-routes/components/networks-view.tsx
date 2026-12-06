@@ -21,6 +21,7 @@ import {
   type UpstreamNetwork,
 } from "../client";
 import { routeErrorMessage } from "./shared";
+import { ValueText } from "@ncku-hsulab/ui/value-text";
 
 /**
  * 管理主控台 › 系統設定 › 網段: the approved public/private networks routes may point into. The
@@ -104,7 +105,11 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
           <ValueRow
             key={network.id}
             icon={Network}
-            label={<span className="font-mono">{network.cidr}</span>}
+            label={
+              <ValueText truncate="middle" mono>
+                {network.cidr}
+              </ValueText>
+            }
             detail={`${network.label} · ${network.routes ? `${network.routes} 個自架服務` : "未使用"}`}
             trailing={
               <RowButton

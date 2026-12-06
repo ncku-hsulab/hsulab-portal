@@ -1,10 +1,11 @@
-import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@ncku-hsulab/ui/button";
 import { guestApi, type LinkInfo } from "./client";
 import { GuestShell, StayPicker, StepHeading } from "./guest-shell";
 import { stepOfNext } from "./guest-sign-in-screen";
 import { useLang, words } from "./i18n";
+import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 
 /**
  * The emailed link (/g/l/<token>). Opening it changes nothing (mail scanners open links); 繼續
@@ -50,9 +51,9 @@ export function GuestLinkScreen({ token }: { token: string }) {
   return (
     <GuestShell step={state} lang={lang} t={t} onLang={toggle}>
       {state === "loading" ? (
-        <output className="flex justify-center py-16 text-muted-foreground">
-          <Loader2 className="size-5 animate-spin" />
-        </output>
+        <div className="flex justify-center py-16">
+          <PendingIndicator pending />
+        </div>
       ) : state === "expired" ? (
         <StepHeading title={t.linkExpired} />
       ) : state === "other" ? (
@@ -68,7 +69,7 @@ export function GuestLinkScreen({ token }: { token: string }) {
             disabled={busy}
             className="mt-6 h-12 w-full rounded-2xl text-[15px] active:scale-[0.985]"
           >
-            {busy && <Loader2 className="animate-spin" />}
+            <DelayedSpinner busy={busy} />
             {t.continue}
           </Button>
         </>

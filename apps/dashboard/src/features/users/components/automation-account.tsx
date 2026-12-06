@@ -13,7 +13,8 @@ import {
   ValueRow,
   insetControl,
 } from "@ncku-hsulab/ui/list";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { useResource } from "@/hooks/use-resource";
 import { formatDate } from "@ncku-hsulab/ui/lib/format";
@@ -44,10 +45,13 @@ export function AutomationOverview({
   const revoked = user.status === "DISABLED";
 
   if (account.status !== "ready")
-    return account.status === "error" ? (
-      <DataState status="error" message={account.message} onRetry={reload} />
-    ) : (
-      <DataState status="loading" onRetry={reload} />
+    return (
+      <PageState
+        status={account.status}
+        message={account.status === "error" ? account.message : undefined}
+        onRetry={reload}
+        skeleton={<ListSkeleton variant="value" groups={2} rows={3} />}
+      />
     );
   const key = account.value.keys.find((row) => !row.revokedAt) ?? null;
   const sessions = account.value.activeSessions;

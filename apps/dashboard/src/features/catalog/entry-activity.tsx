@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { getAudit } from "@/api/client";
 import type { AuditEvent } from "@/api/contract";
 import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
 import { errorMessage } from "@/lib/errors";
 import { formatDate } from "@ncku-hsulab/ui/lib/format";
+import { PageState, useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 /** What happened to an app, in words (never the raw event key). */
 const actionLabels: Record<string, string> = {
@@ -83,6 +85,12 @@ export function EntryActivity({ appId }: { appId: string }) {
     }
   }
 
+  const count = useRememberedCount(
+    `entry-activity/${appId}`,
+    cursor === undefined ? undefined : events.length,
+    5,
+  );
+
   useEffect(() => {
     void scan(undefined);
     return () => stop.current?.abort();
@@ -90,11 +98,15 @@ export function EntryActivity({ appId }: { appId: string }) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [appId]);
 
-  if (error && events.length === 0)
-    return <DataState status="error" message={error} onRetry={() => void scan(undefined)} />;
-  if (cursor === undefined) return <DataState status="loading" onRetry={() => undefined} />;
+  const status =
+    error && events.length === 0 ? "error" : cursor === undefined ? "loading" : "ready";
   return (
-    <>
+    <PageState
+      status={status}
+      message={error || undefined}
+      onRetry={() => void scan(undefined)}
+      skeleton={<ListSkeleton variant="two-line" rows={count} />}
+    >
       {events.length === 0 ? (
         <EmptyState
           icon={<ClipboardList />}
@@ -126,6 +138,6 @@ export function EntryActivity({ appId }: { appId: string }) {
           />
         </Section>
       )}
-    </>
+    </PageState>
   );
 }

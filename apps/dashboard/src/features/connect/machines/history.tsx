@@ -1,12 +1,14 @@
 import { History } from "lucide-react";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { listPolicyVersions } from "../api/client";
 import type { PolicyVersion } from "../api/types";
 import { useConnect } from "../lib/query";
 import { headHashWords } from "../signing/fingerprint";
 import { MachineHeader, type MachineProps } from "./machine-screen";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 /** Who signed a version, or 「本機重設」 for one the machine key signed (I4 reset-lock). */
 export function signedBy(version: PolicyVersion): string {
@@ -34,38 +36,43 @@ export function HistoryPage({ machine }: MachineProps) {
             : "每一版簽署過的設定。要回到舊版，就再簽署一次。"
         }
       />
-      {versions.status !== "ready" ? (
-        <DataState
-          status={versions.status}
-          message={versions.status === "error" ? versions.message : undefined}
-          onRetry={reload}
-        />
-      ) : versions.value.length === 0 ? (
-        <EmptyState icon={<History />} title="還沒有簽署紀錄" />
-      ) : (
-        <Section label="簽署紀錄">
-          {versions.value.map((version) => (
-            <ValueRow
-              key={version.version}
-              label={
-                version.summary ?? (version.source === "local_reset" ? "簽署者換成新的鏈" : "設定")
-              }
-              detail={
-                <>
-                  <span className={version.source === "local_reset" ? "text-warning" : undefined}>
-                    {signedBy(version)}
-                  </span>
-                  {" · "}
-                  {formatShortDate(version.signedAt)}
-                  {" · "}
-                  <span className="font-mono">{headHashWords(version.headHash).join(" ")}</span>
-                </>
-              }
-              value={<span className="tabular-nums">v{version.version}</span>}
-            />
+      <PageState
+        status={versions.status}
+        message={versions.status === "error" ? versions.message : undefined}
+        onRetry={reload}
+        skeleton={<ListSkeleton shape={{ leading: "none", detail: true, value: true }} rows={3} />}
+      >
+        {versions.status === "ready" &&
+          (versions.value.length === 0 ? (
+            <EmptyState icon={<History />} title="還沒有簽署紀錄" />
+          ) : (
+            <Section label="簽署紀錄">
+              {versions.value.map((version) => (
+                <ValueRow
+                  key={version.version}
+                  label={
+                    version.summary ??
+                    (version.source === "local_reset" ? "簽署者換成新的鏈" : "設定")
+                  }
+                  detail={
+                    <>
+                      <span
+                        className={version.source === "local_reset" ? "text-warning" : undefined}
+                      >
+                        {signedBy(version)}
+                      </span>
+                      {" · "}
+                      {formatShortDate(version.signedAt)}
+                      {" · "}
+                      <span className="font-mono">{headHashWords(version.headHash).join(" ")}</span>
+                    </>
+                  }
+                  value={<span className="tabular-nums">v{version.version}</span>}
+                />
+              ))}
+            </Section>
           ))}
-        </Section>
-      )}
+      </PageState>
     </>
   );
 }

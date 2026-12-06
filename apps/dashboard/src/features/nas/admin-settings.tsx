@@ -9,7 +9,8 @@ import {
   getAdminApps,
 } from "@/api/client";
 import { ActionRow, NavigationRow, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Button } from "@ncku-hsulab/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { SsoPage } from "@/features/applications/components/sso-settings-panel";
@@ -201,10 +202,11 @@ export function NasSso({
   const onBusyChange = useCallback((value: boolean) => setBusy(value), []);
   if (apps.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={apps.status}
         message={apps.status === "error" ? apps.message : undefined}
         onRetry={reload}
+        skeleton={<ListSkeleton variant="value" rows={3} />}
       />
     );
   const app = apps.value.find((item) => item.id === appId);

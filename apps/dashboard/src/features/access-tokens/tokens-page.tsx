@@ -3,7 +3,9 @@ import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { useEffect, useState } from "react";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Section } from "@ncku-hsulab/ui/list";
 import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { Button } from "@ncku-hsulab/ui/button";
@@ -156,26 +158,31 @@ function TokensPage({ scope }: { scope: TokenScope }) {
   };
 
   const pending = resource.status !== "ready" ? resource : apiResource;
-  if (resource.status !== "ready" || apiResource.status !== "ready") {
-    const state = (
-      <DataState
-        status={pending.status === "ready" ? "loading" : pending.status}
-        message={pending.status === "error" ? pending.message : undefined}
-        onRetry={() => {
-          reload();
-          reloadApi();
-        }}
-      />
-    );
-    return admin ? (
+  const rows = useRememberedCount(
+    `tokens/${scope}`,
+    resource.status === "ready" && apiResource.status === "ready"
+      ? resource.value.items.length + apiResource.value.items.length
+      : undefined,
+    3,
+  );
+  const skeleton = <ListSkeleton variant="navigation" caption rows={rows} />;
+  // Both returns keep one PageState in the same place, so a placeholder that appeared keeps its
+  // minimum and the list fades in over it. The admin list's header is real while loading.
+  if (resource.status !== "ready" || apiResource.status !== "ready")
+    return (
       <>
-        <PageHeader phoneTitle="bar" breadcrumbs={listCrumbs.admin} title="權杖" />
-        {state}
+        {admin && <PageHeader phoneTitle="bar" breadcrumbs={listCrumbs.admin} title="權杖" />}
+        <PageState
+          status={pending.status === "ready" ? "loading" : pending.status}
+          message={pending.status === "error" ? pending.message : undefined}
+          onRetry={() => {
+            reload();
+            reloadApi();
+          }}
+          skeleton={skeleton}
+        />
       </>
-    ) : (
-      state
     );
-  }
   const data = resource.value;
   const apiData = apiResource.value;
   const token = view.name === "token" ? data.items.find((item) => item.id === view.id) : undefined;
@@ -339,9 +346,14 @@ function TokensPage({ scope }: { scope: TokenScope }) {
             ? 2
             : 1;
   return (
-    <ViewTransition viewKey={viewKey} depth={depth}>
-      {content}
-    </ViewTransition>
+    <>
+      {null}
+      <PageState status="ready" skeleton={skeleton}>
+        <ViewTransition viewKey={viewKey} depth={depth}>
+          {content}
+        </ViewTransition>
+      </PageState>
+    </>
   );
 }
 

@@ -83,12 +83,8 @@ export function AddressRow({ addresses }: { addresses: string[] }) {
       <Row
         label="位址"
         mono
-        value={
-          <>
-            {first.address}
-            {more > 0 && <span className="ml-1.5 font-sans text-muted-foreground">+{more}</span>}
-          </>
-        }
+        value={first.address}
+        detail={more > 0 ? `另 ${more} 個` : undefined}
         onClick={() => setOpen(true)}
         chevron
       />

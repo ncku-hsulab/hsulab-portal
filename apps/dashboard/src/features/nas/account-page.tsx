@@ -1,7 +1,8 @@
 import { ArrowUpRight, FolderOpen, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
 import { useState } from "react";
 import { CopyRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
@@ -30,52 +31,62 @@ const viewPath = (view: View) => (view.name === "password" ? `${BASE}/password` 
 export function NasAccountPage() {
   const [resource, reload] = useResource(getMyNas, ["nas", "me"], false, true);
   const { view, go, back } = useNestedPages(parseView, viewPath);
+  const skeleton = (
+    <>
+      <ListSkeleton variant="value" rows={3} />
+      <ListSkeleton variant="navigation" caption rows={2} />
+    </>
+  );
+  // Both returns are one PageState, so a placeholder that appeared keeps its minimum and fades.
   if (resource.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
+        skeleton={skeleton}
       />
     );
   const data = resource.value;
   const account = data.account;
   return (
-    <ViewTransition viewKey={viewPath(view)} depth={view.name === "overview" ? 0 : 1}>
-      {view.name === "password" && account && data.configured ? (
-        <PasswordView
-          account={account}
-          crumbs={accountCrumbs(
-            { label: "NAS 帳號", href: BASE, onNavigate: () => back({ name: "overview" }) },
-            { label: "SMB 密碼", href: viewPath(view) },
-          )}
-          onDone={() => {
-            reload();
-            back({ name: "overview" });
-          }}
-          onUnknown={reload}
-        />
-      ) : (
-        <>
-          {!data.configured ? (
-            <EmptyState icon={<HardDrive />} title="NAS 帳號服務尚未啟用" />
-          ) : !account ? (
-            <EmptyState
-              icon={<HardDrive />}
-              title="還沒有 NAS 帳號"
-              info="請管理員為你開通，開通後會收到通知。"
-            />
-          ) : (
-            <Overview
-              account={account}
-              dsmUrl={data.dsmUrl}
-              smbPath={data.smbPath}
-              openPassword={() => go({ name: "password" })}
-            />
-          )}
-        </>
-      )}
-    </ViewTransition>
+    <PageState status="ready" skeleton={skeleton}>
+      <ViewTransition viewKey={viewPath(view)} depth={view.name === "overview" ? 0 : 1}>
+        {view.name === "password" && account && data.configured ? (
+          <PasswordView
+            account={account}
+            crumbs={accountCrumbs(
+              { label: "NAS 帳號", href: BASE, onNavigate: () => back({ name: "overview" }) },
+              { label: "SMB 密碼", href: viewPath(view) },
+            )}
+            onDone={() => {
+              reload();
+              back({ name: "overview" });
+            }}
+            onUnknown={reload}
+          />
+        ) : (
+          <>
+            {!data.configured ? (
+              <EmptyState icon={<HardDrive />} title="NAS 帳號服務尚未啟用" />
+            ) : !account ? (
+              <EmptyState
+                icon={<HardDrive />}
+                title="還沒有 NAS 帳號"
+                info="請管理員為你開通，開通後會收到通知。"
+              />
+            ) : (
+              <Overview
+                account={account}
+                dsmUrl={data.dsmUrl}
+                smbPath={data.smbPath}
+                openPassword={() => go({ name: "password" })}
+              />
+            )}
+          </>
+        )}
+      </ViewTransition>
+    </PageState>
   );
 }
 

@@ -4,7 +4,9 @@ import { getSessions, revokeSession } from "@/api/client";
 import type { AccountSession } from "@/api/contract";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { FieldRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, Notice, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Button } from "@ncku-hsulab/ui/button";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { useResource } from "@/hooks/use-resource";
@@ -71,6 +73,11 @@ export function CliDevicesPage() {
           (session) => isCliSession(session) && Date.parse(session.expiresAt) > now,
         )
       : [];
+  const rows = useRememberedCount(
+    "cli-devices",
+    sessions.status === "ready" ? machines.length : undefined,
+    2,
+  );
 
   return (
     <>
@@ -81,46 +88,46 @@ export function CliDevicesPage() {
               {error}
             </Notice>
           )}
-          {sessions.status !== "ready" ? (
-            <DataState
-              status={sessions.status}
-              message={sessions.status === "error" ? sessions.message : undefined}
-              onRetry={reload}
-              rows={2}
-            />
-          ) : machines.length === 0 ? (
-            <EmptyState
-              icon={<Laptop />}
-              title="還沒有電腦登入"
-              info="在終端機執行 hsulab auth login 後，會出現在這裡。"
-            />
-          ) : (
-            <Section caption={`已登入的電腦 · ${machines.length} 台`} label="已登入的電腦">
-              {machines.map((session) => (
-                <ValueRow
-                  key={session.id}
-                  icon={Laptop}
-                  label={machineName(session.device)}
-                  detail={[
-                    `${formatShortDate(session.createdAt)} 登入`,
-                    daysLeft(session.expiresAt, now),
-                    session.ipAddress,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  trailing={
-                    <RowButton
-                      destructive
-                      label={`登出 ${machineName(session.device)}`}
-                      onClick={() => setPending(session)}
-                    >
-                      登出
-                    </RowButton>
-                  }
-                />
-              ))}
-            </Section>
-          )}
+          <PageState
+            status={sessions.status}
+            message={sessions.status === "error" ? sessions.message : undefined}
+            onRetry={reload}
+            skeleton={<ListSkeleton variant="navigation" caption rows={rows} />}
+          >
+            {sessions.status !== "ready" ? null : machines.length === 0 ? (
+              <EmptyState
+                icon={<Laptop />}
+                title="還沒有電腦登入"
+                info="在終端機執行 hsulab auth login 後，會出現在這裡。"
+              />
+            ) : (
+              <Section caption={`已登入的電腦 · ${machines.length} 台`} label="已登入的電腦">
+                {machines.map((session) => (
+                  <ValueRow
+                    key={session.id}
+                    icon={Laptop}
+                    label={machineName(session.device)}
+                    detail={[
+                      `${formatShortDate(session.createdAt)} 登入`,
+                      daysLeft(session.expiresAt, now),
+                      session.ipAddress,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    trailing={
+                      <RowButton
+                        destructive
+                        label={`登出 ${machineName(session.device)}`}
+                        onClick={() => setPending(session)}
+                      >
+                        登出
+                      </RowButton>
+                    }
+                  />
+                ))}
+              </Section>
+            )}
+          </PageState>
         </div>
 
         <form onSubmit={submitCode} noValidate className="min-w-0">

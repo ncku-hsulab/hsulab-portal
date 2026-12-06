@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { ActionRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+
 import {
   loadRouteHistory,
   revertAppRoute,
@@ -18,6 +18,8 @@ import {
 import { recordSave } from "../lib/route-saves";
 import { widening, wideningText } from "../lib/widening";
 import { ingressLabel, policyText, roleNames, routeErrorMessage, upstreamText } from "./shared";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 const sourceLabel: Record<RouteRevision["source"], string> = {
   WEB: "網頁",
@@ -201,57 +203,56 @@ export function RouteHistory({
 
   return (
     <>
-      {failed ? (
-        <DataState
-          status="error"
-          message={failed}
-          onRetry={() => {
-            setFailed("");
-            setAttempt((current) => current + 1);
-          }}
-        />
-      ) : !revisions ? (
-        <DataState status="loading" onRetry={() => undefined} rows={3} />
-      ) : (
-        <Section caption="版本" info="保留最近 50 個版本。還原會成為一次新的變更，立即生效。">
-          {revisions.map((revision) => {
-            const current = revision.revision === route.revision;
-            return (
-              <ValueRow
-                key={revision.revision}
-                icon={current ? Check : revision.changed.length ? Pencil : Plus}
-                label={<span className="[overflow-wrap:anywhere]">{what(revision)}</span>}
-                detail={[
-                  `第 ${revision.revision} 版`,
-                  when(revision.createdAt),
-                  who(revision),
-                ].join(" · ")}
-                value={current ? "目前" : undefined}
-                tone="good"
-                trailing={
-                  !current && revision.snapshot ? (
-                    <RowButton
-                      label={`還原成第 ${revision.revision} 版`}
-                      busy={busy === revision.revision}
-                      disabled={busy !== null}
-                      onClick={() => {
-                        if (!reasons(revision).length) return void restore(revision);
-                        setAsked(revision);
-                        setConfirm(revision);
-                      }}
-                    >
-                      還原
-                    </RowButton>
-                  ) : undefined
-                }
-              />
-            );
-          })}
-          {next !== null && (
-            <ActionRow icon={History} label="更早的版本" onClick={() => void more()} />
-          )}
-        </Section>
-      )}
+      <PageState
+        status={failed ? "error" : !revisions ? "loading" : "ready"}
+        message={failed || undefined}
+        onRetry={() => {
+          setFailed("");
+          setAttempt((current) => current + 1);
+        }}
+        skeleton={<ListSkeleton variant="two-line" caption rows={3} />}
+      >
+        {!revisions ? null : (
+          <Section caption="版本" info="保留最近 50 個版本。還原會成為一次新的變更，立即生效。">
+            {revisions.map((revision) => {
+              const current = revision.revision === route.revision;
+              return (
+                <ValueRow
+                  key={revision.revision}
+                  icon={current ? Check : revision.changed.length ? Pencil : Plus}
+                  label={what(revision)}
+                  detail={[
+                    `第 ${revision.revision} 版`,
+                    when(revision.createdAt),
+                    who(revision),
+                  ].join(" · ")}
+                  value={current ? "目前" : undefined}
+                  tone="good"
+                  trailing={
+                    !current && revision.snapshot ? (
+                      <RowButton
+                        label={`還原成第 ${revision.revision} 版`}
+                        busy={busy === revision.revision}
+                        disabled={busy !== null}
+                        onClick={() => {
+                          if (!reasons(revision).length) return void restore(revision);
+                          setAsked(revision);
+                          setConfirm(revision);
+                        }}
+                      >
+                        還原
+                      </RowButton>
+                    ) : undefined
+                  }
+                />
+              );
+            })}
+            {next !== null && (
+              <ActionRow icon={History} label="更早的版本" onClick={() => void more()} />
+            )}
+          </Section>
+        )}
+      </PageState>
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(value) => !value && setConfirm(null)}

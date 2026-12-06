@@ -4,7 +4,7 @@ import { Activity } from "lucide-react";
 import { useState } from "react";
 import { DataTable, DataTableGroup, DataTableRow } from "@ncku-hsulab/ui/data-table";
 import { ActionRow, Section } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { errorMessage } from "@/lib/errors";
 import { listActivity } from "../api/client";
@@ -12,6 +12,8 @@ import type { ActivityEvent } from "../api/types";
 import { bytesText } from "@/features/operations/status/model";
 import { spanText } from "../signing/describe";
 import { MachineHeader, type MachineProps } from "./machine-screen";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 type Kind = "all" | "SSH" | "FORWARD" | "ROUTE";
 const kinds: { value: Kind; label: string }[] = [
@@ -106,71 +108,74 @@ export function ActivityPage({ machine }: MachineProps) {
         <Bleed />
         <Segmented label="連線類型" value={kind} onChange={setKind} options={kinds} />
       </div>
-      {query.status === "pending" ? (
-        <DataState status="loading" onRetry={() => void query.refetch()} />
-      ) : query.status === "error" ? (
-        <DataState
-          status="error"
-          message={errorMessage(query.error, "資料暫時無法載入。")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : events.length === 0 ? (
-        <EmptyState icon={<Activity />} title="最近 30 天沒有連線" />
-      ) : (
-        <>
-          <DataTable
-            label="最近連線"
-            columns={columns}
-            stickyTop={`calc(var(--sticky-top) + ${TOOLBAR_HEIGHT})`}
-            busy={query.isFetching}
-          >
-            {[...days].map(([day, items]) => (
-              <DataTableGroup key={day} label={day}>
-                {items.map((event) => {
-                  const time = (
-                    <time dateTime={event.at}>{timeFormat.format(new Date(event.at))}</time>
-                  );
-                  const ongoing = event.durationSec === null;
-                  return (
-                    <DataTableRow
-                      key={event.id}
-                      cells={{
-                        time,
-                        who: event.person,
-                        what: what(event),
-                        device: event.deviceLabel,
-                        duration: (
-                          <span className={ongoing ? "text-muted-foreground" : undefined}>
-                            {duration(event)}
-                          </span>
-                        ),
-                        traffic: traffic(event),
-                      }}
-                      compact={{
-                        title: `${event.person} · ${what(event)}`,
-                        subtitle:
-                          [duration(event), event.deviceLabel].filter(Boolean).join(" · ") ||
-                          undefined,
-                        trailing: time,
-                        trailingDetail: traffic(event) || undefined,
-                      }}
-                    />
-                  );
-                })}
-              </DataTableGroup>
-            ))}
-          </DataTable>
-          {query.hasNextPage && (
-            <Section label="更早">
-              <ActionRow
-                label="載入更早的連線"
-                busy={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              />
-            </Section>
-          )}
-        </>
-      )}
+      <PageState
+        status={
+          query.status === "pending" ? "loading" : query.status === "error" ? "error" : "ready"
+        }
+        message={
+          query.status === "error" ? errorMessage(query.error, "資料暫時無法載入。") : undefined
+        }
+        onRetry={() => void query.refetch()}
+        skeleton={<ListSkeleton variant="two-line" rows={8} />}
+      >
+        {query.status !== "success" ? null : events.length === 0 ? (
+          <EmptyState icon={<Activity />} title="最近 30 天沒有連線" />
+        ) : (
+          <>
+            <DataTable
+              label="最近連線"
+              columns={columns}
+              stickyTop={`calc(var(--sticky-top) + ${TOOLBAR_HEIGHT})`}
+              busy={query.isFetching}
+            >
+              {[...days].map(([day, items]) => (
+                <DataTableGroup key={day} label={day}>
+                  {items.map((event) => {
+                    const time = (
+                      <time dateTime={event.at}>{timeFormat.format(new Date(event.at))}</time>
+                    );
+                    const ongoing = event.durationSec === null;
+                    return (
+                      <DataTableRow
+                        key={event.id}
+                        cells={{
+                          time,
+                          who: event.person,
+                          what: what(event),
+                          device: event.deviceLabel,
+                          duration: (
+                            <span className={ongoing ? "text-muted-foreground" : undefined}>
+                              {duration(event)}
+                            </span>
+                          ),
+                          traffic: traffic(event),
+                        }}
+                        compact={{
+                          title: `${event.person} · ${what(event)}`,
+                          subtitle:
+                            [duration(event), event.deviceLabel].filter(Boolean).join(" · ") ||
+                            undefined,
+                          trailing: time,
+                          trailingDetail: traffic(event) || undefined,
+                        }}
+                      />
+                    );
+                  })}
+                </DataTableGroup>
+              ))}
+            </DataTable>
+            {query.hasNextPage && (
+              <Section label="更早">
+                <ActionRow
+                  label="載入更早的連線"
+                  busy={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
+                />
+              </Section>
+            )}
+          </>
+        )}
+      </PageState>
     </>
   );
 }

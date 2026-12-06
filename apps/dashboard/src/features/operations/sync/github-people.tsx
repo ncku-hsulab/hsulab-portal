@@ -2,7 +2,9 @@ import { GitBranch } from "lucide-react";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { Footnote, ProfileRow, sectionSurface } from "@ncku-hsulab/ui/list";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
 import { VirtualList } from "@ncku-hsulab/ui/virtual-list";
 import { useResource } from "@/hooks/use-resource";
 import { loadGithubPeople, type GithubPeople, type GithubPerson } from "../client";
@@ -18,12 +20,18 @@ export function GithubPeopleSection({
   onQuery: (patch: Partial<SyncQuery>) => void;
 }) {
   const [resource, reload] = useResource(loadGithubPeople, ["admin", "sync", "github-people"]);
+  const rows = useRememberedCount(
+    "github-people",
+    resource.status === "ready" ? resource.value.people.length : undefined,
+    8,
+  );
   if (resource.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
+        skeleton={<ListSkeleton variant="profile" rows={rows} />}
       />
     );
   return <People value={resource.value} query={query} onQuery={onQuery} />;

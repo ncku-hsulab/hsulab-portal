@@ -5,7 +5,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { DetailHeaderSkeleton, ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Pane, PaneEmpty, SplitPanes, paneBar } from "@ncku-hsulab/ui/split-panes";
 import { Button } from "@ncku-hsulab/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@ncku-hsulab/ui/dropdown-menu";
@@ -105,6 +107,12 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
     staleTime: 60_000,
   });
 
+  const rows = useRememberedCount(
+    `announcements/${status}`,
+    list.status === "ready" ? list.value.items.length : undefined,
+    5,
+  );
+
   // Opening one marks it read (once it loaded, so a 404 marks nothing).
   const opened = detail.data;
   useEffect(() => {
@@ -160,7 +168,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
           />
         </>
       ) : (
-        <DataState status="loading" onRetry={() => void options.refetch()} rows={4} />
+        <PageState status="loading" skeleton={<ListSkeleton variant="value" rows={4} />} />
       );
     return (
       <ViewTransition
@@ -250,7 +258,15 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
       ) : (
         <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
       )}
-      <DataState status="loading" onRetry={() => void detail.refetch()} rows={3} />
+      <PageState
+        status="loading"
+        skeleton={
+          <>
+            <DetailHeaderSkeleton leading="none" />
+            <ListSkeleton variant="value" rows={3} />
+          </>
+        }
+      />
     </>
   );
 
@@ -285,51 +301,52 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
   };
   const header = <PageHeader phoneTitle="bar" breadcrumbs={crumbs} {...headerProps} />;
 
-  const listBody =
-    list.status !== "ready" ? (
-      <DataState
-        status={list.status}
-        message={list.status === "error" ? list.message : undefined}
-        onRetry={reload}
-        rows={4}
-      />
-    ) : items.length === 0 ? (
-      narrowed ? (
-        <EmptyState
-          icon={<Megaphone />}
-          title={words.length ? `找不到「${query.q.trim()}」` : "這個類別沒有公告"}
-          action={
-            <Button
-              variant="ghost"
-              className="rounded-full"
-              onClick={() => setQuery({ q: "", category: "all" })}
-            >
-              清除篩選
-            </Button>
-          }
-        />
-      ) : (
-        <EmptyState
-          icon={<Megaphone />}
-          title={status === "expired" ? "沒有已下架的公告" : "目前沒有公告"}
-          action={
-            canPost && status === "current" ? (
-              <Button className="rounded-full" onClick={() => go({ name: "new" })}>
-                新增公告
+  const listBody = (
+    <PageState
+      status={list.status}
+      message={list.status === "error" ? list.message : undefined}
+      onRetry={reload}
+      skeleton={<ListSkeleton variant="two-line" caption rows={rows} />}
+    >
+      {list.status !== "ready" ? null : items.length === 0 ? (
+        narrowed ? (
+          <EmptyState
+            icon={<Megaphone />}
+            title={words.length ? `找不到「${query.q.trim()}」` : "這個類別沒有公告"}
+            action={
+              <Button
+                variant="ghost"
+                className="rounded-full"
+                onClick={() => setQuery({ q: "", category: "all" })}
+              >
+                清除篩選
               </Button>
-            ) : undefined
-          }
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={<Megaphone />}
+            title={status === "expired" ? "沒有已下架的公告" : "目前沒有公告"}
+            action={
+              canPost && status === "current" ? (
+                <Button className="rounded-full" onClick={() => go({ name: "new" })}>
+                  新增公告
+                </Button>
+              ) : undefined
+            }
+          />
+        )
+      ) : (
+        <AnnouncementList
+          items={items}
+          now={now}
+          onOpen={open}
+          beside={desktop}
+          selectedId={desktop ? openId : undefined}
         />
-      )
-    ) : (
-      <AnnouncementList
-        items={items}
-        now={now}
-        onOpen={open}
-        beside={desktop}
-        selectedId={desktop ? openId : undefined}
-      />
-    );
+      )}
+    </PageState>
+  );
 
   const toolbar = (
     <ListToolbar

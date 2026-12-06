@@ -23,7 +23,9 @@ import {
   Section,
   ValueRow,
 } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, Notice, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { SaveBar } from "@ncku-hsulab/ui/settings-page";
 import { Button } from "@ncku-hsulab/ui/button";
 import { Input } from "@ncku-hsulab/ui/input";
@@ -143,13 +145,20 @@ export function PasskeysPage() {
     }
   }
 
+  const rows = useRememberedCount(
+    "passkeys",
+    passkeys.status === "ready" ? passkeys.value.length + 1 : undefined,
+    2,
+  );
+  const skeleton = <ListSkeleton variant="navigation" rows={rows} />;
+  // Both returns are one PageState, so a placeholder that appeared keeps its minimum and fades.
   if (passkeys.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={passkeys.status}
         message={passkeys.status === "error" ? passkeys.message : undefined}
         onRetry={reload}
-        rows={2}
+        skeleton={skeleton}
       />
     );
   const items = passkeys.value;
@@ -313,7 +322,7 @@ export function PasskeysPage() {
     );
 
   return (
-    <>
+    <PageState status="ready" skeleton={skeleton}>
       <ViewTransition viewKey={viewPath(view)} depth={depth(view)}>
         {content}
       </ViewTransition>
@@ -335,7 +344,7 @@ export function PasskeysPage() {
         }
         confirmLabel="撤銷 Passkey"
       />
-    </>
+    </PageState>
   );
 }
 

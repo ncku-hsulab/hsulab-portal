@@ -2,7 +2,7 @@ import { authorizeComputer } from "@/features/app-kinds/copy";
 import { useEffect, useState, type ReactNode } from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { useResource } from "@/hooks/use-resource";
 import {
   getDeviceChain,
@@ -143,9 +143,11 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
         eyebrow={eyebrow}
         hero={hero()}
         title={
-          request.status === "error" || chain.status === "error"
-            ? "暫時無法讀取這個代碼"
-            : "正在讀取…"
+          request.status === "error" || chain.status === "error" ? (
+            "暫時無法讀取這個代碼"
+          ) : (
+            <PendingIndicator pending label="正在讀取" />
+          )
         }
         lead={
           request.status === "error"
@@ -154,11 +156,11 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
               ? chain.message
               : undefined
         }
-        action={{
-          label: "再試一次",
-          disabled: request.status === "loading" || chain.status === "loading",
-          onClick: reload,
-        }}
+        action={
+          request.status === "error" || chain.status === "error"
+            ? { label: "再試一次", onClick: reload }
+            : undefined
+        }
         quiet={[{ label: "關閉", onClick: onBack }]}
         exit={onBack}
       />
@@ -299,7 +301,7 @@ function Pending({
       {words ? (
         <Words words={words} label="這台電腦的金鑰指紋" />
       ) : (
-        <DataState status="loading" rows={1} onRetry={() => undefined} />
+        <PendingIndicator pending label="正在計算指紋" />
       )}
       <p className="text-[13px] text-muted-foreground tabular-nums">
         代碼 {request.code} · {inTime(request.expiresAt, now)}失效

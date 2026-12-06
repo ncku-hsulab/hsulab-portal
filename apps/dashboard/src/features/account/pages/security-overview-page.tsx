@@ -5,7 +5,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/client";
 import { ActionRow, NavigationRow, Section } from "@ncku-hsulab/ui/list";
-import { Skeleton } from "@ncku-hsulab/ui/skeleton";
+import { PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
 import { apiTokenEnded, getApiTokens } from "@/features/api-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
@@ -75,13 +76,9 @@ export function SecurityOverviewPage() {
     }
   }
 
-  if (loading && checks.length === 0)
-    return (
-      <output aria-label="正在讀取" className="grid gap-3">
-        <Skeleton className="h-36 rounded-2xl" />
-        <Skeleton className="h-36 rounded-2xl" />
-      </output>
-    );
+  // Both returns are one PageState, so a placeholder that appeared keeps its minimum and fades.
+  const skeleton = <ListSkeleton variant="navigation" caption groups={2} rows={3} />;
+  if (loading && checks.length === 0) return <PageState status="loading" skeleton={skeleton} />;
 
   const todo = checks.filter(actionable);
   const { passkeys, mfa, identities, sessions, tokens } = input;
@@ -98,7 +95,7 @@ export function SecurityOverviewPage() {
     return state === "warn" ? "warn" : state === "todo" ? "warn" : "default";
   };
   return (
-    <>
+    <PageState status="ready" skeleton={skeleton}>
       {todo.length > 0 && (
         <Section caption="建議處理">
           {todo.map((check) =>
@@ -169,6 +166,6 @@ export function SecurityOverviewPage() {
           href="/security/tokens"
         />
       </Section>
-    </>
+    </PageState>
   );
 }

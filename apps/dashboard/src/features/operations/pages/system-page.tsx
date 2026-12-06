@@ -13,7 +13,8 @@ import {
 import { useCallback, useState } from "react";
 import type { RoutePath } from "@/app/routes";
 import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { NetworksPage } from "@/features/app-routes/components/networks-view";
 import { loadAppRoutes } from "@/features/app-routes/client";
@@ -170,10 +171,11 @@ function Networks({ back }: { back: () => void }) {
       {routes.status === "ready" ? (
         <NetworksPage data={routes.value} reload={reload} />
       ) : (
-        <DataState
+        <PageState
           status={routes.status}
           message={routes.status === "error" ? routes.message : undefined}
           onRetry={reload}
+          skeleton={<ListSkeleton variant="navigation" rows={3} />}
         />
       )}
     </>
@@ -251,13 +253,17 @@ function Role({
 /** Portal's own database, storage and mail, checked directly. */
 function Dependencies() {
   const [resource] = useResource(loadServiceStatus, ["admin", "status"], true);
+  if (resource.status === "loading")
+    return (
+      <PageState
+        status="loading"
+        skeleton={<ListSkeleton variant="value" caption="Portal 元件" rows={3} />}
+      />
+    );
   return (
     <Section caption="Portal 元件">
       {resource.status !== "ready" ? (
-        <ValueRow
-          label={resource.status === "error" ? "暫時無法檢查元件。" : "正在檢查…"}
-          disabled
-        />
+        <ValueRow label="暫時無法檢查元件。" disabled />
       ) : (
         resource.value.services.map((service) => {
           const [label, tone] = dependencyState[service.status];
@@ -277,11 +283,16 @@ function Dependencies() {
 /** When each backup schedule last succeeded; overdue ones in red. */
 export function Backups() {
   const [resource] = useResource(loadBackups, ["admin", "status", "backups"], true);
+  if (resource.status === "loading")
+    return (
+      <PageState
+        status="loading"
+        skeleton={<ListSkeleton variant="value" caption="備份" rows={3} />}
+      />
+    );
   const message =
-    resource.status !== "ready"
-      ? resource.status === "error"
-        ? "暫時無法讀取備份狀態。"
-        : "正在讀取…"
+    resource.status === "error"
+      ? "暫時無法讀取備份狀態。"
       : !resource.value.configured
         ? "尚未設定監控，無法顯示備份時間（需要 PROMETHEUS_URL）。"
         : resource.value.schedules.length === 0

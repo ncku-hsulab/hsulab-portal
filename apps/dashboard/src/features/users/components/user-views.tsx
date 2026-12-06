@@ -24,7 +24,8 @@ import {
 import { isAssignedRole, type AdminUser } from "@/api/contract";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { ActionRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, NavButton, Notice } from "@ncku-hsulab/ui/page-layout";
+import { NavButton, Notice, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { providerLabel } from "@/components/provider-icons";
 import { SaveBar } from "@ncku-hsulab/ui/settings-page";
@@ -171,11 +172,11 @@ export function UserSecurityTab({
   const value = security.status === "ready" ? security.value : null;
   if (!value)
     return (
-      <DataState
+      <PageState
         status={security.status === "error" ? "error" : "loading"}
         message={security.status === "error" ? security.message : undefined}
         onRetry={reload}
-        rows={2}
+        skeleton={<ListSkeleton variant="value" caption groups={2} rows={2} />}
       />
     );
   const noPasskey = value.passkeys === 0 && user.status === "ACTIVE";
@@ -398,7 +399,7 @@ export function UserChangeForm({
                 rows={3}
                 onChange={(event) => setReason(event.target.value)}
                 placeholder="例如：遺失手機，已當面確認身分"
-                className="min-h-20 resize-none rounded-none border-0 bg-transparent px-0 text-[15px] shadow-none focus-visible:ring-0 md:text-[15px] dark:bg-transparent"
+                className="min-h-20 resize-none rounded-none border-0 bg-transparent px-0 text-[15px] shadow-none md:text-[15px] dark:bg-transparent"
               />
             </li>
           </Section>

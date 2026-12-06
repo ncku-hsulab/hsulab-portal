@@ -1,4 +1,6 @@
 import { AppWindow } from "lucide-react";
+import { ValueText } from "@ncku-hsulab/ui/value-text";
+import { CodeBlock } from "@/features/integration-docs/code-block";
 import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { useId, useState, type FormEvent } from "react";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
@@ -137,7 +139,7 @@ export function NewTokenView({
                   key={route.id}
                   icon={AppWindow}
                   label={route.name}
-                  detail={route.hostname}
+                  detail={<ValueText truncate="middle">{route.hostname}</ValueText>}
                 />
               ))}
             </Section>
@@ -250,11 +252,7 @@ export function CreatedView({
         caption="用法"
         info="在工具的「API key」欄位貼上權杖；路由設了自訂標頭時，改用那個標頭。"
       >
-        <CopyRow
-          label="範例指令"
-          value={example.replace("\\\n  ", "")}
-          display={<span className="whitespace-pre-wrap">{example}</span>}
-        />
+        <CodeBlock code={example} label="範例指令" className="my-0 rounded-none" />
       </Section>
     </>
   );

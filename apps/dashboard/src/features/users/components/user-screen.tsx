@@ -5,7 +5,8 @@ import { isAutomation, type AdminUser } from "@/api/contract";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { NavigationRow, Section, ValueRow, type RowTone } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
 import { Chip } from "@ncku-hsulab/ui/resource-list";
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
@@ -117,10 +118,13 @@ export function UserScreen({
               }
             />
           ) : (
-            <DataState status="error" message={resource.message} onRetry={reload} />
+            <PageState status="error" message={resource.message} onRetry={reload} skeleton={null} />
           )
         ) : (
-          <DataState status="loading" onRetry={reload} />
+          <PageState
+            status="loading"
+            skeleton={<ListSkeleton variant="value" groups={2} rows={3} />}
+          />
         )}
       </>
     );

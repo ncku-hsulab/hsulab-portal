@@ -1,7 +1,7 @@
 import { Check, Folder, Loader2, Server, UserPlus, UserRound, UsersRound } from "lucide-react";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { useEffect, useState } from "react";
-import { DataState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { Button } from "@ncku-hsulab/ui/button";
 import { errorMessage } from "@/lib/errors";
 import { approveAccountConfirmation, getAccountConfirmation } from "../api/client";
@@ -10,6 +10,8 @@ import { inTime } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { Terminal } from "../lib/ui";
 import { MachineHeader, type MachineProps } from "./machine-screen";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 /**
  * The fixed operations hsulabd runs for a new shared-server account (design §1, "Shared-server
@@ -78,10 +80,11 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
         {confirmation.status === "error" && confirmation.httpStatus === 404 ? (
           <Notice tone="warning">找不到這個建立請求。它可能已過期，或不是你送出的。</Notice>
         ) : (
-          <DataState
+          <PageState
             status={confirmation.status}
             message={confirmation.status === "error" ? confirmation.message : undefined}
             onRetry={reload}
+            skeleton={<ListSkeleton variant="value" groups={2} rows={3} />}
           />
         )}
       </>
@@ -111,11 +114,7 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
         info={`之後要復原：在「本機帳號」刪除 ${value.account}，簽署後連同家目錄一起刪除；或在機器上執行 hsulab machine accounts remove ${value.account}。`}
       >
         <ValueRow icon={Server} label="機器" value={machine.name} />
-        <ValueRow
-          icon={UserRound}
-          label="帳號"
-          value={<span className="font-mono">{value.account}</span>}
-        />
+        <ValueRow icon={UserRound} label="帳號" value={value.account} mono />
         <ValueRow icon={Folder} label="家目錄" value={`/home/${value.account}`} />
         <ValueRow
           icon={UsersRound}

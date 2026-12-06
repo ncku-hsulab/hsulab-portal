@@ -151,6 +151,7 @@ export function SyncHistory({
                   </>
                 }
                 detail={job.errorCode ? describeFailure(job.errorCode) : job.summary || undefined}
+                detailLines={2}
                 trailing={<StatusText label={label} tone={tone} />}
               />
             );

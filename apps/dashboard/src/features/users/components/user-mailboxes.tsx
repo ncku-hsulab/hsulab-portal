@@ -1,7 +1,8 @@
 import { Inbox, MailX, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import type { AdminUser } from "@/api/contract";
 import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { loadMailboxAdmin, type AdminMailbox } from "@/features/mailbox-admin/client";
 import { roleText } from "@/lib/roles";
@@ -39,10 +40,11 @@ export function UserMailboxesTab({ user }: { user: AdminUser }) {
   const [resource, reload] = useResource(loadMailboxAdmin, ["admin", "mailboxes"], true, true);
   if (resource.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
+        skeleton={<ListSkeleton variant="navigation" caption rows={2} />}
       />
     );
   const access = mailboxesOf(user, resource.value.mailboxes);

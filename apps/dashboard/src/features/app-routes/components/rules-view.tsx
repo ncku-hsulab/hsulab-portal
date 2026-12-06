@@ -206,7 +206,8 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
           <NavigationRow
             icon={KeyRound}
             title="標頭"
-            value={<span className="font-mono">{route.tokenHeader ?? "Authorization"}</span>}
+            value={route.tokenHeader ?? "Authorization"}
+            mono
             onClick={() => open("header")}
           />
         </Section>

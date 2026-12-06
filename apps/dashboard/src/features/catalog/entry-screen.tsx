@@ -13,7 +13,7 @@ import type { AdminApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { DRILL_IN_QUERY, SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
 import { NavLevel } from "@ncku-hsulab/ui/navigation/nav-level";
@@ -70,6 +70,8 @@ import {
   type CatalogView,
   type EntryTab,
 } from "./views";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 type Run = (action: () => Promise<unknown>, success: string, failure: string) => Promise<boolean>;
 
@@ -118,8 +120,10 @@ export function tabsOf(app: AdminApp, console: boolean): EntryTab[] {
   ];
 }
 
+/** The header's state: nothing while the route is served as saved (DESIGN.md §6, level 0). */
 function RouteStatus({ data, route }: { data: AppRoutesOverview; route: AppRoute }) {
   const status = useRouteStatus(data, route);
+  if (route.enabled && status.state === "applied") return null;
   return route.enabled ? (
     <StatusText
       label={status.label}
@@ -207,7 +211,12 @@ export function EntryScreen({
   const at = (target: EntryTab) => entryView(app.id, target);
   const ready = route?.status === "ready" ? route : null;
   const pending = route && route.status !== "ready" && (
-    <DataState status={route.status} message={route.message} onRetry={route.retry} rows={2} />
+    <PageState
+      status={route.status}
+      message={route.message}
+      onRetry={route.retry}
+      skeleton={<ListSkeleton variant="value" rows={3} />}
+    />
   );
   const save = (target: AdminApp) => (changes: AppChanges) => onSave(target, changes);
   const toParent = () =>
@@ -644,10 +653,13 @@ export function EntryScreen({
                 <RouteStatus data={ready.data} route={ready.route} />
               ) : undefined
             ) : (
-              <StatusText
-                label={!app.enabled ? "未啟用" : app.maintenance ? "維護中" : "已啟用"}
-                tone={!app.enabled ? "quiet" : app.maintenance ? "warn" : "good"}
-              />
+              // A working app says nothing (DESIGN.md §6, level 0); only the exceptions show.
+              (!app.enabled || app.maintenance) && (
+                <StatusText
+                  label={!app.enabled ? "未啟用" : "維護中"}
+                  tone={!app.enabled ? "quiet" : "warn"}
+                />
+              )
             )
           }
           subtitle={[

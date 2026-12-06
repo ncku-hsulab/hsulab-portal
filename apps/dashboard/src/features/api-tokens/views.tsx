@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
+import { CodeBlock } from "@/features/integration-docs/code-block";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -103,7 +104,7 @@ export function ApiTokenRow({
       onNavigate={onOpen}
       icon={Code}
       muted={apiTokenEnded(token)}
-      title={<span className="break-all">{token.name}</span>}
+      title={token.name}
       badges={chips(token, admin).map((chip) => (
         <Chip key={chip.label} {...chip} />
       ))}
@@ -364,11 +365,7 @@ export function CreatedApiTokenView({
           </>
         }
       >
-        <CopyRow
-          label="範例指令"
-          value={example.replace("\\\n  ", "")}
-          display={<span className="whitespace-pre-wrap">{example}</span>}
-        />
+        <CodeBlock code={example} label="範例指令" className="my-0 rounded-none" />
       </Section>
     </>
   );

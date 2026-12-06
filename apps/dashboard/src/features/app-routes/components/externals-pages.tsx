@@ -32,7 +32,7 @@ import {
   ValueRow,
 } from "@ncku-hsulab/ui/list";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
@@ -58,6 +58,9 @@ import { useGatewaySync } from "../lib/route-saves";
 import { usePolicySave } from "./access-pages";
 import { SaveFeedback } from "./save-feedback";
 import { DocLink } from "@/features/docs/doc-link";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { ValueText } from "@ncku-hsulab/ui/value-text";
 
 type PageProps = { data: AppRoutesOverview; route: AppRoute; reload: () => void };
 type Sub = "patterns" | "guests" | "requests" | "sign-in";
@@ -214,10 +217,10 @@ export function PatternsPage({ route }: PageProps) {
   const set = (next: RouteExternals) => client.setQueryData(["route-externals", route.id], next);
   if (!externals.data)
     return (
-      <DataState
+      <PageState
         status={externals.isError ? "error" : "loading"}
         onRetry={() => void externals.refetch()}
-        rows={2}
+        skeleton={<ListSkeleton variant="plain" caption groups={2} rows={2} />}
       />
     );
   const group = (effect: "ALLOW" | "DENY") =>
@@ -226,7 +229,11 @@ export function PatternsPage({ route }: PageProps) {
     group(effect).map((row) => (
       <ValueRow
         key={row.id}
-        label={<span className="font-mono text-[14px]">{row.pattern}</span>}
+        label={
+          <ValueText truncate="middle" mono>
+            {row.pattern}
+          </ValueText>
+        }
         detail={row.broad ? "包含很多單位" : (row.note ?? undefined)}
         tone={row.broad ? "warn" : "default"}
         trailing={
@@ -360,7 +367,8 @@ function PatternSheet({
               <ActionRow
                 key={preset.pattern}
                 label={preset.label}
-                value={<span className="font-mono text-[13px]">{preset.pattern}</span>}
+                value={preset.pattern}
+                mono
                 onClick={() => setPattern(preset.pattern)}
               />
             ))}
@@ -421,7 +429,13 @@ export function GuestsPage({
             <ProfileRow
               key={guest.id}
               avatar={<InitialAvatar name={guest.name ?? guest.email} className="size-8 text-xs" />}
-              name={guest.name ?? guest.email}
+              name={
+                guest.name ?? (
+                  <ValueText truncate="middle" reveal={false}>
+                    {guest.email}
+                  </ValueText>
+                )
+              }
               subtitle={[
                 guest.name ? guest.email : sourceText[guest.source],
                 guest.status !== "active"
@@ -554,10 +568,10 @@ export function GuestPage({
         <ValueRow label="這位訪客已不在名單上" muted />
       </Section>
     ) : (
-      <DataState
+      <PageState
         status={guests.isError ? "error" : "loading"}
         onRetry={() => void guests.refetch()}
-        rows={3}
+        skeleton={<ListSkeleton variant="value" groups={2} rows={3} />}
       />
     );
   async function act(action: "revoke" | "restore" | "sessions/revoke" | "delete", done: string) {
@@ -579,8 +593,8 @@ export function GuestPage({
       <Section label="訪客">
         <ProfileRow
           avatar={<InitialAvatar name={guest.name ?? guest.email} />}
-          name={guest.name ?? guest.email}
-          subtitle={guest.name ? guest.email : undefined}
+          name={guest.name ?? <ValueText truncate="middle">{guest.email}</ValueText>}
+          subtitle={guest.name ? <ValueText truncate="middle">{guest.email}</ValueText> : undefined}
         />
         <ValueRow
           label="狀態"
@@ -755,7 +769,13 @@ export function RequestsPage({ route }: PageProps) {
               <ProfileRow
                 key={item.id}
                 avatar={<InitialAvatar name={item.name ?? item.email} className="size-8 text-xs" />}
-                name={item.name ?? item.email}
+                name={
+                  item.name ?? (
+                    <ValueText truncate="middle" reveal={false}>
+                      {item.email}
+                    </ValueText>
+                  )
+                }
                 subtitle={[
                   item.name ? item.email : null,
                   item.message,
@@ -807,10 +827,10 @@ export function SignInSettingsPage({ route }: PageProps) {
   const settings = externals.data?.settings;
   if (!settings)
     return (
-      <DataState
+      <PageState
         status={externals.isError ? "error" : "loading"}
         onRetry={() => void externals.refetch()}
-        rows={3}
+        skeleton={<ListSkeleton variant="value" caption groups={2} rows={3} />}
       />
     );
   const current = texts ?? {

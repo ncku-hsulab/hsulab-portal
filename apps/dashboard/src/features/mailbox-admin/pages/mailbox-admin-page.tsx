@@ -1,6 +1,8 @@
 import { MailX } from "lucide-react";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
 import { Button } from "@ncku-hsulab/ui/button";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
@@ -18,6 +20,11 @@ const root: Crumb = { label: "管理主控台", href: "/admin" };
 export function MailboxAdminPage() {
   const [resource, reload] = useResource(loadMailboxAdmin, ["admin", "mailboxes"], true, true);
   const { view, go, replace, back } = useMailboxPages();
+  const rows = useRememberedCount(
+    "admin-mailboxes",
+    resource.status === "ready" ? resource.value.mailboxes.length : undefined,
+    5,
+  );
   const nav: MailboxNav = {
     go,
     replace,
@@ -41,11 +48,11 @@ export function MailboxAdminPage() {
     content = (
       <>
         <PageHeader phoneTitle="bar" breadcrumbs={nav.crumbs([])} title="信箱管理" />
-        <DataState
+        <PageState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
-          rows={4}
+          skeleton={<ListSkeleton variant="navigation" rows={rows} />}
         />
       </>
     );

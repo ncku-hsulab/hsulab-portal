@@ -1,9 +1,10 @@
-import { ArrowRight, Check, Loader2 } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import type { CSSProperties } from "react";
 import type { ProviderKey } from "@/api/contract";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
+import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
 
 /**
  * The identity field's own submit button, inside the field's pill: 「下一步」 with an arrow
@@ -35,7 +36,7 @@ export function SendCodeButton({
         <m.span key={state} className="inline-flex items-center gap-1.5" {...swap}>
           {state === "sending" ? (
             <>
-              <Loader2 className="size-4 animate-spin" aria-hidden />
+              <DelayedSpinner busy className="size-4" />
               下一步
             </>
           ) : state === "sent" ? (
@@ -85,14 +86,20 @@ export function ProviderButtons({
           onClick={() => onChoose(provider)}
           style={{ "--brand": brandTint[provider] } as CSSProperties}
           className={cn(
-            "group inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-card text-sm font-medium text-foreground/85 shadow-soft transition-[translate,box-shadow,color,scale] duration-200 outline-none",
+            "group inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-card text-sm font-medium text-foreground/85 shadow-soft transition-[translate,box-shadow,color,scale] duration-200",
             "hover:-translate-y-px hover:text-foreground hover:shadow-[0_6px_16px_-8px_rgb(25_28_24/0.25),0_1px_2px_rgb(25_28_24/0.06)]",
             "focus-inset active:translate-y-0 active:scale-[0.985]",
             "disabled:pointer-events-none disabled:opacity-60 motion-reduce:hover:translate-y-0",
           )}
         >
           {leaving === provider ? (
-            <Loader2 className="size-[18px] animate-spin" aria-hidden />
+            <DelayedSpinner
+              busy
+              className="size-[18px]"
+              fallback={
+                <ProviderIcon provider={provider} className="size-[18px] text-foreground/70" />
+              }
+            />
           ) : (
             <ProviderIcon
               provider={provider}

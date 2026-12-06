@@ -178,7 +178,8 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
         <Row
           icon={Tag}
           label="名稱"
-          value={<span className="font-mono">{machine.name}</span>}
+          value={machine.name}
+          mono
           onClick={role.manage ? () => setRenaming(true) : undefined}
           chevron={role.manage}
         />

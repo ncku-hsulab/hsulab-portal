@@ -7,9 +7,10 @@ import { ApiError } from "@/api/client";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { EmptyState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
-import { Breakable, Chip } from "@ncku-hsulab/ui/resource-list";
+import { Chip } from "@ncku-hsulab/ui/resource-list";
 import { SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
 import {
+  CopyRow,
   FieldRow,
   NavigationRow,
   Section,
@@ -186,7 +187,7 @@ export function MailboxList({
                 subtitle={
                   <>
                     <span className="font-mono text-[12.5px] text-foreground/80">
-                      <Breakable text={box.address ?? "未知收件人"} />
+                      {box.address ?? "未知收件人"}
                     </span>
                     {" · "}
                     {whoText(box, data)}
@@ -306,14 +307,11 @@ function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: Admin
   const Kind = kindMeta[box.kind].icon;
   return (
     <Section caption="信箱" footer={box.kind === "personal" ? "只有擁有者能讀。" : undefined}>
-      <ValueRow
-        icon={AtSign}
-        label={
-          <span className="font-mono text-[14px] wrap-anywhere">
-            {box.address ?? "寄到未知地址的信"}
-          </span>
-        }
-      />
+      {box.address ? (
+        <CopyRow icon={AtSign} label="地址" value={box.address} mono />
+      ) : (
+        <ValueRow icon={AtSign} label="地址" value="寄到未知地址的信" />
+      )}
       {box.kind === "personal" && (
         <ValueRow icon={Kind} label="擁有者" value={whoText(box, data)} />
       )}

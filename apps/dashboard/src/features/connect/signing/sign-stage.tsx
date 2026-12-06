@@ -1,7 +1,7 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { PenLine, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { DataState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { Notice } from "@ncku-hsulab/ui/page-layout";
 import type { Applied } from "../api/client";
 import {
   Ceremony,
@@ -14,6 +14,7 @@ import type { Review } from "./describe";
 import { useLiveApplied } from "./live-applied";
 import { useSigning, type Prepared, type SignState } from "./use-signing";
 import { DocLink } from "@/features/docs/doc-link";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 
 /*
  * The signing step of any ceremony: the document as one plain sentence, what else it does, the
@@ -227,7 +228,7 @@ export function SignStage({
       {children}
       {/* A host with its own sentence shows nothing of the document while it is prepared. */}
       {state.phase === "preparing" && !title && (
-        <DataState status="loading" rows={2} onRetry={signing.retry} />
+        <PendingIndicator pending label="正在準備" className="justify-self-center" />
       )}
       {technical && review && review.risks.length > 0 && (
         <ul aria-label="需要注意" className="grid gap-2 text-left">

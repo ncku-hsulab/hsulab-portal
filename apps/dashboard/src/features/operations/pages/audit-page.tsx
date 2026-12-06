@@ -7,7 +7,8 @@ import type { AuditEvent } from "@/api/contract";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
 import { DataTable, DataTableGroup, DataTableRow } from "@ncku-hsulab/ui/data-table";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Button } from "@ncku-hsulab/ui/button";
 import { VIRTUAL_FROM, type VirtualListHandle } from "@ncku-hsulab/ui/virtual-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
@@ -70,7 +71,12 @@ export function AuditPage() {
       />
       <AuditFilterBar query={query} onChange={setQuery} />
       {list.status !== "ready" ? (
-        <DataState status={list.status} message={list.message} onRetry={list.reload} />
+        <PageState
+          status={list.status}
+          message={list.message}
+          onRetry={list.reload}
+          skeleton={<ListSkeleton variant="two-line" rows={8} />}
+        />
       ) : rows.length === 0 ? (
         <EmptyState
           icon={<ClipboardList />}
@@ -350,7 +356,7 @@ function AuditRows({
                           {event.targetId.slice(0, 8)}
                         </AppLink>
                       ) : (
-                        <span className="mt-0.5 block font-mono text-[12px] break-all">
+                        <span className="mt-0.5 block truncate font-mono text-[12px]">
                           {event.targetId.length > 24
                             ? `${event.targetId.slice(0, 8)}…`
                             : event.targetId}

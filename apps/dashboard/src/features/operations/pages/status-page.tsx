@@ -2,7 +2,9 @@ import { useIsFetching } from "@tanstack/react-query";
 import { Activity, Boxes, Server, TriangleAlert } from "lucide-react";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { useRememberedCount } from "@ncku-hsulab/ui/loading";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
@@ -41,6 +43,13 @@ export function StatusPage({
     REFRESH_MS,
   );
   const { view, go, replace, back } = useNestedPages(readView, viewPath);
+  const serviceRows = useRememberedCount(
+    "status-services",
+    resource.status === "ready" && resource.value.configured
+      ? Math.ceil(resource.value.services.length / 2)
+      : undefined,
+    4,
+  );
   const open = (id: string) => go({ name: "service", id, range: "24h" });
   const fetching =
     useIsFetching({ queryKey: ["status"] }) + useIsFetching({ queryKey: ["admin", "status"] }) > 0;
@@ -71,10 +80,18 @@ export function StatusPage({
     let content;
     if (resource.status !== "ready")
       content = (
-        <DataState
+        <PageState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
+          skeleton={
+            <ListSkeleton
+              shape={{ leading: "none", detail: true, chevron: true }}
+              caption
+              groups={2}
+              rows={serviceRows}
+            />
+          }
         />
       );
     else if (!resource.value.configured)

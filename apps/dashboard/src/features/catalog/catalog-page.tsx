@@ -17,7 +17,7 @@ import {
 } from "@/api/client";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { FlowDialog } from "@ncku-hsulab/ui/flow-dialog";
-import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Button } from "@ncku-hsulab/ui/button";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import type { RoutePath } from "@/app/routes";
@@ -50,6 +50,8 @@ import {
   type CatalogBase,
   type CatalogView,
 } from "./views";
+import { PageState, useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { DetailHeaderSkeleton, ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 const titles: Record<CatalogBase, string> = {
   "/admin/apps": "應用目錄",
@@ -298,6 +300,12 @@ export function CatalogPage({
 
   let content: ReactNode;
   const loaded = appsResource.status === "ready";
+  // Placeholder rows per category group: the last list seen this session, else four.
+  const groupRows = useRememberedCount(
+    `catalog/${base}`,
+    loaded ? Math.ceil(apps.length / 3) : undefined,
+    4,
+  );
   if (!loaded) {
     const failed =
       appsResource.status === "error"
@@ -306,11 +314,20 @@ export function CatalogPage({
           ? routesResource.message
           : null;
     const state = (
-      <DataState
+      <PageState
         status={failed !== null ? "error" : "loading"}
         message={failed ?? undefined}
         onRetry={reload}
-        rows={4}
+        skeleton={
+          listLevel || inFlow ? (
+            <ListSkeleton variant="navigation" caption groups={3} rows={groupRows} />
+          ) : (
+            <>
+              <DetailHeaderSkeleton leading="icon" />
+              <ListSkeleton variant="value" rows={3} />
+            </>
+          )
+        }
       />
     );
     content =
@@ -455,7 +472,8 @@ export function CatalogPage({
       );
     else if (!loaded || (kind === "route" && !routes))
       body = (
-        <DataState
+        <PageState
+          skeleton={<ListSkeleton variant="value" caption rows={3} />}
           status={
             appsResource.status === "error" || routesResource.status === "error"
               ? "error"

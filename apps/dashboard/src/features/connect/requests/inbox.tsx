@@ -2,13 +2,15 @@ import { Inbox } from "lucide-react";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
-import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
 import type { StatusTone } from "@ncku-hsulab/ui/status-text";
 import { listRequests } from "../api/client";
 import type { AccessRequest } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { durationLabel, grantEnd, grantWordsFor, inTime, permissionLabel } from "../lib/format";
 import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
+import { PageState, useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 export function requestStatus(
   request: AccessRequest,
@@ -51,6 +53,11 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
     fallbackMs: STREAM_DOWN_REFRESH_MS,
   });
   const incoming = box === "incoming";
+  const count = useRememberedCount(
+    `connect/requests/${box}`,
+    requests.status === "ready" ? requests.value.length : undefined,
+    3,
+  );
   return (
     <>
       {/* The section's header and tabs sit above (ConnectPage); this is the content. */}
@@ -65,65 +72,67 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
           ],
         }}
       />
-      {requests.status !== "ready" ? (
-        <DataState
-          status={requests.status}
-          message={requests.status === "error" ? requests.message : undefined}
-          onRetry={reload}
-        />
-      ) : requests.value.length === 0 ? (
-        <EmptyState
-          icon={<Inbox />}
-          title={incoming ? "沒有待核准的請求" : "你還沒有送出請求"}
-          info={
-            incoming
-              ? "有人請求使用你的機器時，會出現在這裡，也會通知你。"
-              : "在「分享給我」的實驗室機器上可以請求存取。"
-          }
-        />
-      ) : (
-        <Section label={incoming ? "待我核准" : "我送出的"}>
-          {requests.value.map((request) => {
-            const status = requestStatus(request);
-            const view = { name: "request", id: request.id } as const;
-            const pending = status.label === "待核准";
-            return (
-              <NavigationRow
-                key={request.id}
-                leading={
-                  incoming ? (
-                    <InitialAvatar
-                      name={request.requesterName ?? "?"}
-                      className="size-8 text-[13px]"
-                    />
-                  ) : undefined
-                }
-                icon={incoming ? undefined : Inbox}
-                title={
-                  incoming
-                    ? `${request.requesterName ?? "成員"} · ${request.machineName ?? "機器"}`
-                    : (request.machineName ?? "機器")
-                }
-                subtitle={[
-                  `${grantWordsFor(request.permissions)} ${durationLabel(request.durationSec)}`,
-                  `「${request.reason}」`,
-                  request.requesterDevice?.label,
-                  pending && `${inTime(request.expiresAt)}過期`,
-                  request.status === "APPROVED" && grantEnd(request.grantEndsAt),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                value={!incoming || !pending ? status.label : undefined}
-                tone={
-                  status.tone === "good" ? "good" : status.tone === "pending" ? "warn" : "muted"
-                }
-                href={nav.href(view)}
-                onNavigate={() => nav.go(view)}
-              />
-            );
-          })}
-        </Section>
-      )}
+      <PageState
+        status={requests.status}
+        message={requests.status === "error" ? requests.message : undefined}
+        onRetry={reload}
+        skeleton={<ListSkeleton variant="navigation" rows={count} />}
+      >
+        {requests.status === "ready" &&
+          (requests.value.length === 0 ? (
+            <EmptyState
+              icon={<Inbox />}
+              title={incoming ? "沒有待核准的請求" : "你還沒有送出請求"}
+              info={
+                incoming
+                  ? "有人請求使用你的機器時，會出現在這裡，也會通知你。"
+                  : "在「分享給我」的實驗室機器上可以請求存取。"
+              }
+            />
+          ) : (
+            <Section label={incoming ? "待我核准" : "我送出的"}>
+              {requests.value.map((request) => {
+                const status = requestStatus(request);
+                const view = { name: "request", id: request.id } as const;
+                const pending = status.label === "待核准";
+                return (
+                  <NavigationRow
+                    key={request.id}
+                    leading={
+                      incoming ? (
+                        <InitialAvatar
+                          name={request.requesterName ?? "?"}
+                          className="size-8 text-[13px]"
+                        />
+                      ) : undefined
+                    }
+                    icon={incoming ? undefined : Inbox}
+                    title={
+                      incoming
+                        ? `${request.requesterName ?? "成員"} · ${request.machineName ?? "機器"}`
+                        : (request.machineName ?? "機器")
+                    }
+                    subtitle={[
+                      `${grantWordsFor(request.permissions)} ${durationLabel(request.durationSec)}`,
+                      `「${request.reason}」`,
+                      request.requesterDevice?.label,
+                      pending && `${inTime(request.expiresAt)}過期`,
+                      request.status === "APPROVED" && grantEnd(request.grantEndsAt),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    value={!incoming || !pending ? status.label : undefined}
+                    tone={
+                      status.tone === "good" ? "good" : status.tone === "pending" ? "warn" : "muted"
+                    }
+                    href={nav.href(view)}
+                    onNavigate={() => nav.go(view)}
+                  />
+                );
+              })}
+            </Section>
+          ))}
+      </PageState>
     </>
   );
 }

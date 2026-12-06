@@ -1,5 +1,5 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
-import { ArrowRight, Loader2, Mail } from "lucide-react";
+import { ArrowRight, Mail } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
 import {
@@ -44,6 +44,7 @@ import {
   PRESS_AGAIN,
   refusedWithoutSheet,
 } from "../lib/passkeys";
+import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -553,7 +554,7 @@ export function LoginPage({
                         disabled={busy !== null || code.length < 8}
                         className="group h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
                       >
-                        {busy === "submit" && <Loader2 className="animate-spin" />}
+                        <DelayedSpinner busy={busy === "submit"} />
                         登入
                         {busy !== "submit" && (
                           <ArrowRight className="-ml-1 transition-transform duration-300 group-hover:translate-x-0.5 motion-reduce:transition-none" />

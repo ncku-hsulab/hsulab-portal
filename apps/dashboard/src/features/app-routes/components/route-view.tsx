@@ -13,6 +13,7 @@ import {
   Timer,
   Trash2,
 } from "lucide-react";
+import { ValueText } from "@ncku-hsulab/ui/value-text";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
@@ -169,7 +170,11 @@ export function RouteOverview({
         <NavigationRow
           icon={Globe}
           title="網址"
-          subtitle={<span className="font-mono">{route.hostname}</span>}
+          subtitle={
+            <ValueText truncate="middle" mono reveal={false}>
+              {route.hostname}
+            </ValueText>
+          }
           {...row("general")}
         />
         <NavigationRow
@@ -182,11 +187,9 @@ export function RouteOverview({
           icon={Server}
           title="目的服務"
           subtitle={
-            route.machine ? (
-              upstreamText(route)
-            ) : (
-              <span className="font-mono">{upstreamText(route)}</span>
-            )
+            <ValueText truncate="middle" mono={!route.machine} reveal={false}>
+              {upstreamText(route)}
+            </ValueText>
           }
           {...row("target")}
         />
@@ -250,7 +253,12 @@ export function RouteAccessSettings({
         <NavigationRow
           icon={Shield}
           title="來源 IP"
-          value={route.sourceAllowlist.length ? route.sourceAllowlist.join("、") : "不限制"}
+          value={route.sourceAllowlist[0] ?? "不限制"}
+          subtitle={
+            route.sourceAllowlist.length > 1
+              ? `另 ${route.sourceAllowlist.length - 1} 個`
+              : undefined
+          }
           {...section("allowlist")}
         />
       </Section>

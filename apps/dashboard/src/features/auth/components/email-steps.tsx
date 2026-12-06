@@ -1,10 +1,11 @@
-import { ArrowLeft, Loader2, Mail, MonitorSmartphone } from "lucide-react";
+import { ArrowLeft, Mail, MonitorSmartphone } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@ncku-hsulab/ui/button";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { RequestState } from "../device-approval/api";
 import { endedTitle } from "../lib/sign-in-flow";
+import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
 
 const pill =
   "h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]";
@@ -67,7 +68,7 @@ export function ChooseStep({
           disabled={busy !== null}
           className={pill}
         >
-          {busy === "mail" ? <Loader2 className="animate-spin" /> : <Mail />}
+          <DelayedSpinner busy={busy === "mail"} fallback={<Mail />} />
           寄送驗證碼
         </Button>
         <Button
@@ -77,7 +78,7 @@ export function ChooseStep({
           disabled={busy !== null}
           className={cn(pill, "bg-card shadow-soft hover:bg-card/80")}
         >
-          {busy === "devices" ? <Loader2 className="animate-spin" /> : <MonitorSmartphone />}
+          <DelayedSpinner busy={busy === "devices"} fallback={<MonitorSmartphone />} />
           用其他裝置核准
         </Button>
       </div>
@@ -107,7 +108,7 @@ export function DeviceStep({
       <div aria-live="polite">
         <StepTitle title={ended} />
         <Button type="button" onClick={onMail} disabled={busy} className={cn(pill, "mt-8")}>
-          {busy ? <Loader2 className="animate-spin" /> : <Mail />}
+          <DelayedSpinner busy={busy} fallback={<Mail />} />
           寄送驗證碼
         </Button>
       </div>

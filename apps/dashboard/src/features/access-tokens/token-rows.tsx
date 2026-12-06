@@ -60,7 +60,7 @@ export function TokenRow({
       onNavigate={onOpen}
       icon={token.owner ? KeyRound : Bot}
       muted={Boolean(token.revokedAt) || expired(token)}
-      title={<span className="break-all">{token.name}</span>}
+      title={token.name}
       badges={stateChips(token, admin).map((chip) => (
         <Chip key={chip.label} {...chip} />
       ))}

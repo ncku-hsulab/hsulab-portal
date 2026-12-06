@@ -164,7 +164,7 @@ export function AnnouncementDetail({
         </article>
         <div className="mt-8">
           <Section caption="對象">
-            <ValueRow label="給" value={audienceText(item.audience)} stack />
+            <ValueRow label="給" detail={audienceText(item.audience)} detailLines={2} />
             {item.expiresAt && (
               <ValueRow
                 label={item.expired ? "已於" : "下架時間"}

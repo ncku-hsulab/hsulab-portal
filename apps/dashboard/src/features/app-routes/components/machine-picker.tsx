@@ -4,7 +4,7 @@ import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
 import { ActionRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
 import { Button } from "@ncku-hsulab/ui/button";
-import { Skeleton } from "@ncku-hsulab/ui/skeleton";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { getMachine, listMachines } from "@/features/connect/api/client";
 import type { Machine, MachineDetail } from "@/features/connect/api/types";
 import type { ConnectNav, Viewer } from "@/features/connect/connect-page";
@@ -15,6 +15,7 @@ import { usePolicySigner } from "@/features/connect/machines/policy-signer";
 import { PublishSheet } from "@/features/connect/machines/services";
 import { useConnect } from "@/features/connect/lib/query";
 import { AppLink } from "@ncku-hsulab/ui/navigation/link";
+import { PageState } from "@ncku-hsulab/ui/loading";
 
 /**
  * Whose machines a route may be attached to: the server lets a machine's owner or an admin
@@ -112,9 +113,12 @@ export function MachinePicker({
 
   if (machines.status === "loading")
     return (
-      <output className="mb-7 grid gap-2" aria-label="正在讀取機器">
-        <Skeleton className="h-24 rounded-2xl" />
-      </output>
+      <PageState
+        status="loading"
+        label="正在讀取機器"
+        className="mb-7"
+        skeleton={<ListSkeleton variant="navigation" rows={2} />}
+      />
     );
   if (machines.status === "error")
     return (

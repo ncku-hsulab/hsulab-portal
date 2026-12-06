@@ -2,7 +2,7 @@ import { UserRound, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
-import { DataState } from "@ncku-hsulab/ui/page-layout";
+
 import { RowButton, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { bytesText } from "@/features/operations/status/model";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
@@ -15,6 +15,9 @@ import { SigningSheet } from "../signing/signing-sheet";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { ValueText } from "@ncku-hsulab/ui/value-text";
 
 /** 本機帳號 (proposal §2.6): accounts hsulabd created in shared-server mode, and undoing them. */
 export function AccountsPage({ machine, role }: MachineProps) {
@@ -77,46 +80,50 @@ export function AccountsPage({ machine, role }: MachineProps) {
               )}
             </Section>
           )}
-          {accounts.status !== "ready" ? (
-            <DataState
-              status={accounts.status}
-              message={accounts.status === "error" ? accounts.message : undefined}
-              onRetry={reload}
-              rows={2}
-            />
-          ) : (
-            <Section caption="由 HsuLab 建立的帳號">
-              {accounts.value.length === 0 ? (
-                <ValueRow label="還沒有帳號" disabled />
-              ) : (
-                accounts.value.map((account) => (
-                  <ValueRow
-                    key={account.username}
-                    icon={UserRound}
-                    label={<span className="font-mono">{account.username}</span>}
-                    detail={[
-                      account.createdFor && `為 ${account.createdFor} 建立`,
-                      formatShortDate(account.createdAt),
-                      account.homeBytes !== null && bytesText(account.homeBytes),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    trailing={
-                      role.sign ? (
-                        <RowButton
-                          destructive
-                          label={`刪除 ${account.username}`}
-                          onClick={() => setRemoving(account)}
-                        >
-                          刪除
-                        </RowButton>
-                      ) : undefined
-                    }
-                  />
-                ))
-              )}
-            </Section>
-          )}
+          <PageState
+            status={accounts.status}
+            message={accounts.status === "error" ? accounts.message : undefined}
+            onRetry={reload}
+            skeleton={<ListSkeleton shape={{ leading: "icon", detail: true }} caption rows={2} />}
+          >
+            {accounts.status === "ready" && (
+              <Section caption="由 HsuLab 建立的帳號">
+                {accounts.value.length === 0 ? (
+                  <ValueRow label="還沒有帳號" disabled />
+                ) : (
+                  accounts.value.map((account) => (
+                    <ValueRow
+                      key={account.username}
+                      icon={UserRound}
+                      label={
+                        <ValueText truncate="middle" mono>
+                          {account.username}
+                        </ValueText>
+                      }
+                      detail={[
+                        account.createdFor && `為 ${account.createdFor} 建立`,
+                        formatShortDate(account.createdAt),
+                        account.homeBytes !== null && bytesText(account.homeBytes),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      trailing={
+                        role.sign ? (
+                          <RowButton
+                            destructive
+                            label={`刪除 ${account.username}`}
+                            onClick={() => setRemoving(account)}
+                          >
+                            刪除
+                          </RowButton>
+                        ) : undefined
+                      }
+                    />
+                  ))
+                )}
+              </Section>
+            )}
+          </PageState>
         </>
       )}
       {removing && (
