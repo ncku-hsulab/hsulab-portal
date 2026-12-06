@@ -11,23 +11,23 @@ keywords: [X-HsuLab-Identity, JWS, JWT, JWKS, ES256, X-Auth-Request, claims, 應
 
 ## 快速理解
 
-**是什麼**：自架服務前面的入口確認訪客身分後，會在請求加上 `X-HsuLab-Identity` 標頭：一份由 HsuLab 簽章、60 秒內有效的身分證明。服務讀它就知道「這是誰、有哪些角色」，不必自己做登入。
+入口讓請求通過時，會加上 `X-HsuLab-Identity` 標頭：一份 HsuLab 簽章、60 秒內有效的訪客身分。服務讀它就知道是誰、有哪些角色，不必自己做登入。
 
-**什麼時候用**：服務想顯示使用者名稱、依角色開放功能，或要知道請求是哪個權杖送來的。
+1. 讀取 `X-HsuLab-Identity`。沒有就當作未登入。
+2. 用 HsuLab 公開的金鑰組驗證簽章，並檢查 `aud` 是你的網址。
+3. 通過後才使用裡面的資料。
 
-**會發生什麼**：每個需要登入或權杖的請求都帶這份身分；公開路徑不帶。訪客自己送來的同名標頭一律被入口移除。服務只要用 HsuLab 公開的金鑰驗證簽章，再使用裡面的資料。
+下面的 [程式碼範例](doc:gateway-identity#examples) 可以直接用。公開路徑不帶這個標頭；訪客自己送來的同名標頭，入口一律移除。
 
 ::gateway-flow
 
-> [!WARN] 先驗證簽章，再相信身分。`X-Auth-Request-*` 明文標頭沒有簽章；服務若能被其他途徑連到，這些標頭可以被偽造。
+> [!WARN] 先驗證簽章，再相信身分。`X-Auth-Request-*` 是沒有簽章的明文；服務只要能被入口以外的途徑連到，這些標頭就能被偽造。
 
 ## 技術細節
 
 ### 運作方式 {#how-it-works}
 
-Traefik 收到請求後，先問同一台主機上的閘道 agent。agent 只查記憶體中的存取狀態，不呼叫 Portal；允許時回傳身分標頭與簽章，Traefik 移除訪客自帶的版本後轉給你的服務。拒絕時回到 Portal 登入、401 或 403。
-
-簽章金鑰由 Portal 產生並定期輪替，私鑰以只有 agent 能解開的方式送達。同一個登入在同一條路由上的簽章會重複使用到剩 30 秒為止，所以每個請求的額外成本只是一次記憶體查詢。
+Traefik 收到請求後先問閘道。閘道允許時附上身分標頭，移除訪客自帶的版本，再轉給你的服務；拒絕時導到登入頁，或回 401、403。
 
 公開金鑰組（JWKS，可快取 5 分鐘）：
 
@@ -48,7 +48,7 @@ https://portal.hsulab.net/.well-known/hsulab-gateway-keys.json
 | `X-Auth-Request-Kind`               | `member` 或 `external`                                | 有身分時             |
 | `X-HsuLab-Token-Id`                 | 路由存取權杖 ID                                       | 以權杖通過的請求     |
 
-HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳送；簽章裡的 `name` 是一般 UTF-8 字串。入口不轉送 `Authorization` 裡的 `hsl_` 權杖與入口的 cookie；應用自己的 cookie 與其他 `Authorization` 照常保留。
+`X-Auth-Request-Name` 是 percent-encoded（標頭只能可靠傳送 ASCII）；簽章裡的 `name` 是一般 UTF-8。入口會拿掉 `hsl_` 權杖與入口自己的 cookie，應用自己的 cookie 與其他 `Authorization` 照常轉送。
 
 ### 驗證簽章 {#verify}
 
@@ -82,7 +82,7 @@ JWS 標頭為 `{"alg":"ES256","kid":"…","typ":"JWT"}`；`kid` 是金鑰的 RFC
 
 ### 程式碼範例 {#examples}
 
-每個範例都是可直接執行的最小服務，Portal 的測試會用本機產生的金鑰組實際執行它們。環境變數 `APP_HOST` 是你的路由網址。
+每個範例都是可以直接執行的最小服務，Portal 的測試會實際執行它們。把環境變數 `APP_HOST` 設成你的網址。
 
 ::gateway-samples
 
@@ -99,21 +99,19 @@ JWS 標頭為 `{"alg":"ES256","kid":"…","typ":"JWT"}`；`kid` 是金鑰的 RFC
 
 ### 金鑰輪替 {#rotation}
 
-- 金鑰每 30 天自動輪替。新金鑰先出現在金鑰組中，10 分鐘後入口才開始用它簽章；舊金鑰在新金鑰啟用後仍公開 24 小時。
-- 疑似外洩時管理員會緊急輪替：立即換新，並把舊金鑰從金鑰組移除。請務必實作「未知 `kid` 時重新取得」。
-- 不要把公鑰寫死在程式或設定檔中。
+- 金鑰每 30 天自動輪替：新金鑰先出現在金鑰組，10 分鐘後才開始使用；舊金鑰再保留 24 小時。
+- 疑似外洩時會緊急輪替，舊金鑰立即移除。所以程式一定要在遇到未知 `kid` 時重新取得金鑰組，不要把公鑰寫死。
 
 ### 安全須知 {#security}
 
-- **檢查 `aud`**：每份簽章只對一條路由有效。不檢查的話，另一個應用收到的簽章可以拿來冒用你的應用。
-- **固定演算法**：只接受 `ES256`。
-- **不要直接對外開放服務**：只接受入口（Traefik）的連線，例如以防火牆或 Kubernetes NetworkPolicy 限制來源。
-- **權杖請求**：服務權杖沒有帳號（沒有 `sub`），由應用決定它能做什麼；權杖本身不會轉給應用。
-- **權限即時性**：角色變更約一秒內反映到入口，但已簽出的簽章最長 60 秒內仍帶舊角色。高風險操作請在應用內另行確認。
+- **一定要檢查 `aud`**：不檢查的話，別的應用收到的簽章可以拿來冒用你的應用。
+- **不要讓服務被直接連到**：用防火牆或 Kubernetes NetworkPolicy，只接受入口（Traefik）的連線。
+- **服務權杖沒有 `sub`**：它代表程式而不是人，能做什麼由應用決定。
+- **角色可能晚 60 秒**：已簽出的簽章在有效期內仍帶舊角色。高風險操作請在應用內再確認一次。
 
 ### 範例應用 {#demo}
 
-[example.apps.hsulab.net](https://example.apps.hsulab.net/)（whoami）顯示入口轉給它的身分、簽章驗證結果與原因、解碼後的 claims 及收到的身分標頭，並提供 `GET /api/whoami`。原始碼在 Portal repo 的 `examples/whoami/`。
+開啟 [example.apps.hsulab.net](https://example.apps.hsulab.net/)（whoami），可以看到你自己的請求帶了哪些標頭、解碼後的 claims 與驗證結果；`GET /api/whoami` 回傳同樣的 JSON。原始碼在 Portal repo 的 `examples/whoami/`。
 
 ### 疑難排解 {#troubleshooting}
 

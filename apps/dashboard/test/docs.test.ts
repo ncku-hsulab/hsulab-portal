@@ -130,7 +130,7 @@ test("search finds topics and sections, best match first", () => {
   const index = createDocsIndex(loadDocs());
   expect(index.search("權杖")[0]?.topic).toBe("tokens");
   const quic = index.search("QUIC");
-  expect(quic.some((hit) => hit.topic === "connect-paths" && hit.section === "why-quic")).toBe(
+  expect(quic.some((hit) => hit.topic === "connect-paths" && hit.section === "transports")).toBe(
     true,
   );
   expect(index.search("hsl_ curl").length).toBeGreaterThan(0);
