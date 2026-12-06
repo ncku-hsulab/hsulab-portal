@@ -213,7 +213,6 @@ export function ComposeView({
         initial={reduced ? false : { opacity: 0, x: step === "review" ? 24 : -24 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-        className="max-w-3xl"
       >
         {step === "review" ? (
           <>

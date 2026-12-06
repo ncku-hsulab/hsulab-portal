@@ -1,4 +1,4 @@
-import { Ellipsis, Pencil, Pin, Trash2, UsersRound, Wrench } from "lucide-react";
+import { Ellipsis, Pencil, Pin, Trash2, Wrench } from "lucide-react";
 import { createElement, useState } from "react";
 import { toast } from "sonner";
 import type { Crumb } from "@/components/breadcrumbs";
@@ -92,15 +92,12 @@ function MaintenanceStrip({
 export function AnnouncementDetail({
   item,
   crumbs,
-  pane = false,
   now,
   onEdit,
   onDeleted,
 }: {
   item: Announcement;
   crumbs: Crumb[];
-  /** Beside the list (desktop): a smaller header without breadcrumbs. */
-  pane?: boolean;
   now: number;
   onEdit: () => void;
   onDeleted: () => void;
@@ -161,13 +158,8 @@ export function AnnouncementDetail({
 
   return (
     <>
-      {pane ? (
-        // Beside the list the page's own header is the title; the reader keeps only its menu.
-        <div className="flex h-12 items-center justify-end">{menu}</div>
-      ) : (
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" actions={menu} />
-      )}
-      <article aria-labelledby={`announcement-${item.id}`} className="max-w-3xl">
+      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" actions={menu} />
+      <article aria-labelledby={`announcement-${item.id}`}>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 text-link">
             {createElement(categoryIcon(item.category), {
@@ -200,9 +192,9 @@ export function AnnouncementDetail({
         {item.maintenance && <MaintenanceStrip window={item.maintenance} now={now} />}
         <AnnouncementBody body={item.body} className="mt-5" />
       </article>
-      <div className="mt-8 max-w-3xl">
+      <div className="mt-8">
         <Section caption="對象">
-          <ValueRow icon={UsersRound} label="給" value={audienceText(item.audience)} stack />
+          <ValueRow label="給" value={audienceText(item.audience)} stack />
           {item.expiresAt && (
             <ValueRow
               label={item.expired ? "已於" : "下架時間"}

@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ViewTransition } from "@/components/view-transition";
 import { useListQuery } from "@/hooks/use-list-query";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@/lib/nested-pages";
 import { AnnouncementDetail } from "./announcement-detail";
@@ -66,13 +65,13 @@ type Query = { q: string; category: string; status: string };
 const queryDefaults: Query = { q: "", category: "all", status: "current" };
 
 /**
- * 公告: everyone's announcements for this person, pinned first and then newest. Phones drill into
- * one; from 1024 px the reader sits beside the list. 新增 posts one (members and admins); opening
- * one marks it read, and 全部標為已讀 clears the badge.
+ * 公告: everyone's announcements for this person, pinned first and then newest. Opening one drills
+ * into its reading page at every width: 公告 is a narrow reading page (app/page-width.ts), and a
+ * list beside a reader in one narrow column left both cramped (2026-12-06). 新增 posts one
+ * (members and admins); opening one marks it read, and 全部標為已讀 clears the badge.
  */
 export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: string) => void }) {
   const queryClient = useQueryClient();
-  const wide = useMediaQuery("(min-width: 1024px)");
   const { view, go, replace, back } = useNestedPages(parseView, viewPath);
   const [query, setQuery] = useListQuery(queryDefaults);
   const status = query.status === "expired" ? "expired" : "current";
@@ -195,46 +194,47 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
   const unread = list.status === "ready" ? list.value.unread : 0;
   const narrowed = words.length > 0 || query.category !== "all";
 
-  const reader = (pane: boolean): ReactNode =>
-    detail.data ? (
-      <AnnouncementDetail
-        item={detail.data}
-        pane={pane}
-        now={now}
-        crumbs={[
-          ...crumbs.slice(0, 1),
-          { ...crumbs[1]!, onNavigate: () => back({ name: "list" }) },
-          { label: detail.data.title, href: viewPath({ name: "item", id: detail.data.id }) },
-        ]}
-        onEdit={() => go({ name: "edit", id: detail.data.id })}
-        onDeleted={() => {
-          void refresh();
-          replace({ name: "list" });
-        }}
+  const reader: ReactNode = detail.data ? (
+    <AnnouncementDetail
+      item={detail.data}
+      now={now}
+      crumbs={[
+        ...crumbs.slice(0, 1),
+        { ...crumbs[1]!, onNavigate: () => back({ name: "list" }) },
+        { label: detail.data.title, href: viewPath({ name: "item", id: detail.data.id }) },
+      ]}
+      onEdit={() => go({ name: "edit", id: detail.data.id })}
+      onDeleted={() => {
+        void refresh();
+        replace({ name: "list" });
+      }}
+    />
+  ) : detail.isError ? (
+    <>
+      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
+      <EmptyState
+        icon={<Megaphone />}
+        title="找不到這則公告"
+        info="可能已刪除，或不是給你的。"
+        action={
+          <Button variant="ghost" className="rounded-full" onClick={() => back({ name: "list" })}>
+            回到公告
+          </Button>
+        }
       />
-    ) : detail.isError ? (
-      <>
-        {!pane && <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />}
-        <EmptyState
-          icon={<Megaphone />}
-          title="找不到這則公告"
-          info="可能已刪除，或不是給你的。"
-          action={
-            <Button variant="ghost" className="rounded-full" onClick={() => back({ name: "list" })}>
-              回到公告
-            </Button>
-          }
-        />
-      </>
-    ) : (
+    </>
+  ) : (
+    <>
+      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
       <DataState status="loading" onRetry={() => void detail.refetch()} rows={3} />
-    );
+    </>
+  );
 
-  // ── Phones and tablets: the reader is its own page ──
-  if (view.name === "item" && !wide)
+  // ── The reader is its own page ──
+  if (view.name === "item")
     return (
       <ViewTransition viewKey={`item/${view.id}`} depth={1}>
-        {reader(false)}
+        {reader}
       </ViewTransition>
     );
 
@@ -314,13 +314,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         />
       )
     ) : (
-      <AnnouncementList
-        items={items}
-        selectedId={wide ? openId : undefined}
-        wide={wide}
-        now={now}
-        onOpen={open}
-      />
+      <AnnouncementList items={items} now={now} onOpen={open} />
     );
 
   const toolbar = (
@@ -352,34 +346,6 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
       }}
     />
   );
-
-  // ── Desktop: list and reader side by side ──
-  // TODO(desktop-panes): move onto SplitPanes once it lands on main.
-  if (wide)
-    return (
-      <ViewTransition viewKey="list" depth={0}>
-        {header}
-        {toolbar}
-        <div className="grid grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] items-start gap-8 xl:gap-10">
-          <div className="min-w-0">{listBody}</div>
-          <section
-            aria-label="公告內容"
-            className="sticky top-[calc(var(--sticky-top)+4.5rem)] max-h-[calc(100dvh-var(--sticky-top)-6rem)] min-w-0 overflow-y-auto overscroll-contain border-l border-border/70 pt-0 pb-8 pl-8 xl:pl-10"
-          >
-            {openId ? (
-              reader(true)
-            ) : (
-              <div className="grid min-h-96 place-items-center text-center text-muted-foreground">
-                <div>
-                  <Megaphone className="mx-auto mb-3 size-8 opacity-50" aria-hidden />
-                  <p className="text-[15px]">選擇一則公告</p>
-                </div>
-              </div>
-            )}
-          </section>
-        </div>
-      </ViewTransition>
-    );
 
   return (
     <ViewTransition viewKey="list" depth={0}>

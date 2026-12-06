@@ -1,6 +1,5 @@
 import { Pin, Wrench } from "lucide-react";
 import { NavigationRow, RowIcon, Section } from "@/components/list";
-import { cn } from "@/lib/utils";
 import type { AnnouncementSummary } from "./client";
 import {
   authorName,
@@ -11,33 +10,27 @@ import {
   windowText,
 } from "./meta";
 
-/** One announcement as a row: the category's tile, title (bold while unread), who · preview, when. */
+/**
+ * One announcement as a row (Mail-like): the category's tile with an unread dot, the title (bold
+ * while unread) and when, then who · category, then one or two lines of the text.
+ */
 function AnnouncementRow({
   item,
-  selected,
-  wide,
   now,
   onOpen,
 }: {
   item: AnnouncementSummary;
-  selected: boolean;
-  /** Beside the reader: no chevron (the row opens beside it, not a new page). */
-  wide: boolean;
   now: number;
   onOpen: (item: AnnouncementSummary) => void;
 }) {
   const unread = !item.read;
   const maintenance = item.maintenance && windowState(item.maintenance, now) !== "over";
   return (
-    <li
-      aria-current={selected ? "true" : undefined}
-      className={cn("transition-colors", selected && "bg-accent/70")}
-    >
+    <li>
       <NavigationRow
         as="div"
         href={`/announcements/a/${item.id}`}
         onNavigate={() => onOpen(item)}
-        chevron={!wide}
         leading={
           <span className="relative">
             <RowIcon icon={categoryIcon(item.category)} tone={unread ? "action" : undefined} />
@@ -66,12 +59,12 @@ function AnnouncementRow({
           ) : undefined
         }
         subtitle={
-          <span className="line-clamp-2">
-            <span className="text-foreground/80">
+          <>
+            <span className="block truncate text-foreground/75">
               {authorName(item)} · {categoryLabel(item.category)}
             </span>
-            {item.excerpt && ` — ${item.excerpt}`}
-          </span>
+            {item.excerpt && <span className="mt-0.5 line-clamp-2">{item.excerpt}</span>}
+          </>
         }
         value={
           <time dateTime={item.createdAt} className="text-[13px] tabular-nums">
@@ -86,30 +79,17 @@ function AnnouncementRow({
 /** 置頂 first, then the rest newest first (the API's order), each its own group. */
 export function AnnouncementList({
   items,
-  selectedId,
-  wide = false,
   now,
   onOpen,
 }: {
   items: AnnouncementSummary[];
-  selectedId?: string | undefined;
-  wide?: boolean;
   now: number;
   onOpen: (item: AnnouncementSummary) => void;
 }) {
   const pinned = items.filter((item) => item.pinned);
   const rest = items.filter((item) => !item.pinned);
   const rows = (list: AnnouncementSummary[]) =>
-    list.map((item) => (
-      <AnnouncementRow
-        key={item.id}
-        item={item}
-        selected={item.id === selectedId}
-        wide={wide}
-        now={now}
-        onOpen={onOpen}
-      />
-    ));
+    list.map((item) => <AnnouncementRow key={item.id} item={item} now={now} onOpen={onOpen} />);
   return (
     <>
       {pinned.length > 0 && (
