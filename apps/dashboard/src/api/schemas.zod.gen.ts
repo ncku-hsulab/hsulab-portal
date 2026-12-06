@@ -149,6 +149,8 @@ const MailPage = z.looseObject({ "items": z.array(MailMessage), "nextCursor": z.
 const Mailbox = z.looseObject({ "id": z.string(), "label": z.string(), "address": z.string(), "kind": z.enum(["personal", "shared", "quarantine"]), "canManage": z.boolean(), "unread": z.int() });
 const MailboxPerson = z.looseObject({ "id": z.string(), "username": z.string(), "displayName": z.string(), "status": z.enum(["PENDING", "ACTIVE", "DISABLED"]) });
 const MailboxAdminOverview = z.looseObject({ "domain": z.string(), "mailboxes": z.array(AdminMailbox), "people": z.array(MailboxPerson), "roles": z.array(z.looseObject({ "key": z.string(), "label": z.string() })) });
+const TabBar = z.looseObject({ "workspace": z.array(z.enum(["/account", "/", "/mailbox", "/announcements", "/services/apps", "/connect", "/cli", "/status", "/docs"])), "console": z.array(z.enum(["/admin", "/", "/admin/users", "/admin/apps", "/admin/connect", "/admin/mailboxes", "/admin/nas", "/admin/tokens", "/admin/sync", "/admin/audit", "/admin/system", "/status", "/docs"])) });
+const Me = z.intersection(User, z.looseObject({ "tabBar": TabBar }));
 const MfaRequired = z.looseObject({ "mfa": z.enum(["required"]) });
 const MfaStatus = z.looseObject({ "available": z.boolean(), "totpEnabled": z.boolean(), "confirmedAt": z.nullable(z.string()), "recoveryCodesRemaining": z.int() });
 const MfaVerify = z.looseObject({ "code": z.optional(z.string()), "recoveryCode": z.optional(z.string()) });
@@ -237,6 +239,7 @@ const StartOAuth = z.looseObject({ "purpose": z.enum(["login", "link"]), "return
 const SyncJob = z.looseObject({ "id": z.string(), "provider": z.enum(["github", "cloudflare"]), "target": z.string(), "status": z.enum(["queued", "running", "succeeded", "failed"]), "updatedAt": z.string(), "summary": z.nullable(z.string()), "errorCode": z.nullable(z.string()) });
 const SyncOverview = z.looseObject({ "intervalMinutes": z.int(), "sources": z.array(z.looseObject({ "provider": z.enum(["github", "cloudflare"]), "target": z.nullable(z.string()), "configured": z.boolean(), "mode": z.enum(["inventory", "membership"]), "observedAt": z.nullable(z.string()), "nextAttemptAt": z.nullable(z.string()), "snapshot": InventorySnapshot })), "jobs": z.array(SyncJob) });
 const SyncStarted = z.looseObject({ "id": z.string() });
+const TabBarUpdate = z.union([z.looseObject({ "context": z.enum(["workspace"]), "tabs": z.array(z.enum(["/account", "/", "/mailbox", "/announcements", "/services/apps", "/connect", "/cli", "/status", "/docs"])) }), z.looseObject({ "context": z.enum(["console"]), "tabs": z.array(z.enum(["/admin", "/", "/admin/users", "/admin/apps", "/admin/connect", "/admin/mailboxes", "/admin/nas", "/admin/tokens", "/admin/sync", "/admin/audit", "/admin/system", "/status", "/docs"])) })]);
 const TotpCode = z.looseObject({ "code": z.string() });
 const TotpSetup = z.looseObject({ "secret": z.string(), "uri": z.string() });
 const UpdateAdminMailbox = z.looseObject({ "expectedRevision": z.int(), "label": z.optional(z.string()), "enabled": z.optional(z.boolean()), "members": z.optional(z.array(z.looseObject({ "userId": z.string(), "canManage": z.boolean() }))), "roles": z.optional(z.array(z.looseObject({ "key": z.string(), "canManage": z.boolean() }))) });
@@ -398,6 +401,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   Mailbox,
   MailboxAdminOverview,
   MailboxPerson,
+  Me,
   MfaRequired,
   MfaStatus,
   MfaVerify,
@@ -490,6 +494,8 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   SyncJob,
   SyncOverview,
   SyncStarted,
+  TabBar,
+  TabBarUpdate,
   TotpCode,
   TotpSetup,
   TrustedNetwork,
