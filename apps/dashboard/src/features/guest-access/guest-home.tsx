@@ -25,7 +25,7 @@ export function GuestHome({ me, onSignedOut }: { me: GuestMe; onSignedOut: () =>
           .filter(Boolean)
           .join(" · ")}
       />
-      <Section inset caption={t.apps} className="mt-8 mb-0">
+      <Section caption={t.apps} className="mt-8 mb-0">
         {me.apps.length ? (
           me.apps.map((app) => (
             <NavigationRow

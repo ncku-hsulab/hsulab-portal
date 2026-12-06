@@ -148,7 +148,6 @@ export function SectionSheet({
           wanConfigured={data.wanConfigured}
           wanAddress={data.wanAddress}
           machineScope={machineScope}
-          inset
         />
       </EditSheet>
       <ConfirmDialog

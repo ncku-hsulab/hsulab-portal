@@ -3,7 +3,14 @@ import { Mail, Pin, Send, Timer, Wrench } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { createElement, useState, type FormEvent } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
-import { FieldRow, Section, ToggleRow, ValueRow, insetControl } from "@/components/list";
+import {
+  FieldRow,
+  Section,
+  ToggleRow,
+  ValueRow,
+  insetControl,
+  sectionSurface,
+} from "@/components/list";
 import { PageHeader } from "@/components/page-layout";
 import { SaveBar } from "@/components/settings-page";
 import { Input } from "@/components/ui/input";
@@ -216,7 +223,7 @@ export function ComposeView({
       >
         {step === "review" ? (
           <>
-            <article className="rounded-none bg-card px-4 py-5 max-sm:-mx-4 sm:rounded-2xl sm:px-6">
+            <article className={cn(sectionSurface, "px-4 py-5 sm:px-6")}>
               <p className="inline-flex items-center gap-1.5 text-[13px] font-medium text-link">
                 {createElement(categoryIcon(preview.category), {
                   className: "size-3.5",

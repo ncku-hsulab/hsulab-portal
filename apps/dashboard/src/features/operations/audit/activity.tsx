@@ -2,7 +2,9 @@ import { ClipboardList } from "lucide-react";
 import type { AuditFilters } from "@/api/client";
 import { AutoLoadRow } from "@/components/auto-load-row";
 import { DataState, EmptyState } from "@/components/page-layout";
+import { sectionSurface } from "@/components/list";
 import { useCursorList } from "@/hooks/use-cursor-list";
+import { cn } from "@/lib/utils";
 import { formatShortDate } from "@/lib/format-date";
 import { AppLink } from "@/lib/navigate";
 import { auditActionLabel } from "@/lib/audit-labels";
@@ -41,12 +43,12 @@ export function AuditActivity({
       {events.length === 0 ? (
         <EmptyState icon={<ClipboardList />} title={empty} />
       ) : (
-        <ul aria-label="活動紀錄" className="-mx-4 divide-y divide-border sm:mx-0">
+        <ul aria-label="活動紀錄" className={cn(sectionSurface, "divide-y divide-border")}>
           {events.map((event) => {
             const self = selfId !== undefined && event.targetId === selfId;
             const target = hideTarget || self ? null : auditTargetHref(event);
             return (
-              <li key={event.id} className="flex items-start gap-3 px-4 py-3 sm:px-1">
+              <li key={event.id} className="flex items-start gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-[15px] font-medium">{auditActionLabel(event.action)}</p>
                   <p className="mt-0.5 text-[13px] text-pretty text-muted-foreground">

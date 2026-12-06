@@ -290,7 +290,6 @@ export function PublishSheet({
       form={
         <>
           <Section
-            inset
             label="服務"
             footer={
               nameProblem ||
@@ -334,7 +333,7 @@ export function PublishSheet({
             )}
           </Section>
           {protocol === "HTTP" && !forRoute && (
-            <Section inset caption="自架服務" info="之後可以用自架服務把公開網址接到這個服務。">
+            <Section caption="自架服務" info="之後可以用自架服務把公開網址接到這個服務。">
               <ToggleRow
                 label="允許自架服務指向它"
                 checked={publicRoute}

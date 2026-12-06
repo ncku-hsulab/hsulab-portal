@@ -101,7 +101,7 @@ export function RouteSso({
             }
           }}
         >
-          <Section inset label="單一登入">
+          <Section label="單一登入">
             <ChoiceRows
               name="route-sso"
               value={choice}

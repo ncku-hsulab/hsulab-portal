@@ -459,7 +459,7 @@ export function DeleteRoute({
           onDelete={() => remove(withSso)}
         >
           {linkedSso.manageable && (
-            <Section inset label="也刪除單一登入" className="mb-0">
+            <Section label="也刪除單一登入" className="mb-0">
               <ToggleRow label={`也刪除${ssoName}`} checked={withSso} onChange={setWithSso} />
             </Section>
           )}

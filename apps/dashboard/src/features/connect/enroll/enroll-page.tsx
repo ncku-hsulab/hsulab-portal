@@ -595,7 +595,7 @@ function Confirm({
           <DataState status="loading" rows={1} onRetry={() => undefined} />
         ))}
       <div className="mx-auto w-full max-w-sm text-left">
-        <Section inset label="要求加入的機器">
+        <Section label="要求加入的機器">
           {facts.map((fact) => (
             <ValueRow key={fact.label} label={fact.label} value={fact.value} />
           ))}
@@ -632,7 +632,6 @@ function Settings({
   return (
     <div className="text-left">
       <Section
-        inset
         caption="類型"
         footer={
           fixed
@@ -660,7 +659,6 @@ function Settings({
       {lab && (
         <>
           <Section
-            inset
             caption="簽署者"
             info={
               <>
@@ -685,7 +683,7 @@ function Settings({
           )}
         </>
       )}
-      <Section inset caption="一開始的設定">
+      <Section caption="一開始的設定">
         <ToggleRow
           label="SSH"
           info="經 HsuLab Connect 中繼加密轉送，機器不需公開 IP。"

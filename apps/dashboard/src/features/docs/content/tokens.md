@@ -6,7 +6,22 @@ summary: API 權杖呼叫 Portal；路由存取權杖讓程式通過入口使用
 audience: [member, owner]
 routes: [/security/tokens, /admin/tokens]
 related: [access-protection, gateway-identity, cli]
-keywords: [token, API, hsp_, hsl_, Bearer, 權杖, 存取權杖, 路由存取權杖, 服務權杖, 個人權杖, scope, 輪替, rotate]
+keywords:
+  [
+    token,
+    API,
+    hsp_,
+    hsl_,
+    Bearer,
+    權杖,
+    存取權杖,
+    路由存取權杖,
+    服務權杖,
+    個人權杖,
+    scope,
+    輪替,
+    rotate,
+  ]
 ---
 
 ## 快速理解

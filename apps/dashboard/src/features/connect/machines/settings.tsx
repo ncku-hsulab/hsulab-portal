@@ -285,7 +285,6 @@ function RenameSheet({
       }}
     >
       <Section
-        inset
         label="名稱"
         footer={
           name && !isDnsLabel(name)

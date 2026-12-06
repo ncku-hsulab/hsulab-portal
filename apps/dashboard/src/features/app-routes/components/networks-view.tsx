@@ -126,7 +126,7 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
         error={error}
         onSubmit={() => void add()}
       >
-        <Section inset label="網段" footer="例如 10.70.0.0/16、2001:db8::/32。">
+        <Section label="網段" footer="例如 10.70.0.0/16、2001:db8::/32。">
           <FieldRow id="network-cidr" label="CIDR">
             <input
               id="network-cidr"

@@ -67,8 +67,7 @@ type Props = {
   categories?: string[];
   /** Whose machines a machine service may come from; `mine` when not given. */
   machineScope?: MachineScope;
-  /** Inside a sheet: groups are always rounded, never edge to edge. */
-  inset?: boolean;
+
   /** The create flow's person: machines and services are added without leaving it. */
   viewer?: Viewer;
 };
@@ -80,9 +79,9 @@ const insetText =
 
 /** Name and address: the first step of a new route. */
 export function GeneralFields(props: Props) {
-  const { draft, set, inset } = props;
+  const { draft, set } = props;
   return (
-    <Section label="名稱與網址" inset={inset} footer="名稱也顯示在應用目錄。">
+    <Section label="名稱與網址" footer="名稱也顯示在應用目錄。">
       <FieldRow id="route-name" label="名稱">
         <input
           id="route-name"
@@ -131,7 +130,7 @@ function HostRow({ draft, set, suffixes }: Props) {
 /** The address alone, edited from a route's 概覽. */
 export function HostFields(props: Props) {
   return (
-    <Section label="網址" inset={props.inset} footer="小寫英數與連字號；舊網址會立即停止運作。">
+    <Section label="網址" footer="小寫英數與連字號；舊網址會立即停止運作。">
       <HostRow {...props} />
     </Section>
   );
@@ -142,13 +141,11 @@ export function IngressFields({
   set,
   wanConfigured = false,
   wanAddress = null,
-  inset,
-}: Pick<Props, "draft" | "set" | "wanConfigured" | "wanAddress" | "inset">) {
+}: Pick<Props, "draft" | "set" | "wanConfigured" | "wanAddress">) {
   return (
     <div data-tour="route-ingress">
       <Section
         caption="入口"
-        inset={inset}
         info="從哪裡可以連到這個網址；誰能登入另外設定。"
         footer={
           draft.ingress !== "WAN"
@@ -198,7 +195,7 @@ const emptyMachine: Machine = { machineId: "", service: "", mode: "AUTO" };
 
 /** The route's target: an IP address, or a service on a HsuLab Connect machine. */
 export function TargetFields(props: Props) {
-  const { draft, set, inset } = props;
+  const { draft, set } = props;
   // 直接連線 only reaches approved networks; with none, HsuLab Connect is the way in.
   const directAllowed = props.allowAnyUpstream || props.networks.length > 0;
   // Switching back and forth keeps what was typed for the other kind.
@@ -207,7 +204,7 @@ export function TargetFields(props: Props) {
   const kind = draft.machine ? "machine" : "address";
   return (
     <>
-      <Section label="連線方式" inset={inset}>
+      <Section label="連線方式">
         <ChoiceRows
           name="route-target-kind"
           value={kind}
@@ -244,7 +241,6 @@ export function TargetFields(props: Props) {
           machine={draft.machine}
           set={set}
           scope={props.machineScope ?? "mine"}
-          inset={inset}
           viewer={props.viewer}
         />
       )}
@@ -275,13 +271,11 @@ function MachineFields({
   machine,
   set,
   scope,
-  inset,
   viewer,
 }: {
   machine: Machine;
   set: Props["set"];
   scope: MachineScope;
-  inset?: boolean;
   viewer?: Viewer;
 }) {
   const update = (patch: Partial<Machine>) => set({ machine: { ...machine, ...patch } });
@@ -291,15 +285,13 @@ function MachineFields({
         <MachinePicker
           target={machine}
           scope={scope}
-          inset={inset}
           onChange={update}
           viewer={viewer}
-          fallback={<ManualMachineFields machine={machine} update={update} inset={inset} />}
+          fallback={<ManualMachineFields machine={machine} update={update} />}
         />
       </Suspense>
       <Section
         caption="路徑"
-        inset={inset}
         info="入口連到機器的方式。自動：能直連就直連，否則經中繼。只用直連時，應用需驗證 X-HsuLab-Identity。"
       >
         <ChoiceRows
@@ -317,20 +309,14 @@ function MachineFields({
 function ManualMachineFields({
   machine,
   update,
-  inset,
 }: {
   machine: Machine;
   update: (patch: Partial<Machine>) => void;
-  inset?: boolean;
 }) {
   const badId = machine.machineId !== "" && !MACHINE_ID.test(machine.machineId);
   const badService = machine.service !== "" && !SERVICE_NAME.test(machine.service);
   return (
-    <Section
-      caption="機器"
-      inset={inset}
-      info="機器 ID 在機器頁面上可複製。服務須在機器政策開放公開路由。"
-    >
+    <Section caption="機器" info="機器 ID 在機器頁面上可複製。服務須在機器政策開放公開路由。">
       <FieldRow
         id="route-machine"
         label="機器 ID"
@@ -390,7 +376,6 @@ function AddressFields({
   networks,
   allowAnyUpstream,
   upstream,
-  inset,
 }: Props & { upstream: Address }) {
   const setUpstream = (patch: Partial<Address>) => set({ upstream: { ...upstream, ...patch } });
   const [hostKind, setHostKind] = useState<HostKind>(
@@ -406,7 +391,6 @@ function AddressFields({
   return (
     <Section
       caption="位址"
-      inset={inset}
       info={
         service
           ? `叢集內的 Service，以名稱連線，服務重建後仍有效。名稱須解析到 Service 位址（10.43.0.0/16），不接受 ExternalName 與系統命名空間；解析不到時先儲存，等服務出現才開放。NetworkPolicy 請允許 Traefik 與 portal-gateway-agent 連入。${tls}`
@@ -496,12 +480,11 @@ function AddressFields({
 export const roleOptions = (roles: Role[]) =>
   roles.map((role) => ({ key: role.key, label: role.label }));
 
-export function AccessFields({ draft, set, roles, inset }: Props) {
+export function AccessFields({ draft, set, roles }: Props) {
   return (
     <>
       <Section
         label="存取保護"
-        inset={inset}
         footer={
           draft.access === "PUBLIC" ? (
             <span className="text-warning">任何人都能開啟，請確認服務本身有保護。</span>
@@ -521,11 +504,7 @@ export function AccessFields({ draft, set, roles, inset }: Props) {
         />
       </Section>
       {draft.access === "SSO_ROLES" && (
-        <Section
-          caption="可開啟的角色"
-          inset={inset}
-          info="至少選一個。角色在「成員」指派，改動立即生效。"
-        >
+        <Section caption="可開啟的角色" info="至少選一個。角色在「成員」指派，改動立即生效。">
           <CheckRows
             options={roleOptions(roles)}
             value={draft.accessRoles}
@@ -537,11 +516,10 @@ export function AccessFields({ draft, set, roles, inset }: Props) {
   );
 }
 
-export function AllowlistFields({ draft, set, inset }: Props) {
+export function AllowlistFields({ draft, set }: Props) {
   return (
     <Section
       caption="來源 IP 限制"
-      inset={inset}
       info="每行一個 IP 或 CIDR，例如 140.116.0.0/16（成大校內）。其他來源會看到 403。"
       footer="留空不限制。"
     >
@@ -561,11 +539,11 @@ export function AllowlistFields({ draft, set, inset }: Props) {
   );
 }
 
-export function ListingFields({ draft, set, roles, categories = [], inset }: Props) {
+export function ListingFields({ draft, set, roles, categories = [] }: Props) {
   const choices = sortCategories([DEFAULT_CATEGORY, ...categories]);
   return (
     <>
-      <Section label="入口" inset={inset}>
+      <Section label="入口">
         <ToggleRow
           label="顯示在入口"
           checked={draft.listed}
@@ -573,11 +551,7 @@ export function ListingFields({ draft, set, roles, categories = [], inset }: Pro
         />
       </Section>
       {draft.listed && (
-        <Section
-          caption="誰在入口看得到"
-          inset={inset}
-          info="只決定會不會出現在我的應用，不影響誰能開啟。"
-        >
+        <Section caption="誰在入口看得到" info="只決定會不會出現在我的應用，不影響誰能開啟。">
           <CheckRows
             options={roleOptions(roles)}
             value={draft.directoryRoles}

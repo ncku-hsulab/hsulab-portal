@@ -320,7 +320,7 @@ function PatternSheet({
         error={error}
         onSubmit={() => (effect === "ALLOW" ? setConfirm(true) : void add())}
       >
-        <Section inset label="規則">
+        <Section label="規則">
           <ChoiceRows
             name="pattern-effect"
             value={effect}
@@ -332,7 +332,6 @@ function PatternSheet({
           />
         </Section>
         <Section
-          inset
           label="信箱"
           footer={
             broad ? (
@@ -506,7 +505,7 @@ function AddGuestsSheet({
         if (message) setError(message);
       }}
     >
-      <Section inset label="email" footer="一行一個，或用逗號分開；最多 500 個。">
+      <Section label="email" footer="一行一個，或用逗號分開；最多 500 個。">
         <FieldRow id="guest-emails" label="email" stacked>
           <textarea
             id="guest-emails"
@@ -520,7 +519,7 @@ function AddGuestsSheet({
           />
         </FieldRow>
       </Section>
-      <Section inset caption="期限">
+      <Section caption="期限">
         <ChoiceRows
           name="guest-lifetime"
           value={lifetime}
@@ -528,7 +527,7 @@ function AddGuestsSheet({
           options={[...lifetimes]}
         />
       </Section>
-      <Section inset label="邀請信">
+      <Section label="邀請信">
         <ToggleRow label="寄邀請信" detail="附上應用網址" checked={notify} onChange={setNotify} />
       </Section>
     </EditSheet>
@@ -689,7 +688,7 @@ function ExpirySheet({
         if (message) setError(message);
       }}
     >
-      <Section inset label="從今天起">
+      <Section label="從今天起">
         <ChoiceRows
           name="guest-expiry"
           value={lifetime}

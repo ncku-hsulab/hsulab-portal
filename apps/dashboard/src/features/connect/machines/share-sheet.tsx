@@ -73,7 +73,7 @@ export function ShareSheet({
 
   const form = (
     <>
-      <Section inset caption="分享給">
+      <Section caption="分享給">
         {pick ? (
           <ProfileRow
             avatar={
@@ -162,7 +162,7 @@ export function ShareSheet({
         )}
       </Section>
 
-      <Section inset caption="可以做什麼" info="查看機器狀態一律包含。">
+      <Section caption="可以做什麼" info="查看機器狀態一律包含。">
         <CheckRows
           options={[
             { key: "forward", label: "使用服務", hint: "連到你公開的服務" },
@@ -178,7 +178,7 @@ export function ShareSheet({
 
       {ssh &&
         (portalCert ? (
-          <Section inset caption="本機帳號" footer="按 Enter 加入。預設用同名的帳號。">
+          <Section caption="本機帳號" footer="按 Enter 加入。預設用同名的帳號。">
             {accounts.map((account) => (
               <ValueRow
                 key={account}
@@ -220,7 +220,6 @@ export function ShareSheet({
         ))}
 
       <Section
-        inset
         caption="期限"
         footer={
           duration === "forever" ? (

@@ -194,7 +194,7 @@ function OwnerSheet({
       error={error}
       onSubmit={() => void save()}
     >
-      <Section inset>
+      <Section>
         <FieldRow label="交給">
           <Segmented label="交給" value={kind} options={kinds} onChange={setKind} />
         </FieldRow>
@@ -213,7 +213,7 @@ function OwnerSheet({
           />
         </FieldRow>
       </Section>
-      <Section inset caption={kind === "person" ? "成員" : "角色"}>
+      <Section caption={kind === "person" ? "成員" : "角色"}>
         {candidates.isPending ? (
           <ValueRow label="正在讀取…" busy />
         ) : candidates.isError ? (

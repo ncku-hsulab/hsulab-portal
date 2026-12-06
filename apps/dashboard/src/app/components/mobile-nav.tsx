@@ -341,7 +341,6 @@ function MorePages({
         return (
           <Section
             key={group.title ?? index}
-            inset
             caption={group.title}
             label={group.title ? undefined : "主要"}
             tour={group.title ? `sheet-group-${index}` : undefined}

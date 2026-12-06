@@ -47,7 +47,6 @@ export function MachinePicker({
   scope,
   onChange,
   fallback,
-  inset,
   viewer,
 }: {
   target: MachineTarget;
@@ -55,8 +54,7 @@ export function MachinePicker({
   onChange: (target: MachineTarget) => void;
   /** Shown instead when Connect is unreachable: the manual fields. */
   fallback: React.ReactNode;
-  /** Inside a sheet: rounded groups. */
-  inset?: boolean;
+
   /** Who is adding (the create flow): machines and services are added without leaving it. */
   viewer?: Viewer;
 }) {
@@ -209,7 +207,6 @@ export function MachinePicker({
     <div ref={pickerRoot} tabIndex={-1} className="outline-none">
       <Section
         caption="機器"
-        inset={inset}
         info={scope === "all" ? "所有機器。" : "你擁有的機器。管理員在管理主控台可選所有機器。"}
         footer={offline ? `${chosen.name} 目前離線；上線後就會開始運作。` : undefined}
       >
@@ -237,7 +234,6 @@ export function MachinePicker({
           target={target}
           onChange={onChange}
           detail={detail}
-          inset={inset}
           inFlow={Boolean(viewer)}
           servicesHref={chosen ? `/connect/m/${chosen.name}/services` : null}
           reload={reloadDetail}
@@ -268,7 +264,6 @@ function ServiceRows({
   target,
   onChange,
   detail,
-  inset,
   inFlow,
   servicesHref,
   reload,
@@ -276,14 +271,13 @@ function ServiceRows({
   target: MachineTarget;
   onChange: (target: MachineTarget) => void;
   detail: ReturnType<typeof useConnect<MachineDetail>>[0];
-  inset?: boolean;
   inFlow: boolean;
   servicesHref: string | null;
   reload: () => void;
 }) {
   if (detail.status !== "ready")
     return (
-      <Section caption="服務" inset={inset}>
+      <Section caption="服務">
         {detail.status === "loading" ? (
           <ValueRow label="正在讀取服務…" busy />
         ) : (
@@ -292,19 +286,12 @@ function ServiceRows({
       </Section>
     );
   return inFlow ? (
-    <FlowServiceRows
-      target={target}
-      onChange={onChange}
-      machine={detail.value}
-      inset={inset}
-      reload={reload}
-    />
+    <FlowServiceRows target={target} onChange={onChange} machine={detail.value} reload={reload} />
   ) : (
     <LinkedServiceRows
       target={target}
       onChange={onChange}
       machine={detail.value}
-      inset={inset}
       servicesHref={servicesHref}
     />
   );
@@ -325,13 +312,11 @@ function FlowServiceRows({
   target,
   onChange,
   machine,
-  inset,
   reload,
 }: {
   target: MachineTarget;
   onChange: (target: MachineTarget) => void;
   machine: MachineDetail;
-  inset?: boolean;
   reload: () => void;
 }) {
   const [publishing, setPublishing] = useState(false);
@@ -344,7 +329,6 @@ function FlowServiceRows({
     <>
       <Section
         caption="服務"
-        inset={inset}
         info="機器上允許自架服務指向的服務。"
         footer={canSign ? undefined : "只有機器的擁有者或簽署者可以開放服務。"}
       >
@@ -402,13 +386,11 @@ function LinkedServiceRows({
   target,
   onChange,
   machine,
-  inset,
   servicesHref,
 }: {
   target: MachineTarget;
   onChange: (target: MachineTarget) => void;
   machine: MachineDetail;
-  inset?: boolean;
   servicesHref: string | null;
 }) {
   const open = machine.services.filter((service) => service.publicRoute);
@@ -416,7 +398,6 @@ function LinkedServiceRows({
   return (
     <Section
       caption="服務"
-      inset={inset}
       info="機器上允許自架服務指向的服務。"
       footer={
         closed.length > 0 && open.length > 0

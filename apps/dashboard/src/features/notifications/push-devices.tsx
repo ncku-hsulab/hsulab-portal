@@ -224,7 +224,7 @@ function RenameSheet({
       error={error}
       onSubmit={() => void save()}
     >
-      <Section inset label="裝置名稱">
+      <Section label="裝置名稱">
         <FieldRow id="device-label" label="名稱">
           <Input
             id="device-label"

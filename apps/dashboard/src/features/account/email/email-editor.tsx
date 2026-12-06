@@ -140,7 +140,7 @@ export function EmailEditor({
       onSubmit={() => void (step.name === "address" ? send(next) : verify())}
     >
       {step.name === "address" ? (
-        <Section label="新的 email" inset>
+        <Section label="新的 email">
           <FieldRow id="account-new-email" label="新的 email">
             <Input
               id="account-new-email"

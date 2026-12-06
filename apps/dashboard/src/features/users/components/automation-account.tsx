@@ -177,7 +177,7 @@ function ReplaceKeySheet({
       error={error}
       onSubmit={() => void submit()}
     >
-      <Section inset label="新金鑰">
+      <Section label="新金鑰">
         <FieldRow id="replace-key" label="公鑰">
           <input
             id="replace-key"

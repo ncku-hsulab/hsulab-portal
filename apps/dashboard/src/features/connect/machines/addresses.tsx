@@ -118,7 +118,7 @@ function AddressSheet({
       info="機器回報的網路位址。連線請用 Connect 的名稱，位址可能會變。"
     >
       {groups.map((group) => (
-        <Section key={group.caption} caption={group.caption} inset>
+        <Section key={group.caption} caption={group.caption}>
           {group.items.map((item) => (
             <CopyRow key={item.address} label={addressKindLabel[item.kind]} value={item.address} />
           ))}

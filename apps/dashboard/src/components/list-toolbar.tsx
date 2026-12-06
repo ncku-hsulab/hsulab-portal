@@ -330,7 +330,7 @@ function FilterPanel({
         </div>
       )}
       {filters.map((filter) => (
-        <Section key={filter.label} caption={filter.label} inset className="mb-4 last:mb-0">
+        <Section key={filter.label} caption={filter.label} className="mb-4 last:mb-0">
           <ChoiceRows
             name={`${id}-${filter.label}`}
             value={filter.value}
@@ -349,7 +349,7 @@ function FilterPanel({
         </Section>
       ))}
       {sort && (
-        <Section caption="排序" inset className="mb-0">
+        <Section caption="排序" className="mb-0">
           <ChoiceRows
             name={`${id}-sort`}
             value={sort.value}

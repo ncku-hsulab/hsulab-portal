@@ -90,7 +90,7 @@ export function RequestSheet({
       error={error}
       onSubmit={() => void submit()}
     >
-      <Section inset caption="需要">
+      <Section caption="需要">
         <CheckRows
           options={[
             { key: "forward", label: "使用服務" },
@@ -103,7 +103,7 @@ export function RequestSheet({
           }}
         />
       </Section>
-      <Section inset label="請求內容">
+      <Section label="請求內容">
         {ssh && (
           <FieldRow
             id="request-accounts"
@@ -144,7 +144,7 @@ export function RequestSheet({
           />
         </FieldRow>
       </Section>
-      <Section inset caption="時間">
+      <Section caption="時間">
         <ChoiceRows
           name="request-duration"
           value={duration}
@@ -152,7 +152,7 @@ export function RequestSheet({
           options={durations.map((option) => ({ value: option.value, label: option.label }))}
         />
       </Section>
-      <Section inset caption="要在哪台電腦使用">
+      <Section caption="要在哪台電腦使用">
         {keys.status === "ready" && devices.length === 0 ? (
           <ValueRow
             label={

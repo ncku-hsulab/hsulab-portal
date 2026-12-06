@@ -155,7 +155,7 @@ function LinkSheet({
         disabled={!changed || invalid}
         onSubmit={() => void save()}
       >
-        <Section inset label="連結" footer="區網位址可用 HTTP，其他一律 HTTPS。">
+        <Section label="連結" footer="區網位址可用 HTTP，其他一律 HTTPS。">
           <FieldRow id="link-label" label="名稱">
             <Input
               id="link-label"
@@ -184,7 +184,6 @@ function LinkSheet({
           </FieldRow>
         </Section>
         <Section
-          inset
           caption="誰看得到"
           footer={otherRoles ? "含這裡不支援的角色，儲存會保留。" : undefined}
         >
@@ -197,7 +196,7 @@ function LinkSheet({
           {!inherit && <RoleRows name="link-roles" value={roles} onChange={setRoles} />}
         </Section>
         {link && (
-          <Section inset label="管理連結">
+          <Section label="管理連結">
             {onMove?.up && (
               <ActionRow icon={ArrowUp} label="往上移" disabled={busy} onClick={onMove.up} />
             )}

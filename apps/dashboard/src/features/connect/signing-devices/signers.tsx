@@ -733,7 +733,7 @@ export function RemoveSignerSheet({
           />
         </div>
         {approved.length > 0 && (
-          <Section inset caption="它核准加入的裝置" className="mb-0">
+          <Section caption="它核准加入的裝置" className="mb-0">
             {approved.map((key) => (
               <ValueRow key={key.id} icon={Laptop} label={key.label} />
             ))}
@@ -746,7 +746,7 @@ export function RemoveSignerSheet({
             />
           </Section>
         )}
-        <Section inset caption="它簽署或綁定、仍有效的存取" className="mb-0">
+        <Section caption="它簽署或綁定、仍有效的存取" className="mb-0">
           {grants.status === "error" ? (
             <ValueRow label="暫時無法讀取" muted />
           ) : grants.status !== "ready" ? (

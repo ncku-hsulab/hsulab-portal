@@ -32,7 +32,6 @@ export function TabBarEditor({
   return (
     <>
       <Section
-        inset
         caption="分頁列"
         footer={
           tabs.length < TAB_COUNT ? `再加入 ${TAB_COUNT - tabs.length} 個。` : "拖動 ≡ 調整順序。"
@@ -45,7 +44,7 @@ export function TabBarEditor({
         />
       </Section>
       {others.length > 0 && (
-        <Section inset caption="其他頁面" footer={full ? "先移除一個分頁，才能加入。" : undefined}>
+        <Section caption="其他頁面" footer={full ? "先移除一個分頁，才能加入。" : undefined}>
           {others.map((node) => (
             <Row
               key={node.path}
@@ -72,7 +71,7 @@ export function TabBarEditor({
         </Section>
       )}
       {onReset && (
-        <Section inset label="預設">
+        <Section label="預設">
           <ActionRow label="回復預設順序" onClick={onReset} />
         </Section>
       )}

@@ -337,7 +337,7 @@ function RuleSheet({
       error={error}
       onSubmit={() => onSave(draft)}
     >
-      <Section inset label="路徑">
+      <Section label="路徑">
         <FieldRow
           id="rule-prefix"
           label="路徑"
@@ -360,7 +360,7 @@ function RuleSheet({
           />
         </FieldRow>
       </Section>
-      <Section inset caption="存取方式">
+      <Section caption="存取方式">
         <ChoiceRows
           name="rule-mode"
           value={draft.mode}
@@ -369,7 +369,7 @@ function RuleSheet({
         />
       </Section>
       {(audienceChoice || draft.audience !== "ANY") && draft.mode !== "TOKEN" && (
-        <Section inset caption="限" info="登入的人之中，誰能開啟這個路徑。">
+        <Section caption="限" info="登入的人之中，誰能開啟這個路徑。">
           <ChoiceRows
             name="rule-audience"
             value={draft.audience}
@@ -378,7 +378,7 @@ function RuleSheet({
           />
         </Section>
       )}
-      <Section inset caption="方法" footer="不選就是全部方法。">
+      <Section caption="方法" footer="不選就是全部方法。">
         <CheckRows
           options={ruleMethods.map((method) => ({
             key: method,
@@ -391,7 +391,7 @@ function RuleSheet({
         />
       </Section>
       {!isNew && (
-        <Section inset label="刪除規則">
+        <Section label="刪除規則">
           <ActionRow icon={Trash2} label="刪除規則" destructive busy={busy} onClick={onDelete} />
         </Section>
       )}
@@ -428,7 +428,7 @@ function HeaderSheet({
       error={error}
       onSubmit={() => onSave(next)}
     >
-      <Section inset label="權杖標頭">
+      <Section label="權杖標頭">
         <ChoiceRows
           name="token-header"
           value={custom ? "custom" : "bearer"}
@@ -444,7 +444,7 @@ function HeaderSheet({
         />
       </Section>
       {custom && (
-        <Section inset label="自訂標頭名稱" footer="以 X- 開頭，例如 X-Api-Key。">
+        <Section label="自訂標頭名稱" footer="以 X- 開頭，例如 X-Api-Key。">
           <FieldRow id="token-header-name" label="名稱">
             <input
               id="token-header-name"

@@ -208,7 +208,7 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
       >
         {open && (
           <>
-            <Section inset>
+            <Section>
               <ValueRow label={open.kind === "ip" ? "位址" : "帳號"} mono value={open.subject} />
               <ValueRow label="原因" value={open.reasonLabel} />
               <ValueRow label="第幾次" value={`24 小時內第 ${open.level} 次`} />
@@ -221,7 +221,7 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
               />
             </Section>
             {(isActive(open) || open.suggestedNetwork) && (
-              <Section inset>
+              <Section>
                 {isActive(open) && (
                   <ActionRow
                     label="解除"
@@ -259,7 +259,7 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
         error={error}
         onSubmit={() => void add()}
       >
-        <Section inset label="網段" footer="例如 140.116.0.0/16、2001:db8::/48。">
+        <Section label="網段" footer="例如 140.116.0.0/16、2001:db8::/48。">
           <FieldRow id="trusted-cidr" label="CIDR">
             <input
               id="trusted-cidr"

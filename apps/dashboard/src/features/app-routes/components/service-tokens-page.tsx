@@ -201,7 +201,7 @@ function NewTokenSheet({
         if (message) setError(message);
       }}
     >
-      <Section inset label="名稱">
+      <Section label="名稱">
         <FieldRow id="service-token-name" label="名稱">
           <input
             id="service-token-name"
@@ -213,7 +213,7 @@ function NewTokenSheet({
           />
         </FieldRow>
       </Section>
-      <Section inset caption="用途" info="讀取使用者：用目錄 API 查詢誰能使用這個應用。">
+      <Section caption="用途" info="讀取使用者：用目錄 API 查詢誰能使用這個應用。">
         <CheckRows
           options={[
             { key: "DIRECTORY", label: scopeLabel.DIRECTORY },
@@ -223,7 +223,7 @@ function NewTokenSheet({
           onChange={setScopes}
         />
       </Section>
-      <Section inset caption="期限">
+      <Section caption="期限">
         <ChoiceRows
           name="service-token-lifetime"
           value={lifetime}
@@ -258,7 +258,7 @@ function TokenSheet({
   return (
     <>
       <EditSheet open onOpenChange={(value) => !value && onClose()} title={token.name}>
-        <Section inset label="權杖">
+        <Section label="權杖">
           <ValueRow label="開頭" value={<span className="font-mono">{token.prefix}…</span>} />
           <ValueRow
             label="用途"
@@ -274,12 +274,11 @@ function TokenSheet({
           />
         </Section>
         <RotationSection
-          inset
           previousValidUntil={token.previousValidUntil}
           onRotate={onRotate}
           onRevokePrevious={onRevokePrevious}
         />
-        <Section inset label="撤銷">
+        <Section label="撤銷">
           <ActionRow
             icon={Trash2}
             label="撤銷"

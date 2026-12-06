@@ -67,7 +67,7 @@ export function UsernameEditor({
   }
 
   const field = (
-    <Section label="使用者名稱" inset={Boolean(onClose)}>
+    <Section label="使用者名稱">
       <FieldRow
         id="account-username"
         label="使用者名稱"

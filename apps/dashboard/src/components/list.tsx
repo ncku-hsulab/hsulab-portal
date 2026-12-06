@@ -63,7 +63,6 @@ export function Section({
   action,
   footer,
   label,
-  inset: _inset,
   children,
   className,
   tour,
@@ -74,11 +73,6 @@ export function Section({
   footer?: ReactNode;
   /** Accessible name when there is no caption. */
   label?: string;
-  /**
-   * @deprecated Every Section is inset and rounded now (2026-12-07); this changes nothing.
-   * Remove it from callers once the parallel branches have merged.
-   */
-  inset?: boolean;
   children: ReactNode;
   className?: string;
   /** A `data-tour` anchor on the group. */

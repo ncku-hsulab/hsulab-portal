@@ -12,11 +12,9 @@ export function RotationSection({
   previousValidUntil,
   onRotate,
   onRevokePrevious,
-  inset,
 }: {
   previousValidUntil: string | null;
-  /** Inside a sheet. */
-  inset?: boolean;
+
   onRotate: () => Promise<void>;
   /** True when the old secret was revoked (the dialog closes). */
   onRevokePrevious: () => Promise<boolean>;
@@ -28,7 +26,6 @@ export function RotationSection({
   return (
     <>
       <Section
-        inset={inset}
         caption="輪替"
         info={`輪替會產生新的密鑰，只顯示一次。舊密鑰再用 ${ROTATION_OVERLAP_HOURS} 小時，讓工具有時間換上新的；再輪替一次，更早的那把會立即失效。`}
         footer={previous ? undefined : `輪替後，舊密鑰還能用 ${ROTATION_OVERLAP_HOURS} 小時。`}

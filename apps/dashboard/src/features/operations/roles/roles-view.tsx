@@ -311,7 +311,7 @@ function NameSheet({
           .finally(() => setBusy(false));
       }}
     >
-      <Section inset>
+      <Section>
         <FieldRow id="role-name" label="名稱">
           <input
             id="role-name"
@@ -387,7 +387,7 @@ function MemberSheet({
           .finally(() => setBusy(false));
       }}
     >
-      <Section inset>
+      <Section>
         <FieldRow id="role-member-search" label="搜尋">
           <input
             id="role-member-search"
@@ -403,7 +403,7 @@ function MemberSheet({
           />
         </FieldRow>
       </Section>
-      <Section inset caption="成員">
+      <Section caption="成員">
         {people.isPending ? (
           <ValueRow label="正在讀取…" busy />
         ) : people.isError ? (

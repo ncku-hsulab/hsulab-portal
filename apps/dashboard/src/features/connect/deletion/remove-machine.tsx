@@ -357,7 +357,7 @@ function Cascade({
         />
       )}
       {canSign && accounts.length > 0 && preview.online && (
-        <Section inset label="本機帳號">
+        <Section label="本機帳號">
           <ToggleRow
             label="也刪除本機帳號與家目錄"
             detail={accountNames}
@@ -368,11 +368,7 @@ function Cascade({
         </Section>
       )}
       {canSign && accounts.length > 0 && !preview.online && (
-        <Section
-          inset
-          caption="本機帳號"
-          footer={`${machine.name} 離線，現在無法刪除 ${accountNames}。`}
-        >
+        <Section caption="本機帳號" footer={`${machine.name} 離線，現在無法刪除 ${accountNames}。`}>
           <ChoiceRows
             name="remove-accounts"
             value={withAccounts ? "queue" : "keep"}
