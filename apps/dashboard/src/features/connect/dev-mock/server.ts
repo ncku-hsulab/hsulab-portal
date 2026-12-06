@@ -16,7 +16,9 @@
  * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|ended|retired|default` switches while running and puts
  * the pending link K7QM-3XPD back to waiting. MOCK_CONNECT_DOWN=1 (or
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
- * hidden nav entry and the section's unavailable state. MOCK_TAMPER_WORDS=1 serves wrong
+ * hidden nav entry and the section's unavailable state. MOCK_LIVE=quiet|slow|bad|forbidden|busy|offline
+ * (or `curl -X POST 'localhost:3012/__mock/live?mode=…'`) changes the live stream: no samples, the
+ * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20) or 503. MOCK_TAMPER_WORDS=1 serves wrong
  * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
  * Passkey `canSign: false` (an algorithm Connect cannot verify). MOCK_SLOW_PASSKEYS=<ms> delays
  * the Passkey list, for the loading frames.
@@ -329,7 +331,13 @@ const machines: MockMachine[] = [
         { mount: "/data", totalBytes: 8000 * GB },
       ],
     },
-    addresses: ["10.70.20.5", "140.116.0.5"],
+    addresses: [
+      "fdec:19e3:3e87:496d:18a2:7cff:fe11:2a05",
+      "10.70.20.5",
+      "fe80::18a2:7cff:fe11:2a05",
+      "100.96.12.5",
+      "140.116.0.5",
+    ],
     services: [
       {
         name: "jupyter",
@@ -1589,6 +1597,7 @@ function sample(m: MockMachine, at: number) {
 }
 
 let connectDown = process.env.MOCK_CONNECT_DOWN === "1";
+let liveMode = process.env.MOCK_LIVE ?? "normal";
 
 createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
@@ -1633,6 +1642,10 @@ createServer(async (req, res) => {
   }
   if (path === "/__mock/handoff-key")
     return send(res, 200, { keyId: keyIdOf(pendingLinks.get("K7QM-3XPD")!.publicKey) });
+  if (path === "/__mock/live" && req.method === "POST") {
+    liveMode = url.searchParams.get("mode") ?? "normal";
+    return send(res, 200, { live: liveMode });
+  }
   if (path === "/__mock/connect" && req.method === "POST") {
     connectDown = url.searchParams.get("state") === "down";
     return send(res, 200, { down: connectDown });
@@ -1660,16 +1673,41 @@ createServer(async (req, res) => {
     const rest = parts.slice(2).join("/");
     if (rest === "") return send(res, 200, detailJson(m));
     if (rest === "live") {
+      if (liveMode === "forbidden") return problem(res, 403, "forbidden");
+      if (liveMode === "offline") return problem(res, 503, "machine_unreachable");
+      if (liveMode === "busy") {
+        res.setHeader("Retry-After", "20");
+        return problem(res, 429, "too_many_viewers");
+      }
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+      res.flushHeaders();
       let id = Number(req.headers["last-event-id"] ?? 0);
-      const now = Date.now();
-      for (let back = 149; back > 0; back--)
-        res.write(`id: ${++id}\ndata: ${JSON.stringify(sample(m, now - back * 2000))}\n\n`);
-      const timer = setInterval(
-        () => res.write(`id: ${++id}\ndata: ${JSON.stringify(sample(m, Date.now()))}\n\n`),
-        2000,
-      );
-      req.on("close", () => clearInterval(timer));
+      const shape = (at: number) => {
+        const value = sample(m, at);
+        if (liveMode !== "bad") return value;
+        const { t, ...others } = value;
+        return { at: t, ...others };
+      };
+      const write = (at: number) =>
+        res.write(`id: ${++id}\ndata: ${JSON.stringify(shape(at))}\n\n`);
+      const keepalive = setInterval(() => res.write(": keepalive\n\n"), 5000);
+      if (liveMode === "quiet") {
+        req.on("close", () => clearInterval(keepalive));
+        return;
+      }
+      const start = () => {
+        const now = Date.now();
+        for (let back = 149; back > 0; back--) write(now - back * 2000);
+        return setInterval(() => write(Date.now()), 2000);
+      };
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const delay = liveMode === "slow" ? setTimeout(() => (timer = start()), 6000) : undefined;
+      if (!delay) timer = start();
+      req.on("close", () => {
+        clearInterval(timer);
+        clearTimeout(delay);
+        clearInterval(keepalive);
+      });
       return;
     }
     if (rest === "metrics") {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { trackRequest } from "@/lib/slow-requests";
 import { parseSample } from "./parse";
 import { CONNECT_ORIGIN, getConnectToken, invalidateConnectToken } from "./token";
@@ -9,6 +9,9 @@ import type { MetricsSample } from "./types";
  * bearer header, and the token must never go in a URL or cookie. The stream is reopened with
  * `Last-Event-ID` before the 5-minute token runs out, backs off on errors, and reports a stall
  * (no event for 10 s) without dropping the last values.
+ *
+ * Every state is reported, never swallowed (2026-12-06: a renamed field made every sample fail
+ * to parse, and the page sat at 「正在連線…」 with no hint why).
  */
 
 export type SseEvent = { id?: string; event: string; data: string };
@@ -45,6 +48,83 @@ export function createSseParser() {
   };
 }
 
+/** Why the live stream stopped for good, or keeps failing. */
+export type LiveFailure =
+  /** 401 twice, 403 or 404: this person may not watch this machine (or it is gone). */
+  | "forbidden"
+  /** 429: this account opened the stream too often (Connect allows 10 a minute); tried again later. */
+  | "busy"
+  /** 503: the relay cannot reach the machine; tried again later. */
+  | "offline"
+  /** Samples arrived but this page cannot read them: the page needs updating. */
+  | "unreadable";
+
+/**
+ * - `connecting`: opening the stream (token, request).
+ * - `waiting`: the stream is open; the machine's first sample has not arrived yet (watching
+ *   switches the daemon to 2-second samples).
+ * - `live`: samples are arriving.
+ * - `stalled`: reconnecting at `retryAt`. `quiet`: the stream was open but the machine sent
+ *   nothing for 10 s; `broken`: the connection failed or ended.
+ * - `failed`: see `reason`; `retryAt` when it is tried again by itself, else null.
+ */
+export type LiveStatus =
+  | { kind: "connecting" }
+  | { kind: "waiting" }
+  | { kind: "live" }
+  | { kind: "stalled"; cause: "quiet" | "broken"; retryAt: number | null }
+  | { kind: "failed"; reason: LiveFailure; retryAt: number | null };
+
+export const RENEW_MS = 270_000;
+export const STALL_MS = 10_000;
+export const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
+/** A 429 without Retry-After waits this long. */
+const BUSY_MS = 30_000;
+/** Unreadable samples in a row, after a good one, before the stream is called unreadable. */
+const UNREADABLE_RUN = 3;
+
+/** What the stream needs from the outside world; tests pass fakes. */
+export type LiveDeps = {
+  fetch: typeof fetch;
+  token: () => Promise<{ accessToken: string }>;
+  invalidateToken: () => void;
+  setTimeout: (run: () => void, ms: number) => unknown;
+  clearTimeout: (timer: unknown) => void;
+  now: () => number;
+  /** Diagnostics for a sample the page could not read (the console by default). */
+  report: (message: string, detail: unknown) => void;
+};
+
+const defaultDeps: LiveDeps = {
+  fetch: (...args) => fetch(...args),
+  token: getConnectToken,
+  invalidateToken: invalidateConnectToken,
+  setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
+  clearTimeout: (timer) => globalThis.clearTimeout(timer as number),
+  now: Date.now,
+  report: (message, detail) => console.error(message, detail),
+};
+
+class HttpFailure extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs: number | null,
+  ) {
+    super(`live ${status}`);
+  }
+}
+
+class Unreadable extends Error {}
+
+/** `Retry-After` in seconds or as a date, in milliseconds from `now`. */
+export function retryAfterMs(header: string | null, now: number): number | null {
+  if (!header) return null;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const at = Date.parse(header);
+  return Number.isNaN(at) ? null : Math.max(0, at - now);
+}
+
 /** `promise`, or a rejection as soon as `signal` aborts (the stall timer gives up on it). */
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -54,101 +134,200 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export type LiveState = "connecting" | "live" | "stalled" | "offline";
-
-const RENEW_MS = 270_000;
-const STALL_MS = 10_000;
-const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
-
 export function openLiveStream(
   machineId: string,
-  handlers: { onSample: (sample: MetricsSample) => void; onState: (state: LiveState) => void },
+  handlers: { onSample: (sample: MetricsSample) => void; onStatus: (status: LiveStatus) => void },
+  deps: LiveDeps = defaultDeps,
 ): () => void {
   let closed = false;
   let lastId: string | undefined;
+  /** Failed attempts in a row (backoff); reset by a good sample. */
   let failures = 0;
+  let unauthorized = 0;
   let current: AbortController | null = null;
-  let stallTimer: number | undefined;
+  let stallTimer: unknown;
+  let wake: (() => void) | null = null;
+  let status: LiveStatus | null = null;
 
-  const armStall = () => {
-    window.clearTimeout(stallTimer);
-    stallTimer = window.setTimeout(() => {
-      handlers.onState("stalled");
-      current?.abort();
-    }, STALL_MS);
+  const report = (next: LiveStatus) => {
+    if (closed) return;
+    if (status && JSON.stringify(status) === JSON.stringify(next)) return;
+    status = next;
+    handlers.onStatus(next);
   };
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const timer = deps.setTimeout(() => {
+        wake = null;
+        resolve();
+      }, ms);
+      wake = () => {
+        deps.clearTimeout(timer);
+        wake = null;
+        resolve();
+      };
+    });
 
   async function connect() {
     while (!closed) {
       const controller = new AbortController();
       current = controller;
-      const renew = window.setTimeout(() => controller.abort(), RENEW_MS);
       let renewing = false;
-      controller.signal.addEventListener("abort", () => (renewing = true), { once: true });
+      let stalled = false;
+      let gotSample = false;
+      let connected = false;
+      let badRun = 0;
+      const renew = deps.setTimeout(() => {
+        renewing = true;
+        controller.abort();
+      }, RENEW_MS);
       // Armed before the token and the request: a connection that never answers is a stall
-      // too, so it is retried instead of staying at 「正在連線…」 (2026-12-06).
+      // too, so it is retried instead of staying at 「正在連線…」.
+      const armStall = () => {
+        deps.clearTimeout(stallTimer);
+        stallTimer = deps.setTimeout(() => {
+          stalled = true;
+          controller.abort();
+        }, STALL_MS);
+      };
       armStall();
+      if (status?.kind !== "stalled" && status?.kind !== "failed") report({ kind: "connecting" });
       const url = `${CONNECT_ORIGIN}/api/v1/machines/${encodeURIComponent(machineId)}/live`;
-      let opened: ((status: number | null) => void) | undefined;
+      let opened: ((code: number | null) => void) | undefined;
       try {
-        const token = await untilAborted(getConnectToken(), controller.signal);
+        const token = await untilAborted(deps.token(), controller.signal);
         opened = trackRequest("stream", url);
-        const response = await fetch(url, {
-          credentials: "omit",
-          cache: "no-store",
-          signal: controller.signal,
-          headers: {
-            Accept: "text/event-stream",
-            Authorization: `Bearer ${token.accessToken}`,
-            ...(lastId ? { "Last-Event-ID": lastId } : {}),
-          },
-        });
+        const response = await untilAborted(
+          deps.fetch(url, {
+            credentials: "omit",
+            cache: "no-store",
+            signal: controller.signal,
+            headers: {
+              Accept: "text/event-stream",
+              Authorization: `Bearer ${token.accessToken}`,
+              ...(lastId ? { "Last-Event-ID": lastId } : {}),
+            },
+          }),
+          controller.signal,
+        );
         opened(response.status);
-        if (response.status === 401) invalidateConnectToken();
-        if (!response.ok || !response.body) throw new Error(`live ${response.status}`);
+        opened = undefined;
+        if (!response.ok || !response.body)
+          throw new HttpFailure(
+            response.status,
+            retryAfterMs(response.headers.get("Retry-After"), deps.now()),
+          );
+        unauthorized = 0;
+        connected = true;
         armStall();
+        // Connected; the machine's first sample is on its way (it may already be in the buffer).
+        // After a quiet stall it stays quiet until a sample arrives, without a countdown.
+        if (status?.kind === "stalled" && status.cause === "quiet")
+          report({ kind: "stalled", cause: "quiet", retryAt: null });
+        else if (status?.kind !== "live") report({ kind: "waiting" });
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        controller.signal.addEventListener("abort", () => void reader.cancel().catch(() => {}), {
+          once: true,
+        });
         const parse = createSseParser();
         for (;;) {
-          const { value, done } = await reader.read();
+          const { value, done } = await untilAborted(reader.read(), controller.signal);
           if (done) break;
           for (const event of parse(value)) {
             if (event.id) lastId = event.id;
             armStall();
             if (event.event !== "message" && event.event !== "sample") continue;
+            let sample: MetricsSample;
             try {
-              handlers.onSample(parseSample(JSON.parse(event.data)));
-              failures = 0;
-              handlers.onState("live");
-            } catch {
-              // One malformed event is skipped; the stream goes on.
+              sample = parseSample(JSON.parse(event.data));
+            } catch (error) {
+              deps.report("HsuLab Connect: a live sample could not be read", {
+                machineId,
+                error,
+                data: event.data.slice(0, 500),
+              });
+              badRun++;
+              // Before any good sample, one is enough: reconnecting would read the same data.
+              if (!gotSample || badRun >= UNREADABLE_RUN) throw new Unreadable();
+              continue;
             }
+            badRun = 0;
+            gotSample = true;
+            failures = 0;
+            handlers.onSample(sample);
+            report({ kind: "live" });
           }
         }
-      } catch {
+        // The server ended the stream: reconnect like any other break.
+        throw new Error("ended");
+      } catch (error) {
         opened?.(null);
         if (closed) break;
-        if (!renewing) {
-          handlers.onState(failures === 0 ? "connecting" : "offline");
-          const wait = BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)]!;
-          failures++;
-          await new Promise((resolve) => window.setTimeout(resolve, wait));
+        if (error instanceof Unreadable) {
+          controller.abort();
+          report({ kind: "failed", reason: "unreadable", retryAt: null });
+          await new Promise<void>((resolve) => (wake = resolve));
+          wake = null;
+          failures = 0;
+          continue;
         }
+        if (renewing && !stalled) continue;
+        if (error instanceof HttpFailure) {
+          if (error.status === 401) {
+            deps.invalidateToken();
+            unauthorized++;
+          }
+          if (error.status === 403 || error.status === 404 || unauthorized >= 2) {
+            report({ kind: "failed", reason: "forbidden", retryAt: null });
+            await new Promise<void>((resolve) => (wake = resolve));
+            wake = null;
+            failures = 0;
+            unauthorized = 0;
+            continue;
+          }
+          if (error.status === 429 || error.status === 503) {
+            const wait =
+              error.retryAfterMs ??
+              (error.status === 429
+                ? BUSY_MS
+                : BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)]!);
+            failures++;
+            report({
+              kind: "failed",
+              reason: error.status === 429 ? "busy" : "offline",
+              retryAt: deps.now() + wait,
+            });
+            await sleep(wait);
+            continue;
+          }
+        }
+        // A stall, a broken connection or a server error: keep the last values, try again.
+        const wait = BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)]!;
+        failures++;
+        report({
+          kind: "stalled",
+          cause: stalled && connected ? "quiet" : "broken",
+          retryAt: deps.now() + wait,
+        });
+        await sleep(wait);
       } finally {
-        window.clearTimeout(renew);
-        window.clearTimeout(stallTimer);
+        deps.clearTimeout(renew);
+        deps.clearTimeout(stallTimer);
       }
     }
   }
 
-  handlers.onState("connecting");
   void connect();
   return () => {
     closed = true;
-    window.clearTimeout(stallTimer);
+    deps.clearTimeout(stallTimer);
     current?.abort();
+    wake?.();
   };
 }
+
+/** Tries again now: after a failure that waits for the person, or to skip a backoff. */
+export type LiveRetry = () => void;
 
 /** A rolling 5-minute window of 2-second samples (150 slots). */
 export const LIVE_SLOTS = 150;
@@ -156,11 +335,13 @@ export const LIVE_STEP_SECONDS = 2;
 
 /**
  * Live samples while the page is visible: the stream is closed when the tab is hidden, which
- * stops the daemon's 2-second mode, and reopened when it is shown again.
+ * stops the daemon's 2-second mode, and reopened when it is shown again. The last values stay
+ * on a stall or a failure.
  */
 export function useLiveSamples(machineId: string, enabled: boolean) {
   const [samples, setSamples] = useState<MetricsSample[]>([]);
-  const [state, setState] = useState<LiveState>("connecting");
+  const [status, setStatus] = useState<LiveStatus>({ kind: "connecting" });
+  const [attempt, setAttempt] = useState(0);
   const [visible, setVisible] = useState(() => document.visibilityState === "visible");
   useEffect(() => {
     const update = () => setVisible(document.visibilityState === "visible");
@@ -171,8 +352,12 @@ export function useLiveSamples(machineId: string, enabled: boolean) {
     if (!enabled || !visible) return;
     return openLiveStream(machineId, {
       onSample: (sample) => setSamples((previous) => [...previous, sample].slice(-LIVE_SLOTS)),
-      onState: setState,
+      onStatus: setStatus,
     });
-  }, [machineId, enabled, visible]);
-  return { samples, state };
+  }, [machineId, enabled, visible, attempt]);
+  const retry: LiveRetry = useCallback(() => {
+    setStatus({ kind: "connecting" });
+    setAttempt((value) => value + 1);
+  }, []);
+  return { samples, status, retry };
 }
