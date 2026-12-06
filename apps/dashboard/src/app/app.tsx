@@ -449,7 +449,8 @@ function Dashboard({
           <ViewTransition
             viewKey={sectionOf(route)}
             depth={Math.max(trail.length - 2, 0)}
-            viewportFixed={route === "/mailbox"}
+            // Pages with desktop panes (SplitPanes is fixed): fade, never transform.
+            viewportFixed={route === "/mailbox" || route === "/announcements"}
             width={routeWidth[route]}
           >
             {/* Wide screens: where the page sits; phones show its parent in the top bar. */}

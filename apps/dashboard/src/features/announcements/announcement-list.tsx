@@ -18,18 +18,25 @@ function AnnouncementRow({
   item,
   now,
   onOpen,
+  selected,
+  beside,
 }: {
   item: AnnouncementSummary;
   now: number;
   onOpen: (item: AnnouncementSummary) => void;
+  /** Open in the reader beside the list. */
+  selected?: boolean;
+  /** The list sits beside a reader: no chevrons. */
+  beside?: boolean;
 }) {
   const unread = !item.read;
   const maintenance = item.maintenance && windowState(item.maintenance, now) !== "over";
   return (
-    <li>
+    <li aria-current={selected || undefined} className={selected ? "bg-muted" : undefined}>
       <NavigationRow
         as="div"
         href={`/announcements/a/${item.id}`}
+        chevron={!beside}
         onNavigate={() => onOpen(item)}
         leading={
           <span className="relative">
@@ -81,15 +88,30 @@ export function AnnouncementList({
   items,
   now,
   onOpen,
+  beside,
+  selectedId,
 }: {
   items: AnnouncementSummary[];
   now: number;
   onOpen: (item: AnnouncementSummary) => void;
+  /** The list sits beside a reader: no chevrons. */
+  beside?: boolean;
+  /** Beside a reader: the open one, highlighted. */
+  selectedId?: string;
 }) {
   const pinned = items.filter((item) => item.pinned);
   const rest = items.filter((item) => !item.pinned);
   const rows = (list: AnnouncementSummary[]) =>
-    list.map((item) => <AnnouncementRow key={item.id} item={item} now={now} onOpen={onOpen} />);
+    list.map((item) => (
+      <AnnouncementRow
+        key={item.id}
+        item={item}
+        now={now}
+        onOpen={onOpen}
+        selected={item.id === selectedId}
+        beside={beside}
+      />
+    ));
   return (
     <>
       {pinned.length > 0 && (

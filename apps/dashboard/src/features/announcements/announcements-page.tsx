@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCheck, Ellipsis, Megaphone, Plus, Settings } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
 import { ListToolbar } from "@/components/list-toolbar";
 import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
+import { Pane, PaneEmpty, SplitPanes, paneBar } from "@/components/split-panes";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ViewTransition } from "@/components/view-transition";
 import { useListQuery } from "@/hooks/use-list-query";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@/lib/nested-pages";
 import { AnnouncementDetail } from "./announcement-detail";
@@ -65,14 +67,16 @@ type Query = { q: string; category: string; status: string };
 const queryDefaults: Query = { q: "", category: "all", status: "current" };
 
 /**
- * 公告: everyone's announcements for this person, pinned first and then newest. Opening one drills
- * into its reading page at every width: 公告 is a narrow reading page (app/page-width.ts), and a
- * list beside a reader in one narrow column left both cramped (2026-12-06). 新增 posts one
- * (members and admins); opening one marks it read, and 全部標為已讀 clears the badge.
+ * 公告: everyone's announcements for this person, pinned first and then newest. From 1024 px the
+ * list and the open post sit side by side in `SplitPanes`, like 收件匣 (2026-12-06); narrower,
+ * opening one drills into its reading page. Each post keeps its own URL either way. 新增 posts
+ * one (members and admins); opening one marks it read, and 全部標為已讀 clears the badge.
  */
 export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: string) => void }) {
   const queryClient = useQueryClient();
   const { view, go, replace, back } = useNestedPages(parseView, viewPath);
+  const desktop = useMediaQuery("(min-width: 1024px)");
+  const readerBody = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useListQuery(queryDefaults);
   const status = query.status === "expired" ? "expired" : "current";
   const [now, setNow] = useState(() => Date.now());
@@ -113,7 +117,15 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
   }, [opened, queryClient]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: announcementKeys.all });
-  const open = (item: AnnouncementSummary) => go({ name: "item", id: item.id });
+  // Beside the list, moving from one post to the next replaces the entry: back leaves 公告's
+  // reading, not each post read on the way.
+  const open = (item: AnnouncementSummary) =>
+    desktop && view.name === "item"
+      ? replace({ name: "item", id: item.id })
+      : go({ name: "item", id: item.id });
+  useEffect(() => {
+    readerBody.current?.scrollTo({ top: 0 });
+  }, [openId]);
 
   async function readAll() {
     try {
@@ -198,6 +210,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
     <AnnouncementDetail
       item={detail.data}
       now={now}
+      layout={desktop ? "pane" : "page"}
       crumbs={[
         ...crumbs.slice(0, 1),
         { ...crumbs[1]!, onNavigate: () => back({ name: "list" }) },
@@ -211,7 +224,11 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
     />
   ) : detail.isError ? (
     <>
-      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
+      {desktop ? (
+        <div className={paneBar} aria-hidden />
+      ) : (
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
+      )}
       <EmptyState
         icon={<Megaphone />}
         title="找不到這則公告"
@@ -225,57 +242,58 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
     </>
   ) : (
     <>
-      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
+      {desktop ? (
+        <div className={paneBar} aria-hidden />
+      ) : (
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
+      )}
       <DataState status="loading" onRetry={() => void detail.refetch()} rows={3} />
     </>
   );
 
-  // ── The reader is its own page ──
-  if (view.name === "item")
+  // ── Phones and tablets: the reader is its own page ──
+  if (view.name === "item" && !desktop)
     return (
       <ViewTransition viewKey={`item/${view.id}`} depth={1}>
         {reader}
       </ViewTransition>
     );
 
-  const header = (
-    <PageHeader
-      phoneTitle="bar"
-      breadcrumbs={crumbs}
-      title="公告"
-      info="成員與管理員發給大家的更新、新功能與維護時間。"
-      refreshing={list.status === "ready" && list.refreshing}
-      actions={
-        <>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label="公告選項"
-              className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
-            >
-              <Ellipsis className="size-5" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem disabled={unread === 0} onSelect={() => void readAll()}>
-                <CheckCheck aria-hidden />
-                全部標為已讀
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => navigate("/account/notifications")}>
-                <Settings aria-hidden />
-                通知設定
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {canPost && (
-            <NavButton onClick={() => go({ name: "new" })}>
-              <Plus className="size-4" aria-hidden />
-              新增
-            </NavButton>
-          )}
-        </>
-      }
-    />
-  );
+  const headerProps = {
+    title: "公告",
+    info: "成員與管理員發給大家的更新、新功能與維護時間。",
+    refreshing: list.status === "ready" && list.refreshing,
+    actions: (
+      <>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="公告選項"
+            className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
+          >
+            <Ellipsis className="size-5" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem disabled={unread === 0} onSelect={() => void readAll()}>
+              <CheckCheck aria-hidden />
+              全部標為已讀
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate("/account/notifications")}>
+              <Settings aria-hidden />
+              通知設定
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {canPost && (
+          <NavButton onClick={() => go({ name: "new" })}>
+            <Plus className="size-4" aria-hidden />
+            新增
+          </NavButton>
+        )}
+      </>
+    ),
+  };
+  const header = <PageHeader phoneTitle="bar" breadcrumbs={crumbs} {...headerProps} />;
 
   const listBody =
     list.status !== "ready" ? (
@@ -314,11 +332,18 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         />
       )
     ) : (
-      <AnnouncementList items={items} now={now} onOpen={open} />
+      <AnnouncementList
+        items={items}
+        now={now}
+        onOpen={open}
+        beside={desktop}
+        selectedId={desktop ? openId : undefined}
+      />
     );
 
   const toolbar = (
     <ListToolbar
+      placement={desktop ? "bar" : "page"}
       search={{
         value: query.q,
         onChange: (q) => setQuery({ q }),
@@ -346,6 +371,32 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
       }}
     />
   );
+
+  // ── From 1024 px: 公告 | the open post, beside the Portal sidebar; only the panes scroll ──
+  if (desktop)
+    return (
+      <SplitPanes columns="grid-cols-[minmax(320px,400px)_minmax(0,1fr)]">
+        <Pane
+          aria-label="公告"
+          bar={<PageHeader layout="pane" {...headerProps} />}
+          subBar={toolbar}
+        >
+          <div className="px-2 py-3">{listBody}</div>
+        </Pane>
+        <Pane aria-label="閱讀" bodyRef={readerBody}>
+          {view.name === "item" ? (
+            reader
+          ) : (
+            <div className="flex h-full flex-col">
+              <div className={paneBar} aria-hidden />
+              <div className="min-h-0 flex-1">
+                <PaneEmpty icon={<Megaphone />} title="沒有選擇公告" />
+              </div>
+            </div>
+          )}
+        </Pane>
+      </SplitPanes>
+    );
 
   return (
     <ViewTransition viewKey="list" depth={0}>

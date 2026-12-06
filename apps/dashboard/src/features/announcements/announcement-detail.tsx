@@ -5,6 +5,7 @@ import type { Crumb } from "@/components/breadcrumbs";
 import { DeletionReview } from "@/components/deletion-review";
 import { Section, ValueRow } from "@/components/list";
 import { PageHeader } from "@/components/page-layout";
+import { paneBar } from "@/components/split-panes";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -95,10 +96,13 @@ export function AnnouncementDetail({
   now,
   onEdit,
   onDeleted,
+  layout = "page",
 }: {
   item: Announcement;
   crumbs: Crumb[];
   now: number;
+  /** `pane`: the reader beside the list (from 1024 px): a bar with the menu, no page title. */
+  layout?: "page" | "pane";
   onEdit: () => void;
   onDeleted: () => void;
 }) {
@@ -158,58 +162,64 @@ export function AnnouncementDetail({
 
   return (
     <>
-      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" actions={menu} />
-      <article aria-labelledby={`announcement-${item.id}`}>
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5 text-link">
-            {createElement(categoryIcon(item.category), {
-              className: "size-3.5",
-              "aria-hidden": true,
-            })}
-            {categoryLabel(item.category)}
-          </span>
-          {item.pinned && (
-            <span className="inline-flex items-center gap-1">
-              <Pin className="size-3.5" aria-hidden />
-              置頂
+      {layout === "pane" ? (
+        <div className={cn(paneBar, "sticky top-0 z-10 justify-end bg-card")}>{menu}</div>
+      ) : (
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" actions={menu} />
+      )}
+      <div className={layout === "pane" ? "mx-auto max-w-3xl px-8 py-6" : undefined}>
+        <article aria-labelledby={`announcement-${item.id}`}>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-link">
+              {createElement(categoryIcon(item.category), {
+                className: "size-3.5",
+                "aria-hidden": true,
+              })}
+              {categoryLabel(item.category)}
             </span>
-          )}
-          {item.expired && <span className="rounded-full bg-muted px-2 py-0.5">已下架</span>}
-        </p>
-        <h2
-          id={`announcement-${item.id}`}
-          className="mt-1.5 text-[24px] leading-tight font-bold tracking-tight sm:text-[28px]"
-        >
-          {item.title}
-        </h2>
-        <p className="mt-2 text-[14px] text-muted-foreground">
-          {authorName(item)} ·{" "}
-          <time dateTime={item.createdAt} title={formatDate(item.createdAt)}>
-            {postedWhen(item.createdAt, now)}
-          </time>
-          {item.editedAt && " · 已編輯"}
-        </p>
-        {item.maintenance && <MaintenanceStrip window={item.maintenance} now={now} />}
-        <AnnouncementBody body={item.body} className="mt-5" />
-      </article>
-      <div className="mt-8">
-        <Section caption="對象">
-          <ValueRow label="給" value={audienceText(item.audience)} stack />
-          {item.expiresAt && (
-            <ValueRow
-              label={item.expired ? "已於" : "下架時間"}
-              value={formatDate(item.expiresAt)}
-              stack
-            />
-          )}
-        </Section>
-        {(item.mine || item.can.delete) && (
-          <Section caption="發送" footer="發佈後對象與發送方式不能更改。">
-            <ValueRow label="收到的人" value={`${item.delivery.recipients} 人`} />
-            <ValueRow label="推播" value={item.delivery.push ? "已傳送" : "未傳送"} />
-            <ValueRow label="Email" value={emailText[item.delivery.email]} />
+            {item.pinned && (
+              <span className="inline-flex items-center gap-1">
+                <Pin className="size-3.5" aria-hidden />
+                置頂
+              </span>
+            )}
+            {item.expired && <span className="rounded-full bg-muted px-2 py-0.5">已下架</span>}
+          </p>
+          <h2
+            id={`announcement-${item.id}`}
+            className="mt-1.5 text-[24px] leading-tight font-bold tracking-tight sm:text-[28px]"
+          >
+            {item.title}
+          </h2>
+          <p className="mt-2 text-[14px] text-muted-foreground">
+            {authorName(item)} ·{" "}
+            <time dateTime={item.createdAt} title={formatDate(item.createdAt)}>
+              {postedWhen(item.createdAt, now)}
+            </time>
+            {item.editedAt && " · 已編輯"}
+          </p>
+          {item.maintenance && <MaintenanceStrip window={item.maintenance} now={now} />}
+          <AnnouncementBody body={item.body} className="mt-5" />
+        </article>
+        <div className="mt-8">
+          <Section caption="對象">
+            <ValueRow label="給" value={audienceText(item.audience)} stack />
+            {item.expiresAt && (
+              <ValueRow
+                label={item.expired ? "已於" : "下架時間"}
+                value={formatDate(item.expiresAt)}
+                stack
+              />
+            )}
           </Section>
-        )}
+          {(item.mine || item.can.delete) && (
+            <Section caption="發送" footer="發佈後對象與發送方式不能更改。">
+              <ValueRow label="收到的人" value={`${item.delivery.recipients} 人`} />
+              <ValueRow label="推播" value={item.delivery.push ? "已傳送" : "未傳送"} />
+              <ValueRow label="Email" value={emailText[item.delivery.email]} />
+            </Section>
+          )}
+        </div>
       </div>
       <DeletionReview
         open={asking}

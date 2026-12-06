@@ -148,7 +148,7 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
 
 ### 4a. Panes: a tool that reads one item beside its list (2026-12-06)
 
-收件匣 is the only page of this kind today (macOS Mail, iPadOS split view). It is not a `SectionLayout` split view: those are settings pages with one scroll and a page title.
+收件匣 and 公告 are pages of this kind (macOS Mail, iPadOS split view); 公告 since 2026-12-06: its list, then the open post, each post keeping its URL (moving between posts replaces the entry). The shell fades these routes in (`viewportFixed`) because a transform would pin the fixed panes inside the page column. It is not a `SectionLayout` split view: those are settings pages with one scroll and a page title.
 
 - From 1024 px, `SplitPanes` (`components/split-panes.tsx`) fills the window beside the Portal sidebar from the top edge. Only the panes scroll. There is no large title, no breadcrumbs and nothing above the panes but an optional banner.
 - Each pane is a `Pane`, with one scheme for every split view:
