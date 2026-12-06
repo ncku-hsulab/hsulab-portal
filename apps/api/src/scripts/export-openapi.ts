@@ -17,8 +17,12 @@ const app = createApp({
   config,
   mailer: { async sendCode() {}, async sendNotice() {} },
 });
+const origin = new URL(config.PUBLIC_ORIGIN).origin;
 // Everything, internal operations included: the dashboard's types need them all.
-const document: unknown = portalDocument(app, new URL(config.PUBLIC_ORIGIN).origin, false);
+const document: unknown = portalDocument(app, origin, false);
+// What GET /api/openapi.json serves (internal operations left out): the contract for outside
+// clients. hsulab-cli vendors its subset from this file, never from the full document.
+const publicDocument = portalDocument(app, origin, true);
 if (!document || typeof document !== "object" || !("openapi" in document))
   throw new Error("Invalid OpenAPI document");
 /**
@@ -45,6 +49,10 @@ export function nullableRefs(value: unknown): unknown {
 const definitions = astToString(await openapiTS(nullableRefs(document) as OpenAPI3));
 const outputs = [
   [new URL("../../openapi.json", import.meta.url), `${JSON.stringify(document, null, 2)}\n`],
+  [
+    new URL("../../openapi.public.json", import.meta.url),
+    `${JSON.stringify(publicDocument, null, 2)}\n`,
+  ],
   [new URL("../../../dashboard/src/api/schema.gen.ts", import.meta.url), definitions],
   [
     new URL("../../../dashboard/src/api/schemas.zod.gen.ts", import.meta.url),

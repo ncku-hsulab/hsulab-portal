@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Adapter, KoaContextWithOIDC, Provider } from "oidc-provider";
 import { errors } from "oidc-provider";
+import { LIMITS } from "../../lib/api-policy.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { sessionDigest, sessionToken } from "../../lib/security.ts";
@@ -16,8 +17,6 @@ import {
   readLoginDocument,
   signatureValid,
 } from "./keys.ts";
-
-const CHALLENGES_PER_MINUTE = 10;
 
 /** The sign-in challenge for `username`'s live key `keyId`; an unknown pair gets a decoy. */
 export async function issueChallenge(
@@ -36,10 +35,11 @@ export async function issueChallenge(
   });
   // Same answer for an unknown name or key, so the endpoint does not list accounts.
   if (!key) return { challengeId: randomUUID(), challenge, expiresAt: expiresAt.toISOString() };
+  const { limit, windowMs } = LIMITS.automationChallenge;
   const recent = await db.automationChallenge.count({
-    where: { userId: key.userId, createdAt: { gt: new Date(Date.now() - 60_000) } },
+    where: { userId: key.userId, createdAt: { gt: new Date(Date.now() - windowMs) } },
   });
-  if (recent >= CHALLENGES_PER_MINUTE) return "limited";
+  if (recent >= limit) return "limited";
   const row = await db.automationChallenge.create({
     data: { userId: key.userId, keyId: input.keyId, challenge, expiresAt },
     select: { id: true },

@@ -140,7 +140,7 @@ The shared Worker's development channel validates an independent assertion key a
 
 ## Updates, checks and shutdown
 
-Install only when dependencies change, generate the Prisma client when needed, and apply committed migrations before starting an updated API. Use `bun run openapi` for API contract changes; do not edit generated contracts.
+Install only when dependencies change, generate the Prisma client when needed, and apply committed migrations before starting an updated API. Use `bun run openapi` for API contract changes; do not edit generated contracts. It writes `apps/api/openapi.json` (every operation, for the dashboard's types) and `apps/api/openapi.public.json` (what `/api/openapi.json` serves, internal operations left out); hsulab-cli vendors its contract from the public file.
 
 Run the smallest checks appropriate to a change. CI performs the complete required verification. Do not run the full suite on routine startup.
 

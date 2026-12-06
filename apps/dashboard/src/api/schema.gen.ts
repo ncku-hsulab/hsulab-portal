@@ -7497,7 +7497,7 @@ export interface paths {
         /**
          * @description A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.
          *
-         *     **呼叫方式**：不需登入　**限流**：不限
+         *     **呼叫方式**：不需登入　**限流**：每分鐘 10 次（每人）
          */
         post: {
             parameters: {
@@ -7522,13 +7522,19 @@ export interface paths {
                         "application/json": components["schemas"]["AutomationChallenge"];
                     };
                 };
-                /** @description OK */
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
                 429: {
                     headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ApiError"];
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
                     };
                 };
             };
