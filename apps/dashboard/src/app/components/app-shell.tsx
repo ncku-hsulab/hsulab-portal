@@ -7,7 +7,7 @@ import {
   SquareTerminal,
   UserRound,
 } from "lucide-react";
-import { useState, type ReactNode, type SyntheticEvent } from "react";
+import { useState, type ReactNode } from "react";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
@@ -35,9 +35,7 @@ import {
   type ConsoleContext,
   type NavGroup,
 } from "../navigation";
-import { prepareRouteComponent } from "../route-components";
-import { prepareRouteData } from "../route-data";
-import { canOpenRoute, routeOf, type RoutePath } from "../routes";
+import { type RoutePath } from "../routes";
 import { BrandLockup } from "./brand-mark";
 import { ContextSwitcher } from "./context-switcher";
 import { tabBarUpdate, tabNodes } from "../tab-bar";
@@ -200,14 +198,6 @@ export function AppShell({
   const nodes = groups.flatMap((group) => group.items);
   const tabs = tabNodes(context, tabBar.bar[context], nodes);
   const inConsole = context === "console";
-  const warmLink = (event: SyntheticEvent) => {
-    if (!(event.target instanceof Element)) return;
-    const href = event.target.closest("a")?.getAttribute("href");
-    if (!href?.startsWith("/")) return;
-    const next = routeOf(href.split("?")[0]!);
-    void prepareRouteData(next, canOpenRoute(next, me.roles));
-    void prepareRouteComponent(next);
-  };
   const home = contextHome[context];
   const accountMenu = (compact?: boolean) => (
     <AccountMenu
@@ -224,9 +214,6 @@ export function AppShell({
   );
   return withFocus(
     <SharedAppShell
-      onPointerOver={warmLink}
-      onFocusCapture={warmLink}
-      onPointerDown={warmLink}
       focus={focus}
       data-context={context}
       sidebarLabel="入口導覽"

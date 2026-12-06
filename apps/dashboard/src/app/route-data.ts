@@ -9,6 +9,7 @@ import {
   getIdentities,
   getSessions,
   getOAuthProviders,
+  getDirectorySettings,
 } from "@/api/client";
 import { queryClient } from "@/lib/query-client";
 import { getMailboxes } from "@/features/mailbox/client";
@@ -22,6 +23,17 @@ import { loadMailboxAdmin } from "@/features/mailbox-admin/client";
 import { getMyNas, getNasOverview } from "@/features/nas/client";
 import type { RoutePath } from "./routes";
 import { loadAppRoutes } from "@/features/app-routes/client";
+import { getTokens } from "@/features/access-tokens/client";
+import { getApiTokens } from "@/features/api-tokens/client";
+import { announcementKeys, getAnnouncements } from "@/features/announcements/client";
+import {
+  getInbox,
+  getNotificationSettings,
+  notificationSettingsKey,
+} from "@/features/notifications/client";
+import { inboxKey } from "@/features/notifications/notification-bell";
+import { countUsers } from "@/features/users/lib/user-list";
+import { loadBackups, loadServiceStatus } from "@/features/operations/client";
 
 function prepare<T>(key: QueryKey, load: (signal: AbortSignal) => Promise<T>) {
   // Repeated pointer/focus events must not retry an already failed preparation.
@@ -65,7 +77,82 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       reads.push(prepare(["nas", "admin"], getNasOverview));
       break;
     case "/":
-      reads.push(prepare(["apps"], getApps));
+      // The list waits for both answers, so both are read ahead.
+      reads.push(
+        prepare(["apps"], getApps),
+        prepare(["me", "directory-settings"], getDirectorySettings),
+      );
+      break;
+    case "/account":
+    case "/account/notifications":
+      reads.push(
+        prepare(notificationSettingsKey, getNotificationSettings),
+        prepare(["nas", "me"], getMyNas),
+      );
+      break;
+    case "/announcements":
+      reads.push(
+        prepare(announcementKeys.list("current"), (signal) => getAnnouncements("current", signal)),
+      );
+      break;
+    case "/notifications":
+      reads.push(
+        prepareList({
+          queryKey: [...inboxKey, "all", "all"],
+          fetchPage: (cursor: string | undefined, signal: AbortSignal) =>
+            getInbox({ before: cursor, unreadOnly: false }, signal),
+          nextCursor: (page) => page.nextCursor,
+          items: (page) => page.items,
+        }),
+      );
+      break;
+    case "/security/tokens":
+    case "/admin/tokens": {
+      const scope = route === "/admin/tokens" ? "admin" : "me";
+      reads.push(
+        prepare(["access-tokens", scope], (signal) => getTokens(scope, signal)),
+        prepare(["api-tokens", scope], (signal) => getApiTokens(scope, signal)),
+      );
+      break;
+    }
+    case "/admin":
+      reads.push(
+        prepare([...inboxKey, "overview", "alerts"], (signal) =>
+          getInbox({ category: "alerts" }, signal),
+        ),
+        prepare(["admin", "users", "count", "pending"], (signal) =>
+          countUsers({ status: "PENDING" }, signal),
+        ),
+        prepare(["admin", "users", "count", "passkeyless"], (signal) =>
+          countUsers({ status: "ACTIVE", passkey: "no" }, signal),
+        ),
+        prepare(["admin", "users", "count", "all"], (signal) => countUsers({}, signal)),
+        prepare(["admin", "status", "backups"], loadBackups),
+        prepare(["admin", "app-routes"], loadAppRoutes),
+        prepare(["admin", "apps"], getAdminApps),
+        prepare(["status", "monitoring"], loadMonitoring),
+      );
+      break;
+    case "/admin/system":
+      reads.push(
+        prepare(["admin", "status"], loadServiceStatus),
+        prepare(["admin", "status", "backups"], loadBackups),
+        prepare(["admin", "app-routes"], loadAppRoutes),
+      );
+      break;
+    // Connect's own client loads with the section; its reads share the section's cache keys.
+    case "/connect":
+    case "/admin/connect":
+      reads.push(
+        import("@/features/connect/api/client").then(({ listMachines }) =>
+          Promise.all([
+            prepare(["connect", "machines", "mine"], (signal) => listMachines("mine", signal)),
+            route === "/admin/connect"
+              ? prepare(["connect", "machines", "all"], (signal) => listMachines("all", signal))
+              : undefined,
+          ]).then(() => undefined),
+        ),
+      );
       break;
     case "/mailbox": {
       const filter = { mailboxId: "all", folder: "inbox", query: "", unreadOnly: false } as const;

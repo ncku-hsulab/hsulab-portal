@@ -74,7 +74,9 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      gcTime: 5 * 60_000,
+      // Pages visited this session come back at once (DESIGN.md §6.1); memory only, and
+      // queryClient.clear() on sign-out drops it. Mail bodies set a shorter life of their own.
+      gcTime: 60 * 60_000,
       retry: (attempt, error) =>
         attempt < 1 && (status(error) === 0 || (status(error) ?? 0) >= 500),
     },

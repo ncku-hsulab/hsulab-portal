@@ -58,6 +58,8 @@ import { queryClient, SESSION_EXPIRED, signOutHere } from "@/lib/query-client";
 import { useEventStream } from "@/lib/realtime/use-realtime-event";
 import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
+import { setPrefetch } from "@ncku-hsulab/ui/prefetch";
+import { PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { SsoContinue } from "./components/sso-continue";
 import {
   canOpenRoute,
@@ -89,7 +91,7 @@ import { prepareRouteData } from "./route-data";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { PANES_QUERY } from "@ncku-hsulab/ui/navigation/breakpoints";
-import { RouteBoundary, RoutePending } from "./components/route-boundary";
+import { RecoveryPending, RouteBoundary, RoutePending } from "./components/route-boundary";
 import {
   AppsPage,
   MailboxLivePage,
@@ -294,6 +296,16 @@ function Dashboard({
   onMeChanged: () => Promise<void>;
 }) {
   const isAdmin = me.roles.includes("admin");
+  // Rows, tabs, the sidebar and crumbs load a page's code and reads ahead on intent (a press at
+  // once, a hover or keyboard focus after 80 ms): DESIGN.md §6.1.
+  useEffect(() => {
+    setPrefetch((url) => {
+      const next = routeOf(url.split(/[?#]/)[0]!);
+      void prepareRouteData(next, canOpenRoute(next, me.roles));
+      void prepareRouteComponent(next);
+    });
+    return () => setPrefetch(undefined);
+  }, [me.roles]);
   useEffect(() => {
     // Once per page load, even when React re-runs effects in development.
     const notice = pendingOAuthNotice;
@@ -505,6 +517,24 @@ function Dashboard({
   );
 }
 
+/**
+ * Checking the session: the background alone for 300 ms (most checks end there), then the mark
+ * with a small indicator under it, no sentence (DESIGN.md §6.1).
+ */
+function SessionCheck() {
+  const visible = useDelayedPending(true, { minimum: 0 });
+  return (
+    <div aria-busy="true" className="flex flex-col items-center gap-4">
+      {visible && (
+        <>
+          <BrandMark className="hsl-fade size-11" />
+          <PendingIndicator pending label="正在確認登入狀態" />
+        </>
+      )}
+    </div>
+  );
+}
+
 function CenteredScreen({ children }: { children: ReactNode }) {
   return <div className="grid min-h-dvh place-items-center px-6">{children}</div>;
 }
@@ -626,10 +656,7 @@ export function App() {
   else if (session.status === "loading")
     screen = (
       <CenteredScreen>
-        <output className="flex flex-col items-center gap-4 text-sm text-muted-foreground">
-          <BrandMark className="size-11" />
-          正在確認登入狀態…
-        </output>
+        <SessionCheck />
       </CenteredScreen>
     );
   else if (session.status === "error")
@@ -698,7 +725,7 @@ export function App() {
             <output className="mb-5 block rounded-2xl border border-border bg-card p-4 text-sm leading-6">
               管理員重設了你的驗證器。重新設定並保存復原碼後，再登入一次。
             </output>
-            <Suspense fallback={<RoutePending route="/security/authenticator" />}>
+            <Suspense fallback={<RecoveryPending />}>
               <AuthenticatorPage
                 recovery
                 onRecovered={() =>

@@ -13,7 +13,10 @@ afterEach(() => {
 test("pointer intent, navigation and the mounted page share one read", async () => {
   let calls = 0;
   let complete: (response: Response) => void = () => {};
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (input) => {
+    // "/" also reads the person's directory settings; this test follows the apps read.
+    if (String(input instanceof Request ? input.url : input).includes("directory-settings"))
+      return Response.json({ showRecent: true });
     calls++;
     return new Promise<Response>((resolve) => {
       complete = resolve;
@@ -40,7 +43,9 @@ test("pointer intent, navigation and the mounted page share one read", async () 
 
 test("failed preparation exposes the API error without a second mount request", async () => {
   let calls = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (input) => {
+    if (String(input instanceof Request ? input.url : input).includes("directory-settings"))
+      return Response.json({ showRecent: true });
     calls++;
     return Response.json({ error: "forbidden" }, { status: 403 });
   };
