@@ -16,9 +16,10 @@
  * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|ended|retired|default` switches while running and puts
  * the pending link K7QM-3XPD back to waiting. MOCK_CONNECT_DOWN=1 (or
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
- * hidden nav entry and the section's unavailable state. MOCK_LIVE=quiet|slow|bad|forbidden|busy|offline
+ * hidden nav entry and the section's unavailable state. MOCK_LIVE=quiet|slow|bad|forbidden|busy|offline|backfill
  * (or `curl -X POST 'localhost:3012/__mock/live?mode=…'`) changes the live stream: no samples, the
- * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20) or 503.
+ * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20), 503,
+ * or a full 5-minute window at once (by default only the latest stored sample, as Connect sends).
  * `curl -X POST 'localhost:3012/__mock/machine-event?name=gpu1&change=offline|online|transport|update|old|applied'`
  * changes a machine and sends Portal's realtime `connect` event (GET /api/v1/events), as Connect's P8 would. MOCK_TAMPER_WORDS=1 serves wrong
  * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
@@ -1966,9 +1967,13 @@ createServer(async (req, res) => {
         req.on("close", () => clearInterval(keepalive));
         return;
       }
+      // As Connect does: the latest stored (60-second) sample, then the daemon's 2-second ones;
+      // the page reads the minutes before from /metrics. MOCK_LIVE=backfill sends a full window.
       const start = () => {
         const now = Date.now();
-        for (let back = 149; back > 0; back--) write(now - back * 2000);
+        if (liveMode === "backfill")
+          for (let back = 149; back > 0; back--) write(now - back * 2000);
+        else write(now - (now % 60_000));
         return setInterval(() => write(Date.now()), 2000);
       };
       let timer: ReturnType<typeof setInterval> | undefined;

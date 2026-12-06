@@ -147,6 +147,8 @@ export function HistoryStrip({
 export type LineSeries = {
   label: string;
   values: readonly (number | null)[];
+  /** What is drawn, when it differs from the readout (gaps the line joins); `values` otherwise. */
+  path?: readonly (number | null)[];
   /** Ink by default; green and blue for two series that read apart (網路's 接收 and 傳送). */
   tone: "ink" | "blue" | "green";
 };
@@ -162,15 +164,23 @@ export const seriesKey = {
 } as const;
 const keyClass = seriesKey;
 
+/**
+ * Where a value sits: 0 at `floor` above the bottom (so a line at 0 % stays clear of the
+ * baseline), the ceiling at the top.
+ */
+const plotY = (value: number, height: number, ceiling: number, floor: number) =>
+  height - floor - (Math.max(0, Math.min(value, ceiling)) / ceiling) * (height - floor);
+
 /** An SVG path through the slot centres; nulls lift the pen, lone points draw a dot. */
 export function linePath(
   values: readonly (number | null)[],
   width: number,
   height: number,
   ceiling: number,
+  floor = 0,
 ): string {
   const x = (index: number) => ((index + 0.5) / values.length) * width;
-  const y = (value: number) => height - (Math.min(value, ceiling) / ceiling) * height;
+  const y = (value: number) => plotY(value, height, ceiling, floor);
   let path = "";
   values.forEach((value, index) => {
     if (value === null) return;
@@ -188,9 +198,10 @@ export function areaPath(
   width: number,
   height: number,
   ceiling: number,
+  floor = 0,
 ): string {
   const x = (index: number) => ((index + 0.5) / values.length) * width;
-  const y = (value: number) => height - (Math.min(value, ceiling) / ceiling) * height;
+  const y = (value: number) => plotY(value, height, ceiling, floor);
   let path = "";
   let start = -1;
   values.forEach((value, index) => {
@@ -208,6 +219,8 @@ export function areaPath(
 }
 
 const WIDTH = 600;
+/** Pixels between the baseline and a line at 0, so a quiet machine still shows its line. */
+const FLOOR = 2;
 
 /**
  * A line chart over evenly spaced slots ending at `end`: a crosshair and readout follow
@@ -329,7 +342,7 @@ export function LineChart({
           {series.map((line, index) => (
             <path
               key={`${line.label}-area`}
-              d={areaPath(line.values, WIDTH, height, ceiling)}
+              d={areaPath(line.path ?? line.values, WIDTH, height, ceiling, FLOOR)}
               fill={`url(#${fillId}-${index})`}
               stroke="none"
             />
@@ -337,11 +350,11 @@ export function LineChart({
           {series.map((line) => (
             <path
               key={line.label}
-              d={linePath(line.values, WIDTH, height, ceiling)}
+              d={linePath(line.path ?? line.values, WIDTH, height, ceiling, FLOOR)}
               className={strokeClass[line.tone]}
               fill="none"
               stroke="currentColor"
-              strokeWidth={1.25}
+              strokeWidth={1.5}
               strokeLinejoin="round"
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
@@ -356,7 +369,7 @@ export function LineChart({
               style={{ left: `${((active + 0.5) / count) * 100}%` }}
             />
             {series.map((line) => {
-              const value = line.values[active];
+              const value = (line.path ?? line.values)[active];
               if (value == null) return null;
               return (
                 <span
@@ -368,7 +381,7 @@ export function LineChart({
                   )}
                   style={{
                     left: `${((active + 0.5) / count) * 100}%`,
-                    top: `${(1 - Math.min(value, ceiling) / ceiling) * 100}%`,
+                    top: `${(plotY(value, height, ceiling, FLOOR) / height) * 100}%`,
                   }}
                 />
               );
@@ -412,7 +425,7 @@ export function Sparkline({
 }) {
   const highest = Math.max(0, ...values.filter((value): value is number => value !== null));
   const top = ceiling ?? (highest || 1);
-  const path = linePath(values, 100, 24, top * 1.08);
+  const path = linePath(values, 100, 24, top * 1.08, 1.5);
   return (
     <svg
       viewBox="0 0 100 24"

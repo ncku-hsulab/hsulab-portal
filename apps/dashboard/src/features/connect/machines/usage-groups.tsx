@@ -26,7 +26,13 @@ import { gpuModels, seriesStats, splitUnit } from "../lib/usage";
  * muted on the same baseline; charts 64 px high, the time axis once per group where it fits.
  */
 
-export type Series = { values: (number | null)[]; now: number | null };
+export type Series = {
+  /** The readout per slot. */
+  values: (number | null)[];
+  /** What the chart draws (joined gaps interpolated); `values` when not given. */
+  path?: (number | null)[];
+  now: number | null;
+};
 export type ChartFrame = { end: number; step: number; startLabel: string };
 
 const CHART_HEIGHT = 64;
@@ -181,7 +187,7 @@ export function ChartTile({
       />
       {details && <TileDetails details={details(scrub.index)} />}
       <LineChart
-        series={[{ label, values: series.values, tone: "ink" }]}
+        series={[{ label, values: series.values, path: series.path, tone: "ink" }]}
         ceiling={1}
         format={percentWhole}
         end={new Date(frame.end).toISOString()}
@@ -234,6 +240,8 @@ export function GpuRows({ gpus, readings }: { gpus: Inventory["gpus"]; readings:
   const used = readings.reduce((sum, reading) => sum + (reading.memoryUsed ?? 0), 0);
   const total = gpus.reduce((sum, gpu) => sum + (gpu.memoryBytes ?? 0), 0);
   const average = known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
+  const unknown = known.length === 0;
+  const hasMemory = total > 0 || readings.some((reading) => (reading.memoryUsed ?? 0) > 0);
   return (
     <>
       <li className="grid gap-4 px-4 py-4">
@@ -252,22 +260,22 @@ export function GpuRows({ gpus, readings }: { gpus: Inventory["gpus"]; readings:
           ))}
         </div>
         <div className="grid grid-cols-2 gap-x-8">
-          <Reading
-            label={readings.length > 1 ? "平均使用率" : "使用率"}
-            value={percentWhole(average)}
-            secondary={
-              known.length < readings.length && (
-                <StatusText
-                  tone="quiet"
-                  label={known.length ? "部分無法讀取" : "無法讀取"}
-                  info={UNKNOWN_INFO}
-                />
-              )
-            }
-            tone={highTone(average)}
-          />
+          {/* No GPU reports utilization (a MIG-backed vGPU): memory is the reading, and the
+              unknown is one quiet L4 line under it rather than a lone 「—」 (DESIGN.md §6). */}
+          {!unknown && (
+            <Reading
+              label={readings.length > 1 ? "平均使用率" : "使用率"}
+              value={percentWhole(average)}
+              secondary={
+                known.length < readings.length && (
+                  <StatusText tone="quiet" label="部分無法讀取" info={UNKNOWN_INFO} />
+                )
+              }
+              tone={highTone(average)}
+            />
+          )}
           {/* Unified memory (Apple) has no VRAM of its own: no reading rather than 0 B. */}
-          {(total > 0 || readings.some((reading) => (reading.memoryUsed ?? 0) > 0)) && (
+          {hasMemory && (
             <Reading
               label="顯示記憶體"
               value={bytesText(used)}
@@ -275,6 +283,11 @@ export function GpuRows({ gpus, readings }: { gpus: Inventory["gpus"]; readings:
             />
           )}
         </div>
+        {unknown && (
+          <p className="-mt-2 text-[13px]">
+            <StatusText tone="quiet" label="使用率無法讀取" info={UNKNOWN_INFO} />
+          </p>
+        )}
       </li>
       {gpus.map((gpu, index) => {
         const reading = readings[index];
@@ -284,20 +297,27 @@ export function GpuRows({ gpus, readings }: { gpus: Inventory["gpus"]; readings:
         return (
           <li
             key={index}
-            className="grid grid-cols-[3rem_2.75rem_minmax(0,1fr)_3rem] items-center gap-x-3 border-t border-border/70 px-4 py-2.5 sm:grid-cols-[3.25rem_3rem_minmax(0,1fr)_6rem] lg:grid-cols-[3.5rem_3rem_minmax(0,18rem)_minmax(0,1fr)] lg:gap-x-5"
+            className={cn(
+              "grid items-center gap-x-3 border-t border-border/70 px-4 py-2.5 lg:gap-x-5",
+              unknown
+                ? "grid-cols-[3rem_minmax(0,1fr)_3rem] sm:grid-cols-[3.25rem_minmax(0,1fr)_6rem] lg:grid-cols-[3.5rem_minmax(0,18rem)_minmax(0,1fr)]"
+                : "grid-cols-[3rem_2.75rem_minmax(0,1fr)_3rem] sm:grid-cols-[3.25rem_3rem_minmax(0,1fr)_6rem] lg:grid-cols-[3.5rem_3rem_minmax(0,18rem)_minmax(0,1fr)]",
+            )}
           >
             <span className="text-[13px] text-muted-foreground tabular-nums">GPU {index}</span>
-            <span
-              className={cn(
-                "text-right text-[15px] font-semibold tabular-nums",
-                highTone(utilization) === "warn" && "text-warning",
-                highTone(utilization) === "bad" && "text-destructive",
-                utilization === null && "font-normal text-muted-foreground",
-              )}
-              aria-label={utilization === null ? "使用率無法讀取" : undefined}
-            >
-              {percentWhole(utilization)}
-            </span>
+            {!unknown && (
+              <span
+                className={cn(
+                  "text-right text-[15px] font-semibold tabular-nums",
+                  highTone(utilization) === "warn" && "text-warning",
+                  highTone(utilization) === "bad" && "text-destructive",
+                  utilization === null && "font-normal text-muted-foreground",
+                )}
+                aria-label={utilization === null ? "使用率無法讀取" : undefined}
+              >
+                {percentWhole(utilization)}
+              </span>
+            )}
             <span className="grid min-w-0 gap-1">
               <UsageBar value={ratio} tone="none" />
               <span className="truncate text-[12px] text-muted-foreground tabular-nums">
@@ -313,7 +333,7 @@ export function GpuRows({ gpus, readings }: { gpus: Inventory["gpus"]; readings:
               ceiling={1}
               className="h-7 w-full text-success"
             />
-            {reading && <GpuSensors reading={reading} />}
+            {reading && <GpuSensors reading={reading} start={unknown ? 2 : 3} />}
           </li>
         );
       })}
@@ -323,7 +343,7 @@ export function GpuRows({ gpus, readings }: { gpus: Inventory["gpus"]; readings:
 
 /** 「64 °C · 312 / 450 W · 2520 MHz」 under the memory bar; what the GPU does not report is left
  * out, and nothing at all when it reports none of them. */
-function GpuSensors({ reading }: { reading: GpuReading }) {
+function GpuSensors({ reading, start }: { reading: GpuReading; start: 2 | 3 }) {
   const whole = (value: number) => String(Math.round(value));
   const parts: { key: string; spoken: string; values: string[]; unit: string }[] = [];
   if (reading.temperature !== null)
@@ -342,7 +362,12 @@ function GpuSensors({ reading }: { reading: GpuReading }) {
     parts.push({ key: "c", spoken: "時脈", values: [whole(reading.clock)], unit: "MHz" });
   if (!parts.length) return null;
   return (
-    <span className="col-span-2 col-start-3 flex flex-wrap gap-x-2 text-[12px] leading-4 text-muted-foreground tabular-nums">
+    <span
+      className={cn(
+        "col-span-2 flex flex-wrap gap-x-2 text-[12px] leading-4 text-muted-foreground tabular-nums",
+        start === 2 ? "col-start-2" : "col-start-3",
+      )}
+    >
       {parts.map((part, index) => (
         <span key={part.key} className="whitespace-nowrap">
           {index > 0 && <span aria-hidden>· </span>}
@@ -392,8 +417,8 @@ export function NetworkTile({
     return stats ? `最高 ${rate(stats.peak)}` : undefined;
   };
   const lines: LineSeries[] = [
-    { label: "接收", values: receive.values, tone: "green" },
-    { label: "傳送", values: transmit.values, tone: "blue" },
+    { label: "接收", values: receive.values, path: receive.path, tone: "green" },
+    { label: "傳送", values: transmit.values, path: transmit.path, tone: "blue" },
   ];
   return (
     <div className="min-w-0">

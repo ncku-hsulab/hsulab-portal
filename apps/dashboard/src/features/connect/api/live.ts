@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { trackRequest } from "@/lib/slow-requests";
+import { getMetrics } from "./client";
 import { parseSample } from "./parse";
 import { CONNECT_ORIGIN, getConnectToken, invalidateConnectToken } from "./token";
 import type { MetricsSample } from "./types";
@@ -332,11 +333,36 @@ export type LiveRetry = () => void;
 /** A rolling 5-minute window of 2-second samples (150 slots). */
 export const LIVE_SLOTS = 150;
 export const LIVE_STEP_SECONDS = 2;
+/** What the live hook keeps: the window, and one sample before it so the line enters from the
+ * left edge. */
+const KEEP_MS = (LIVE_SLOTS * LIVE_STEP_SECONDS + 60) * 1000;
+
+/**
+ * `incoming` added to `kept`, in time order, without a sample twice (the stream opens with the
+ * latest stored sample, which the history has too), and none older than the window.
+ */
+export function mergeSamples(
+  kept: readonly MetricsSample[],
+  incoming: readonly MetricsSample[],
+  now: number,
+): MetricsSample[] {
+  const byTime = new Map<number, MetricsSample>();
+  for (const sample of [...kept, ...incoming]) {
+    const at = Date.parse(sample.t);
+    if (Number.isNaN(at) || at < now - KEEP_MS) continue;
+    byTime.set(at, sample);
+  }
+  return [...byTime.entries()].sort((a, b) => a[0] - b[0]).map(([, sample]) => sample);
+}
 
 /**
  * Live samples while the page is visible: the stream is closed when the tab is hidden, which
  * stops the daemon's 2-second mode, and reopened when it is shown again. The last values stay
  * on a stall or a failure.
+ *
+ * The window never starts empty: each time the stream opens, the relay's stored samples of the
+ * last minutes (60 s apart, 2026-12-07) fill what the page did not see, and the chart joins them
+ * to the 2-second ones.
  */
 export function useLiveSamples(machineId: string, enabled: boolean) {
   const [samples, setSamples] = useState<MetricsSample[]>([]);
@@ -350,10 +376,20 @@ export function useLiveSamples(machineId: string, enabled: boolean) {
   }, []);
   useEffect(() => {
     if (!enabled || !visible) return;
-    return openLiveStream(machineId, {
-      onSample: (sample) => setSamples((previous) => [...previous, sample].slice(-LIVE_SLOTS)),
+    const history = new AbortController();
+    // A failed history read only means the line starts with the stream, as before.
+    getMetrics(machineId, "1h", history.signal).then(
+      (stored) => setSamples((previous) => mergeSamples(previous, stored, Date.now())),
+      () => {},
+    );
+    const close = openLiveStream(machineId, {
+      onSample: (sample) => setSamples((previous) => mergeSamples(previous, [sample], Date.now())),
       onStatus: setStatus,
     });
+    return () => {
+      history.abort();
+      close();
+    };
   }, [machineId, enabled, visible, attempt]);
   const retry: LiveRetry = useCallback(() => {
     setStatus({ kind: "connecting" });
