@@ -155,14 +155,15 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
       );
       break;
   }
-  // Slide only when the depth changes: tabs of one list or of one machine keep one key.
+  // One key per view of this level: the list tabs are one view (SectionLayout moves between
+  // them), a machine is one (its tabs and the pages below them are stages inside it).
   const viewKey =
     tab !== null ? "list" : view.name === "machine" ? `machine/${view.machine}` : href(view);
   return (
     <ConnectGate>
       <ViewTransition
         viewKey={viewKey}
-        depth={tab !== null ? 0 : connectDepth(view)}
+        depth={connectDepth(view)}
         // A machine's split view and charts use the whole width; lists and flows of plain rows
         // keep the narrow column (app/page-width.ts).
         width={view.name === "machine" ? "wide" : "narrow"}
