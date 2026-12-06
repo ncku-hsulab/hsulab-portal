@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { StatusText } from "@/components/status-text";
 import {
   LineChart,
@@ -79,6 +79,53 @@ export function Reading({
   );
 }
 
+/**
+ * L4 readings under a tile's reading (「負載 1.52, 1.80, 2.01」): muted like the reading's
+ * secondary text, units a step smaller. An unknown value at a slot reads 「—」.
+ */
+export type Detail = {
+  label: string;
+  values: string[];
+  /** Between the values; 「 / 」 by default (「1.20 GiB / 8.00 GiB」). */
+  join?: string;
+  /** For screen readers, in place of the label (「1、5、15 分鐘平均負載」). */
+  spoken?: string;
+};
+
+export function DetailLine({ details, className }: { details: Detail[]; className?: string }) {
+  return (
+    <p
+      className={cn(
+        "flex min-h-5 flex-wrap items-baseline gap-x-4 gap-y-0.5 text-[13px] leading-5 text-muted-foreground tabular-nums",
+        className,
+      )}
+    >
+      {details.map((detail) => (
+        <span key={detail.label} className="whitespace-nowrap">
+          {detail.spoken ? (
+            <>
+              <span aria-hidden>{detail.label}</span>
+              <span className="sr-only">{detail.spoken}</span>
+            </>
+          ) : (
+            detail.label
+          )}{" "}
+          {detail.values.map((value, index) => {
+            const { number, unit } = splitUnit(value);
+            return (
+              <Fragment key={index}>
+                {index > 0 && (detail.join ?? " / ")}
+                {number}
+                {unit && <span className="ml-0.5 text-[11px]">{unit}</span>}
+              </Fragment>
+            );
+          })}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 const highTone = (ratio: number | null) => {
   const tone = usageTone(ratio);
   return tone === "warn" || tone === "bad" ? tone : "none";
@@ -92,6 +139,7 @@ export function ChartTile({
   frame,
   value,
   secondary,
+  details,
   axis,
 }: {
   label: string;
@@ -102,6 +150,11 @@ export function ChartTile({
   value: (ratio: number | null) => string;
   /** Beside the reading; replaced by the slot's time while scrubbing. */
   secondary?: (ratio: number | null) => ReactNode;
+  /**
+   * L4 readings under the reading, at the scrubbed slot (null: now). Given to both tiles of a
+   * row when either has some, so the charts stay level; an empty line takes no room on phones.
+   */
+  details?: (slot: number | null) => Detail[];
   axis: "always" | "wide";
 }) {
   const scrub = useScrub(series.values.length);
@@ -119,6 +172,7 @@ export function ChartTile({
         secondary={slot ? windowText(slot.start, slot.end) : secondary?.(at)}
         tone={highTone(at)}
       />
+      {details && <TileDetails details={details(scrub.index)} />}
       <LineChart
         series={[{ label, values: series.values, tone: "ink" }]}
         ceiling={1}
@@ -137,6 +191,11 @@ export function ChartTile({
   );
 }
 
+function TileDetails({ details }: { details: Detail[] }) {
+  if (!details.length) return <div aria-hidden className="mt-1.5 hidden h-5 sm:block" />;
+  return <DetailLine details={details} className="mt-1.5" />;
+}
+
 /** 「平均 31% · 最高 58%」 over the chart's range. */
 export function rangeStats(series: Series, format: (ratio: number) => string) {
   const stats = seriesStats(series.values);
@@ -147,6 +206,11 @@ export type GpuReading = {
   /** 0–1, null when the GPU does not report it. */
   utilization: Series;
   memoryUsed: number | null;
+  /** The latest readings; null when the GPU does not report them (a vGPU's [N/A], Apple). */
+  temperature: number | null;
+  power: number | null;
+  powerLimit: number | null;
+  clock: number | null;
   /** Utilization, or memory used / total when utilization is unknown: the sparkline. */
   trend: (number | null)[];
 };
@@ -242,12 +306,55 @@ export function GpuRows({ gpus, readings }: { gpus: Inventory["gpus"]; readings:
               ceiling={1}
               className="h-7 w-full text-success"
             />
+            {reading && <GpuSensors reading={reading} />}
           </li>
         );
       })}
     </>
   );
 }
+
+/** 「64 °C · 312 / 450 W · 2520 MHz」 under the memory bar; what the GPU does not report is left
+ * out, and nothing at all when it reports none of them. */
+function GpuSensors({ reading }: { reading: GpuReading }) {
+  const whole = (value: number) => String(Math.round(value));
+  const parts: { key: string; spoken: string; values: string[]; unit: string }[] = [];
+  if (reading.temperature !== null)
+    parts.push({ key: "t", spoken: "溫度", values: [whole(reading.temperature)], unit: "°C" });
+  if (reading.power !== null)
+    parts.push({
+      key: "p",
+      spoken: reading.powerLimit !== null ? "功耗／上限" : "功耗",
+      values:
+        reading.powerLimit !== null
+          ? [whole(reading.power), whole(reading.powerLimit)]
+          : [whole(reading.power)],
+      unit: "W",
+    });
+  if (reading.clock !== null)
+    parts.push({ key: "c", spoken: "時脈", values: [whole(reading.clock)], unit: "MHz" });
+  if (!parts.length) return null;
+  return (
+    <span className="col-span-2 col-start-3 flex flex-wrap gap-x-2 text-[12px] leading-4 text-muted-foreground tabular-nums">
+      {parts.map((part, index) => (
+        <span key={part.key} className="whitespace-nowrap">
+          {index > 0 && <span aria-hidden>· </span>}
+          <span className="sr-only">{part.spoken} </span>
+          {part.values.join(" / ")}
+          <span className="ml-0.5 text-[10px]">{part.unit}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export type InterfaceRow = {
+  name: string;
+  /** Link speed (「2.5 Gb/s」), L4: dropped on phones. */
+  speed?: string;
+  receive: Series;
+  transmit: Series;
+};
 
 /** 網路: 接收 and 傳送 with their keys, one chart with both lines. */
 export function NetworkTile({
@@ -256,12 +363,15 @@ export function NetworkTile({
   frame,
   rate,
   ceiling,
+  interfaces = [],
 }: {
   receive: Series;
   transmit: Series;
   frame: ChartFrame;
   rate: (bytesPerSecond: number | null) => string;
   ceiling: number;
+  /** Per interface, under the chart; follows the scrubbed slot like the totals. */
+  interfaces?: InterfaceRow[];
 }) {
   const scrub = useScrub(receive.values.length);
   const at = (series: Series) =>
@@ -307,6 +417,58 @@ export function NetworkTile({
         readout="none"
         className="mt-4"
       />
+      {interfaces.length > 0 && (
+        <table className="mt-4 w-full table-fixed text-[13px] tabular-nums">
+          <caption className="sr-only">各網路介面</caption>
+          <thead className="text-[12px] text-muted-foreground">
+            <tr>
+              <th scope="col" className="pb-1.5 text-left font-normal">
+                介面
+              </th>
+              <KeyHeader dot="green" label="接收" />
+              <KeyHeader dot="blue" label="傳送" />
+            </tr>
+          </thead>
+          <tbody>
+            {interfaces.map((row) => (
+              <tr key={row.name} className="border-t border-border/70">
+                <th scope="row" className="py-2 pr-3 text-left font-normal">
+                  <span className="block truncate">
+                    {row.name}
+                    {row.speed && (
+                      <span className="hidden text-muted-foreground sm:inline"> · {row.speed}</span>
+                    )}
+                  </span>
+                </th>
+                <RateCell text={rate(at(row.receive))} />
+                <RateCell text={rate(at(row.transmit))} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
+  );
+}
+
+function KeyHeader({ dot, label }: { dot: keyof typeof seriesKey; label: string }) {
+  return (
+    <th scope="col" className="pb-1.5 text-right font-normal">
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", seriesKey[dot])} />
+        {label}
+      </span>
+    </th>
+  );
+}
+
+/** A rate in the per-interface table: the number, its unit a step smaller and muted. */
+function RateCell({ text }: { text: string }) {
+  const { number, unit } = splitUnit(text);
+  return (
+    <td className="w-[5.75rem] py-2 text-right whitespace-nowrap sm:w-32">
+      {number}
+      {unit && <span className="ml-0.5 text-[11px] text-muted-foreground">{unit}</span>}
+    </td>
   );
 }

@@ -29,6 +29,30 @@ describe("parseSample", () => {
   test("ignores a malformed optional field", () => {
     expect(parseSample({ ...good, gpus: "x" }).gpus).toBeUndefined();
   });
+  test("reads the v0.4.1 readings; unknown ones stay absent, never 0", () => {
+    const sample = parseSample({
+      ...good,
+      load1: 1.5,
+      load5: 0,
+      swapUsedBytes: 0,
+      swapTotalBytes: 0,
+      memoryCacheBytes: 3,
+      interfaces: [{ name: "eth0", rxBytesPerSec: 10, txBytesPerSec: 2 }],
+      gpus: [{ memoryUsedBytes: 1, smClockMhz: 1785 }],
+    });
+    expect(sample).toMatchObject({ load1: 1.5, load5: 0, swapTotalBytes: 0, memoryCacheBytes: 3 });
+    expect(sample.load15).toBeUndefined();
+    expect(sample.interfaces).toEqual([{ name: "eth0", rxBytesPerSec: 10, txBytesPerSec: 2 }]);
+    expect(sample.gpus?.[0]).toMatchObject({ smClockMhz: 1785 });
+    expect(sample.gpus?.[0]?.temperatureCelsius).toBeUndefined();
+    expect(parseSample(good).interfaces).toBeUndefined();
+  });
+  test("a malformed v0.4.1 reading is dropped, the sample kept", () => {
+    const sample = parseSample({ ...good, load1: "high", interfaces: [{ name: 1 }] });
+    expect(sample.cpuPercent).toBe(12);
+    expect(sample.load1).toBeUndefined();
+    expect(sample.interfaces).toBeUndefined();
+  });
 });
 
 /** A fake world: timers run when the test says, responses come from a queue. */

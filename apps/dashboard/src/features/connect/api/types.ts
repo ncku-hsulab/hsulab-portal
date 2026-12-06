@@ -211,10 +211,29 @@ export type MetricsSample = {
   t: string;
   cpuPercent: number;
   memoryUsedBytes: number;
-  gpus?: { utilizationPercent?: number; memoryUsedBytes?: number }[];
+  gpus?: {
+    utilizationPercent?: number;
+    memoryUsedBytes?: number;
+    /** Absent when the GPU does not report it (a vGPU's [N/A]), like power and clock. */
+    temperatureCelsius?: number;
+    powerWatts?: number;
+    powerLimitWatts?: number;
+    smClockMhz?: number;
+  }[];
   disks?: { mount?: string; usedBytes?: number; totalBytes?: number }[];
   networkRxBytesPerSec?: number;
   networkTxBytesPerSec?: number;
+  /** Protocol v0.4.1: absent when unknown (Windows load, an older daemon), never 0. */
+  load1?: number;
+  load5?: number;
+  load15?: number;
+  swapUsedBytes?: number;
+  /** 0 when the machine has no swap. */
+  swapTotalBytes?: number;
+  /** Reclaimable file cache (Linux buff/cache, macOS file-backed pages). */
+  memoryCacheBytes?: number;
+  /** Busiest first, at most 8; idle interfaces are left out. Absent from older daemons. */
+  interfaces?: { name: string; rxBytesPerSec: number; txBytesPerSec: number }[];
 };
 
 export type CommandKind = "restart" | "update" | "remove";

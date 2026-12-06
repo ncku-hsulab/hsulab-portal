@@ -17,7 +17,15 @@ import { getMetrics } from "../api/client";
 import { LIVE_SLOTS, LIVE_STEP_SECONDS, useLiveSamples, type LiveStatus } from "../api/live";
 import type { MachineDetail, MetricsSample } from "../api/types";
 import { coresText, memoryKind, speedText, usageDisks, withVendor } from "../lib/hardware";
-import { ChartTile, GpuRows, NetworkTile, rangeStats, type GpuReading } from "./usage-groups";
+import {
+  ChartTile,
+  GpuRows,
+  NetworkTile,
+  rangeStats,
+  type Detail,
+  type GpuReading,
+  type InterfaceRow,
+} from "./usage-groups";
 import { useConnect } from "../lib/query";
 
 /**
@@ -66,6 +74,48 @@ export function toSlots(
   const last = samples.length ? read(samples[samples.length - 1]!) : null;
   return { values, now: last ?? null };
 }
+
+/** Where an interface is in a sample: its rate; 0 when the sample lists others (idle ones are left
+ * out); unknown when the daemon sends no list (before protocol v0.4.1). */
+export function interfaceRate(
+  sample: MetricsSample,
+  name: string,
+  direction: "rxBytesPerSec" | "txBytesPerSec",
+): number | null {
+  if (!sample.interfaces) return null;
+  return sample.interfaces.find((entry) => entry.name === name)?.[direction] ?? 0;
+}
+
+/**
+ * The interfaces to list under 網路: every one that moved bytes in the range, the inventory's
+ * (hardware) ones first in its order so rows do not jump, then the rest by traffic. None when
+ * fewer than two: one interface is the totals again.
+ */
+export function interfaceNames(
+  samples: readonly MetricsSample[],
+  hardware: readonly string[],
+  limit = 8,
+): string[] {
+  const traffic = new Map<string, number>();
+  for (const sample of samples)
+    for (const entry of sample.interfaces ?? [])
+      traffic.set(
+        entry.name,
+        (traffic.get(entry.name) ?? 0) + entry.rxBytesPerSec + entry.txBytesPerSec,
+      );
+  const rank = (name: string) => {
+    const index = hardware.indexOf(name);
+    return index === -1 ? hardware.length : index;
+  };
+  const names = [...traffic.keys()].sort(
+    (a, b) =>
+      rank(a) - rank(b) || traffic.get(b)! - traffic.get(a)! || (a < b ? -1 : a > b ? 1 : 0),
+  );
+  return names.length < 2 ? [] : names.slice(0, limit);
+}
+
+/** A load average for the L4 line: two decimals. */
+const loadText = (value: number | null) => (value === null ? "—" : value.toFixed(2));
 
 const clock = (at: number) =>
   new Date(at).toLocaleTimeString("zh-TW", {
@@ -218,6 +268,40 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
   const memorySeries = series((sample) =>
     memoryTotal ? sample.memoryUsedBytes / memoryTotal : null,
   );
+  // L4 under CPU and 記憶體: load average; file cache and swap. Each only when the daemon sends
+  // it (protocol v0.4.1); a machine without swap (total 0) says nothing about swap.
+  const loads = [
+    series((sample) => sample.load1),
+    series((sample) => sample.load5),
+    series((sample) => sample.load15),
+  ];
+  const cache = series((sample) => sample.memoryCacheBytes);
+  const swapUsed = series((sample) => sample.swapUsedBytes);
+  const swapTotal = series((sample) => sample.swapTotalBytes || null);
+  const known = (line: Series) => line.now !== null || line.values.some((value) => value !== null);
+  const at = (line: Series, slot: number | null) =>
+    slot === null ? line.now : (line.values[slot] ?? null);
+  const cpuDetails = (slot: number | null): Detail[] =>
+    known(loads[0]!)
+      ? [
+          {
+            label: "負載",
+            spoken: "1、5、15 分鐘平均負載",
+            values: loads.map((line) => loadText(at(line, slot))),
+            join: ", ",
+          },
+        ]
+      : [];
+  const memoryDetails = (slot: number | null): Detail[] => {
+    const out: Detail[] = [];
+    if (known(cache)) out.push({ label: "快取", values: [bytesText(at(cache, slot))] });
+    if (known(swapTotal)) {
+      const total = at(swapTotal, slot) ?? swapTotal.now;
+      out.push({ label: "Swap", values: [bytesText(at(swapUsed, slot)), bytesText(total)] });
+    }
+    return out;
+  };
+  const hasDetails = known(loads[0]!) || known(cache) || known(swapTotal);
   const gpuReadings: GpuReading[] = gpus.map((gpu, index) => {
     const utilization = series((sample) => {
       const value = sample.gpus?.[index]?.utilizationPercent;
@@ -225,9 +309,14 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
     });
     const memory = series((sample) => sample.gpus?.[index]?.memoryUsedBytes);
     const unknown = utilization.values.every((value) => value === null);
+    const current = latest?.gpus?.[index];
     return {
       utilization,
       memoryUsed: memory.now,
+      temperature: current?.temperatureCelsius ?? null,
+      power: current?.powerWatts ?? null,
+      powerLimit: current?.powerLimitWatts ?? null,
+      clock: current?.smClockMhz ?? null,
       trend:
         unknown && gpu.memoryBytes
           ? memory.values.map((used) => (used === null ? null : used / gpu.memoryBytes!))
@@ -236,9 +325,25 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
   });
   const receive = series((sample) => sample.networkRxBytesPerSec);
   const transmit = series((sample) => sample.networkTxBytesPerSec);
-  const links = (machine.inventory?.interfaces ?? [])
-    .filter((link) => link.speedMbps)
-    .map((link) => `${link.name} ${speedText(link.speedMbps)}`);
+  const hardware = machine.inventory?.interfaces ?? [];
+  const interfaces: InterfaceRow[] = interfaceNames(
+    samples,
+    hardware.map((link) => link.name),
+  ).map((name) => {
+    const speed = hardware.find((link) => link.name === name)?.speedMbps;
+    return {
+      name,
+      speed: speed ? speedText(speed) : undefined,
+      receive: series((sample) => interfaceRate(sample, name, "rxBytesPerSec")),
+      transmit: series((sample) => interfaceRate(sample, name, "txBytesPerSec")),
+    };
+  });
+  // Link speeds sit in the footer unless the per-interface rows already show them.
+  const links = interfaces.length
+    ? []
+    : hardware
+        .filter((link) => link.speedMbps)
+        .map((link) => `${link.name} ${speedText(link.speedMbps)}`);
 
   return (
     <section aria-labelledby="usage-title" className="mb-6">
@@ -298,6 +403,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
                 frame={frame}
                 value={percentWhole}
                 secondary={() => rangeStats(cpuSeries, percentWhole)}
+                details={hasDetails ? cpuDetails : undefined}
                 axis="wide"
               />
               <ChartTile
@@ -313,6 +419,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
                     ? `/ ${bytesText(memoryTotal)}${ratio !== null ? ` · ${percentWhole(ratio)}` : ""}`
                     : undefined
                 }
+                details={hasDetails ? memoryDetails : undefined}
                 axis="always"
               />
             </li>
@@ -331,6 +438,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
                   frame={frame}
                   rate={rateText}
                   ceiling={chartCeiling([...receive.values, ...transmit.values])}
+                  interfaces={interfaces}
                 />
               </li>
             </Section>
