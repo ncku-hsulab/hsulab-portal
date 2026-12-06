@@ -32,6 +32,7 @@ import type { CommandKind } from "../api/types";
 import { hasUpdate, isDnsLabel } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { RemoveMachine } from "../deletion/remove-machine";
+import { Columns } from "../lib/ui";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { DocLink } from "@/features/docs/doc-link";
 
@@ -78,95 +79,97 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
   return (
     <>
       <MachineHeader title="設定" />
-      <Section
-        caption="hsulabd"
-        info="自動更新在沒有連線 10 分鐘後安裝，最晚 24 小時；每次都驗證發行簽章。重新啟動時連線會中斷幾秒。"
-      >
-        <ValueRow
-          icon={Cpu}
-          label="版本"
-          value={update ? `有新版 ${machine.latestVersion}` : (machine.daemonVersion ?? "未知")}
-          tone={update ? "warn" : "default"}
-        />
-        {pending && (
+      <Columns>
+        <Section
+          caption="hsulabd"
+          info="自動更新在沒有連線 10 分鐘後安裝，最晚 24 小時；每次都驗證發行簽章。重新啟動時連線會中斷幾秒。"
+        >
           <ValueRow
-            icon={Loader}
-            label={commandWords[pending.kind]}
-            value={machine.online ? "執行中" : "上線後執行"}
-            trailing={
-              role.manage ? (
-                <RowButton
-                  onClick={() =>
-                    void cancelCommand(machine.id, pending.id).then(
-                      () => void refresh(),
-                      (failure: unknown) => toast.error(errorMessage(failure, "暫時無法取消。")),
-                    )
-                  }
-                >
-                  取消
-                </RowButton>
+            icon={Cpu}
+            label="版本"
+            value={update ? `有新版 ${machine.latestVersion}` : (machine.daemonVersion ?? "未知")}
+            tone={update ? "warn" : "default"}
+          />
+          {pending && (
+            <ValueRow
+              icon={Loader}
+              label={commandWords[pending.kind]}
+              value={machine.online ? "執行中" : "上線後執行"}
+              trailing={
+                role.manage ? (
+                  <RowButton
+                    onClick={() =>
+                      void cancelCommand(machine.id, pending.id).then(
+                        () => void refresh(),
+                        (failure: unknown) => toast.error(errorMessage(failure, "暫時無法取消。")),
+                      )
+                    }
+                  >
+                    取消
+                  </RowButton>
+                ) : undefined
+              }
+            />
+          )}
+          {update && role.manage && (
+            <ActionRow
+              icon={Download}
+              label="更新 hsulabd"
+              disabled={busy || Boolean(pending)}
+              onClick={() => setConfirm("update")}
+            />
+          )}
+          {role.manage && (
+            <ToggleRow
+              icon={RefreshCcw}
+              label="自動更新"
+              checked={machine.autoUpdate ?? true}
+              busy={busy}
+              onChange={(value) => {
+                setBusy(true);
+                setAutoUpdate(machine.id, value)
+                  .then(
+                    () => void refresh(),
+                    (failure: unknown) => toast.error(errorMessage(failure, "暫時無法變更。")),
+                  )
+                  .finally(() => setBusy(false));
+              }}
+            />
+          )}
+          {role.manage && (
+            <ActionRow
+              icon={RotateCw}
+              label="重新啟動 hsulabd"
+              disabled={busy || Boolean(pending)}
+              onClick={() => setConfirm("restart")}
+            />
+          )}
+        </Section>
+
+        <Section caption="連線">
+          <ValueRow
+            icon={Radio}
+            label={machine.online ? "已連線" : "離線"}
+            detail={
+              machine.online
+                ? machine.connectedAt && `${formatShortDate(machine.connectedAt)} 連上`
+                : machine.lastOnlineAt && `最後上線 ${formatShortDate(machine.lastOnlineAt)}`
+            }
+            value={machine.online ? transportText(machine.transport) : undefined}
+            info={
+              machine.online && machine.transport ? (
+                <>
+                  機器經 HsuLab Connect 中繼並全程加密，優先用 QUIC（UDP
+                  443），換網路也不斷線。所在網路擋 UDP 時改用 TCP
+                  443，功能相同、可能稍慢，並會定期再試 QUIC。{" "}
+                  <DocLink topic="connect-paths" section="transports" variant="info" />
+                </>
               ) : undefined
             }
+            tone={machine.online ? "good" : "muted"}
           />
-        )}
-        {update && role.manage && (
-          <ActionRow
-            icon={Download}
-            label="更新 hsulabd"
-            disabled={busy || Boolean(pending)}
-            onClick={() => setConfirm("update")}
-          />
-        )}
-        {role.manage && (
-          <ToggleRow
-            icon={RefreshCcw}
-            label="自動更新"
-            checked={machine.autoUpdate ?? true}
-            busy={busy}
-            onChange={(value) => {
-              setBusy(true);
-              setAutoUpdate(machine.id, value)
-                .then(
-                  () => void refresh(),
-                  (failure: unknown) => toast.error(errorMessage(failure, "暫時無法變更。")),
-                )
-                .finally(() => setBusy(false));
-            }}
-          />
-        )}
-        {role.manage && (
-          <ActionRow
-            icon={RotateCw}
-            label="重新啟動 hsulabd"
-            disabled={busy || Boolean(pending)}
-            onClick={() => setConfirm("restart")}
-          />
-        )}
-      </Section>
-
-      <Section caption="連線">
-        <ValueRow
-          icon={Radio}
-          label={machine.online ? "已連線" : "離線"}
-          detail={
-            machine.online
-              ? machine.connectedAt && `${formatShortDate(machine.connectedAt)} 連上`
-              : machine.lastOnlineAt && `最後上線 ${formatShortDate(machine.lastOnlineAt)}`
-          }
-          value={machine.online ? transportText(machine.transport) : undefined}
-          info={
-            machine.online && machine.transport ? (
-              <>
-                機器經 HsuLab Connect 中繼並全程加密，優先用 QUIC（UDP
-                443），換網路也不斷線。所在網路擋 UDP 時改用 TCP
-                443，功能相同、可能稍慢，並會定期再試 QUIC。{" "}
-                <DocLink topic="connect-paths" section="transports" variant="info" />
-              </>
-            ) : undefined
-          }
-          tone={machine.online ? "good" : "muted"}
-        />
-      </Section>
+        </Section>
+      </Columns>
 
       <Section
         caption="一般"

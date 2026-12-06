@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Section, ValueRow } from "@/components/list";
 import { Button } from "@/components/ui/button";
-import { bytesText } from "@/features/operations/status/model";
 import { EmptyState, Notice } from "@/components/page-layout";
 import { listMachines } from "../api/client";
 import { useConnect } from "../lib/query";
@@ -10,6 +9,7 @@ import type { MachineProps } from "./machine-screen";
 import { needsPin, PortalKeyPinBanner } from "./portal-key-pin";
 import { effectivePolicy, reductionLabel } from "./reductions";
 import { AddressRow } from "./addresses";
+import { Columns } from "../lib/ui";
 import { UsagePanel } from "./usage";
 
 /**
@@ -42,8 +42,6 @@ export function OverviewPage({ machine, role, viewer }: MachineProps) {
       </>
     );
 
-  const inventory = machine.inventory;
-  const gpus = inventory?.gpus ?? [];
   const reductions = role.manage ? effectivePolicy(machine).reductions : [];
   const system = [machine.os, machine.arch].filter(Boolean).join(" · ");
 
@@ -65,33 +63,23 @@ export function OverviewPage({ machine, role, viewer }: MachineProps) {
       <UsagePanel machine={machine} />
       {/* Owners, signers and administrators see the details (rev. 4); grantees see usage. */}
       {role.manage && (
-        <Section caption="資訊">
-          {inventory?.cpu?.model && (
-            <ValueRow
-              label="處理器"
-              value={`${inventory.cpu.model}${inventory.cpu.cores ? ` · ${inventory.cpu.cores} 核` : ""}`}
-            />
+        <Columns>
+          {(machine.addresses.length > 0 || machine.hostname) && (
+            <Section caption="主機">
+              {machine.hostname && <ValueRow label="主機名稱" value={machine.hostname} mono />}
+              {machine.addresses.length > 0 && <AddressRow addresses={machine.addresses} />}
+            </Section>
           )}
-          {inventory?.memoryBytes ? (
-            <ValueRow label="記憶體" value={bytesText(inventory.memoryBytes)} />
-          ) : null}
-          {gpus.length > 0 && <ValueRow label="GPU" value={gpuSummary(gpus)} />}
-          {machine.addresses.length > 0 && <AddressRow addresses={machine.addresses} />}
-          {machine.hostname && <ValueRow label="主機名稱" value={machine.hostname} mono />}
-          {system && <ValueRow label="系統" value={system} />}
-          {machine.daemonVersion && <ValueRow label="hsulabd" value={machine.daemonVersion} mono />}
-        </Section>
+          {(system || machine.daemonVersion) && (
+            <Section caption="軟體">
+              {system && <ValueRow label="系統" value={system} />}
+              {machine.daemonVersion && (
+                <ValueRow label="hsulabd" value={machine.daemonVersion} mono />
+              )}
+            </Section>
+          )}
+        </Columns>
       )}
     </>
   );
-}
-
-/** 「2 × RTX 4090 24 GiB」, or each name when they differ. */
-export function gpuSummary(gpus: { name?: string | null; memoryBytes?: number | null }[]) {
-  const label = (gpu: (typeof gpus)[number]) =>
-    `${gpu.name ?? "GPU"}${gpu.memoryBytes ? ` ${bytesText(gpu.memoryBytes)}` : ""}`;
-  const labels = gpus.map(label);
-  return new Set(labels).size === 1 && labels.length > 1
-    ? `${labels.length} × ${labels[0]}`
-    : labels.join("、");
 }

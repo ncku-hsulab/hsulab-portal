@@ -107,3 +107,11 @@ export function Words({ words, label }: { words: string[]; label: string }) {
     </ol>
   );
 }
+
+/**
+ * Two related groups side by side on wide screens (2026-12-06: a machine's pages use the width
+ * instead of one long column); one after the other on phones and tablets.
+ */
+export function Columns({ children }: { children: ReactNode }) {
+  return <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">{children}</div>;
+}
