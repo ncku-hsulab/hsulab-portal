@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { classifyAddress, sortAddresses } from "../src/features/connect/machines/addresses";
+import { sshPeople } from "../src/features/connect/machines/ssh-people";
+import type { MachineDetail } from "../src/features/connect/api/types";
 
 describe("machine addresses", () => {
   test("names the network when the address shows it", () => {
@@ -25,5 +27,52 @@ describe("machine addresses", () => {
       "10.70.20.5",
     ]).map((item) => item.address);
     expect(sorted).toEqual(["10.70.20.5", "140.116.0.5", "fdec::5", "2001:db8::1", "fe80::1"]);
+  });
+});
+
+describe("SSH login accounts", () => {
+  const owner = "00000000-0000-4000-8000-000000000001";
+  const friend = "00000000-0000-4000-8000-000000000002";
+  const gone = "00000000-0000-4000-8000-000000000003";
+  const grant = (id: string, extra: Partial<MachineDetail["grants"][number]>) =>
+    ({
+      id: `g-${id}`,
+      grantee: { type: "user", id, chainRootKeyId: "sha256:f" },
+      permissions: ["SSH"],
+      sshAccounts: [],
+      expiresAt: null,
+      revokedAt: null,
+      granteeUsername: id === friend ? "xiaoming" : "",
+      ...extra,
+    }) as MachineDetail["grants"][number];
+  const machine = {
+    ownerUserId: owner,
+    ownerUsername: "hsu",
+    policy: {
+      signers: [{ userId: owner, name: "許老師", username: "", chainRootKeyId: "sha256:o" }],
+    },
+    grants: [
+      grant(friend, { sshAccounts: ["xiaoming"] }),
+      grant(gone, { revokedAt: "2026-12-01T00:00:00Z" }),
+    ],
+  } as unknown as MachineDetail;
+  const map = (id: string, accounts: string[]) => ({
+    grantee: { type: "user" as const, id },
+    accounts,
+  });
+
+  test("lists the owner first, unset when the map has nothing, ended grants left out", () => {
+    const people = sshPeople(machine, { accountMap: [] });
+    expect(people.map((person) => [person.userId, person.username, person.accounts])).toEqual([
+      [owner, "hsu", []],
+      [friend, "xiaoming", []],
+    ]);
+  });
+
+  test("a grantee gets only the accounts both the map and the grant name", () => {
+    const people = sshPeople(machine, {
+      accountMap: [map(owner, ["hsu"]), map(friend, ["xiaoming", "root"])],
+    });
+    expect(people.map((person) => person.accounts)).toEqual([["hsu"], ["xiaoming"]]);
   });
 });

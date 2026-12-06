@@ -30,6 +30,8 @@ export type Machine = {
   redirectedFrom?: string;
   /** Full views only (absent on the request-only lab listing, D3): the owner's display name. */
   ownerName?: string;
+  /** Full views only: the owner's Portal username (the same-name local account); "" when unknown. */
+  ownerUsername?: string;
   /** Full views only: the caller's chain is a pinned signer of the current policy. */
   canSign?: boolean;
   /** GAP (D3): a lab machine listed to every member, shown with name and 請求存取 only. */
@@ -62,6 +64,8 @@ export type Grant = {
   createdAt: string;
   /** The person's display name, or the role's name. */
   granteeName?: string;
+  /** The person's Portal username (the same-name local account); "" for roles or when unknown. */
+  granteeUsername?: string;
   /** Label of the bound device (「MacBook Air」); null for grants without a device. */
   deviceLabel: string | null;
 };
@@ -90,7 +94,13 @@ export type Inventory = {
   disks?: { mount: string; totalBytes?: number }[];
 };
 
-export type Signer = { userId: string; name: string; chainRootKeyId: string };
+export type Signer = {
+  userId: string;
+  name: string;
+  /** Portal username (the same-name local account); "" when unknown. */
+  username: string;
+  chainRootKeyId: string;
+};
 
 /** `MachinePolicySummary`: the current signed policy, decoded by Connect. */
 export type PolicySettings = {
@@ -344,7 +354,7 @@ export type PolicyVersion = {
   signedAt: string;
   signerName: string | null;
   signerDevice: string | null;
-  /** `local_reset`: signed by the machine key (`sudo hsulab machine reset-lock`), 「本機重設」. */
+  /** `local_reset`: signed by the machine key (`hsulab machine reset-lock`), 「本機重設」. */
   source: "signed" | "local_reset";
   summary: string | null;
   headHash: string;

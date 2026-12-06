@@ -1,11 +1,11 @@
 import { BadgeCheck, Clock, SquareTerminal, UserRound } from "lucide-react";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { Section, RowButton, ToggleRow, ValueRow } from "@/components/list";
+import { Section, ToggleRow, ValueRow } from "@/components/list";
 import { left, sshAddress } from "../lib/format";
 import { Terminal } from "../lib/ui";
-import { MachineHeader, personName, type MachineProps } from "./machine-screen";
+import { MachineHeader, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
-import { effectivePolicy, granteeAccount, useReductions } from "./reductions";
+import { effectivePolicy, useReductions } from "./reductions";
+import { SshAccounts } from "./ssh-accounts";
 import { DocLink } from "@/features/docs/doc-link";
 
 /** SSH (proposal §2.5): how to connect, and (owner) how logins work. */
@@ -119,43 +119,13 @@ export function SshPage({ machine, role }: MachineProps) {
             )}
           </Section>
           {effective.portalCert && (
-            <Section caption="帳號對應" info="沒有對應的人，用和入口帳號同名的本機帳號。">
-              {effective.accountMap.length === 0 ? (
-                <ValueRow label="同名帳號" disabled />
-              ) : (
-                effective.accountMap.flatMap((entry) =>
-                  entry.accounts.map((account) => {
-                    const target = granteeAccount(entry.grantee.id, account);
-                    const who = personName(machine, entry.grantee);
-                    return (
-                      <ValueRow
-                        key={`${entry.grantee.type}-${entry.grantee.id}-${account}`}
-                        leading={<InitialAvatar name={who} className="size-8 text-[13px]" />}
-                        label={who}
-                        value={`→ ${account}`}
-                        tone={account === "root" ? "warn" : "default"}
-                        trailing={
-                          <RowButton
-                            destructive
-                            busy={reducer.busy("remove_grantee_account", target)}
-                            label={`移除 ${who} 的 ${account} 對應`}
-                            onClick={() =>
-                              void reducer.reduce(
-                                "remove_grantee_account",
-                                `${who} 不能再用 ${account} 登入`,
-                                target,
-                              )
-                            }
-                          >
-                            移除
-                          </RowButton>
-                        }
-                      />
-                    );
-                  }),
-                )
-              )}
-            </Section>
+            <SshAccounts
+              machine={machine}
+              role={role}
+              effective={effective}
+              signer={signer}
+              reducer={reducer}
+            />
           )}
         </>
       )}

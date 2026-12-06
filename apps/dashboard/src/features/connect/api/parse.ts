@@ -86,6 +86,7 @@ const signer = (value: unknown): Signer => {
   return {
     userId: str(data.userId),
     name: str(data.name),
+    username: optional(data.username, str) ?? "",
     chainRootKeyId: str(data.chainRootKeyId),
   };
 };
@@ -110,6 +111,7 @@ export function parseMachine(value: unknown): Machine {
     permissions: list(data.permissions, permission),
     redirectedFrom: optional(data.redirectedFrom, str),
     ownerName: optional(data.ownerName, str),
+    ownerUsername: optional(data.ownerUsername, str),
     canSign: optional(data.canSign, bool),
     discoverable: optional(data.discoverable, bool),
     latestVersion: optional(data.latestVersion, str),
@@ -133,6 +135,7 @@ export function parseGrant(value: unknown): Grant {
     revokedAt: nullable(data.revokedAt, str),
     createdAt: str(data.createdAt),
     granteeName: optional(data.granteeName, str),
+    granteeUsername: optional(data.granteeUsername, str),
     deviceLabel: nullable(data.deviceLabel, str),
   };
 }

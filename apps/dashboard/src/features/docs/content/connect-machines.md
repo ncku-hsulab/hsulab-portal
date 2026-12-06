@@ -54,6 +54,17 @@ keywords: [hsulabd, machine add, enroll, 代碼, 指紋, SSH, 分享, 存取請�
 - **分享**：在機器頁面分享給其他人或角色，選可以做什麼（查看、轉送、SSH）、本機帳號與期限。管理員預設沒有通道或 SSH 權限。
 - **存取請求**：其他人可以請求使用你的機器（1 小時到永久，預設 4 小時）。你在 **HsuLab Connect › 存取請求** 或用 `hsulab machine requests approve` 簽署核准；請求 24 小時後失效。結束授權會中斷已開的連線。
 
+### 登入帳號 {#ssh-accounts}
+
+用 HsuLab 帳號登入（`hsulab ssh`）時，每個人以機器頁面 **SSH › 登入帳號** 列出的本機帳號進入。擁有者與簽署者在那裡為每個人選帳號：
+
+- 預設建議與 HsuLab 帳號同名的本機帳號；也可以選 HsuLab 建立的帳號，或輸入其他帳號。
+- 新增或更換帳號會放寬存取，要用 Passkey 簽署；移除立即生效，並中斷進行中的連線。
+- 標示「未設定」的人不能用 HsuLab 帳號登入，但自己的金鑰和密碼照常可用。
+- root 可以完全控制機器，只在必要時使用。
+
+機器必須已有這個帳號（共用伺服器模式除外：hsulabd 會在本人確認後建立）。頁面只知道 HsuLab 建立的帳號，其他本機帳號請自己確認存在。
+
 ### 不要加 sudo {#no-sudo}
 
 直接執行 `hsulab machine add`、`hsulab machine reset-lock`，前面不要加 `sudo`。需要 root 的步驟（安裝 hsulabd、用機器金鑰簽署）會自己透過 sudo 要求密碼，其餘步驟用你的帳號執行，登入與裝置金鑰才找得到。
