@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { currentEntryState, replaceUrl } from "@ncku-hsulab/ui/navigation/history";
 import { LOCATION_CHANGED } from "@/app/routes";
 
 /**
@@ -32,8 +33,14 @@ export function writeListQuery<T extends ListQuery>(search: string, state: T, de
 /**
  * `[state, update]`: `update({ q: "gpu" })` replaces the history entry (typing does not stack
  * up back presses). `defaults` must be stable (module-level).
+ *
+ * A filter changes the address in place, unseen by navigation. A parameter that picks the page
+ * shown (a section's tab, `?tab=log`) passes `{ page: true }`: it goes through the navigation
+ * module (`replaceUrl`), so the section's stage shows the new page as a navigation (DESIGN.md §7).
  */
-export function useListQuery<T extends ListQuery>(defaults: T): [T, (patch: Partial<T>) => void] {
+export function useListQuery<T extends ListQuery>(
+  defaults: T,
+): [T, (patch: Partial<T>, options?: { page?: boolean }) => void] {
   const [state, setState] = useState(() => readListQuery(window.location.search, defaults));
   useEffect(() => {
     const sync = () => setState(readListQuery(window.location.search, defaults));
@@ -44,10 +51,12 @@ export function useListQuery<T extends ListQuery>(defaults: T): [T, (patch: Part
       window.removeEventListener(LOCATION_CHANGED, sync);
     };
   }, [defaults]);
-  const update = (patch: Partial<T>) => {
+  const update = (patch: Partial<T>, options: { page?: boolean } = {}) => {
     const next = { ...state, ...patch };
-    const query = writeListQuery(window.location.search, next, defaults);
-    window.history.replaceState(window.history.state, "", window.location.pathname + query);
+    const url = window.location.pathname + writeListQuery(window.location.search, next, defaults);
+    // A section's sub-page keeps its entry's own state (`inSection`: ‹ pops to the list).
+    if (options.page) replaceUrl(url, currentEntryState() ?? undefined);
+    else window.history.replaceState(window.history.state, "", url);
     setState(next);
   };
   return [state, update];

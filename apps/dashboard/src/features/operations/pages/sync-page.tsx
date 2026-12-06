@@ -64,8 +64,10 @@ export function SyncPage() {
 
   const overview = resource.status === "ready" ? resource.value : null;
   const pending = people.status === "ready" ? needingAction(people.value.people) : 0;
-  // A tab's own filters do not follow it to another tab.
-  const switchTab = (next: SyncTab) => setQuery({ ...syncQueryDefaults, tab: next });
+  // A tab's own filters do not follow it to another tab. The tab is the page shown: announced
+  // as a navigation, so the section's sub-page rises (or slides in on phones).
+  const switchTab = (next: SyncTab) =>
+    setQuery({ ...syncQueryDefaults, tab: next }, { page: true });
   return (
     <>
       <SectionLayout
