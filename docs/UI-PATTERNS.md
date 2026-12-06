@@ -108,11 +108,23 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
   - `RowButton`: a text button at a row's end (「登出」). `Row` is the shared base; prefer the named variants.
 - `inset`: a `Section` inside a sheet or dialog is always rounded, never edge to edge.
 - `DrillList` (`components/drill-list.tsx`): rows that each open a nested page.
+- `ColumnsRow` / `ColumnsHeader`: on wide pages, a log whose entries share fields (a machine's 活動) reads as columns from `md` up, with the header in the sticky bar; phones keep the two-line row from `label`/`detail`/`value`.
 - `DataState` shows a loading section of placeholder rows, or the error with 再試一次. `EmptyState`: one line, `info`, at most one action.
 
 ### ⓘ
 
 Only through `info` props: `PageHeader`, `TabIntro`, `Section`, every row, `FieldRow`, `EditSheet`, `EmptyState`. The ⓘ is sized from its label's font (at least 14 px), sits max(4 px, 0.2em) after the last character (4 px by body text, 6 px by a large title) and is centred on the label's line; its tap target is 44 px. `test/info-tip-usage.test.ts` fails when a feature file imports `InfoTip`.
+
+### Page width (2026-12-06)
+
+Every route takes one width from `src/app/page-width.ts` (`routeWidth`), applied by the shell's `ViewTransition`; pages never set their own `max-w-*`.
+
+- **narrow** (`max-w-3xl`): settings, lists of rows, forms, 公告, 應用, hsulab-cli, 帳號安全, most of 管理主控台.
+- **wide** (no cap): pages whose content benefits from width: 服務狀態, 收件匣, 稽核, 說明, the admin overview, and a Connect machine (usage charts, 活動 columns). Connect's list and add flow stay narrow.
+
+### Floating surfaces (2026-12-06)
+
+Dialog, AlertDialog, Popover, DropdownMenu, Select and Sheet share `components/ui/surface.ts`: no border, soft radius, layered shadow, the same tinted backdrop, the same item padding, and motion that drops to a fade under reduced motion. Dialog titles are 17 px, descriptions 15 px, buttons pill-shaped at the end of the footer (stacked full-width on phones). Every overlay returns focus to what opened it, also when it was opened from a menu item (`useReturnFocus`, `rememberMenuTrigger`). `EditSheet` is a bottom sheet on phones and a centred sheet (`side="center"`) from 640 px. Pages do not restyle overlays.
 
 ## 4. Sections with sub-pages: drill-in, tabs, split view
 
@@ -129,7 +141,9 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
 - `phoneRoot` says what the section's own URL shows on phones:
   - `"list"`: the list only;
   - `"content"`: the root page is itself the list, as with 帳號安全;
-  - `"list+content"`: the list, then the root page, as with a machine's overview.
+  - `"list+content"`: the list, then the root page;
+  - `"content+list"`: the root page, then the list under `listCaption`, as with a machine's 概覽 (usage and facts first, then 管理) (2026-12-06).
+- A split view's list may say each sub-page's state: `summary` (one short line, e.g. 已公開 2 個, 1 個請求待核准) and `tone` per page. The root page then does not repeat those rows.
 - Desktop tab switches do not slide. Only depth changes slide.
 
 ### 4a. Panes: a tool that reads one item beside its list (2026-12-06)
