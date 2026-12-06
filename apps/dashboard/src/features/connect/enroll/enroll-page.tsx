@@ -322,7 +322,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         eyebrow={eyebrow}
         hero={hero()}
         title="輸入機器上的代碼"
-        lead="在要加入的機器上執行 sudo hsulab machine add，終端機會顯示 8 個字的代碼。"
+        lead="在要加入的機器上執行 hsulab machine add，終端機會顯示 8 個字的代碼。"
         action={{
           label: "繼續",
           disabled: typed.length !== CODE_LENGTH,
@@ -466,7 +466,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         }
         lead={
           notFound
-            ? "代碼可能打錯或已過期。請在機器上重新執行 sudo hsulab machine add。"
+            ? "代碼可能打錯或已過期。請在機器上重新執行 hsulab machine add。"
             : state === "no-admin-signers"
               ? "管理員還沒開啟簽署。可以先加入成個人機器。"
               : labOnly

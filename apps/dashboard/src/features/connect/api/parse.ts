@@ -86,6 +86,7 @@ const signer = (value: unknown): Signer => {
   return {
     userId: str(data.userId),
     name: str(data.name),
+    username: optional(data.username, str) ?? "",
     chainRootKeyId: str(data.chainRootKeyId),
   };
 };
@@ -110,6 +111,7 @@ export function parseMachine(value: unknown): Machine {
     permissions: list(data.permissions, permission),
     redirectedFrom: optional(data.redirectedFrom, str),
     ownerName: optional(data.ownerName, str),
+    ownerUsername: optional(data.ownerUsername, str),
     canSign: optional(data.canSign, bool),
     discoverable: optional(data.discoverable, bool),
     latestVersion: optional(data.latestVersion, str),
@@ -133,6 +135,7 @@ export function parseGrant(value: unknown): Grant {
     revokedAt: nullable(data.revokedAt, str),
     createdAt: str(data.createdAt),
     granteeName: optional(data.granteeName, str),
+    granteeUsername: optional(data.granteeUsername, str),
     deviceLabel: nullable(data.deviceLabel, str),
   };
 }
@@ -155,22 +158,48 @@ const service = (value: unknown): ServiceView => {
 
 const inventory = (value: unknown): Inventory => {
   const data = obj(value);
-  const cpu = optional(data.cpu, obj);
+  const group = <T>(raw: unknown, read: (item: Record<string, unknown>) => T) =>
+    raw === undefined || raw === null ? undefined : read(obj(raw));
+  const s = (raw: unknown) => optional(raw, str);
+  const n = (raw: unknown) => optional(raw, num);
+  const rows = <T>(raw: unknown, read: (item: Record<string, unknown>) => T) =>
+    optional(raw, (items) => list(items, (item) => read(obj(item)))) ?? [];
+  const oneOf = <T extends string>(raw: unknown, allowed: readonly T[]) => {
+    const value = s(raw);
+    return allowed.includes(value as T) ? (value as T) : undefined;
+  };
   return {
-    cpu: cpu && { model: optional(cpu.model, str), cores: optional(cpu.cores, num) },
-    memoryBytes: optional(data.memoryBytes, num),
-    gpus: optional(data.gpus, (gpus) =>
-      list(gpus, (gpu) => {
-        const item = obj(gpu);
-        return { name: optional(item.name, str), memoryBytes: optional(item.memoryBytes, num) };
-      }),
-    ),
-    disks: optional(data.disks, (disks) =>
-      list(disks, (disk) => {
-        const item = obj(disk);
-        return { mount: str(item.mount), totalBytes: optional(item.totalBytes, num) };
-      }),
-    ),
+    cpu: group(data.cpu, (cpu) => ({
+      vendor: s(cpu.vendor),
+      model: s(cpu.model),
+      cores: n(cpu.cores),
+      threads: n(cpu.threads),
+      baseHz: n(cpu.baseHz),
+      maxHz: n(cpu.maxHz),
+    })),
+    memory: group(data.memory, (memory) => ({
+      totalBytes: n(memory.totalBytes),
+      type: s(memory.type),
+      speedMTs: n(memory.speedMTs),
+    })),
+    system: group(data.system, (system) => ({ vendor: s(system.vendor), model: s(system.model) })),
+    gpus: rows(data.gpus, (gpu) => ({
+      vendor: s(gpu.vendor),
+      model: s(gpu.model),
+      memoryBytes: n(gpu.memoryBytes),
+      driverVersion: s(gpu.driverVersion),
+    })),
+    drives: rows(data.drives, (drive) => ({
+      model: s(drive.model),
+      sizeBytes: n(drive.sizeBytes),
+      kind: oneOf(drive.kind, ["nvme", "ssd", "hdd"] as const),
+    })),
+    interfaces: rows(data.interfaces, (item) => ({
+      name: str(item.name),
+      kind: oneOf(item.kind, ["ethernet", "wifi", "other"] as const),
+      speedMbps: n(item.speedMbps),
+    })),
+    disks: rows(data.disks, (disk) => ({ mount: str(disk.mount), totalBytes: n(disk.totalBytes) })),
   };
 };
 
@@ -228,6 +257,29 @@ export function parseMachineDetail(value: unknown): MachineDetail {
   return {
     ...parseMachine(data),
     inventory: optional(data.inventory, inventory) ?? null,
+    sshLogin: nullable(data.sshLogin, (raw) => {
+      const login = obj(raw);
+      return {
+        accounts: list(login.accounts, str),
+        sameNameDefault: optional(login.sameNameDefault, bool) ?? false,
+      };
+    }),
+    sshd: nullable(data.sshd, (raw) => {
+      const sshd = obj(raw);
+      return {
+        listening: bool(sshd.listening),
+        hostKeys: bool(sshd.hostKeys),
+        accounts: list(sshd.accounts, (item) => {
+          const account = obj(item);
+          return {
+            username: str(account.username),
+            exists: bool(account.exists),
+            system: optional(account.system, bool) ?? false,
+          };
+        }),
+        reportedAt: nullable(sshd.reportedAt, str),
+      };
+    }),
     addresses: list(data.addresses, str),
     services: list(data.services, service),
     grants: list(data.grants, parseGrant),

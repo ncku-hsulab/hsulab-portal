@@ -1,25 +1,17 @@
 import { useEffect, useState } from "react";
-import { sectionSurface } from "@/components/list";
+import { Section, sectionSurface } from "@/components/list";
 import { Segmented } from "@/components/segmented";
 import { cn } from "@/lib/utils";
-import { StatusText, type StatusTone } from "@/components/status-text";
+import type { StatusTone } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
-import {
-  Figure,
-  LineChart,
-  UsageBar,
-  useScrub,
-  type LineSeries,
-} from "@/features/operations/status/charts";
+import { UsageBar } from "@/features/operations/status/charts";
 import {
   bytesText,
   chartCeiling,
   mountLabel,
   percentWhole,
   rateText,
-  slotWindow,
   usageTone,
-  windowText,
 } from "@/features/operations/status/model";
 import { getMetrics } from "../api/client";
 import {
@@ -30,6 +22,8 @@ import {
   type LiveStatus,
 } from "../api/live";
 import type { MachineDetail, MetricsSample } from "../api/types";
+import { coresText, memoryKind, speedText, usageDisks, withVendor } from "../lib/hardware";
+import { ChartTile, GpuRows, NetworkTile, rangeStats, type GpuReading } from "./usage-groups";
 import { useConnect } from "../lib/query";
 
 /**
@@ -44,7 +38,8 @@ type Series = { values: (number | null)[]; now: number | null };
 const DAY_SLOTS = 288;
 const DAY_STEP = 300;
 
-/** Samples into evenly spaced slots ending now; empty slots stay null (the pen lifts). */
+/** Samples into evenly spaced slots ending now; empty slots stay null (the pen lifts), except a
+ * single one between two readings. */
 export function toSlots(
   samples: MetricsSample[],
   read: (sample: MetricsSample) => number | null | undefined,
@@ -66,6 +61,14 @@ export function toSlots(
   sums.forEach((slot, index) => {
     if (slot.count) values[index] = slot.total / slot.count;
   });
+  // One empty slot between two readings is timing jitter (two samples landed in the slot
+  // before it), not an outage: bridge it so the line does not break. Longer gaps stay empty.
+  for (let index = 1; index < slots - 1; index++) {
+    const before = values[index - 1];
+    const after = values[index + 1];
+    if (values[index] === null && before != null && after != null && sums[index + 1]!.count)
+      values[index] = (before + after) / 2;
+  }
   const last = samples.length ? read(samples[samples.length - 1]!) : null;
   return { values, now: last ?? null };
 }
@@ -185,18 +188,25 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
   const lastAt = samples.length ? Date.parse(samples[samples.length - 1]!.t) : null;
   const end = machine.online ? now : (lastAt ?? now);
   const startLabel = showLive ? "5 分鐘前" : "24 小時前";
-  const memoryTotal = machine.inventory?.memoryBytes ?? null;
+  const memoryTotal = machine.inventory?.memory?.totalBytes ?? null;
   const gpus = machine.inventory?.gpus ?? [];
   const latest = samples[samples.length - 1];
-  const hasNetwork = samples.some((sample) => sample.networkRxBytesPerSec !== undefined);
+  const disks = usageDisks(latest?.disks ?? [], machine.inventory?.disks ?? []);
+  // A machine always moves some bytes (hsulabd talks to the relay), so all zeros means the
+  // daemon does not measure it (before 2026-12-06): no chart rather than a flat false line.
+  const hasNetwork = samples.some(
+    (sample) => (sample.networkRxBytesPerSec ?? 0) > 0 || (sample.networkTxBytesPerSec ?? 0) > 0,
+  );
   const series = (read: (sample: MetricsSample) => number | null | undefined) =>
     toSlots(samples, read, slots, step, end);
   const line = showLive ? liveLine(live.status, now, lastAt) : null;
 
+  // Connecting and live need no words; only a stall or a failure is spelled out.
+  const quiet = live.status.kind === "live" || live.status.kind === "connecting";
   const status = showLive ? (
-    line && <LiveStatusLine line={line} onRetry={live.retry} />
+    line && !quiet && <LiveStatusLine line={line} onRetry={live.retry} />
   ) : !machine.online ? (
-    <span className="text-[13px] text-muted-foreground">
+    <span className="truncate text-[13px] text-muted-foreground">
       機器離線{lastAt !== null && ` · 最後資料 ${clock(lastAt).slice(0, 5)}`}
     </span>
   ) : day.status === "error" ? (
@@ -216,225 +226,190 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
         ? status
         : "機器上線後一分鐘內會有資料";
 
+  const frame = { end, step, startLabel };
+  const cpu = machine.inventory?.cpu;
+  const cpuSeries = series((sample) => sample.cpuPercent / 100);
+  const memorySeries = series((sample) =>
+    memoryTotal ? sample.memoryUsedBytes / memoryTotal : null,
+  );
+  const gpuReadings: GpuReading[] = gpus.map((gpu, index) => {
+    const utilization = series((sample) => {
+      const value = sample.gpus?.[index]?.utilizationPercent;
+      return value === undefined ? null : value / 100;
+    });
+    const memory = series((sample) => sample.gpus?.[index]?.memoryUsedBytes);
+    const unknown = utilization.values.every((value) => value === null);
+    return {
+      utilization,
+      memoryUsed: memory.now,
+      trend:
+        unknown && gpu.memoryBytes
+          ? memory.values.map((used) => (used === null ? null : used / gpu.memoryBytes!))
+          : utilization.values,
+    };
+  });
+  const receive = series((sample) => sample.networkRxBytesPerSec);
+  const transmit = series((sample) => sample.networkTxBytesPerSec);
+  const links = (machine.inventory?.interfaces ?? [])
+    .filter((link) => link.speedMbps)
+    .map((link) => `${link.name} ${speedText(link.speedMbps)}`);
+
   return (
     <section aria-labelledby="usage-title" className="mb-6">
-      <div className="mb-2 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 sm:px-4">
-        <h2
-          id="usage-title"
-          className="text-[13px] leading-[1.4] font-medium text-muted-foreground"
-        >
-          使用狀況
-        </h2>
+      {/* One row: the title and, when something is wrong, a muted line on the left; the range
+          on the right. A healthy live stream says nothing but the dot in 即時 (2026-12-07). */}
+      <div className="mb-1 flex min-h-8 items-center justify-between gap-3 px-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 id="usage-title" className="shrink-0 text-[15px] leading-[1.35] font-semibold">
+            使用狀況
+          </h2>
+          <span className="flex min-w-0 items-center" aria-live="polite">
+            {!emptyStatus && status}
+          </span>
+        </div>
         {machine.online && (
           <Segmented
             label="時間範圍"
+            size="sm"
             value={range}
             onChange={setRange}
             options={[
-              { value: "live", label: "即時" },
+              {
+                value: "live",
+                label: (
+                  <>
+                    {showLive && live.status.kind === "live" && <LiveDot />}
+                    即時
+                    {showLive && live.status.kind === "live" && (
+                      <span className="sr-only">，更新中</span>
+                    )}
+                  </>
+                ),
+              },
               { value: "24h", label: "24 小時" },
             ]}
           />
         )}
-        <span className="min-w-0 basis-full sm:basis-auto sm:flex-1" aria-live="polite">
-          {!emptyStatus && status}
-        </span>
       </div>
-      <div className={cn(sectionSurface, "px-4 py-5 sm:px-5")}>
-        {samples.length === 0 ? (
-          <div
-            aria-live="polite"
-            className="flex min-h-28 items-center justify-center py-6 text-center text-[14px] text-muted-foreground"
-          >
-            {empty}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-x-5 gap-y-6 sm:gap-x-10 sm:gap-y-7 xl:grid-cols-3">
-            <Metric
-              label="CPU"
-              series={series((sample) => sample.cpuPercent / 100)}
-              end={end}
-              step={step}
-              startLabel={startLabel}
-            />
-            <Metric
-              label="記憶體"
-              series={series((sample) =>
-                memoryTotal ? sample.memoryUsedBytes / memoryTotal : null,
-              )}
-              detail={(ratio) =>
-                memoryTotal && ratio !== null
-                  ? `${bytesText(ratio * memoryTotal)} / ${bytesText(memoryTotal)}`
-                  : undefined
-              }
-              end={end}
-              step={step}
-              startLabel={startLabel}
-            />
-            {gpus.map((gpu, index) => (
-              <Metric
-                key={index}
-                label={`GPU ${index}${gpu.name ? ` · ${gpu.name}` : ""}`}
-                series={series((sample) => {
-                  const value = sample.gpus?.[index]?.utilizationPercent;
-                  return value === undefined ? null : value / 100;
-                })}
-                detail={() => {
-                  const used = latest?.gpus?.[index]?.memoryUsedBytes;
-                  return used !== undefined && gpu.memoryBytes
-                    ? `${bytesText(used)} / ${bytesText(gpu.memoryBytes)}`
-                    : undefined;
-                }}
-                end={end}
-                step={step}
-                startLabel={startLabel}
+      {samples.length === 0 ? (
+        <div
+          aria-live="polite"
+          className={cn(
+            sectionSurface,
+            "flex min-h-28 items-center justify-center px-4 py-6 text-center text-[14px] text-muted-foreground",
+          )}
+        >
+          {empty}
+        </div>
+      ) : (
+        <>
+          <Section caption="處理器與記憶體" footer={withVendor(cpu?.vendor, cpu?.model)}>
+            <li className="grid gap-6 px-4 py-4 sm:grid-cols-2 sm:gap-x-8">
+              <ChartTile
+                label="CPU"
+                hint={coresText(cpu)}
+                series={cpuSeries}
+                frame={frame}
+                value={percentWhole}
+                secondary={() => rangeStats(cpuSeries, percentWhole)}
+                axis="wide"
               />
-            ))}
-            {hasNetwork && (
-              <Network
-                receive={series((sample) => sample.networkRxBytesPerSec)}
-                transmit={series((sample) => sample.networkTxBytesPerSec)}
-                end={end}
-                step={step}
-                startLabel={startLabel}
+              <ChartTile
+                label="記憶體"
+                hint={memoryKind(machine.inventory?.memory)}
+                series={memorySeries}
+                frame={frame}
+                value={(ratio) =>
+                  memoryTotal && ratio !== null ? bytesText(ratio * memoryTotal) : "—"
+                }
+                secondary={(ratio) =>
+                  memoryTotal
+                    ? `/ ${bytesText(memoryTotal)}${ratio !== null ? ` · ${percentWhole(ratio)}` : ""}`
+                    : undefined
+                }
+                axis="always"
               />
-            )}
-            {(latest?.disks ?? []).length > 0 && (
-              <div className="col-span-full grid gap-3 sm:grid-cols-2 sm:gap-x-10">
-                {(latest?.disks ?? []).map((disk) => {
-                  const ratio =
-                    disk.usedBytes !== undefined && disk.totalBytes
-                      ? disk.usedBytes / disk.totalBytes
-                      : null;
-                  return (
-                    <div key={disk.mount} className="grid gap-1.5">
-                      <p className="flex justify-between text-[13px]">
-                        <span className="text-muted-foreground">
-                          磁碟 {mountLabel(disk.mount ?? "")}
-                        </span>
-                        <span className="tabular-nums">
-                          {percentWhole(ratio)}
-                          {disk.totalBytes ? ` · ${bytesText(disk.totalBytes)}` : ""}
-                        </span>
-                      </p>
-                      <UsageBar value={ratio} tone={usageTone(ratio)} />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+            </li>
+          </Section>
+          {gpus.length > 0 && (
+            <Section caption="GPU">
+              <GpuRows gpus={gpus} readings={gpuReadings} />
+            </Section>
+          )}
+          {hasNetwork && (
+            <Section caption="網路" footer={links.length ? links.join(" · ") : undefined}>
+              <li className="px-4 py-4">
+                <NetworkTile
+                  receive={receive}
+                  transmit={transmit}
+                  frame={frame}
+                  rate={rateText}
+                  ceiling={chartCeiling([...receive.values, ...transmit.values])}
+                />
+              </li>
+            </Section>
+          )}
+          {disks.length > 0 && (
+            <Section caption="磁碟">
+              {disks.map((disk) => {
+                const ratio = disk.usedBytes / disk.totalBytes;
+                return (
+                  <li
+                    key={disk.mount}
+                    className="grid gap-2 border-border/70 px-4 py-3 [&+li]:border-t"
+                  >
+                    <p className="flex items-baseline justify-between gap-3 text-[13px]">
+                      <span className="truncate">{mountLabel(disk.mount)}</span>
+                      <span className="shrink-0 text-muted-foreground tabular-nums">
+                        <span className="font-medium text-foreground">{percentWhole(ratio)}</span>
+                        {" · "}
+                        {bytesText(disk.usedBytes)} / {bytesText(disk.totalBytes)}
+                      </span>
+                    </p>
+                    <UsageBar value={ratio} tone={usageTone(ratio)} />
+                  </li>
+                );
+              })}
+            </Section>
+          )}
+        </>
+      )}
     </section>
   );
 }
 
 function LiveStatusLine({ line, onRetry }: { line: LiveLine; onRetry: () => void }) {
   return (
-    <span className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1">
-      <StatusText label={line.text} tone={line.tone} info={line.info} wrap />
+    <span className="flex min-w-0 items-center gap-1">
+      <span
+        className={cn(
+          "min-w-0 truncate text-[13px]",
+          line.tone === "bad" ? "text-destructive" : "text-muted-foreground",
+        )}
+      >
+        {line.text}
+      </span>
       {line.action && (
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 rounded-full px-2.5 text-[13px] text-link"
+          className="h-7 shrink-0 rounded-full px-2 text-[13px] text-link"
           onClick={line.action === "reload" ? () => window.location.reload() : onRetry}
         >
-          {line.action === "reload" ? "重新整理" : "立即重試"}
+          {line.action === "reload" ? "重新整理" : "重試"}
         </Button>
       )}
     </span>
   );
 }
 
-function Metric({
-  label,
-  series,
-  detail,
-  end,
-  step,
-  startLabel,
-}: {
-  label: string;
-  series: Series;
-  detail?: (value: number | null) => string | undefined;
-  end: number;
-  step: number;
-  startLabel: string;
-}) {
-  const scrub = useScrub(series.values.length);
-  const value = scrub.index === null ? series.now : (series.values[scrub.index] ?? null);
-  const slot =
-    scrub.index === null ? null : slotWindow(end, step, series.values.length, scrub.index);
-  const endIso = new Date(end).toISOString();
+/** The live stream is flowing: a small pulse in 即時, still under reduced motion. The words are
+ * for screen readers, after 即時. */
+function LiveDot() {
   return (
-    <div className="min-w-0">
-      <Figure
-        label={slot ? `${label} · ${windowText(slot.start, slot.end)}` : label}
-        value={percentWhole(value)}
-        detail={detail?.(value)}
-        tone={usageTone(value)}
-        stacked
-      />
-      <LineChart
-        series={[{ label, values: series.values, tone: "ink" }]}
-        ceiling={1}
-        format={percentWhole}
-        end={endIso}
-        stepSeconds={step}
-        startLabel={startLabel}
-        summary={`${label}，${startLabel}到現在，目前 ${percentWhole(series.now)}`}
-        scrub={scrub}
-        height={56}
-        readout="none"
-        className="mt-3"
-      />
-    </div>
-  );
-}
-
-function Network({
-  receive,
-  transmit,
-  end,
-  step,
-  startLabel,
-}: {
-  receive: Series;
-  transmit: Series;
-  end: number;
-  step: number;
-  startLabel: string;
-}) {
-  const scrub = useScrub(receive.values.length);
-  const at = (series: Series) =>
-    scrub.index === null ? series.now : (series.values[scrub.index] ?? null);
-  const lines: LineSeries[] = [
-    { label: "↓ 接收", values: receive.values, tone: "ink" },
-    { label: "↑ 傳送", values: transmit.values, tone: "blue" },
-  ];
-  return (
-    <div className="min-w-0">
-      <Figure
-        label="網路"
-        value={`↓ ${rateText(at(receive))}`}
-        detail={`↑ ${rateText(at(transmit))}`}
-        stacked
-      />
-      <LineChart
-        series={lines}
-        ceiling={chartCeiling([...receive.values, ...transmit.values])}
-        format={rateText}
-        end={new Date(end).toISOString()}
-        stepSeconds={step}
-        startLabel={startLabel}
-        summary={`網路，目前接收 ${rateText(receive.now)}、傳送 ${rateText(transmit.now)}`}
-        scrub={scrub}
-        height={56}
-        readout="legend"
-        className="mt-3"
-      />
-    </div>
+    <span
+      aria-hidden
+      className="size-1.5 shrink-0 animate-pulse rounded-full bg-success motion-reduce:animate-none"
+    />
   );
 }

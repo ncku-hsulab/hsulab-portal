@@ -30,6 +30,8 @@ export type Machine = {
   redirectedFrom?: string;
   /** Full views only (absent on the request-only lab listing, D3): the owner's display name. */
   ownerName?: string;
+  /** Full views only: the owner's Portal username (the same-name local account); "" when unknown. */
+  ownerUsername?: string;
   /** Full views only: the caller's chain is a pinned signer of the current policy. */
   canSign?: boolean;
   /** GAP (D3): a lab machine listed to every member, shown with name and 請求存取 only. */
@@ -62,6 +64,8 @@ export type Grant = {
   createdAt: string;
   /** The person's display name, or the role's name. */
   granteeName?: string;
+  /** The person's Portal username (the same-name local account); "" for roles or when unknown. */
+  granteeUsername?: string;
   /** Label of the bound device (「MacBook Air」); null for grants without a device. */
   deviceLabel: string | null;
 };
@@ -83,14 +87,38 @@ export type ServiceView = Service & {
   mounted: boolean | null;
 };
 
+/**
+ * `Inventory`: the machine's hardware as hsulabd read it. A fact it could not read is absent,
+ * never zero or a placeholder (PROTOCOL.md 8.6).
+ */
 export type Inventory = {
-  cpu?: { model?: string; cores?: number };
-  memoryBytes?: number;
-  gpus?: { name?: string; memoryBytes?: number }[];
-  disks?: { mount: string; totalBytes?: number }[];
+  cpu?: {
+    vendor?: string;
+    model?: string;
+    /** Physical cores. */
+    cores?: number;
+    /** Logical processors. */
+    threads?: number;
+    baseHz?: number;
+    maxHz?: number;
+  };
+  memory?: { totalBytes?: number; type?: string; speedMTs?: number };
+  system?: { vendor?: string; model?: string };
+  /** In the order of MetricsSample.gpus. */
+  gpus: { vendor?: string; model?: string; memoryBytes?: number; driverVersion?: string }[];
+  drives: { model?: string; sizeBytes?: number; kind?: "nvme" | "ssd" | "hdd" }[];
+  interfaces: { name: string; kind?: "ethernet" | "wifi" | "other"; speedMbps?: number }[];
+  /** Mounted filesystems. */
+  disks: { mount: string; totalBytes?: number }[];
 };
 
-export type Signer = { userId: string; name: string; chainRootKeyId: string };
+export type Signer = {
+  userId: string;
+  name: string;
+  /** Portal username (the same-name local account); "" when unknown. */
+  username: string;
+  chainRootKeyId: string;
+};
 
 /** `MachinePolicySummary`: the current signed policy, decoded by Connect. */
 export type PolicySettings = {
@@ -129,8 +157,29 @@ export type RouteHealth = {
   reportedAt: string;
 };
 
+/** `sshLogin`: the accounts the caller's HsuLab certificate would carry here. */
+export type SshLogin = {
+  /** Empty: the caller cannot log in with a certificate. */
+  accounts: string[];
+  /** No explicit mapping: the account is the caller's Portal username. */
+  sameNameDefault: boolean;
+};
+
+/** `sshd`: what hsulabd last reported about OpenSSH on the machine. */
+export type SshdStatus = {
+  listening: boolean;
+  hostKeys: boolean;
+  /** Mapped accounts: all of them for the owner and admins, else only the caller's. */
+  accounts: { username: string; exists: boolean; system: boolean }[];
+  reportedAt: string | null;
+};
+
 export type MachineDetail = Machine & {
   inventory: Inventory | null;
+  /** Null when the caller has no SSH access. */
+  sshLogin: SshLogin | null;
+  /** Null until the machine's first report. */
+  sshd: SshdStatus | null;
   addresses: string[];
   services: ServiceView[];
   grants: Grant[];
@@ -344,7 +393,7 @@ export type PolicyVersion = {
   signedAt: string;
   signerName: string | null;
   signerDevice: string | null;
-  /** `local_reset`: signed by the machine key (`sudo hsulab machine reset-lock`), 「本機重設」. */
+  /** `local_reset`: signed by the machine key (`hsulab machine reset-lock`), 「本機重設」. */
   source: "signed" | "local_reset";
   summary: string | null;
   headHash: string;

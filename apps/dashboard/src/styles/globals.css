@@ -112,6 +112,16 @@
   --ease-out: var(--ease-out);
 }
 
+/* A grouped list's card (iOS 26 Settings): inset from the page edge at every width, a large
+   continuous corner where the browser draws one, a plain radius elsewhere. No border. */
+@utility group-surface {
+  border-radius: 20px;
+  @supports (corner-shape: squircle) {
+    border-radius: 28px;
+    corner-shape: squircle;
+  }
+}
+
 /* Horizontal tab/filter rails scroll by touch or wheel without a visible bar. */
 @utility no-scrollbar {
   scrollbar-width: none;
@@ -166,6 +176,36 @@
   }
   [hidden] {
     display: none !important;
+  }
+  /* Native feel (docs/UI-PATTERNS.md §5b): interface text is not selectable, like an app's.
+     What is meant to be typed, copied or read stays selectable: fields, code and monospaced
+     values (IDs, commands, addresses, keys), articles, and anything marked data-selectable. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(
+    input,
+    textarea,
+    [contenteditable]:not([contenteditable="false"]),
+    pre,
+    code,
+    kbd,
+    samp,
+    .font-mono,
+    article,
+    [data-selectable]
+  ) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  /* Touch screens: holding a link or button never opens the link preview or callout (the
+     app has its own long presses). Mice keep the context menu, middle and ⌘/Ctrl-click. */
+  @media (hover: none) and (pointer: coarse) {
+    :is(a, button, [role="button"]) {
+      -webkit-touch-callout: none;
+    }
   }
 }
 

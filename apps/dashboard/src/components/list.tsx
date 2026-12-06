@@ -29,7 +29,7 @@ const InSection = createContext(false);
 export const useInGroup = () => useContext(InSection);
 
 /** The surface a Section draws, for an element that cannot be a Section (a virtual list). */
-export const sectionSurface = "-mx-4 overflow-hidden bg-card sm:mx-0 sm:rounded-2xl";
+export const sectionSurface = "overflow-hidden bg-card group-surface";
 
 /** Stacks a page's sections with one rhythm. Optional: a page of Sections is a List already. */
 export function List({ children, className }: { children: ReactNode; className?: string }) {
@@ -53,9 +53,9 @@ type Caption =
     };
 
 /**
- * One group of rows on one surface, a short caption above, at most one footer line below. Edge
- * to edge on phones (the page padding is cancelled), inset and rounded from `sm` up. No
- * borders: the surface and the hairlines between rows do the grouping.
+ * One group of rows on one surface, a short caption above, at most one footer line below. Inset
+ * and rounded at every width (iOS 26 Settings, 2026-12-07); the page background shows between
+ * groups. No borders: the surface and the hairlines between rows do the grouping.
  */
 export function Section({
   caption,
@@ -63,7 +63,7 @@ export function Section({
   action,
   footer,
   label,
-  inset = false,
+  inset: _inset,
   children,
   className,
   tour,
@@ -74,7 +74,10 @@ export function Section({
   footer?: ReactNode;
   /** Accessible name when there is no caption. */
   label?: string;
-  /** Always rounded and inset, never edge to edge (inside a sheet or a dialog). */
+  /**
+   * @deprecated Every Section is inset and rounded now (2026-12-07); this changes nothing.
+   * Remove it from callers once the parallel branches have merged.
+   */
   inset?: boolean;
   children: ReactNode;
   className?: string;
@@ -85,12 +88,7 @@ export function Section({
   return (
     <section aria-label={captionText} data-tour={tour} className={cn(sectionGap, className)}>
       {(caption || action) && (
-        <div
-          className={cn(
-            "mb-1.5 flex min-h-7 items-end justify-between gap-3",
-            inset ? "px-4" : "px-0 sm:px-4",
-          )}
-        >
+        <div className={cn("mb-1.5 flex min-h-7 items-end justify-between gap-3", "px-4")}>
           <h2 className={cn("min-w-0", type.caption)}>
             {caption}
             {caption && info && <InfoTip label={captionText ?? "這一組"}>{info}</InfoTip>}
@@ -98,17 +96,17 @@ export function Section({
           {action && <div className="flex shrink-0 items-center gap-1 text-[13px]">{action}</div>}
         </div>
       )}
-      <ul className={cn("overflow-hidden bg-card", inset ? "rounded-2xl" : sectionSurface)}>
+      <ul className={sectionSurface}>
         <InSection.Provider value>{children}</InSection.Provider>
       </ul>
-      {footer && <Footnote className={inset ? "px-4" : undefined}>{footer}</Footnote>}
+      {footer && <Footnote>{footer}</Footnote>}
     </section>
   );
 }
 
 /** One line under a group. Longer text belongs behind an ⓘ. */
 export function Footnote({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn("mt-1.5 sm:px-4", type.secondary, className)}>{children}</p>;
+  return <p className={cn("mt-1.5 px-4", type.secondary, className)}>{children}</p>;
 }
 
 export type RowTone = "default" | "good" | "warn" | "bad" | "muted";
@@ -241,43 +239,52 @@ export function Row({
             ))}
         </span>
       )}
-      <span className={cn(row.body, stacked && "max-sm:flex-wrap max-sm:gap-y-0.5")}>
-        <span className={cn("min-w-0 flex-1", stacked && "max-sm:basis-full")}>
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className={row.body}>
+        {/* Label and value. A long value moves under the label on phones (`stacked`); it never
+            pushes the trailing controls and the chevron, which stay on the first line's end. */}
+        <span
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-3",
+            stacked && "max-sm:flex-wrap max-sm:gap-y-0.5",
+          )}
+        >
+          <span className={cn("min-w-0 flex-1", stacked && "max-sm:basis-full")}>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span
+                className={cn(
+                  "min-w-0 break-words",
+                  type.rowLabel,
+                  destructive ? "text-destructive" : action ? "text-link" : "text-foreground",
+                  (disabled || muted) && "text-muted-foreground",
+                )}
+              >
+                {label}
+                {info && <InfoTip label={labelText}>{info}</InfoTip>}
+              </span>
+              {badges}
+            </span>
+            {detail && (
+              <span className={cn("mt-0.5 block [overflow-wrap:anywhere]", type.secondary)}>
+                {detail}
+              </span>
+            )}
+          </span>
+          {hasValue && (
             <span
               className={cn(
-                "min-w-0 break-words",
+                "min-w-0 shrink-0 text-right",
                 type.rowLabel,
-                destructive ? "text-destructive" : action ? "text-link" : "text-foreground",
-                (disabled || muted) && "text-muted-foreground",
+                toneClass[tone],
+                mono && "font-mono text-[13px]",
+                stacked
+                  ? "max-sm:basis-full max-sm:text-left max-sm:[overflow-wrap:anywhere] sm:max-w-[55%] sm:truncate"
+                  : "max-w-[55%] truncate",
               )}
             >
-              {label}
-              {info && <InfoTip label={labelText}>{info}</InfoTip>}
-            </span>
-            {badges}
-          </span>
-          {detail && (
-            <span className={cn("mt-0.5 block [overflow-wrap:anywhere]", type.secondary)}>
-              {detail}
+              {value}
             </span>
           )}
         </span>
-        {hasValue && (
-          <span
-            className={cn(
-              "min-w-0 shrink-0 text-right",
-              type.rowLabel,
-              toneClass[tone],
-              mono && "font-mono text-[13px]",
-              stacked
-                ? "max-sm:basis-full max-sm:text-left max-sm:[overflow-wrap:anywhere] sm:max-w-[55%] sm:truncate"
-                : "max-w-[55%] truncate",
-            )}
-          >
-            {value}
-          </span>
-        )}
         {busy && (
           <Loader2
             className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"

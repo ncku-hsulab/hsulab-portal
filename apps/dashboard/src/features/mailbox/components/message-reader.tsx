@@ -167,6 +167,7 @@ export function MessageReader({
       className="flex min-h-full flex-col bg-card"
     >
       <div
+        data-scroll-inset=""
         className={cn(
           "sticky top-0 z-20 bg-card/95 backdrop-blur",
           // Desktop panes: the same bar as the sidebar's title and the list's search.
@@ -310,7 +311,10 @@ export function MessageReader({
             <MailHtmlFrame html={message.html} title={`信件內容：${message.subject}`} />
           </div>
         ) : (
-          <div className="mt-6 max-w-3xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90">
+          <div
+            data-selectable=""
+            className="mt-6 max-w-3xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90"
+          >
             {message.body}
           </div>
         )}

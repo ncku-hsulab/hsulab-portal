@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { ConnectGuide } from "../src/features/nas/connect-guide";
 import { GENERATED_LENGTH, passwordCharsets, randomPassword } from "../src/features/nas/password";
-import { connectSteps, detectDesktopOs, parseSmbPath } from "../src/features/nas/smb";
+import { detectDesktopOs, parseSmbPath, smbAddress } from "../src/features/nas/smb";
 import {
   fromBase64Url,
   openPassword,
@@ -25,34 +23,14 @@ test("desktop system comes from client hints first, then the user agent", () => 
   expect(detectDesktopOs("")).toBe("windows");
 });
 
-test("SMB paths become each system's address with the real host, share and user", () => {
+test("SMB paths become the address each system takes", () => {
   const target = parseSmbPath("\\\\10.70.0.46\\home");
   expect(target).toEqual({ host: "10.70.0.46", share: "home" });
   expect(parseSmbPath("smb://10.70.0.46/home")).toBeNull();
   expect(parseSmbPath("\\\\host")).toBeNull();
-  expect(connectSteps("windows", target!, "hsu_a_1")).toEqual([
-    { label: "網路位置", value: "\\\\10.70.0.46\\home" },
-  ]);
-  expect(connectSteps("macos", target!, "hsu_a_1")).toEqual([
-    { label: "伺服器位址", value: "smb://10.70.0.46/home" },
-  ]);
-  const linux = connectSteps("linux", target!, "hsu_a_1");
-  expect(linux[0]!.value).toBe("smb://10.70.0.46/home");
-  expect(linux[1]!.value).toContain("mount -t cifs //10.70.0.46/home /mnt/nas");
-  expect(linux[1]!.value).toContain("username=hsu_a_1,uid=$(id -u),gid=$(id -g)");
-});
-
-test("connection guide opens on the chosen system and keeps one copy button per value", () => {
-  const html = renderToStaticMarkup(
-    <ConnectGuide smbPath={"\\\\nas.example\\home"} username="hsu_a_1" initialOs="macos" />,
-  );
-  expect(html).toContain("smb://nas.example/home");
-  expect(html).toContain("⌘K");
-  expect(html).not.toContain("mount -t cifs");
-  expect(html.match(/role="tab"/g)).toHaveLength(3);
-  expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
-  expect(html).toContain("複製伺服器位址");
-  expect(html).toContain("複製使用者名稱");
+  expect(smbAddress("windows", target!)).toBe("\\\\10.70.0.46\\home");
+  expect(smbAddress("macos", target!)).toBe("smb://10.70.0.46/home");
+  expect(smbAddress("linux", target!)).toBe("smb://10.70.0.46/home");
 });
 
 test("generated passwords have the length, alphabet and every class", () => {

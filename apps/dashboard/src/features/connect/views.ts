@@ -6,6 +6,7 @@
 export type MachineScope = "mine" | "shared" | "all";
 export type MachinePage =
   | "overview"
+  | "hardware"
   | "services"
   | "service"
   | "access"
@@ -31,6 +32,7 @@ export type ConnectBase = "/connect" | "/admin/connect";
 const BASE = "/connect";
 const CONSOLE = "/admin/connect";
 const pages: readonly MachinePage[] = [
+  "hardware",
   "services",
   "access",
   "ssh",

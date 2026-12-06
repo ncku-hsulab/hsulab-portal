@@ -347,7 +347,7 @@ export function ChainBootstrap({
 /**
  * Every signer was removed (an ended chain): one Passkey signs a new root, which Connect takes as a
  * reset, the same request and the same connect.chain_reset notice as 重設. Machines that trusted the
- * old signers say so here, as the reset ceremony does: each needs `sudo hsulab machine reset-lock`.
+ * old signers say so here, as the reset ceremony does: each needs `hsulab machine reset-lock`.
  * The sign-in's browser key is registered right after, so what follows needs no further prompt
  * beyond what it signs itself.
  */
@@ -437,7 +437,7 @@ export function RestartSigningStep({
         <p className="text-[13px] text-pretty text-muted-foreground">
           {owned.length === 1 ? `「${owned[0]!.name}」` : `你的 ${owned.length} 台機器`}
           {owned.length === 1 ? "需要" : "各需要"}執行一次{" "}
-          <code className="font-mono">sudo hsulab machine reset-lock</code>
+          <code className="font-mono">hsulab machine reset-lock</code>
           ，改由新的簽署裝置管理。
         </p>
       )}

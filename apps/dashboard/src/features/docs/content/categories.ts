@@ -20,8 +20,8 @@ export const categories: CategoryList = [
   {
     id: "account",
     title: "帳號與登入",
-    summary: "登入方式與帳號安全。",
-    topics: ["account-signin", "sign-in-protection"],
+    summary: "登入方式、帳號安全與 NAS。",
+    topics: ["account-signin", "sign-in-protection", "nas-mount"],
   },
   {
     id: "tools",

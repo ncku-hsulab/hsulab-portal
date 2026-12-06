@@ -1,6 +1,9 @@
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { errorMessage } from "@/lib/errors";
+import { useEventStreamConnected } from "@/lib/realtime/use-realtime-event";
 import { isConnectError } from "../api/request";
+import { retainConnectRealtime } from "./realtime";
 
 export type ConnectResource<T> =
   | { status: "loading" }
@@ -14,21 +17,31 @@ export type ConnectResource<T> =
       code?: string;
     };
 
+/** While the realtime stream is down, Connect pages read again this often. */
+export const STREAM_DOWN_REFRESH_MS = 30_000;
+
 /**
  * A Connect read in Portal's session cache. Errors keep their Connect meaning (unreachable,
  * 404, 403) instead of going through Portal's sign-out rules.
+ *
+ * Machine state arrives over the realtime stream (lib/realtime.ts), so reads do not poll:
+ * `fallbackMs` polls only while the stream is down, `refreshMs` always (a ceremony waiting on
+ * something the stream does not carry).
  */
 export function useConnect<T>(
   key: QueryKey,
   load: (signal: AbortSignal) => Promise<T>,
-  options: { enabled?: boolean; refreshMs?: number } = {},
+  options: { enabled?: boolean; refreshMs?: number; fallbackMs?: number } = {},
 ): [ConnectResource<T>, () => void] {
+  const client = useQueryClient();
+  useEffect(() => retainConnectRealtime(client), [client]);
+  const streaming = useEventStreamConnected();
   const query = useQuery({
     queryKey: ["connect", ...key],
     queryFn: ({ signal }) => load(signal),
     enabled: options.enabled ?? true,
     retry: (attempt, error) => attempt < 1 && isConnectError(error) && error.unreachable,
-    refetchInterval: options.refreshMs,
+    refetchInterval: options.refreshMs ?? (streaming ? false : options.fallbackMs),
     refetchIntervalInBackground: false,
   });
   const resource: ConnectResource<T> =

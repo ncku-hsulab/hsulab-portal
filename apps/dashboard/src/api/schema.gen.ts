@@ -1310,7 +1310,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["User"];
+                        "application/json": components["schemas"]["Me"];
                     };
                 };
                 /** @description OK */
@@ -6769,6 +6769,74 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tab-bar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TabBarUpdate"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TabBar"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -17386,6 +17454,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connect-bridge/machine-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description P8. Which Connect machines changed and who may see each (scope `notify:write`): at most 200 changes per request, 1000 user IDs and 100 role IDs per change, 120 requests per minute. Each change becomes one realtime event `connect` `{machineId, kinds}` for those people, those roles and the administrators. Nothing else is stored; the events expire with the realtime table.
+         *
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ConnectMachineChanges"];
+                };
+            };
+            responses: {
+                /** @description Published */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            published: number;
+                        };
+                    };
+                };
+                /** @description Malformed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Not a bridge credential */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
+                    };
+                };
+                /** @description Bridge not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/.well-known/connect-token-keys.json": {
         parameters: {
             query?: never;
@@ -18190,6 +18349,13 @@ export interface components {
             purpose: "login" | "link";
             returnTo?: string;
             popup?: string;
+        };
+        Me: components["schemas"]["User"] & {
+            tabBar: components["schemas"]["TabBar"];
+        };
+        TabBar: {
+            workspace: ("/account" | "/" | "/mailbox" | "/announcements" | "/services/apps" | "/connect" | "/cli" | "/status" | "/docs")[];
+            console: ("/admin" | "/" | "/admin/users" | "/admin/apps" | "/admin/connect" | "/admin/mailboxes" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/audit" | "/admin/system" | "/status" | "/docs")[];
         };
         Session: {
             /** Format: uuid */
@@ -19005,6 +19171,15 @@ export interface components {
         };
         FavoriteApplication: {
             favorite: boolean;
+        };
+        TabBarUpdate: {
+            /** @enum {string} */
+            context: "workspace";
+            tabs: ("/account" | "/" | "/mailbox" | "/announcements" | "/services/apps" | "/connect" | "/cli" | "/status" | "/docs")[];
+        } | {
+            /** @enum {string} */
+            context: "console";
+            tabs: ("/admin" | "/" | "/admin/users" | "/admin/apps" | "/admin/connect" | "/admin/mailboxes" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/audit" | "/admin/system" | "/status" | "/docs")[];
         };
         UserPage: {
             items: components["schemas"]["UserListItem"][];
@@ -20624,6 +20799,16 @@ export interface components {
             /** Format: uuid */
             machineId: string;
             service: string;
+        };
+        ConnectMachineChanges: {
+            changes: components["schemas"]["ConnectMachineChange"][];
+        };
+        ConnectMachineChange: {
+            /** Format: uuid */
+            machineId: string;
+            kinds: ("state" | "policy" | "services" | "access" | "requests" | "accounts" | "removed")[];
+            userIds: string[];
+            roleIds: string[];
         };
         GuestSignInInfo: {
             app: {

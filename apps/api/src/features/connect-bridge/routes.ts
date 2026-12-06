@@ -5,6 +5,7 @@ import { registerBridgeAdminRoutes } from "./admin-routes.ts";
 import { bridgeDeps, bridgeErrorSchema } from "./context.ts";
 import { registerLeaseRoute } from "./leases.ts";
 import { createRouteChanges } from "../app-routes/route-changes.ts";
+import { registerMachineChangesRoute } from "./machine-changes.ts";
 import { machineRouteChanges, registerMachineEventRoute } from "./machine-events.ts";
 import { registerNotifyRoute } from "./notify.ts";
 import { registerStreamRoutes } from "./stream-routes.ts";
@@ -15,7 +16,7 @@ export const BRIDGE_PATH = /^\/api\/v1\/connect-bridge\//;
 export const BRIDGE_BODY_LIMIT = 512 * 1024;
 
 /**
- * Portal's side of HsuLab Connect (docs/CONNECT-BRIDGE.md): P1–P5 for connect-api, P6/P7 for
+ * Portal's side of HsuLab Connect (docs/CONNECT-BRIDGE.md): P1–P5 and P8 for connect-api, P6/P7 for
  * people and Connect's verifier, and the credential admin API. Registered whatever the
  * configuration (so the contract is always documented); without CONNECT_SEALING_KEY the
  * endpoints answer 503 and nothing else in Portal changes.
@@ -36,6 +37,7 @@ export function registerConnectBridge(context: RouteContext, changes?: ChangeSou
   registerNotifyRoute(app, deps);
   registerLeaseRoute(app, deps);
   registerMachineEventRoute(app, deps, machineRouteChanges(createRouteChanges(db, config)));
+  registerMachineChangesRoute(app, deps);
   app.openAPIRegistry.registerPath(
     createRoute({
       method: "get",

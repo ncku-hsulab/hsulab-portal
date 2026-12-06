@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { linePath } from "../src/features/operations/status/charts";
+import { areaPath, linePath } from "../src/features/operations/status/charts";
 import { parseView, viewPath } from "../src/features/operations/status/view-path";
 import {
   byDay,
@@ -179,4 +179,14 @@ test("tabs and the chosen period live in the URL", () => {
   expect(viewPath({ name: "service", id: "route-1", range: "30d" })).toBe(
     "/status/route-1?range=30d",
   );
+});
+
+test("the area under a chart line closes each run at the baseline and skips lone points", () => {
+  expect(areaPath([0, 50, 100], 300, 100, 100)).toBe(
+    "M50.0,100.0L150.0,50.0L250.0,0.0L250.0,100L50.0,100Z",
+  );
+  expect(areaPath([10, null, 10, 10], 400, 100, 100)).toBe(
+    "M250.0,90.0L350.0,90.0L350.0,100L250.0,100Z",
+  );
+  expect(areaPath([null, 5], 200, 10, 10)).toBe("");
 });

@@ -82,7 +82,8 @@ import {
 } from "./navigation";
 import { routeWidth } from "./page-width";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { NavigateProvider } from "@/lib/navigate";
+import { NavigateProvider, type NavigateOptions } from "@/lib/navigate";
+import { appBack, previousIs, pushUrl } from "@/lib/navigation/history";
 import { CommandPalette } from "./components/command-palette";
 import { prepareRouteData } from "./route-data";
 import { ViewTransition } from "@/components/view-transition";
@@ -360,23 +361,25 @@ function Dashboard({
   }, []);
 
   /** Any dashboard path, including a section's own sub-pages and a query. */
-  function navigate(href: string) {
+  function navigate(href: string, options: NavigateOptions = {}) {
     // After a release, the page change itself loads the new build.
     if (hasNewRelease()) return window.location.assign(href);
     const [path = "/", query = ""] = href.split("?");
     const target = withQuery(redirectFor(path, me.roles) ?? path, query);
+    // Back to the page we came from: pop it (popstate above shows it, scrolled where it was).
+    if (options.back && previousIs(target)) return appBack();
     const next = routeOf(target.split("?")[0]!);
     // A tab of the same section keeps focus where it is (on the tab).
     const changed = sectionOf(next) !== sectionOf(route);
     // Begin the shared read immediately, without delaying the page's existing entrance.
     void prepareRouteData(next, canOpenRoute(next, me.roles));
     void prepareRouteComponent(next);
-    if (window.location.pathname + window.location.search !== target)
-      window.history.pushState(null, "", target);
+    if (window.location.pathname + window.location.search !== target) pushUrl(target);
+    // The page already open (its tab tapped again): back to its top, as on iOS.
+    else scrollContentTo(0);
     enter(next);
     setPathname(window.location.pathname);
     window.dispatchEvent(new Event(LOCATION_CHANGED));
-    scrollContentTo(0);
     if (changed) document.getElementById("main-content")?.focus();
   }
   const goTo = (path: RoutePath) => navigate(path);
@@ -654,7 +657,11 @@ export function App() {
           else {
             queryClient.clear();
             setSignedOut(false);
-            setSession({ status: "ready", me });
+            // The sign-in reply is the plain account: /me adds the tab bar, so the shell's first
+            // frame is already the person's own (no default bar that then jumps).
+            void getMe()
+              .catch(() => me)
+              .then((full) => setSession({ status: "ready", me: full }));
           }
         }}
       />

@@ -1,6 +1,7 @@
 import type { RowTone } from "@/components/list";
 import type { MachineDetail } from "../api/types";
 import { hasUpdate } from "../lib/format";
+import { hardwareSummary } from "../lib/hardware";
 import type { MachinePage } from "../views";
 import { effectivePolicy } from "./reductions";
 
@@ -23,7 +24,9 @@ export function machineSummaries(
       .filter((grant) => !grant.revokedAt)
       .map((grant) => `${grant.grantee.type}:${grant.grantee.id}`),
   ).size;
+  const hardware = hardwareSummary(machine.inventory);
   return {
+    ...(hardware ? { hardware: { text: hardware } } : {}),
     services: {
       text: services ? `已公開 ${services} 個` : "還沒有公開服務",
     },

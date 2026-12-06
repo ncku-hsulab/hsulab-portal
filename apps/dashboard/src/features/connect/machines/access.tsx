@@ -17,6 +17,7 @@ import { listRequests, revokeGrant } from "../api/client";
 import type { Grant } from "../api/types";
 import { grantWords, grantWordsFor, inTime, left } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
+import { Columns } from "../lib/ui";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
@@ -134,89 +135,91 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
         )}
       </Section>
 
-      {admins && (
-        <Section
-          caption="管理員"
-          info="管理員一律看得到這台機器的狀態；這裡決定他們能否轉發連接埠或 SSH 連入。開啟需要簽署，關閉立即生效。"
-        >
-          {role.manage ? (
-            <ToggleRow
-              icon={ShieldCheck}
-              label="允許管理員連線"
-              detail={
-                !effective.adminsTunnel && !role.sign
-                  ? "只有擁有者或簽署者可以開啟"
-                  : effective.adminsTunnel
-                    ? "實驗室管理員可以連線協助"
-                    : "管理員只看得到狀態"
-              }
-              checked={effective.adminsTunnel}
-              busy={reducer.busy("disable_admins")}
-              disabled={!effective.adminsTunnel && !role.sign}
-              onChange={(value) =>
-                value
-                  ? signer.sign("允許管理員連線", {
-                      kind: "set-admins",
-                      tunnel: true,
-                      sshAccounts: admins.sshAccounts,
-                    })
-                  : void reducer.reduce("disable_admins", "管理員不能再連線到 " + machine.name)
-              }
-            />
-          ) : (
-            <ValueRow
-              icon={ShieldCheck}
-              label="管理員連線"
-              value={effective.adminsTunnel ? "允許" : "不允許"}
-            />
-          )}
-        </Section>
-      )}
-
-      {machine.policy && (
-        <Section
-          caption="簽署者"
-          info={
-            <>
-              這台機器只接受簽署者用 Passkey 簽署的變更，入口和 HsuLab Connect
-              都無法自行擴大存取。縮小存取不需簽署，立即生效。{" "}
-              <DocLink topic="connect-signing" section="mechanism" variant="info" />
-            </>
-          }
-        >
-          {machine.kind === "PERSONAL" ? (
-            <ProfileRow
-              avatar={
-                <InitialAvatar
-                  name={
-                    machine.mine
-                      ? "你"
-                      : machine.policy.signers[0]?.name || machine.ownerName || "?"
-                  }
-                  className="size-8 text-[13px]"
-                />
-              }
-              name={
-                machine.mine
-                  ? "你"
-                  : machine.policy.signers[0]?.name || machine.ownerName || "擁有者"
-              }
-              value={machine.mine ? "Passkey 與電腦" : undefined}
-              href={machine.mine ? "/security/passkeys" : undefined}
-            />
-          ) : (
-            machine.policy.signers.map((signerRef) => (
-              <ProfileRow
-                key={signerRef.userId}
-                avatar={
-                  <InitialAvatar name={signerRef.name || "?"} className="size-8 text-[13px]" />
+      <Columns>
+        {admins && (
+          <Section
+            caption="管理員"
+            info="管理員一律看得到這台機器的狀態；這裡決定他們能否轉發連接埠或 SSH 連入。開啟需要簽署，關閉立即生效。"
+          >
+            {role.manage ? (
+              <ToggleRow
+                icon={ShieldCheck}
+                label="允許管理員連線"
+                detail={
+                  !effective.adminsTunnel && !role.sign
+                    ? "只有擁有者或簽署者可以開啟"
+                    : effective.adminsTunnel
+                      ? "實驗室管理員可以連線協助"
+                      : "管理員只看得到狀態"
                 }
-                name={signerRef.name || `成員 ${signerRef.userId.slice(0, 8)}`}
+                checked={effective.adminsTunnel}
+                busy={reducer.busy("disable_admins")}
+                disabled={!effective.adminsTunnel && !role.sign}
+                onChange={(value) =>
+                  value
+                    ? signer.sign("允許管理員連線", {
+                        kind: "set-admins",
+                        tunnel: true,
+                        sshAccounts: admins.sshAccounts,
+                      })
+                    : void reducer.reduce("disable_admins", "管理員不能再連線到 " + machine.name)
+                }
               />
-            ))
-          )}
-        </Section>
-      )}
+            ) : (
+              <ValueRow
+                icon={ShieldCheck}
+                label="管理員連線"
+                value={effective.adminsTunnel ? "允許" : "不允許"}
+              />
+            )}
+          </Section>
+        )}
+
+        {machine.policy && (
+          <Section
+            caption="簽署者"
+            info={
+              <>
+                這台機器只接受簽署者用 Passkey 簽署的變更，入口和 HsuLab Connect
+                都無法自行擴大存取。縮小存取不需簽署，立即生效。{" "}
+                <DocLink topic="connect-signing" section="mechanism" variant="info" />
+              </>
+            }
+          >
+            {machine.kind === "PERSONAL" ? (
+              <ProfileRow
+                avatar={
+                  <InitialAvatar
+                    name={
+                      machine.mine
+                        ? "你"
+                        : machine.policy.signers[0]?.name || machine.ownerName || "?"
+                    }
+                    className="size-8 text-[13px]"
+                  />
+                }
+                name={
+                  machine.mine
+                    ? "你"
+                    : machine.policy.signers[0]?.name || machine.ownerName || "擁有者"
+                }
+                value={machine.mine ? "Passkey 與電腦" : undefined}
+                href={machine.mine ? "/security/passkeys" : undefined}
+              />
+            ) : (
+              machine.policy.signers.map((signerRef) => (
+                <ProfileRow
+                  key={signerRef.userId}
+                  avatar={
+                    <InitialAvatar name={signerRef.name || "?"} className="size-8 text-[13px]" />
+                  }
+                  name={signerRef.name || `成員 ${signerRef.userId.slice(0, 8)}`}
+                />
+              ))
+            )}
+          </Section>
+        )}
+      </Columns>
 
       <Section label="紀錄">
         <NavigationRow

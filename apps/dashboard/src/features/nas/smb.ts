@@ -1,11 +1,5 @@
-/** How to reach the personal SMB share from each desktop system. */
+/** The desktop systems whose address form differs (Windows takes a UNC path). */
 export type DesktopOs = "windows" | "macos" | "linux";
-
-export const desktopOsLabels: Record<DesktopOs, string> = {
-  windows: "Windows",
-  macos: "macOS",
-  linux: "Linux",
-};
 
 /**
  * The visitor's desktop system, from User-Agent Client Hints when the browser has them and
@@ -31,30 +25,12 @@ export function parseSmbPath(path: string): { host: string; share: string } | nu
   return match ? { host: match[1]!, share: match[2]! } : null;
 }
 
-export type ConnectStep = { label: string; value: string };
-
-/** The address and, on Linux, the command to mount it, with the real host, share and user. */
-export function connectSteps(
-  os: DesktopOs,
-  target: { host: string; share: string },
-  username: string,
-): ConnectStep[] {
-  const { host, share } = target;
-  const url = `smb://${host}/${share}`;
-  if (os === "windows") return [{ label: "網路位置", value: `\\\\${host}\\${share}` }];
-  if (os === "macos") return [{ label: "伺服器位址", value: url }];
-  return [
-    { label: "伺服器位址", value: url },
-    {
-      label: "終端機掛載",
-      value: `sudo mkdir -p /mnt/nas && sudo mount -t cifs //${host}/${share} /mnt/nas -o username=${username},uid=$(id -u),gid=$(id -g)`,
-    },
-  ];
+/**
+ * The share's address as the visitor's system takes it: `\\host\share` in Windows' 檔案總管,
+ * `smb://host/share` in Finder and Linux file managers. The steps are in 說明 › 掛載 NAS 資料夾.
+ */
+export function smbAddress(os: DesktopOs, target: { host: string; share: string }): string {
+  return os === "windows"
+    ? `\\\\${target.host}\\${target.share}`
+    : `smb://${target.host}/${target.share}`;
 }
-
-/** One short line on where to paste the address. */
-export const connectHint: Record<DesktopOs, string> = {
-  windows: "在檔案總管的網址列貼上；要固定成磁碟機，按右鍵「本機」→「連線網路磁碟機」。",
-  macos: "在 Finder 按 ⌘K（前往 → 連接伺服器），貼上後按「連接」。",
-  linux: "在「檔案」→「其他位置」最下方的「連接伺服器」貼上；或用指令掛載（需 cifs-utils）。",
-};

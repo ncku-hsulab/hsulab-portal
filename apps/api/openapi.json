@@ -601,6 +601,71 @@
           "purpose"
         ]
       },
+      "Me": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "tabBar": {
+                "$ref": "#/components/schemas/TabBar"
+              }
+            },
+            "required": [
+              "tabBar"
+            ]
+          }
+        ]
+      },
+      "TabBar": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "/account",
+                "/",
+                "/mailbox",
+                "/announcements",
+                "/services/apps",
+                "/connect",
+                "/cli",
+                "/status",
+                "/docs"
+              ]
+            }
+          },
+          "console": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "/admin",
+                "/",
+                "/admin/users",
+                "/admin/apps",
+                "/admin/connect",
+                "/admin/mailboxes",
+                "/admin/nas",
+                "/admin/tokens",
+                "/admin/sync",
+                "/admin/audit",
+                "/admin/system",
+                "/status",
+                "/docs"
+              ]
+            }
+          }
+        },
+        "required": [
+          "workspace",
+          "console"
+        ]
+      },
       "Session": {
         "type": "object",
         "properties": {
@@ -4128,6 +4193,80 @@
           "favorite"
         ],
         "additionalProperties": false
+      },
+      "TabBarUpdate": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "context": {
+                "type": "string",
+                "enum": [
+                  "workspace"
+                ]
+              },
+              "tabs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "/account",
+                    "/",
+                    "/mailbox",
+                    "/announcements",
+                    "/services/apps",
+                    "/connect",
+                    "/cli",
+                    "/status",
+                    "/docs"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "context",
+              "tabs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "context": {
+                "type": "string",
+                "enum": [
+                  "console"
+                ]
+              },
+              "tabs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "/admin",
+                    "/",
+                    "/admin/users",
+                    "/admin/apps",
+                    "/admin/connect",
+                    "/admin/mailboxes",
+                    "/admin/nas",
+                    "/admin/tokens",
+                    "/admin/sync",
+                    "/admin/audit",
+                    "/admin/system",
+                    "/status",
+                    "/docs"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "context",
+              "tabs"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "UserPage": {
         "type": "object",
@@ -10931,6 +11070,72 @@
           }
         ]
       },
+      "ConnectMachineChanges": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectMachineChange"
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectMachineChange": {
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "state",
+                "policy",
+                "services",
+                "access",
+                "requests",
+                "accounts",
+                "removed"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 7
+          },
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 1000
+          },
+          "roleIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "machineId",
+          "kinds",
+          "userIds",
+          "roleIds"
+        ],
+        "additionalProperties": false
+      },
       "GuestSignInInfo": {
         "type": "object",
         "properties": {
@@ -12714,7 +12919,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/User"
+                  "$ref": "#/components/schemas/Me"
                 }
               }
             }
@@ -19273,6 +19478,78 @@
         },
         "tags": [
           "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/me/tab-bar": {
+      "put": {
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TabBarUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TabBar"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
         ],
         "security": [
           {
@@ -32463,6 +32740,97 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConnectMachineEventProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeRateLimited"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        },
+        "x-hsulab-callers": [
+          "bridge"
+        ]
+      }
+    },
+    "/api/v1/connect-bridge/machine-changes": {
+      "post": {
+        "tags": [
+          "內部"
+        ],
+        "security": [],
+        "description": "P8. Which Connect machines changed and who may see each (scope `notify:write`): at most 200 changes per request, 1000 user IDs and 100 role IDs per change, 120 requests per minute. Each change becomes one realtime event `connect` `{machineId, kinds}` for those people, those roles and the administrators. Nothing else is stored; the events expire with the realtime table.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectMachineChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "published": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "published"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not a bridge credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
                 }
               }
             }

@@ -1,4 +1,5 @@
-import { ArrowUpRight, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
+import { ArrowUpRight, FolderOpen, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
+import { useState } from "react";
 import { CopyRow, NavigationRow, Section, ValueRow } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { TabIntro } from "@/components/tab-intro";
@@ -6,10 +7,11 @@ import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@/lib/nested-pages";
 import { accountCrumbs } from "@/features/account/crumbs";
+import { DocLink } from "@/features/docs/doc-link";
 import { getMyNas, nasStatus, type NasAccount } from "./client";
-import { ConnectGuide } from "./connect-guide";
 import { PasswordView } from "./password-view";
 import { SavedPassword } from "./saved-password";
+import { parseSmbPath, smbAddress, visitorDesktopOs } from "./smb";
 
 const BASE = "/account/nas";
 type View = { name: "overview" } | { name: "password" };
@@ -20,9 +22,10 @@ const parseView = (pathname: string): View =>
 const viewPath = (view: View) => (view.name === "password" ? `${BASE}/password` : BASE);
 
 /**
- * 個人資料 › NAS 帳號 (a tab of the account section, whose header names it). A hero shows the account and the normal way in (single sign-on); mounting
- * folders (SMB) and its separate password follow, and the password has its own page because
- * it signs in on its own.
+ * 個人資料 › NAS 帳號 (a tab of the account section, whose header names it). The account and the
+ * normal way in (single sign-on) first; then what mounting folders (SMB) needs: the address and
+ * the separate password, which has its own page because it signs in on its own. How to mount is
+ * in 說明 › 掛載 NAS 資料夾, behind the ⓘ, not written out here.
  */
 export function NasAccountPage() {
   const [resource, reload] = useResource(getMyNas, ["nas", "me"], false, true);
@@ -135,19 +138,19 @@ function Overview({
         />
       </Section>
 
-      {smbPath && (
-        <ConnectGuide
-          smbPath={smbPath}
-          username={account.username}
-          caption="在電腦上掛載"
-          info="在 Finder 或檔案總管裡使用 NAS 的資料夾（SMB）。需要連上實驗室網路或 VPN，並使用 NAS 帳號與 SMB 密碼。"
-        />
-      )}
-
       <Section
-        caption="SMB 密碼"
-        info="只用於掛載資料夾，和 HsuLab 登入分開。設定後可用 Passkey 加密保存，之後在這裡再次查看。"
+        caption="在電腦上掛載"
+        info={
+          <>
+            在 Finder 或檔案總管使用 NAS 的資料夾，需要實驗室網路或 VPN。SMB 密碼和 HsuLab
+            登入分開。{" "}
+            <DocLink topic="nas-mount" variant="info">
+              掛載步驟
+            </DocLink>
+          </>
+        }
       >
+        {smbPath && <ServerAddress smbPath={smbPath} />}
         {account.passwordSetAt && account.status === "ACTIVE" && (
           <SavedPassword userId={account.userId} setAt={account.passwordSetAt} />
         )}
@@ -163,4 +166,12 @@ function Overview({
       </Section>
     </>
   );
+}
+
+/** The share's address in the form the visitor's system takes (說明 lists both forms). */
+function ServerAddress({ smbPath }: { smbPath: string }) {
+  const [os] = useState(visitorDesktopOs);
+  const target = parseSmbPath(smbPath);
+  const value = target ? smbAddress(os, target) : smbPath;
+  return <CopyRow icon={FolderOpen} label="伺服器位址" value={value} />;
 }

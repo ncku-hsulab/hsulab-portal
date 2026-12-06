@@ -141,7 +141,8 @@ export type PolicyChange =
   | { kind: "set-portal-cert"; enabled: boolean }
   | { kind: "set-admins"; tunnel: boolean; sshAccounts: string[] }
   | { kind: "set-shared-server"; enabled: boolean; groups: string[] }
-  | { kind: "set-account-map"; accountMap: AccountMapEntry[] };
+  | { kind: "set-account-map"; accountMap: AccountMapEntry[] }
+  | { kind: "set-ssh-account"; userId: string; accounts: string[] };
 
 /** Policy timestamps are whole UTC seconds (pkg/policy/time.go). */
 export const policyTime = (date: Date) => `${date.toISOString().slice(0, 19)}Z`;
@@ -156,6 +157,75 @@ const object = (document: JsonObject, key: string): JsonObject => {
   if (!isObject(value)) throw tampered(`缺少 ${key}`);
   return value;
 };
+
+/**
+ * The local accounts one person logs in as with a HsuLab certificate. hsulabd reads them per chain
+ * (`ssh.accountMap`, grantee `{user, id, chainRootKeyId}`) and, for a grant, keeps only the ones
+ * the grant also names; so both are set together. The chains are the person's signer entry (an
+ * owner or co-signer) and the grantee of each of their user grants. Empty `accounts` removes them.
+ */
+function setSshAccounts(next: JsonObject, userId: string, accounts: string[]) {
+  const roots = new Set<string>();
+  for (const signer of array(next, "signers"))
+    if (isObject(signer) && signer.userId === userId && typeof signer.chainRootKeyId === "string")
+      roots.add(signer.chainRootKeyId);
+  for (const grant of array(next, "grants")) {
+    if (!isObject(grant) || !isObject(grant.grantee)) continue;
+    const grantee = grant.grantee;
+    if (grantee.type !== "user" || grantee.id !== userId) continue;
+    if (typeof grantee.chainRootKeyId === "string") roots.add(grantee.chainRootKeyId);
+    if (Array.isArray(grant.permissions) && grant.permissions.includes("SSH"))
+      grant.sshAccounts = [...accounts];
+  }
+  if (!roots.size)
+    throw new SigningError(
+      "grantee_no_chain",
+      "這個人在這台機器上沒有 SSH 權限，所以沒有帳號可以設定。",
+    );
+  const ssh = object(next, "ssh");
+  const kept = (Array.isArray(ssh.accountMap) ? ssh.accountMap : []).filter(
+    (entry) =>
+      !(
+        isObject(entry) &&
+        isObject(entry.grantee) &&
+        entry.grantee.type === "user" &&
+        entry.grantee.id === userId
+      ),
+  );
+  if (accounts.length)
+    for (const root of [...roots].sort())
+      kept.push({
+        grantee: { type: "user", id: userId, chainRootKeyId: root },
+        accounts: [...accounts],
+      });
+  ssh.accountMap = kept;
+}
+
+/** A new SSH grant's accounts go into the account map too, or certificate logins would refuse them. */
+function mapGrantAccounts(next: JsonObject, grant: GrantInput) {
+  const root = grant.grantee.chainRootKeyId;
+  if (grant.grantee.type !== "user" || !root || !grant.permissions.includes("SSH")) return;
+  if (!grant.sshAccounts.length) return;
+  const ssh = object(next, "ssh");
+  const map = Array.isArray(ssh.accountMap) ? ssh.accountMap : [];
+  const entry = map.find(
+    (item) =>
+      isObject(item) &&
+      isObject(item.grantee) &&
+      item.grantee.type === "user" &&
+      item.grantee.id === grant.grantee.id &&
+      item.grantee.chainRootKeyId === root,
+  );
+  if (isObject(entry) && Array.isArray(entry.accounts)) {
+    for (const account of grant.sshAccounts)
+      if (!entry.accounts.includes(account)) entry.accounts.push(account);
+  } else
+    map.push({
+      grantee: { type: "user", id: grant.grantee.id, chainRootKeyId: root },
+      accounts: [...grant.sshAccounts],
+    });
+  ssh.accountMap = map;
+}
 
 function grantJson(grant: GrantInput): JsonObject {
   const out: JsonObject = {
@@ -179,6 +249,7 @@ export function applyChange(draft: JsonObject, change: PolicyChange): JsonObject
           "對方還沒開啟簽署，所以還不能分享。對方可以在網頁的「帳號安全 › Passkey」開啟，或在電腦上執行 hsulab auth login。",
         );
       array(next, "grants").push(grantJson(change.grant));
+      mapGrantAccounts(next, change.grant);
       break;
     case "add-service": {
       const services = array(next, "services");
@@ -207,6 +278,9 @@ export function applyChange(draft: JsonObject, change: PolicyChange): JsonObject
       break;
     case "set-shared-server":
       object(next, "ssh").sharedServer = { enabled: change.enabled, groups: [...change.groups] };
+      break;
+    case "set-ssh-account":
+      setSshAccounts(next, change.userId, change.accounts);
       break;
     case "set-account-map":
       object(next, "ssh").accountMap = change.accountMap.map((entry) => ({

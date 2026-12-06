@@ -6,6 +6,7 @@ import { Segmented } from "@/components/segmented";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { cn } from "@/lib/utils";
 import type { ConnectNav, Viewer } from "../connect-page";
+import { cliCommands, copyable } from "../lib/cli-commands";
 import { Terminal } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
 
@@ -84,19 +85,28 @@ export function AddMachineBody({
             }
             footer="在你的電腦上執行。"
           >
-            <Terminal
-              lines={["hsulab machine add --ssh user@host --name gpu1"]}
-              copy="hsulab machine add --ssh user@host --name gpu1"
-            />
+            <Terminal lines={[cliCommands.addOverSsh]} copy={cliCommands.addOverSsh} />
           </Section>
         )}
         {how === "batch" && (
-          <Section caption="批次加入" info="簽署一組加入權杖，交給要加入的伺服器。">
-            <Terminal
-              lines={["hsulab machine join-token --lab --count 10 --expires 1h"]}
-              copy="hsulab machine join-token --lab --count 10 --expires 1h"
-            />
-          </Section>
+          <>
+            <Section
+              caption="1 · 在你的電腦簽署權杖"
+              info="權杖由你的電腦簽署，入口無法偽造。用 --count 與 --expires 調整台數與期限（最長 168h）。"
+              footer="權杖只顯示一次。"
+            >
+              <Terminal lines={[cliCommands.joinToken]} copy={cliCommands.joinToken} />
+            </Section>
+            <Section
+              caption="2 · 在每台機器上加入"
+              footer="把 <token> 換成權杖，機器會以實驗室機器加入。"
+            >
+              <Terminal
+                lines={[cliCommands.joinWithToken]}
+                copy={copyable(cliCommands.joinWithToken)}
+              />
+            </Section>
+          </>
         )}
         {how === "code" && (
           <>
@@ -105,8 +115,8 @@ export function AddMachineBody({
               info="終端機會顯示 QR code 與代碼，用手機掃描或在下面輸入。"
             >
               <Terminal
-                lines={["sudo hsulab machine add", "→ 代碼 WDJB-MJHT"]}
-                copy="sudo hsulab machine add"
+                lines={[cliCommands.addHere, "→ 代碼 WDJB-MJHT"]}
+                copy={cliCommands.addHere}
               />
             </Section>
             <div className="mb-6">

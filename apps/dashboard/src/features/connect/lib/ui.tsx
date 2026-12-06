@@ -24,7 +24,7 @@ export function Terminal({ lines, copy }: { lines: string[]; copy?: string }) {
     <div
       className={cn(
         "overflow-hidden bg-[#1f231e] font-mono text-[12.5px] leading-6 text-[#f6f5f0]",
-        !inSection && "-mx-4 sm:mx-0 sm:rounded-2xl",
+        !inSection && "group-surface",
       )}
     >
       <div className="flex h-10 items-center gap-2 pr-1.5 pl-4 text-[#a4ab9f]">
@@ -106,4 +106,12 @@ export function Words({ words, label }: { words: string[]; label: string }) {
       ))}
     </ol>
   );
+}
+
+/**
+ * Two related groups side by side on wide screens (2026-12-06: a machine's pages use the width
+ * instead of one long column); one after the other on phones and tablets.
+ */
+export function Columns({ children }: { children: ReactNode }) {
+  return <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">{children}</div>;
 }

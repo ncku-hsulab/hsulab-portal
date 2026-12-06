@@ -18,7 +18,9 @@
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
  * hidden nav entry and the section's unavailable state. MOCK_LIVE=quiet|slow|bad|forbidden|busy|offline
  * (or `curl -X POST 'localhost:3012/__mock/live?mode=…'`) changes the live stream: no samples, the
- * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20) or 503. MOCK_TAMPER_WORDS=1 serves wrong
+ * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20) or 503.
+ * `curl -X POST 'localhost:3012/__mock/machine-event?name=gpu1&change=offline|online|transport|update|old|applied'`
+ * changes a machine and sends Portal's realtime `connect` event (GET /api/v1/events), as Connect's P8 would. MOCK_TAMPER_WORDS=1 serves wrong
  * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
  * Passkey `canSign: false` (an algorithm Connect cannot verify). MOCK_SLOW_PASSKEYS=<ms> delays
  * the Passkey list, for the loading frames.
@@ -62,6 +64,11 @@ const me = {
   status: "ACTIVE",
   // MOCK_ROLES=member: a member without the console (switcher hidden, /admin/* redirected or refused).
   roles: process.env.MOCK_ROLES === "member" ? ["member"] : ["member", "admin"],
+};
+/** GET /me's tab bar (MOCK_TABS=a,b,c,d starts with a workspace choice). */
+const tabBar: { workspace: string[]; console: string[] } = {
+  workspace: process.env.MOCK_TABS?.split(",") ?? [],
+  console: [],
 };
 const people = {
   wang: { id: "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60", username: "xiaoming", name: "王小明" },
@@ -320,14 +327,48 @@ const machines: MockMachine[] = [
     kind: "LAB",
     policyVersion: 13,
     inventory: {
-      cpu: { model: "AMD EPYC 7543", cores: 32 },
-      memoryBytes: 128 * GB,
+      cpu: {
+        vendor: "AMD",
+        model: "AMD EPYC 7543",
+        cores: 32,
+        threads: 64,
+        baseHz: 2_800_000_000,
+        maxHz: 3_700_000_000,
+      },
+      memory: { totalBytes: 128 * GB, type: "DDR4", speedMTs: 3200 },
+      system: { vendor: "Supermicro", model: "AS-4124GS-TNR" },
       gpus: [
-        { name: "RTX 4090", memoryBytes: 24 * GB },
-        { name: "RTX 4090", memoryBytes: 24 * GB },
+        {
+          vendor: "NVIDIA",
+          model: "NVIDIA GeForce RTX 4090",
+          memoryBytes: 24 * GB,
+          driverVersion: "550.54.15",
+        },
+        {
+          vendor: "NVIDIA",
+          model: "NVIDIA GeForce RTX 4090",
+          memoryBytes: 24 * GB,
+          driverVersion: "550.54.15",
+        },
+        // Mixed models: the GPU group lists one line per model.
+        {
+          vendor: "NVIDIA",
+          model: "NVIDIA RTX A6000",
+          memoryBytes: 48 * GB,
+          driverVersion: "550.54.15",
+        },
+      ],
+      drives: [
+        { model: "SAMSUNG MZQL21T9HCJR", sizeBytes: 1_920_383_410_176, kind: "nvme" },
+        { model: "ST8000NM017B", sizeBytes: 8_001_563_222_016, kind: "hdd" },
+      ],
+      interfaces: [
+        { name: "eno1", kind: "ethernet", speedMbps: 10_000 },
+        { name: "eno2", kind: "ethernet" },
       ],
       disks: [
         { mount: "/", totalBytes: 2000 * GB },
+        { mount: "/boot/efi", totalBytes: GB / 2 },
         { mount: "/data", totalBytes: 8000 * GB },
       ],
     },
@@ -377,7 +418,8 @@ const machines: MockMachine[] = [
     ssh: {
       enabled: true,
       portalCert: true,
-      accountMap: [],
+      // 李老師 maps to "lab", which hsulabd reports missing (本機沒有這個帳號).
+      accountMap: [{ grantee: { type: "user", id: people.li.id }, accounts: ["lab"] }],
       sharedServer: { enabled: true, groups: ["docker", "gpu"] },
     },
     signers: [
@@ -411,9 +453,16 @@ const machines: MockMachine[] = [
     os: "macOS 26.1",
     arch: "arm64",
     inventory: {
-      cpu: { model: "Apple M4 Pro", cores: 14 },
-      memoryBytes: 48 * GB,
-      disks: [{ mount: "/", totalBytes: 1000 * GB }],
+      cpu: { vendor: "Apple", model: "Apple M4 Pro", cores: 14, threads: 14 },
+      memory: { totalBytes: 48 * GB, type: "LPDDR5" },
+      system: { vendor: "Apple", model: "MacBook Pro" },
+      gpus: [{ vendor: "Apple", model: "Apple M4 Pro" }],
+      drives: [{ model: "APPLE SSD AP1024Z", sizeBytes: 1_000_555_581_440, kind: "nvme" }],
+      interfaces: [{ name: "en0", kind: "wifi" }],
+      disks: [
+        { mount: "/", totalBytes: 1000 * GB },
+        { mount: "/System/Volumes/Data", totalBytes: 1000 * GB },
+      ],
     },
     addresses: ["192.168.1.23"],
   }),
@@ -439,8 +488,11 @@ const machines: MockMachine[] = [
       },
     ],
     inventory: {
-      cpu: { model: "Intel N100", cores: 4 },
-      memoryBytes: 16 * GB,
+      cpu: { vendor: "Intel", model: "Intel(R) N100", cores: 4, threads: 4, maxHz: 3_400_000_000 },
+      memory: { totalBytes: 16 * GB, type: "DDR5", speedMTs: 4800 },
+      gpus: [],
+      drives: [{ model: "WD Red SN700 500GB", sizeBytes: 500_107_862_016, kind: "nvme" }],
+      interfaces: [{ name: "enp1s0", kind: "ethernet", speedMbps: 2500 }],
       disks: [{ mount: "/", totalBytes: 500 * GB }],
     },
   }),
@@ -455,9 +507,12 @@ const machines: MockMachine[] = [
       { userId: people.li.id, name: "李老師" },
     ],
     inventory: {
-      cpu: { model: "Intel Xeon Gold 6338", cores: 64 },
-      memoryBytes: 512 * GB,
-      gpus: [{ name: "A100", memoryBytes: 80 * GB }],
+      cpu: { vendor: "Intel", model: "Intel(R) Xeon(R) Gold 6338", cores: 32, threads: 64 },
+      memory: { totalBytes: 512 * GB },
+      gpus: [{ vendor: "NVIDIA", model: "NVIDIA A100-SXM4-80GB", memoryBytes: 80 * GB }],
+      drives: [],
+      interfaces: [],
+      disks: [],
     },
     services: [
       { name: "jupyter", protocol: "HTTP", port: 8888, publicRoute: false, mounted: true },
@@ -475,6 +530,41 @@ const machines: MockMachine[] = [
         policyVersion: 7,
       },
     ],
+  }),
+  // Eight identical GPUs and two identical GPUs: the GPU group's one-line model summary.
+  machine({
+    id: "c26e9107-8f3d-4a02-a176-0d5f3e7a4c65",
+    name: "gpu-h100",
+    kind: "LAB",
+    inventory: {
+      cpu: { vendor: "AMD", model: "AMD EPYC 9454", cores: 48, threads: 96 },
+      memory: { totalBytes: 1024 * GB, type: "DDR5", speedMTs: 4800 },
+      gpus: Array.from({ length: 8 }, () => ({
+        vendor: "NVIDIA",
+        model: "NVIDIA H100 80GB HBM3",
+        memoryBytes: 80 * GB,
+        driverVersion: "550.54.15",
+      })),
+      drives: [],
+      interfaces: [{ name: "ens1f0", kind: "ethernet", speedMbps: 100_000 }],
+      disks: [{ mount: "/", totalBytes: 3.5 * 1024 * GB }],
+    },
+  }),
+  machine({
+    id: "d37fa218-9a4e-4b13-b287-1e6a4f8b5d76",
+    name: "gpu-duo",
+    inventory: {
+      cpu: { vendor: "Intel", model: "Intel(R) Core(TM) i9-14900K", cores: 24, threads: 32 },
+      memory: { totalBytes: 64 * GB, type: "DDR5", speedMTs: 5600 },
+      gpus: [0, 1].map(() => ({
+        vendor: "NVIDIA",
+        model: "NVIDIA GeForce RTX 3090",
+        memoryBytes: 24 * GB,
+      })),
+      drives: [],
+      interfaces: [{ name: "enp5s0", kind: "ethernet", speedMbps: 2500 }],
+      disks: [{ mount: "/", totalBytes: 2 * 1024 * GB }],
+    },
   }),
   machine({
     id: "b15d8096-7e2c-4fa1-9065-9c4e2d6f3b54",
@@ -513,6 +603,7 @@ function machineJson(m: MockMachine) {
     mine,
     permissions,
     ownerName: m.owner.name,
+    ownerUsername: usernameOf(m.owner.id),
     canSign,
     myGrantExpiresAt: myGrant?.expiresAt ?? null,
     pendingRequestCount: canSign
@@ -525,8 +616,39 @@ function machineJson(m: MockMachine) {
   };
 }
 
+/** A person's Portal username (the same-name account); "" for roles and strangers. */
+const usernameOf = (id: string) =>
+  Object.values(people).find((person) => person.id === id)?.username ?? "";
+
+/**
+ * `sshLogin` and `sshd` (Connect 2026-12-07): the caller's certificate accounts, and OpenSSH on
+ * the machine. A Mac mock has 遠端登入 off, lab-a100's sshd is stopped, and gpu1 has no host keys
+ * and one mapped account that does not exist.
+ */
+function sshFacts(m: MockMachine) {
+  if (!m.online) return { sshLogin: null, sshd: null };
+  const map = (m.ssh.accountMap ?? []).filter((entry) => entry.grantee.id === me.id);
+  const mine =
+    relation(m).mine ||
+    m.grants.some((g) => g.grantee.id === me.id && g.permissions.includes("SSH"));
+  const accounts = map.length ? map.flatMap((entry) => entry.accounts) : [me.username];
+  const mac = /mac/i.test(m.os ?? "");
+  return {
+    sshLogin: m.ssh.enabled && mine ? { accounts, sameNameDefault: !map.length } : null,
+    sshd: {
+      listening: !mac && m.name !== "lab-a100",
+      hostKeys: !mac && m.name !== "gpu1",
+      accounts: [me.username, "lab", ...m.grants.flatMap((g) => g.sshAccounts)]
+        .filter((name, index, all) => all.indexOf(name) === index)
+        .map((username) => ({ username, exists: username !== "lab", system: false })),
+      reportedAt: iso(),
+    },
+  };
+}
+
 const grantJson = (g: Grant) => ({
   ...g,
+  granteeUsername: g.grantee.type === "user" ? usernameOf(g.grantee.id) : "",
   deviceLabel: g.deviceLabel ?? null,
   grantee:
     g.grantee.type === "user" ? { ...g.grantee, chainRootKeyId: rootOf(g.grantee.id) } : g.grantee,
@@ -554,9 +676,14 @@ function detailJson(m: MockMachine) {
       ssh: m.ssh,
       adminsAllowed: m.adminsAllowed,
       ownerAnyPort: true,
-      signers: m.signers.map((signer) => ({ ...signer, chainRootKeyId: rootOf(signer.userId) })),
+      signers: m.signers.map((signer) => ({
+        ...signer,
+        username: usernameOf(signer.userId),
+        chainRootKeyId: rootOf(signer.userId),
+      })),
     },
     inventory: m.inventory,
+    ...sshFacts(m),
     addresses: m.addresses,
     services: m.services.map((service) => ({
       ...service,
@@ -647,7 +774,23 @@ const nameOf = (id: string) =>
 function acknowledge(m: MockMachine) {
   // MOCK_APPLY_MS: a slower daemon, to see 套用中… turn into 已生效 (or stay past 20 s).
   const delay = Number(process.env.MOCK_APPLY_MS ?? 1500);
-  if (m.online) setTimeout(() => (m.appliedPolicyVersion = m.policyVersion), delay);
+  if (m.online)
+    setTimeout(() => {
+      m.appliedPolicyVersion = m.policyVersion;
+      machineChanged(m.id, ["policy"]);
+    }, delay);
+}
+
+/**
+ * Portal's realtime stream (GET /api/v1/events) as the pages see it: Connect machine changes
+ * (kind `connect`, P8) and nothing else. `POST /__mock/machine-event?name=gpu1&change=…` on the
+ * Connect port changes a machine the way the daemon or relay would and sends the event.
+ */
+const streams = new Set<ServerResponse>();
+let eventId = 0;
+function machineChanged(machineId: string, kinds: string[]) {
+  const frame = `id: ${++eventId}\nevent: connect\ndata: ${JSON.stringify({ machineId, kinds })}\n\n`;
+  for (const stream of streams) stream.write(frame);
 }
 
 const history: Record<string, { version: number; summary: string; source: string; at: string }[]> =
@@ -676,19 +819,21 @@ function acceptPolicy(m: MockMachine, payload: string, summary = "設定變更")
     ...s,
   }));
   const known = new Map(m.grants.map((g) => [g.id, g]));
-  m.grants = doc.grants.map(
-    (g) =>
-      known.get(g.id) ?? {
-        ...g,
-        grantee: { type: g.grantee.type, id: g.grantee.id },
-        granteeName: nameOf(g.grantee.id),
-        deviceLabel: g.deviceKey ? "MacBook Air" : undefined,
-        expiresAt: g.expiresAt ?? null,
-        createdAt: iso(),
-        revokedAt: null,
-        policyVersion: doc.version,
-      },
-  );
+  m.grants = doc.grants.map((g) => {
+    const old = known.get(g.id);
+    // A new version may change a grant's accounts (set-ssh-account) or permissions.
+    if (old) return { ...old, permissions: g.permissions, sshAccounts: g.sshAccounts };
+    return {
+      ...g,
+      grantee: { type: g.grantee.type, id: g.grantee.id },
+      granteeName: nameOf(g.grantee.id),
+      deviceLabel: g.deviceKey ? "MacBook Air" : undefined,
+      expiresAt: g.expiresAt ?? null,
+      createdAt: iso(),
+      revokedAt: null,
+      policyVersion: doc.version,
+    };
+  });
   m.ssh = doc.ssh;
   m.adminsAllowed = doc.adminsAllowed;
   // A version signed after the reductions clears them.
@@ -1180,8 +1325,31 @@ createServer(async (req, res) => {
     );
     if (reply) return send(res, reply.status, reply.body);
   }
+  if (path === "/events" && !asGuest) {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    res.flushHeaders();
+    streams.add(res);
+    const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
+    req.on("close", () => {
+      clearInterval(ping);
+      streams.delete(res);
+    });
+    return;
+  }
   if (path === "/me" && asGuest) return send(res, 401, { error: "unauthorized" });
-  if (path === "/me") return send(res, 200, me);
+  if (path === "/me") return send(res, 200, { ...me, tabBar });
+  // The phone tab bar's choice (the real API validates the IDs; here, only the shape).
+  if (path === "/me/tab-bar" && req.method === "PUT") {
+    const input = await body(req);
+    const tabs = Array.isArray(input.tabs) ? input.tabs.map(String) : [];
+    if (
+      (input.context !== "workspace" && input.context !== "console") ||
+      ![0, 4].includes(tabs.length)
+    )
+      return send(res, 400, { error: "invalid_request" });
+    tabBar[input.context] = tabs;
+    return send(res, 200, tabBar);
+  }
   if (path === "/me/connect-token" && req.method === "POST")
     return send(res, 200, {
       access_token: token(),
@@ -1211,6 +1379,22 @@ createServer(async (req, res) => {
         alg: "EdDSA",
         use: "sig",
       })),
+    });
+  // 個人資料 › NAS 帳號: an active member account with the SMB password not set yet.
+  if (path === "/me/nas" && req.method === "GET")
+    return send(res, 200, {
+      configured: true,
+      dsmUrl: "https://nas.example.test",
+      smbPath: "\\\\nas.example.test\\home",
+      account: {
+        userId: me.id,
+        username: "hsu_a_1",
+        tier: "MEMBER",
+        status: "ACTIVE",
+        version: 2,
+        passwordSetAt: null,
+        errorCode: null,
+      },
     });
   if (path === "/me/onboarding")
     return send(res, 200, {
@@ -1569,26 +1753,42 @@ createServer(async (req, res) => {
 // Connect ---------------------------------------------------------------------------------------
 function sample(m: MockMachine, at: number) {
   const phase = at / 60_000;
+  // Smooth load: a slow swell, a gentler ripple over minutes, a little jitter. Fast terms
+  // sampled every 5 minutes read as a broken zigzag.
   const wave = (offset: number, amplitude: number, base: number) =>
     Math.max(
       0,
       Math.min(
         100,
-        base + amplitude * Math.sin(phase / 7 + offset) + 4 * Math.sin(phase * 1.7 + offset),
+        base +
+          amplitude * Math.sin(phase / 180 + offset) +
+          0.2 * amplitude * Math.sin(phase / 47 + 2 * offset) +
+          0.6 * Math.sin(phase * 2.3 + offset),
       ),
     );
-  const memory = Number(m.inventory.memoryBytes ?? 32 * GB);
+  const memory = Number((m.inventory.memory as JsonObject | undefined)?.totalBytes ?? 32 * GB);
   return {
     t: new Date(at).toISOString(),
     cpuPercent: wave(0, 18, 37),
     memoryUsedBytes: Math.round(memory * (wave(1, 6, 41) / 100)),
     gpus: ((m.inventory.gpus as JsonObject[] | undefined) ?? []).map((gpu, index) => ({
-      utilizationPercent: index === 0 ? wave(2, 6, 90) : wave(3, 3, 4),
-      memoryUsedBytes: Math.round(Number(gpu.memoryBytes) * (index === 0 ? 0.9 : 0.02)),
+      // lab-a100 is a vGPU like gpu-lab: nvidia-smi answers "[N/A]", so only memory is sent.
+      ...(m.name === "lab-a100"
+        ? {}
+        : {
+            utilizationPercent:
+              index === 0 ? wave(2, 6, 90) : wave(3 + index, 6, (index * 37) % 80),
+          }),
+      // A GPU without its own memory (Apple's unified memory) reports 0, like the daemon.
+      memoryUsedBytes: gpu.memoryBytes
+        ? Math.round(
+            Number(gpu.memoryBytes) * (index === 0 ? 0.9 : ((index * 29) % 70) / 100 + 0.02),
+          )
+        : 0,
     })),
+    // Like the relay: mounts and used bytes; the sizes are in the inventory.
     disks: ((m.inventory.disks as JsonObject[] | undefined) ?? []).map((disk, index) => ({
       mount: disk.mount,
-      totalBytes: disk.totalBytes,
       usedBytes: Math.round(Number(disk.totalBytes) * (index === 0 ? 0.71 : 0.38)),
     })),
     networkRxBytesPerSec: Math.round(wave(4, 30, 45) * 260_000),
@@ -1649,6 +1849,25 @@ createServer(async (req, res) => {
   if (path === "/__mock/connect" && req.method === "POST") {
     connectDown = url.searchParams.get("state") === "down";
     return send(res, 200, { down: connectDown });
+  }
+  if (path === "/__mock/machine-event" && req.method === "POST") {
+    const m = machines.find((item) => item.name === url.searchParams.get("name"));
+    if (!m) return problem(res, 404, "not_found");
+    const change = url.searchParams.get("change");
+    let kinds = ["state"];
+    if (change === "offline")
+      Object.assign(m, { online: false, transport: null, lastOnlineAt: iso() });
+    else if (change === "online")
+      Object.assign(m, { online: true, transport: "quic", lastOnlineAt: iso() });
+    else if (change === "transport") m.transport = m.transport === "quic" ? "tcp" : "quic";
+    else if (change === "update") m.daemonVersion = m.latestVersion ?? m.daemonVersion;
+    else if (change === "old") m.daemonVersion = "0.9.1";
+    else if (change === "applied") {
+      m.appliedPolicyVersion = m.policyVersion;
+      kinds = ["policy"];
+    } else return problem(res, 400, "change must be offline|online|transport|update|old|applied");
+    machineChanged(m.id, kinds);
+    return send(res, 200, { online: m.online, transport: m.transport, events: streams.size });
   }
   // Connect down (MOCK_CONNECT_DOWN=1, or POST /__mock/connect?state=down): every route 503s.
   if (connectDown) return problem(res, 503, "unavailable");

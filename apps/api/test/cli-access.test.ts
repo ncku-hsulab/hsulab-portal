@@ -49,6 +49,8 @@ function fakeDb(found: { recoveryOnly?: boolean } = {}) {
       emailVerifiedAt: new Date(),
       mfaRecoveryRequired: false,
       nasTier: null,
+      workspaceTabs: [],
+      consoleTabs: [],
       roles: [{ role: { key: "member" } }],
     },
   };

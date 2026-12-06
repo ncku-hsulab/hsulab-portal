@@ -23,7 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install
 irm https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.ps1 | iex
 ```
 
-接著執行 `hsulab auth login`，在瀏覽器核准這台電腦。登入 30 天有效，可以在 **hsulab-cli › 裝置** 隨時登出。
+接著執行 `hsulab auth login`，在瀏覽器核准這台電腦。執行 hsulab 時不要加 `sudo`，需要 root 的步驟會自己要求，見[不要加 sudo](doc:connect-machines#no-sudo)。登入 30 天有效，可以在 **hsulab-cli › 裝置** 隨時登出。
 
 完整的指令說明在 [GitHub](https://github.com/ncku-hsulab/hsulab-cli)。
 

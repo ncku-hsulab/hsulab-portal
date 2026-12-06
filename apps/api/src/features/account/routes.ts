@@ -1,5 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema, okSchema, sessionSchema, userSchema } from "../../http/contracts.ts";
+import { tabBarOf, tabBarSchema } from "../tab-bar/tabs.ts";
+
+/** The signed-in person, with what the dashboard needs for its first paint. */
+const meSchema = userSchema.extend({ tabBar: tabBarSchema }).openapi("Me");
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { deviceLabel } from "../../lib/device.ts";
@@ -15,7 +19,7 @@ export function registerAccountRoutes({
     createRoute({
       method: "get",
       path: "/api/v1/me",
-      responses: { 200: json(userSchema), 401: json(errorSchema) },
+      responses: { 200: json(meSchema), 401: json(errorSchema) },
     }),
     async (c) => {
       const auth = await authenticateRequest(c, true);
@@ -29,6 +33,7 @@ export function registerAccountRoutes({
           status: auth.user.status,
           roles: auth.roles,
           recoveryRequired: auth.recoveryRequired,
+          tabBar: tabBarOf(auth.user),
         },
         200,
       );

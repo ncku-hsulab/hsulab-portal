@@ -10,7 +10,7 @@ import { listMachines } from "../api/client";
 import type { Machine } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { grantWordsFor, hasUpdate, left, machineMeta, presence } from "../lib/format";
-import { useConnect } from "../lib/query";
+import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
 import { code, machineIcon } from "../lib/ui";
 import { RequestSheet } from "../requests/request-sheet";
 import type { MachineScope } from "../views";
@@ -49,7 +49,9 @@ export function MachinesPage({
   nav: ConnectNav;
 }) {
   const all = scope === "all" && viewer.isAdmin;
-  const [machines, reload] = useConnect(machinesKey(all ? "all" : scope), loadMachines(scope));
+  const [machines, reload] = useConnect(machinesKey(all ? "all" : scope), loadMachines(scope), {
+    fallbackMs: STREAM_DOWN_REFRESH_MS,
+  });
   const [raw, setQuery] = useListQuery(machineQueryDefaults);
   const query = normalize(raw);
   const [requesting, setRequesting] = useState<Machine | null>(null);

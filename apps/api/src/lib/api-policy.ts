@@ -296,6 +296,7 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/me/reauth/mfa/verify": internal(S),
   "GET /api/v1/me/directory-settings": p("帳號", S),
   "PUT /api/v1/me/directory-settings": p("帳號", S),
+  "PUT /api/v1/me/tab-bar": p("帳號", S),
   "GET /api/v1/me/onboarding": p("帳號", S),
   "PUT /api/v1/me/onboarding": p("帳號", S),
   "GET /api/v1/me/nas": p("帳號", S, { limits: ["nasRequest"] }),
@@ -480,6 +481,7 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/connect-bridge/notify": internal(["bridge"]),
   "POST /api/v1/connect-bridge/leases/renew": internal(["bridge"]),
   "POST /api/v1/connect-bridge/machine-events": internal(["bridge"]),
+  "POST /api/v1/connect-bridge/machine-changes": internal(["bridge"]),
 
   // 管理
   "PATCH /api/v1/admin/users/{id}/username": p("管理", S),

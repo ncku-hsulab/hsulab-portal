@@ -166,7 +166,12 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
       });
   for (const [id, grant] of after) {
     const old = before.get(id);
-    if (old && !same(old, grant))
+    // Only the accounts moved: the account map item below says it per person.
+    if (
+      old &&
+      !same(old, grant) &&
+      !same({ ...old, sshAccounts: [] }, { ...grant, sshAccounts: [] })
+    )
       items.push({ sentence: [{ text: `變更 ${names.person(grantee(grant.grantee))} 的存取。` }] });
   }
 
@@ -245,19 +250,51 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
     );
   }
   if (!same(oldSsh.accountMap, newSsh.accountMap)) {
-    const map = Array.isArray(newSsh.accountMap) ? newSsh.accountMap.filter(isObject) : [];
-    const rows = map.map((entry) => ({
-      label: names.person(grantee(entry.grantee)),
-      value: list(strs(entry.accounts)),
-      tone: strs(entry.accounts).includes("root") ? ("warn" as const) : undefined,
-    }));
-    items.push({
-      sentence: [{ text: `更新 ${machine} 的 SSH 帳號對應。` }],
-      rows,
-      risks: rows.some((row) => row.tone)
-        ? [`root：對應到 root 的人可以完全控制 ${machine}。`]
-        : [],
-    });
+    // Per person (a person may have one entry per chain): only the people whose accounts moved.
+    const accountsBy = (map: Json | undefined) => {
+      const out = new Map<string, { who: Grantee; accounts: string[] }>();
+      for (const entry of Array.isArray(map) ? map.filter(isObject) : []) {
+        const who = grantee(entry.grantee);
+        const key = `${who.type}:${who.id}`;
+        const accounts = [...new Set([...(out.get(key)?.accounts ?? []), ...strs(entry.accounts)])];
+        out.set(key, { who, accounts });
+      }
+      return out;
+    };
+    const newGrantAccounts = new Map<string, string[]>();
+    for (const [id, grant] of after)
+      if (!before.has(id)) {
+        const who = grantee(grant.grantee);
+        newGrantAccounts.set(`${who.type}:${who.id}`, strs(grant.sshAccounts));
+      }
+    const was = accountsBy(oldSsh.accountMap);
+    const now = accountsBy(newSsh.accountMap);
+    const rows: ReviewRow[] = [];
+    for (const key of new Set([...was.keys(), ...now.keys()])) {
+      const before = was.get(key)?.accounts ?? [];
+      const after = now.get(key)?.accounts ?? [];
+      if (same(before, after)) continue;
+      // A new grant's own accounts: its item already names them.
+      const granted = newGrantAccounts.get(key);
+      if (
+        granted &&
+        after.every((account) => before.includes(account) || granted.includes(account))
+      )
+        continue;
+      rows.push({
+        label: names.person((now.get(key) ?? was.get(key))!.who),
+        value: after.length ? list(after) : "不能用 HsuLab 帳號登入",
+        tone: after.includes("root") ? "warn" : undefined,
+      });
+    }
+    if (rows.length)
+      items.push({
+        sentence: [{ text: `設定用 HsuLab 帳號登入 ${machine} 時的本機帳號。` }],
+        rows,
+        risks: rows.some((row) => row.tone)
+          ? [`root：用 root 登入的人可以完全控制 ${machine}。`]
+          : [],
+      });
   }
   for (const key of Object.keys(newSsh))
     if (

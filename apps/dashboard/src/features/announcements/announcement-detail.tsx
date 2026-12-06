@@ -163,7 +163,9 @@ export function AnnouncementDetail({
   return (
     <>
       {layout === "pane" ? (
-        <div className={cn(paneBar, "sticky top-0 z-10 justify-end bg-card")}>{menu}</div>
+        <div data-scroll-inset="" className={cn(paneBar, "sticky top-0 z-10 justify-end bg-card")}>
+          {menu}
+        </div>
       ) : (
         <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" actions={menu} />
       )}

@@ -414,6 +414,75 @@ describe("Connect drafts", () => {
     ]);
   });
 
+  test("a new SSH grant also maps its accounts, so the certificate login works", () => {
+    const root = `sha256:${"0".repeat(64)}`;
+    const next = applyChange(base, {
+      kind: "add-grant",
+      grant: {
+        id: "g3",
+        grantee: { type: "user", id: "u1", chainRootKeyId: root },
+        permissions: ["VIEW", "SSH"],
+        sshAccounts: ["xiaoming"],
+      },
+    });
+    expect((next.ssh as JsonObject).accountMap).toEqual([
+      { grantee: { type: "user", id: "u1", chainRootKeyId: root }, accounts: ["xiaoming"] },
+    ]);
+    // The grant's own accounts are said once, in the grant's sentence.
+    const review = describeChange(base, next, names);
+    expect(review.also.join("")).not.toContain("本機帳號");
+  });
+
+  test("set-ssh-account maps the owner by their signer chain and is described per person", () => {
+    const owner = "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60";
+    const ownerNames = {
+      ...names,
+      person: (grantee: { id: string }) => (grantee.id === owner ? "許老師" : grantee.id),
+    };
+    const next = applyChange(base, { kind: "set-ssh-account", userId: owner, accounts: ["hsu"] });
+    expect((next.ssh as JsonObject).accountMap).toEqual([
+      { grantee: { type: "user", id: owner, chainRootKeyId: "sha256:00" }, accounts: ["hsu"] },
+    ]);
+    const review = describeChange(base, next, ownerNames);
+    expect(review.sentence.map((phrase) => phrase.text).join("")).toContain("本機帳號");
+    expect(review.rows.find((row) => row.label === "許老師")?.value).toBe("hsu");
+    expect(review.risks).toEqual([]);
+
+    const rooted = applyChange(next, {
+      kind: "set-ssh-account",
+      userId: owner,
+      accounts: ["root"],
+    });
+    expect((rooted.ssh as JsonObject).accountMap as JsonObject[]).toHaveLength(1);
+    expect(describeChange(next, rooted, ownerNames).risks.join("")).toContain("root");
+
+    const cleared = applyChange(next, { kind: "set-ssh-account", userId: owner, accounts: [] });
+    expect((cleared.ssh as JsonObject).accountMap).toEqual([]);
+  });
+
+  test("set-ssh-account narrows a grantee's grant with the map, and refuses a stranger", () => {
+    const root = `sha256:${"1".repeat(64)}`;
+    const shared = applyChange(base, {
+      kind: "add-grant",
+      grant: {
+        id: "g4",
+        grantee: { type: "user", id: "u1", chainRootKeyId: root },
+        permissions: ["SSH"],
+        sshAccounts: ["xiaoming"],
+      },
+    });
+    const next = applyChange(shared, { kind: "set-ssh-account", userId: "u1", accounts: ["lab"] });
+    expect((next.grants as JsonObject[])[0]!.sshAccounts).toEqual(["lab"]);
+    expect((next.ssh as JsonObject).accountMap).toEqual([
+      { grantee: { type: "user", id: "u1", chainRootKeyId: root }, accounts: ["lab"] },
+    ]);
+    const review = describeChange(shared, next, names);
+    expect(review.sentence.map((phrase) => phrase.text).join("")).not.toContain("變更");
+    expect(() =>
+      applyChange(base, { kind: "set-ssh-account", userId: "nobody", accounts: ["x"] }),
+    ).toThrow("沒有 SSH 權限");
+  });
+
   test("publicRoute is a signed flag per service (D12)", () => {
     const next = applyChange(base, { kind: "set-public-route", name: "jupyter", value: true });
     expect((next.services as JsonObject[])[0]!.publicRoute).toBe(true);

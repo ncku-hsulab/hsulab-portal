@@ -11,6 +11,7 @@ endpoints below; Portal never calls Connect and never waits on it.
 | P3 | `POST /api/v1/connect-bridge/notify` | connect-api, scope `notify:write` |
 | P4 | `POST /api/v1/connect-bridge/leases/renew` | connect-api, scope `leases:write` |
 | P5 | `POST /api/v1/connect-bridge/machine-events` | connect-api, scope `routes:write` |
+| P8 | `POST /api/v1/connect-bridge/machine-changes` | connect-api, scope `notify:write` |
 | P6 | `POST /api/v1/me/connect-token` | dashboard (session cookie, same-origin POST) or CLI (Portal API access token) |
 | P7 | `GET /.well-known/connect-token-keys.json` | public |
 
@@ -331,6 +332,29 @@ bring the machine back.
 **Ordering.** Per API process, a machine's changes are applied one at a time in arrival order. A
 `machine.services_changed` first applies the machine's pending 250 ms batch (cut short), then
 the set.
+
+### P8 `POST /api/v1/connect-bridge/machine-changes`
+
+Added 2026-12-06 (Connect PROTOCOL.md 6.2): open pages update when a machine changes instead of
+polling. Code: `features/connect-bridge/machine-changes.ts`. Scope `notify:write` (telling people
+something), so the existing credential works; 120 requests a minute (Connect sends at most one a
+second, every pending machine merged into it).
+
+```json
+{"changes":[{"machineId":"<uuid>","kinds":["state","policy"],"userIds":["<uuid>"],"roleIds":["<uuid>"]}]}
+```
+
+- `changes` 1–200; each exactly these members; `kinds` from `state`, `policy`, `services`,
+  `access`, `requests`, `accounts`, `removed`; `userIds` ≤ 1,000 and `roleIds` ≤ 100 Portal IDs.
+- Each change becomes one realtime event `connect` `{machineId, kinds}` (docs/REALTIME.md) for
+  `userIds`, the roles named (unknown IDs are dropped) and the administrators (the P6 `admin`
+  rule), all in one insert. Nothing else is stored.
+- **Authorization.** Connect owns who may see a machine and names them: the owner and active
+  `VIEW` grantees, and separately (only `access`, `requests`, `removed`) a former grantee, a
+  requester or the owner of a removed machine. The event carries no machine data; the page
+  refetches through the Connect API, which checks access on its own, so a wrong audience can at
+  most cause a refetch that answers 404.
+- `200 {"published": n}`; 400 `invalid_request`; 429 with `Retry-After`; 401/403/503 as above.
 
 ### P6 `POST /api/v1/me/connect-token`
 

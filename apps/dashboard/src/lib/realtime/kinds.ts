@@ -8,17 +8,30 @@ export type EventDataByKind = {
   "signin-approval": { type: "request" | "closed"; id: string };
   attention: Record<string, never>;
   setup: Record<string, never>;
+  /** A HsuLab Connect machine changed; features/connect/lib/realtime.ts refetches its queries. */
+  connect: { machineId: string; kinds: ConnectChangeKind[] };
   /** Not a server event: the stream missed too much; refetch everything shown. */
   resync: Record<string, never>;
 };
 
 export type EventKind = keyof EventDataByKind;
+
+/** What changed about a Connect machine (CONNECT_CHANGE_KINDS on the server). */
+export type ConnectChangeKind =
+  | "state"
+  | "policy"
+  | "services"
+  | "access"
+  | "requests"
+  | "accounts"
+  | "removed";
 export const eventKinds: readonly EventKind[] = [
   "notifications",
   "announcements",
   "signin-approval",
   "attention",
   "setup",
+  "connect",
   "resync",
 ];
 
