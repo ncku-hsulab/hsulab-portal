@@ -8,6 +8,7 @@ export type EventDataByKind = {
   "signin-approval": { type: "request" | "closed"; id: string };
   attention: Record<string, never>;
   setup: Record<string, never>;
+  sessions: Record<string, never>;
   /** Not a server event: the stream missed too much; refetch everything shown. */
   resync: Record<string, never>;
 };
@@ -19,6 +20,7 @@ export const eventKinds: readonly EventKind[] = [
   "signin-approval",
   "attention",
   "setup",
+  "sessions",
   "resync",
 ];
 

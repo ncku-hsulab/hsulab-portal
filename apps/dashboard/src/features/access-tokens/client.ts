@@ -1,6 +1,7 @@
 import { jsonBody, request } from "@/api/client";
 import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
+import { ROTATION_OVERLAP_HOURS } from "./rotation-model";
 
 export type AccessToken = components["schemas"]["AccessToken"];
 export type AccessTokenList = components["schemas"]["AccessTokenList"];
@@ -25,6 +26,21 @@ export async function createToken(scope: TokenScope, input: NewToken | NewServic
 }
 export async function revokeToken(scope: TokenScope, id: string) {
   await request(`${base(scope)}/${encodeURIComponent(id)}/revoke`, jsonBody("POST", {}));
+}
+/** 輪替: a new secret; the old one keeps working for 24 hours unless ended sooner. */
+export async function rotateToken(scope: TokenScope, id: string) {
+  return parseCreated(
+    await request(
+      `${base(scope)}/${encodeURIComponent(id)}/rotate`,
+      jsonBody("POST", { overlapHours: ROTATION_OVERLAP_HOURS }),
+    ),
+  );
+}
+/** 立即撤銷舊密鑰. */
+export async function revokePreviousToken(scope: TokenScope, id: string) {
+  return parseToken(
+    await request(`${base(scope)}/${encodeURIComponent(id)}/revoke-previous`, jsonBody("POST", {})),
+  );
 }
 export async function setTokenLimit(id: string, rateLimit: number | null) {
   return parseToken(

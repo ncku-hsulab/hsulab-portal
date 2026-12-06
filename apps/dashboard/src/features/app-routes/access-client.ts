@@ -1,7 +1,7 @@
 import { jsonBody, request } from "@/api/client";
 import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
-import type { AccessToken } from "@/features/access-tokens/client";
+import { parseToken, type AccessToken } from "@/features/access-tokens/client";
 
 /** 存取 pages of a route: 存取預覽, 登出所有人 and its service tokens. */
 
@@ -56,6 +56,16 @@ export async function rotateServiceToken(
     await request(
       `${base(id)}/service-tokens/${encodeURIComponent(tokenId)}/rotate`,
       jsonBody("POST", { overlapHours }),
+    ),
+  );
+}
+
+/** 立即撤銷舊密鑰. */
+export async function revokePreviousServiceToken(id: string, tokenId: string) {
+  return parseToken(
+    await request(
+      `${base(id)}/service-tokens/${encodeURIComponent(tokenId)}/revoke-previous`,
+      jsonBody("POST", {}),
     ),
   );
 }

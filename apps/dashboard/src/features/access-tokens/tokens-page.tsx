@@ -45,6 +45,8 @@ type View =
   | { name: "new" }
   | { name: "created" }
   | { name: "token"; id: string; page: TokenPage }
+  /** A route access token right after 輪替: its new secret, once. */
+  | { name: "rotated"; id: string }
   | { name: "new-api" }
   | { name: "created-api" }
   | { name: "api"; id: string }
@@ -68,11 +70,13 @@ function router(base: string) {
         ? { name: "rotated-api", id: parts[1] }
         : { name: "api", id: parts[1] };
     if (parts[0] === "t" && parts[1] && /^[0-9a-f-]{36}$/.test(parts[1]))
-      return {
-        name: "token",
-        id: parts[1],
-        page: parts[2] === "activity" ? "activity" : "overview",
-      };
+      return parts[2] === "new"
+        ? { name: "rotated", id: parts[1] }
+        : {
+            name: "token",
+            id: parts[1],
+            page: parts[2] === "activity" ? "activity" : "overview",
+          };
     return { name: "overview" };
   };
   const toPath = (view: View): string => {
@@ -95,6 +99,8 @@ function router(base: string) {
         return `${base}/a/${view.id}/new`;
       case "token":
         return `${base}/t/${view.id}${view.page === "activity" ? "/activity" : ""}`;
+      case "rotated":
+        return `${base}/t/${view.id}/new`;
     }
   };
   return { parse, toPath };
@@ -207,7 +213,7 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         <CreatedApiTokenView
           created={createdApi}
           rotated={view.name === "rotated-api"}
-          crumbs={crumbs(here(view.name === "rotated-api" ? "已換新權杖" : "權杖已建立"))}
+          crumbs={crumbs(here(view.name === "rotated-api" ? "新權杖" : "權杖已建立"))}
           done={() => replace({ name: "api", id: createdApi.item.id })}
         />
       ) : (
@@ -265,6 +271,22 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         back={() => replace({ name: "overview" })}
       />
     );
+  else if (view.name === "rotated")
+    content =
+      created && created.item.id === view.id ? (
+        <CreatedView
+          created={created}
+          rotated
+          crumbs={crumbs(here("新權杖"))}
+          done={() => replace({ name: "token", id: created.item.id, page: "overview" })}
+        />
+      ) : (
+        <Gone
+          crumbs={crumbs(here("新權杖"))}
+          text="新的密鑰只在輪替後顯示一次"
+          back={() => replace({ name: "token", id: view.id, page: "overview" })}
+        />
+      );
   else if (view.name === "token")
     content = token ? (
       <TokenView
@@ -274,6 +296,10 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         crumbs={crumbs({ label: token.name, href: toPath({ ...view, page: "overview" }) })}
         pageHref={(page) => toPath({ ...view, page })}
         onPage={(page) => replace({ ...view, page })}
+        onRotated={(result) => {
+          setCreated(result);
+          replace({ name: "rotated", id: result.item.id });
+        }}
         onRevoked={() => replace({ ...view, page: "overview" })}
         reload={reload}
       />
@@ -305,7 +331,7 @@ function TokensPage({ scope }: { scope: TokenScope }) {
       ? 0
       : view.name === "created" || view.name === "created-api" || view.name === "new-api"
         ? 2
-        : view.name === "rotated-api"
+        : view.name === "rotated-api" || view.name === "rotated"
           ? 2
           : view.name === "new" && !admin
             ? 2

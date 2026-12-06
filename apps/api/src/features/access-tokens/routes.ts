@@ -9,6 +9,7 @@ import {
   accessTokenSchema,
   createdTokenSchema,
   createToken,
+  revokePreviousToken,
   revokeToken,
   rotateToken,
   rotateTokenSchema,
@@ -174,6 +175,54 @@ export function registerAccessTokenRoutes({
   app.openapi(
     createRoute({
       method: "post",
+      path: "/api/v1/me/access-tokens/{id}/rotate",
+      description:
+        "輪替 one of my route access tokens: a new secret, shown once. The old one keeps working for `overlapHours` (0–24, default 24) so tools can switch over; rotating again ends the older one. Needs a recent identity check.",
+      request: { params: idParam, body: json(rotateTokenSchema) },
+      responses: { 200: json(createdTokenSchema), ...errors },
+    }),
+    async (c) => {
+      const result = await signedIn(c, false);
+      if ("response" in result) return result.response;
+      if (!isRecentlyVerified(result.auth)) return c.json({ error: "recent_login_required" }, 403);
+      const { id } = c.req.valid("param");
+      const rotated = await rotateToken(
+        db,
+        result.auth.user.id,
+        { id, ownerId: result.auth.user.id, kind: "PERSONAL" },
+        c.req.valid("json").overlapHours,
+        suffixes,
+      );
+      return rotated ? c.json(rotated, 200) : c.json({ error: "not_found" }, 404);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/me/access-tokens/{id}/revoke-previous",
+      description:
+        "立即撤銷舊密鑰: after 輪替, the old secret stops working now (the gateway within about a second). 404 when there is no old secret still working.",
+      request: { params: idParam },
+      responses: { 200: json(accessTokenSchema), ...errors },
+    }),
+    async (c) => {
+      const result = await signedIn(c, false);
+      if ("response" in result) return result.response;
+      const { id } = c.req.valid("param");
+      const updated = await revokePreviousToken(
+        db,
+        result.auth.user.id,
+        { id, ownerId: result.auth.user.id, kind: "PERSONAL" },
+        suffixes,
+      );
+      return updated ? c.json(updated, 200) : c.json({ error: "not_found" }, 404);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
       path: "/api/v1/me/access-tokens/{id}/revoke",
       request: { params: idParam },
       responses: { 200: json(okSchema), ...errors },
@@ -269,7 +318,7 @@ export function registerAccessTokenRoutes({
       method: "post",
       path: "/api/v1/admin/access-tokens/{id}/rotate",
       description:
-        "A new secret, shown once. The old one keeps working for `overlapHours` so apps can switch over; needs a recent sign-in.",
+        "輪替 a service token: a new secret, shown once. The old one keeps working for `overlapHours` (0–24, default 24) so apps can switch over; needs a recent sign-in.",
       request: { params: idParam, body: json(rotateTokenSchema) },
       responses: { 200: json(createdTokenSchema), ...errors },
     }),
@@ -286,6 +335,29 @@ export function registerAccessTokenRoutes({
         suffixes,
       );
       return rotated ? c.json(rotated, 200) : c.json({ error: "not_found" }, 404);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/access-tokens/{id}/revoke-previous",
+      description:
+        "立即撤銷舊密鑰 for a service token: the old secret stops working now. 404 when there is no old secret still working.",
+      request: { params: idParam },
+      responses: { 200: json(accessTokenSchema), ...errors },
+    }),
+    async (c) => {
+      const result = await signedIn(c, true);
+      if ("response" in result) return result.response;
+      const { id } = c.req.valid("param");
+      const updated = await revokePreviousToken(
+        db,
+        result.auth.user.id,
+        { id, kind: "SERVICE" },
+        suffixes,
+      );
+      return updated ? c.json(updated, 200) : c.json({ error: "not_found" }, 404);
     },
   );
 

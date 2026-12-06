@@ -31,6 +31,8 @@ import { StatusText } from "@/components/status-text";
 import { Input } from "@/components/ui/input";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
+import { RotationSection } from "@/features/access-tokens/rotation";
+import { previousEnds } from "@/features/access-tokens/rotation-model";
 import { formatShortDate } from "@/lib/format-date";
 import {
   apiTokenEnded,
@@ -38,6 +40,7 @@ import {
   apiTokenExpiresSoon,
   createApiToken,
   revokeApiToken,
+  revokePreviousApiToken,
   rotateApiToken,
   type ApiScope,
   type ApiToken,
@@ -333,7 +336,7 @@ export function CreatedApiTokenView({
       <PageHeader
         phoneTitle="bar"
         breadcrumbs={crumbs}
-        title={rotated ? "已換新權杖" : "權杖已建立"}
+        title={rotated ? "新權杖" : "權杖已建立"}
         actions={<NavButton onClick={done}>完成</NavButton>}
       />
       <Notice tone="warning" className="mb-6">
@@ -343,7 +346,7 @@ export function CreatedApiTokenView({
         caption={created.item.name}
         footer={
           rotated && created.item.previousValidUntil
-            ? `舊的權杖到 ${new Date(created.item.previousValidUntil).toLocaleTimeString("zh-TW", { hour: "numeric", minute: "2-digit" })} 前仍可使用。`
+            ? `舊密鑰到 ${previousEnds(created.item.previousValidUntil)} 前仍可使用。`
             : undefined
         }
       >
@@ -371,7 +374,7 @@ export function CreatedApiTokenView({
   );
 }
 
-/** One API token: what it may do, its use, and 換新權杖 / 撤銷. Administrators may only revoke. */
+/** One API token: what it may do, its use, 輪替 and 撤銷. Administrators may only revoke. */
 export function ApiTokenView({
   scope,
   token,
@@ -391,21 +394,28 @@ export function ApiTokenView({
 }) {
   const reauth = useReauth();
   const [revoking, setRevoking] = useState(false);
-  const [rotating, setRotating] = useState(false);
   const admin = scope === "admin";
   const active = !apiTokenEnded(token);
   const soon = apiTokenExpiresSoon(token);
 
   async function rotate() {
-    setRotating(true);
     try {
-      const created = await reauth(() => rotateApiToken(token.id, 1));
+      const created = await reauth(() => rotateApiToken(token.id));
       reload();
       onRotated(created);
     } catch (failed) {
-      if (!(failed instanceof ReauthCancelled)) toast.error(failure(failed, "暫時無法換新權杖。"));
-    } finally {
-      setRotating(false);
+      if (!(failed instanceof ReauthCancelled)) toast.error(failure(failed, "暫時無法輪替。"));
+    }
+  }
+  async function revokePrevious() {
+    try {
+      await revokePreviousApiToken(token.id);
+      toast.success("已撤銷舊密鑰");
+      reload();
+      return true;
+    } catch (failed) {
+      toast.error(failure(failed, "暫時無法撤銷舊密鑰。"));
+      return false;
     }
   }
 
@@ -468,19 +478,18 @@ export function ApiTokenView({
           tone={soon === null ? "default" : "warn"}
         />
         {token.rotatedAt && (
-          <ValueRow icon={RefreshCw} label="上次換新" value={date(token.rotatedAt)} />
+          <ValueRow icon={RefreshCw} label="上次輪替" value={date(token.rotatedAt)} />
         )}
       </Section>
+      {active && !admin && (
+        <RotationSection
+          previousValidUntil={token.previousValidUntil}
+          onRotate={rotate}
+          onRevokePrevious={revokePrevious}
+        />
+      )}
       {active && (
-        <Section label="權杖操作" footer={admin ? undefined : "換新後舊的權杖還能用 1 小時。"}>
-          {!admin && (
-            <ActionRow
-              icon={RefreshCw}
-              label={rotating ? "換新中…" : "換新權杖"}
-              disabled={rotating}
-              onClick={() => void rotate()}
-            />
-          )}
+        <Section label="撤銷權杖">
           <ActionRow icon={Ban} label="撤銷權杖" destructive onClick={() => setRevoking(true)} />
         </Section>
       )}

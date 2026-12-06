@@ -1033,9 +1033,7 @@ export interface paths {
             /** @description OK */
             requestBody?: {
                 content: {
-                    "application/json": {
-                        accepts: boolean;
-                    };
+                    "application/json": components["schemas"]["SignInRequestsSwitch"];
                 };
             };
             responses: {
@@ -1050,6 +1048,80 @@ export interface paths {
                 };
                 /** @description OK */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/{id}/sign-in-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description 接收登入請求 for one of my signed-in devices. Turning it on for another device needs a recent identity check (403 `recent_login_required`); turning it off applies at once. 404 for a session that is not mine, ended, or can never approve (recovery-only, automation key).
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SignInRequestsSwitch"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignInRequestsSwitch"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4877,7 +4949,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人） */
         post: {
             parameters: {
                 query?: never;
@@ -4938,6 +5010,115 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke-previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description 立即撤銷舊密鑰: after 輪替, the old secret stops working now. 404 when there is no old secret still working.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    tokenId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessToken"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
                     };
                 };
             };
@@ -11646,6 +11827,197 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/access-tokens/{id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description 輪替 one of my route access tokens: a new secret, shown once. The old one keeps working for `overlapHours` (0–24, default 24) so tools can switch over; rotating again ends the older one. Needs a recent identity check.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RotateAccessToken"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedAccessToken"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/access-tokens/{id}/revoke-previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description 立即撤銷舊密鑰: after 輪替, the old secret stops working now (the gateway within about a second). 404 when there is no old secret still working.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessToken"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/access-tokens/{id}/revoke": {
         parameters: {
             query?: never;
@@ -11942,9 +12314,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description A new secret, shown once. The old one keeps working for `overlapHours` so apps can switch over; needs a recent sign-in.
+         * @description 輪替 a service token: a new secret, shown once. The old one keeps working for `overlapHours` (0–24, default 24) so apps can switch over; needs a recent sign-in.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）
          */
         post: {
             parameters: {
@@ -12005,6 +12377,114 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access-tokens/{id}/revoke-previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description 立即撤銷舊密鑰 for a service token: the old secret stops working now. 404 when there is no old secret still working.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessToken"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
                     };
                 };
             };
@@ -12267,9 +12747,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description A new secret, shown once. The old one keeps working for `overlapHours` (0–24); needs a recent identity check.
+         * @description 輪替: a new secret, shown once. The old one keeps working for `overlapHours` (0–24, default 24) so scripts can switch over; rotating again ends the older one. Needs a recent identity check.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）
          */
         post: {
             parameters: {
@@ -12332,13 +12812,112 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description OK */
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
                 429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/api-tokens/{id}/revoke-previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description 立即撤銷舊密鑰: after 輪替, the old secret stops working now instead of at `previousValidUntil`. 404 when there is no old secret still working.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiToken"];
+                    };
+                };
+                /** @description OK */
+                400: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
                     };
                 };
             };
@@ -18220,6 +18799,9 @@ export interface components {
             enabled: boolean;
             thisDevice: boolean;
         };
+        SignInRequestsSwitch: {
+            accepts: boolean;
+        };
         PasskeyAssertion: {
             /** Format: uuid */
             challengeId: string;
@@ -18278,6 +18860,7 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             current: boolean;
+            acceptsSignInRequests: boolean | null;
         };
         ChangeUsername: {
             username: string;
@@ -18844,7 +19427,7 @@ export interface components {
             expiresAt: string | null;
         };
         RotateAccessToken: {
-            /** @default 1 */
+            /** @default 24 */
             overlapHours: number;
         };
         AccessPreview: {
@@ -19983,7 +20566,7 @@ export interface components {
             expiresInDays: number;
         };
         RotateApiToken: {
-            /** @default 1 */
+            /** @default 24 */
             overlapHours: number;
         };
         SignInProtection: {

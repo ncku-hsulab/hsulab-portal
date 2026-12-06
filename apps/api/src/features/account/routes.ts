@@ -56,6 +56,8 @@ export function registerAccountRoutes({
           createdAt: true,
           expiresAt: true,
           approvedBy: true,
+          recoveryOnly: true,
+          acceptsSignInRequests: true,
         },
       });
       return c.json(
@@ -68,6 +70,10 @@ export function registerAccountRoutes({
           createdAt: session.createdAt.toISOString(),
           expiresAt: session.expiresAt.toISOString(),
           current: session.id === auth.sessionId,
+          acceptsSignInRequests:
+            session.recoveryOnly || session.authMethod === "AUTOMATION_KEY"
+              ? null
+              : session.acceptsSignInRequests,
         })),
         200,
       );

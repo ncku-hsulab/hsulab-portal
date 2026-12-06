@@ -13,6 +13,11 @@ export const topicKeys: Partial<Record<EventKind, readonly QueryKey[]>> = {
   attention: [["attention"]],
   // 設定這台裝置 reads the notification settings.
   setup: [["notifications", "settings"]],
+  // 接收登入請求 changed on some device: 登入裝置 and this device's own switch.
+  sessions: [
+    ["account", "sessions"],
+    ["account", "device-approval"],
+  ],
 };
 
 /**

@@ -44,10 +44,17 @@ export const accessTokenSchema = z
 export const createdTokenSchema = z
   .object({ token: z.string(), item: accessTokenSchema })
   .openapi("CreatedAccessToken");
+/** After 輪替, the old secret keeps working at most this long (立即撤銷舊密鑰 ends it sooner). */
+export const ROTATION_OVERLAP_HOURS = 24;
 export const rotateTokenSchema = z
   .object({
-    /** How long the old secret keeps working, so deployments can switch over (0–24 h). */
-    overlapHours: z.number().int().min(0).max(24).default(1),
+    /** How long the old secret keeps working, so deployments can switch over (0–24 h, default 24). */
+    overlapHours: z
+      .number()
+      .int()
+      .min(0)
+      .max(ROTATION_OVERLAP_HOURS)
+      .default(ROTATION_OVERLAP_HOURS),
   })
   .strict()
   .openapi("RotateAccessToken");
@@ -211,6 +218,47 @@ export async function rotateToken(
     return updated;
   });
   return record ? { token, item: tokenView(record, suffixes) } : null;
+}
+
+/**
+ * 立即撤銷舊密鑰: ends a rotation overlap now; the gateway drops the old secret within about a
+ * second. Null when the token is not found or has no old secret still working.
+ */
+export async function revokePreviousToken(
+  db: Db,
+  actorId: string,
+  where: Prisma.AccessTokenWhereInput,
+  suffixes: RouteSuffixes | null,
+  now = new Date(),
+) {
+  const record = await db.$transaction(async (tx) => {
+    const current = await tx.accessToken.findFirst({
+      where: {
+        ...where,
+        revokedAt: null,
+        previousHash: { not: null },
+        previousValidUntil: { gt: now },
+      },
+    });
+    if (!current) return null;
+    const updated = await tx.accessToken.update({
+      where: { id: current.id },
+      data: { previousHash: null, previousValidUntil: null },
+      include: tokenInclude,
+    });
+    await tx.auditEvent.create({
+      data: {
+        actorId,
+        action: "access_token.revoke_previous",
+        targetType: "access_token",
+        targetId: current.id,
+        outcome: "success",
+        detail: { validUntil: current.previousValidUntil!.toISOString() },
+      },
+    });
+    return updated;
+  });
+  return record ? tokenView(record, suffixes) : null;
 }
 
 export async function revokeToken(db: Db, actorId: string, where: Prisma.AccessTokenWhereInput) {

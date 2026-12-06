@@ -106,6 +106,17 @@ export async function approvalSetting(signal?: AbortSignal): Promise<ApprovalSet
 export async function setApprovalEnabled(enabled: boolean): Promise<ApprovalSetting> {
   return parseSetting(await request("/me/security/device-approval", jsonBody("PUT", { enabled })));
 }
+/**
+ * 接收登入請求 for one of my devices. Turning it on for another device needs 確認是你本人
+ * (call through `useReauth`); turning it off applies at once.
+ */
+export async function setDeviceAccepts(sessionId: string, accepts: boolean): Promise<void> {
+  await request(
+    `/me/sessions/${encodeURIComponent(sessionId)}/sign-in-requests`,
+    jsonBody("PUT", { accepts }),
+  );
+}
+
 export async function setThisDeviceAccepts(accepts: boolean): Promise<ApprovalSetting> {
   return parseSetting(
     await request("/me/sessions/current/sign-in-requests", jsonBody("PUT", { accepts })),

@@ -137,6 +137,28 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_sign_out_test bun run db:deploy
           node apps/api/test/sign-out.integration.ts
+      - name: Check token 輪替: 24-hour overlap, 立即撤銷舊密鑰, owner-only and rate-limited
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_token_rotation_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_token_rotation_test bun run db:deploy
+          node apps/api/test/token-rotation.integration.ts
+      - name: Check per-device 接收登入請求: own sessions only, on needs a recent check
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_sign_in_request_devices_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_sign_in_request_devices_test bun run db:deploy
+          node apps/api/test/sign-in-request-devices.integration.ts
       - run: bun deploy/k8s/check-receive.mjs
       - run: node deploy/k8s/check-delivery.mjs
       - run: node deploy/k8s/check-tunnel-route.mjs

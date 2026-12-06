@@ -179,14 +179,14 @@ test("the bridge invalidates each kind's queries, and everything on resync or re
   h.latest().emit("signin-approval", { type: "request", id: "x" }, "2");
   expect(invalidated).toEqual([]);
   h.latest().emit("resync", {});
-  expect(invalidated.length).toBe(4);
+  expect(invalidated.length).toBe(6);
   invalidated.length = 0;
 
   // A reconnect may have missed events: refetch what is shown.
   h.latest().fail(true);
   h.fire(h.pending()[0]!);
   h.latest().open();
-  expect(invalidated.length).toBe(4);
+  expect(invalidated.length).toBe(6);
 
   unbridge();
   invalidated.length = 0;

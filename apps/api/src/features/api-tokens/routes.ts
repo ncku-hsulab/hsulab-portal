@@ -15,6 +15,7 @@ import {
   createdApiTokenSchema,
   newApiTokenSchema,
   revokeApiToken,
+  revokePreviousApiToken,
   rotateApiToken,
   rotateApiTokenSchema,
 } from "./tokens.ts";
@@ -105,7 +106,7 @@ export function registerApiTokenRoutes({ app, db, authenticateRequest }: RouteCo
       method: "post",
       path: "/api/v1/me/api-tokens/{id}/rotate",
       description:
-        "A new secret, shown once. The old one keeps working for `overlapHours` (0–24); needs a recent identity check.",
+        "輪替: a new secret, shown once. The old one keeps working for `overlapHours` (0–24, default 24) so scripts can switch over; rotating again ends the older one. Needs a recent identity check.",
       request: { params: idParam, body: json(rotateApiTokenSchema) },
       responses: { 200: json(createdApiTokenSchema), ...errors },
     }),
@@ -120,6 +121,27 @@ export function registerApiTokenRoutes({ app, db, authenticateRequest }: RouteCo
         c.req.valid("json").overlapHours,
       );
       return rotated ? c.json(rotated, 200) : c.json({ error: "not_found" }, 404);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/me/api-tokens/{id}/revoke-previous",
+      description:
+        "立即撤銷舊密鑰: after 輪替, the old secret stops working now instead of at `previousValidUntil`. 404 when there is no old secret still working.",
+      request: { params: idParam },
+      responses: { 200: json(apiTokenSchema), ...errors },
+    }),
+    async (c) => {
+      const result = await signedIn(c, false);
+      if ("response" in result) return result.response;
+      const { id } = c.req.valid("param");
+      const updated = await revokePreviousApiToken(db, result.auth.user.id, {
+        id,
+        userId: result.auth.user.id,
+      });
+      return updated ? c.json(updated, 200) : c.json({ error: "not_found" }, 404);
     },
   );
 

@@ -1,4 +1,15 @@
-import { Activity, AppWindow, Ban, Bot, Clock, Gauge, KeyRound, LayoutList } from "lucide-react";
+import {
+  Activity,
+  AppWindow,
+  Ban,
+  Bot,
+  Clock,
+  Gauge,
+  History,
+  KeyRound,
+  LayoutList,
+  RefreshCw,
+} from "lucide-react";
 import { NumberInput } from "@/components/number-input";
 import { Hash, Plus, UserRound } from "lucide-react";
 import { formatShortDate } from "@/lib/format-date";
@@ -18,14 +29,20 @@ import {
 import { PageHeader } from "@/components/page-layout";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
+import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import {
   expired,
   idle,
+  revokePreviousToken,
   revokeToken,
+  rotateToken,
   setTokenLimit,
   type AccessToken,
+  type CreatedToken,
   type TokenScope,
 } from "./client";
+import { RotationSection } from "./rotation";
+import { previousWorks } from "./rotation-model";
 import { expiresSoon, tokenFailure } from "./token-rows";
 
 export type TokenPage = "overview" | "activity";
@@ -44,6 +61,7 @@ export function TokenView({
   crumbs,
   pageHref,
   onPage,
+  onRotated,
   onRevoked,
   reload,
 }: {
@@ -53,6 +71,8 @@ export function TokenView({
   crumbs: Crumb[];
   pageHref: (page: TokenPage) => string;
   onPage: (page: TokenPage) => void;
+  /** 輪替 done: the page shows the new secret once. */
+  onRotated: (created: CreatedToken) => void;
   onRevoked: () => void;
   reload: () => void;
 }) {
@@ -97,6 +117,7 @@ export function TokenView({
             token={token}
             active={active}
             reload={reload}
+            onRotated={onRotated}
             onRevoke={() => setRevoking(true)}
           />
         ) : (
@@ -137,15 +158,41 @@ function TokenOverview({
   token,
   active,
   reload,
+  onRotated,
   onRevoke,
 }: {
   scope: TokenScope;
   token: AccessToken;
   active: boolean;
   reload: () => void;
+  onRotated: (created: CreatedToken) => void;
   onRevoke: () => void;
 }) {
   const admin = scope === "admin";
+  const reauth = useReauth();
+  // A person rotates their own tokens; administrators rotate service tokens (personal ones
+  // belong to their owner, who may also be the only one holding the secret).
+  const rotatable = active && (admin ? token.kind === "SERVICE" : token.kind === "PERSONAL");
+  async function rotate() {
+    try {
+      const created = await reauth(() => rotateToken(scope, token.id));
+      reload();
+      onRotated(created);
+    } catch (failed) {
+      if (!(failed instanceof ReauthCancelled)) toast.error(tokenFailure(failed, "暫時無法輪替。"));
+    }
+  }
+  async function revokePrevious() {
+    try {
+      await revokePreviousToken(scope, token.id);
+      toast.success("已撤銷舊密鑰，約一秒內在閘道失效");
+      reload();
+      return true;
+    } catch (failed) {
+      toast.error(tokenFailure(failed, "暫時無法撤銷舊密鑰。"));
+      return false;
+    }
+  }
   const soon = expiresSoon(token);
   const unused = idle(token);
   return (
@@ -193,6 +240,13 @@ function TokenOverview({
         )}
       </Section>
       {admin && active && <RateLimit token={token} reload={reload} />}
+      {rotatable && (
+        <RotationSection
+          previousValidUntil={token.previousValidUntil}
+          onRotate={rotate}
+          onRevokePrevious={revokePrevious}
+        />
+      )}
       {active && (
         <Section label="撤銷權杖">
           <ActionRow icon={Ban} label="撤銷權杖" destructive onClick={onRevoke} />
@@ -270,6 +324,14 @@ export function tokenMoments(token: AccessToken, now = Date.now()): Moment[] {
       icon: KeyRound,
       title: "最後一次呼叫",
       detail: `累計 ${token.useCount.toLocaleString()} 次`,
+    });
+  if (token.rotatedAt) moments.push({ at: token.rotatedAt, icon: RefreshCw, title: "輪替" });
+  if (token.previousValidUntil && previousWorks(token.previousValidUntil, now))
+    moments.push({
+      at: token.previousValidUntil,
+      icon: History,
+      title: "舊密鑰失效",
+      future: true,
     });
   if (token.revokedAt) moments.push({ at: token.revokedAt, icon: Ban, title: "撤銷" });
   else if (token.expiresAt) {

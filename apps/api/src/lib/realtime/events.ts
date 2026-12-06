@@ -21,6 +21,8 @@ export const eventData = {
   attention: z.object({}),
   /** The device setup checklist moved. */
   setup: z.object({}),
+  /** A signed-in device of this account changed (接收登入請求). */
+  sessions: z.object({}),
 } as const;
 
 export type EventKind = keyof typeof eventData;

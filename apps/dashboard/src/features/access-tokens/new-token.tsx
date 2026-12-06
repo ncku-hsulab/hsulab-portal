@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { CheckRows, ChoiceRows } from "@/components/choice-rows";
 import { createToken, type AccessTokenList, type CreatedToken, type TokenScope } from "./client";
+import { previousEnds } from "./rotation-model";
 import { tokenFailure } from "./token-rows";
 
 const lifetimes = [
@@ -206,10 +207,13 @@ export function NewTokenView({
 export function CreatedView({
   created,
   crumbs,
+  rotated = false,
   done,
 }: {
   created: CreatedToken;
   crumbs: Crumb[];
+  /** After 輪替: says until when the old secret still works. */
+  rotated?: boolean;
   done: () => void;
 }) {
   const host = created.item.routes[0]?.hostname ?? "app.apps.hsulab.net";
@@ -219,13 +223,20 @@ export function CreatedView({
       <PageHeader
         phoneTitle="bar"
         breadcrumbs={crumbs}
-        title="權杖已建立"
+        title={rotated ? "新權杖" : "權杖已建立"}
         actions={<NavButton onClick={done}>完成</NavButton>}
       />
       <Notice tone="warning" className="mb-6">
         只會顯示這一次，請現在複製保存。
       </Notice>
-      <Section caption={created.item.name}>
+      <Section
+        caption={created.item.name}
+        footer={
+          rotated && created.item.previousValidUntil
+            ? `舊密鑰到 ${previousEnds(created.item.previousValidUntil)} 前仍可使用。`
+            : undefined
+        }
+      >
         <CopyRow label="權杖" value={created.token} />
       </Section>
       <Section

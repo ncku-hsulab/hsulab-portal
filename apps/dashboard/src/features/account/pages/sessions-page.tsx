@@ -10,7 +10,10 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import { SignerGroups } from "@/features/connect/signing-devices/signers";
-import { ThisDeviceRequestsRow } from "@/features/auth/device-approval/setting-rows";
+import {
+  OtherDevicesRequestsSection,
+  ThisDeviceRequestsRow,
+} from "@/features/auth/device-approval/setting-rows";
 
 const methodLabel: Record<AccountSession["authMethod"], string> = {
   EMAIL: "電子郵件",
@@ -119,6 +122,20 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
               {others.map(row)}
             </Section>
           )}
+          <OtherDevicesRequestsSection
+            devices={others.flatMap((session) =>
+              session.acceptsSignInRequests === null
+                ? []
+                : [
+                    {
+                      id: session.id,
+                      device: session.device,
+                      accepts: session.acceptsSignInRequests,
+                    },
+                  ],
+            )}
+            onChanged={reload}
+          />
           <SignerGroups />
           {list.length > 1 && (
             <Section label="登出所有裝置">
