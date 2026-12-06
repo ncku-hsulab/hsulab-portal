@@ -14,9 +14,14 @@ export type SshPerson = {
   accounts: string[];
   /** No mapping: the account is the same-name default. */
   implicit: boolean;
+  /** Accounts hsulabd reported missing on the machine (sshd.accounts). */
+  missing: string[];
 };
 
-/** Names never used as the same-name default (Connect and hsulabd refuse them too). */
+/**
+ * Names never used as the same-name default, beyond what the machine marks `system`. Connect and
+ * hsulabd decide; this only keeps the page from promising a default they refuse.
+ */
 const RESERVED = new Set(["root", "daemon", "bin", "sys", "nobody", "admin"]);
 
 const live = (grant: MachineDetail["grants"][number], now: number) =>
@@ -25,7 +30,8 @@ const live = (grant: MachineDetail["grants"][number], now: number) =>
 /**
  * Who may SSH in with a HsuLab certificate, the way hsulabd decides it (daemon/sshd BuildIndex):
  * signers get their `accountMap` accounts; a user with an SSH grant gets the accounts both the
- * map and the grant name; without a mapping, the same-name account. Roles are not listed:
+ * map and the grant name; without a mapping, the same-name account (Connect `sshLogin`
+ * `sameNameDefault`). Roles are not listed:
  * certificate logins are per person. Owner first.
  */
 export function sshPeople(
@@ -33,6 +39,7 @@ export function sshPeople(
   effective: Pick<Effective, "accountMap"> & Partial<Pick<Effective, "reductions">>,
   now = Date.now(),
 ): SshPerson[] {
+  const reported = new Map((machine.sshd?.accounts ?? []).map((a) => [a.username, a]));
   const removed = new Set(
     (effective.reductions ?? [])
       .filter((reduction) => reduction.kind === "remove_grantee_account")
@@ -57,6 +64,7 @@ export function sshPeople(
       owner,
       accounts: mapped(signer.userId),
       implicit: false,
+      missing: [],
     });
   }
   for (const grant of machine.grants) {
@@ -76,6 +84,7 @@ export function sshPeople(
       owner: false,
       accounts: [...new Set([...(known?.accounts ?? []), ...allowed])],
       implicit: false,
+      missing: [],
     });
     granted.set(id, [...(granted.get(id) ?? []), ...grant.sshAccounts]);
   }
@@ -83,12 +92,36 @@ export function sshPeople(
   // the name is reserved or not a valid account, a removal blocks it, or their grant names others.
   for (const person of people.values()) {
     const name = person.username;
-    if (person.accounts.length || !isAccountName(name) || RESERVED.has(name)) continue;
+    if (person.accounts.length || !isAccountName(name) || name.startsWith("_")) continue;
+    if (RESERVED.has(name) || reported.get(name)?.system) continue;
     if (removed.has(`${person.userId}:${name}`)) continue;
     const grant = granted.get(person.userId);
     if (grant && !grant.includes(name)) continue;
     person.accounts = [name];
     person.implicit = true;
   }
+  for (const person of people.values())
+    person.missing = person.accounts.filter((name) => reported.get(name)?.exists === false);
   return [...people.values()].sort((a, b) => Number(b.owner) - Number(a.owner));
+}
+
+/**
+ * What keeps SSH from working on the machine, from hsulabd's last report (`sshd`): OpenSSH not
+ * listening, or no host keys to pin. Empty when fine or not reported yet.
+ */
+export function sshdProblems(machine: Pick<MachineDetail, "sshd" | "os">): string[] {
+  const sshd = machine.sshd;
+  if (!sshd) return [];
+  const os = (machine.os ?? "").toLowerCase();
+  const out: string[] = [];
+  if (!sshd.listening)
+    out.push(
+      /mac|darwin/.test(os)
+        ? "這台 Mac 的「遠端登入」沒有開啟：系統設定 › 一般 › 共享 › 遠端登入"
+        : /windows/.test(os)
+          ? "OpenSSH 伺服器沒有在執行"
+          : "sshd 沒有在執行",
+    );
+  else if (!sshd.hostKeys) out.push("機器沒有 SSH 主機金鑰，hsulab ssh 無法確認連到的是這台機器");
+  return out;
 }

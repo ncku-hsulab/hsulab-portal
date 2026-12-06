@@ -257,6 +257,29 @@ export function parseMachineDetail(value: unknown): MachineDetail {
   return {
     ...parseMachine(data),
     inventory: optional(data.inventory, inventory) ?? null,
+    sshLogin: nullable(data.sshLogin, (raw) => {
+      const login = obj(raw);
+      return {
+        accounts: list(login.accounts, str),
+        sameNameDefault: optional(login.sameNameDefault, bool) ?? false,
+      };
+    }),
+    sshd: nullable(data.sshd, (raw) => {
+      const sshd = obj(raw);
+      return {
+        listening: bool(sshd.listening),
+        hostKeys: bool(sshd.hostKeys),
+        accounts: list(sshd.accounts, (item) => {
+          const account = obj(item);
+          return {
+            username: str(account.username),
+            exists: bool(account.exists),
+            system: optional(account.system, bool) ?? false,
+          };
+        }),
+        reportedAt: nullable(sshd.reportedAt, str),
+      };
+    }),
     addresses: list(data.addresses, str),
     services: list(data.services, service),
     grants: list(data.grants, parseGrant),

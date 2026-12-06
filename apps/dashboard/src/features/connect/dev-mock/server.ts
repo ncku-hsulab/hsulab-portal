@@ -572,6 +572,31 @@ function machineJson(m: MockMachine) {
 const usernameOf = (id: string) =>
   Object.values(people).find((person) => person.id === id)?.username ?? "";
 
+/**
+ * `sshLogin` and `sshd` (Connect 2026-12-07): the caller's certificate accounts, and OpenSSH on
+ * the machine. A Mac mock has 遠端登入 off; on gpu1 one mapped account does not exist.
+ */
+function sshFacts(m: MockMachine) {
+  if (!m.online) return { sshLogin: null, sshd: null };
+  const map = (m.ssh.accountMap ?? []).filter((entry) => entry.grantee.id === me.id);
+  const mine =
+    relation(m).mine ||
+    m.grants.some((g) => g.grantee.id === me.id && g.permissions.includes("SSH"));
+  const accounts = map.length ? map.flatMap((entry) => entry.accounts) : [me.username];
+  const mac = /mac/i.test(m.os ?? "");
+  return {
+    sshLogin: m.ssh.enabled && mine ? { accounts, sameNameDefault: !map.length } : null,
+    sshd: {
+      listening: !mac,
+      hostKeys: !mac,
+      accounts: [me.username, "lab", ...m.grants.flatMap((g) => g.sshAccounts)]
+        .filter((name, index, all) => all.indexOf(name) === index)
+        .map((username) => ({ username, exists: username !== "lab", system: false })),
+      reportedAt: iso(),
+    },
+  };
+}
+
 const grantJson = (g: Grant) => ({
   ...g,
   granteeUsername: g.grantee.type === "user" ? usernameOf(g.grantee.id) : "",
@@ -609,6 +634,7 @@ function detailJson(m: MockMachine) {
       })),
     },
     inventory: m.inventory,
+    ...sshFacts(m),
     addresses: m.addresses,
     services: m.services.map((service) => ({
       ...service,

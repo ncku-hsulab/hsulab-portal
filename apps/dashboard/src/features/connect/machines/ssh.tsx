@@ -1,11 +1,14 @@
 import { BadgeCheck, Clock, SquareTerminal, UserRound } from "lucide-react";
 import { Section, ToggleRow, ValueRow } from "@/components/list";
+import { Notice } from "@/components/page-layout";
+import type { MachineDetail } from "../api/types";
 import { left, sshAddress } from "../lib/format";
 import { Columns, Terminal } from "../lib/ui";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
 import { SshAccounts } from "./ssh-accounts";
+import { sshdProblems } from "./ssh-people";
 import { DocLink } from "@/features/docs/doc-link";
 
 /** SSH (proposal §2.5): how to connect, and (owner) how logins work. */
@@ -25,6 +28,12 @@ export function SshPage({ machine, role }: MachineProps) {
   return (
     <>
       <MachineHeader title="SSH" />
+      {effective.sshEnabled &&
+        sshdProblems(machine).map((text) => (
+          <Notice key={text} tone="warning" className="mb-5">
+            {text}
+          </Notice>
+        ))}
       <Section
         caption="連線方式"
         info={
@@ -43,11 +52,7 @@ export function SshPage({ machine, role }: MachineProps) {
       </Section>
       {role.grantee && mine && (
         <Section label="我的存取">
-          <ValueRow
-            icon={UserRound}
-            label="登入帳號"
-            value={mine.sshAccounts.length ? mine.sshAccounts.join("、") : "你在這台的帳號"}
-          />
+          <MyLogin machine={machine} granted={mine.sshAccounts} />
           {mine.expiresAt && <ValueRow icon={Clock} label="到期" value={left(mine.expiresAt)} />}
         </Section>
       )}
@@ -136,6 +141,25 @@ export function SshPage({ machine, role }: MachineProps) {
       )}
       {signer.sheet}
     </>
+  );
+}
+
+/** The caller's own login account (`sshLogin`), with whether it exists on the machine. */
+function MyLogin({ machine, granted }: { machine: MachineDetail; granted: string[] }) {
+  const login = machine.sshLogin;
+  // Connect before 2026-12-07 has no sshLogin: the grant's accounts are the best we know.
+  const accounts = login?.accounts ?? granted;
+  const missing = accounts.filter(
+    (name) => machine.sshd?.accounts.find((account) => account.username === name)?.exists === false,
+  );
+  return (
+    <ValueRow
+      icon={UserRound}
+      label="登入帳號"
+      value={accounts.length ? accounts.join("、") : "不能用 HsuLab 帳號登入"}
+      detail={missing.length ? "本機沒有這個帳號" : login?.sameNameDefault ? "預設同名" : undefined}
+      tone={missing.length ? "warn" : accounts.length ? "default" : "muted"}
+    />
   );
 }
 

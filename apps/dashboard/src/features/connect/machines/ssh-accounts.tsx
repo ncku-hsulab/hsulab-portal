@@ -76,7 +76,13 @@ export function SshAccounts({
               }
               detail={accountDetail(person, known)}
               value={person.accounts.length ? person.accounts.join("、") : "沒有帳號"}
-              tone={root ? "warn" : person.accounts.length ? "default" : "muted"}
+              tone={
+                root || person.missing.length
+                  ? "warn"
+                  : person.accounts.length
+                    ? "default"
+                    : "muted"
+              }
               onClick={role.sign || person.accounts.length ? () => setEditing(person) : undefined}
               chevron={role.sign || person.accounts.length > 0}
             />
@@ -107,11 +113,13 @@ export function SshAccounts({
 function accountDetail(person: SshPerson, known: Set<string>): string | undefined {
   const [account] = person.accounts;
   if (!account) return undefined;
+  if (person.missing.length) return "本機沒有這個帳號";
   if (account === "root") return "可以完全控制這台機器";
-  const parts = [];
-  if (account === person.username) parts.push("與 HsuLab 帳號同名");
-  if (known.has(account)) parts.push("HsuLab 建立的帳號");
-  return parts.join(" · ") || undefined;
+  return (
+    [person.implicit && "預設同名", known.has(account) && "HsuLab 建立的帳號"]
+      .filter(Boolean)
+      .join(" · ") || undefined
+  );
 }
 
 function AccountSheet({
@@ -160,8 +168,9 @@ function AccountSheet({
               ...options.map((name) => ({
                 value: name,
                 label: name,
-                hint:
-                  name === "root"
+                hint: person?.missing.includes(name)
+                  ? "本機沒有這個帳號"
+                  : name === "root"
                     ? "可以完全控制這台機器"
                     : name === same
                       ? "與 HsuLab 帳號同名"

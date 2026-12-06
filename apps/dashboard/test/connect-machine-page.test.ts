@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { classifyAddress, sortAddresses } from "../src/features/connect/machines/addresses";
-import { sshPeople } from "../src/features/connect/machines/ssh-people";
+import { sshdProblems, sshPeople } from "../src/features/connect/machines/ssh-people";
 import type { MachineDetail } from "../src/features/connect/api/types";
 
 describe("machine addresses", () => {
@@ -92,5 +92,51 @@ describe("SSH login accounts", () => {
       accountMap: [map(owner, ["hsu"]), map(friend, ["xiaoming", "root"])],
     });
     expect(people.map((person) => person.accounts)).toEqual([["hsu"], ["xiaoming"]]);
+  });
+});
+
+describe("OpenSSH on the machine", () => {
+  const report = (listening: boolean, hostKeys: boolean) => ({
+    listening,
+    hostKeys,
+    accounts: [],
+    reportedAt: null,
+  });
+  test("names the Mac setting, or sshd, and says nothing before a report", () => {
+    expect(sshdProblems({ os: "macOS 26.1", sshd: report(false, false) })).toEqual([
+      "這台 Mac 的「遠端登入」沒有開啟：系統設定 › 一般 › 共享 › 遠端登入",
+    ]);
+    expect(sshdProblems({ os: "Ubuntu 24.04", sshd: report(false, true) })).toEqual([
+      "sshd 沒有在執行",
+    ]);
+    expect(sshdProblems({ os: "Ubuntu 24.04", sshd: report(true, false) })[0]).toContain(
+      "主機金鑰",
+    );
+    expect(sshdProblems({ os: "Ubuntu 24.04", sshd: report(true, true) })).toEqual([]);
+    expect(sshdProblems({ os: "Ubuntu 24.04", sshd: null })).toEqual([]);
+  });
+
+  test("marks missing accounts; a system name or _name is never the default", () => {
+    const owner = "00000000-0000-4000-8000-000000000009";
+    const base = {
+      ownerUserId: owner,
+      grants: [],
+      policy: { signers: [{ userId: owner, name: "A", username: "", chainRootKeyId: "r" }] },
+    };
+    const at = (
+      username: string,
+      accounts: { username: string; exists: boolean; system: boolean }[],
+    ) =>
+      sshPeople(
+        {
+          ...base,
+          ownerUsername: username,
+          sshd: { ...report(true, true), accounts },
+        } as unknown as MachineDetail,
+        { accountMap: [] },
+      )[0]!;
+    expect(at("hsu", [{ username: "hsu", exists: false, system: false }]).missing).toEqual(["hsu"]);
+    expect(at("backup", [{ username: "backup", exists: true, system: true }]).accounts).toEqual([]);
+    expect(at("_svc", []).accounts).toEqual([]);
   });
 });

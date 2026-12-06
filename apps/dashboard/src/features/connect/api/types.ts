@@ -157,8 +157,29 @@ export type RouteHealth = {
   reportedAt: string;
 };
 
+/** `sshLogin`: the accounts the caller's HsuLab certificate would carry here. */
+export type SshLogin = {
+  /** Empty: the caller cannot log in with a certificate. */
+  accounts: string[];
+  /** No explicit mapping: the account is the caller's Portal username. */
+  sameNameDefault: boolean;
+};
+
+/** `sshd`: what hsulabd last reported about OpenSSH on the machine. */
+export type SshdStatus = {
+  listening: boolean;
+  hostKeys: boolean;
+  /** Mapped accounts: all of them for the owner and admins, else only the caller's. */
+  accounts: { username: string; exists: boolean; system: boolean }[];
+  reportedAt: string | null;
+};
+
 export type MachineDetail = Machine & {
   inventory: Inventory | null;
+  /** Null when the caller has no SSH access. */
+  sshLogin: SshLogin | null;
+  /** Null until the machine's first report. */
+  sshd: SshdStatus | null;
   addresses: string[];
   services: ServiceView[];
   grants: Grant[];
