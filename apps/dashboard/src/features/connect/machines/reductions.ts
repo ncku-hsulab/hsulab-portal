@@ -77,7 +77,7 @@ export function reductionLabel(reduction: Pick<Reduction, "kind" | "target">): s
     case "disable_shared_server":
       return "關閉共用伺服器";
     case "remove_grantee_account":
-      return `移除帳號 ${reduction.target.split(":").pop() ?? ""} 的對應`;
+      return `移除本機帳號 ${reduction.target.split(":").pop() ?? ""} 的登入`;
   }
 }
 
@@ -97,9 +97,8 @@ export function useReductions(machine: MachineDetail) {
         { reduction, atVersion: machine.policyVersion },
       ]);
       toast.success(`已生效 · ${label}`, {
-        description: machine.online
-          ? "不需要簽署，已經套用。"
-          : `不需要簽署。${machine.name} 離線，上線時會先套用這項。`,
+        // The title says it applied; only an offline machine needs a word more.
+        description: machine.online ? undefined : `${machine.name} 離線，上線時會先套用這項。`,
       });
       void refresh();
       return true;

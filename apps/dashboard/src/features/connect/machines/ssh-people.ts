@@ -16,7 +16,29 @@ export type SshPerson = {
   implicit: boolean;
   /** Accounts hsulabd reported missing on the machine (sshd.accounts). */
   missing: string[];
+  /** Whether the first account is on the machine, from hsulabd's report; null without one. */
+  presence: AccountPresence | null;
+  /**
+   * No account because their HsuLab username is a system or reserved account on the machine
+   * (never the same-name default): the name, else "".
+   */
+  system: string;
 };
+
+/**
+ * 已找到 / 找不到 / 未回報: what hsulabd's last report (`sshd.accounts`) says about one local
+ * account. 未回報 when there is no report yet, or the daemon is too old to list accounts.
+ */
+export type AccountPresence = "found" | "missing" | "unreported";
+
+export function accountPresence(
+  machine: Pick<MachineDetail, "sshd">,
+  account: string,
+): AccountPresence {
+  const reported = machine.sshd?.accounts.find((entry) => entry.username === account);
+  if (!reported) return "unreported";
+  return reported.exists ? "found" : "missing";
+}
 
 /**
  * Names never used as the same-name default, beyond what the machine marks `system`. Connect and
@@ -65,6 +87,8 @@ export function sshPeople(
       accounts: mapped(signer.userId),
       implicit: false,
       missing: [],
+      presence: null,
+      system: "",
     });
   }
   for (const grant of machine.grants) {
@@ -85,6 +109,8 @@ export function sshPeople(
       accounts: [...new Set([...(known?.accounts ?? []), ...allowed])],
       implicit: false,
       missing: [],
+      presence: null,
+      system: "",
     });
     granted.set(id, [...(granted.get(id) ?? []), ...grant.sshAccounts]);
   }
@@ -93,35 +119,43 @@ export function sshPeople(
   for (const person of people.values()) {
     const name = person.username;
     if (person.accounts.length || !isAccountName(name) || name.startsWith("_")) continue;
-    if (RESERVED.has(name) || reported.get(name)?.system) continue;
+    if (RESERVED.has(name) || reported.get(name)?.system) {
+      person.system = name;
+      continue;
+    }
     if (removed.has(`${person.userId}:${name}`)) continue;
     const grant = granted.get(person.userId);
     if (grant && !grant.includes(name)) continue;
     person.accounts = [name];
     person.implicit = true;
   }
-  for (const person of people.values())
+  for (const person of people.values()) {
     person.missing = person.accounts.filter((name) => reported.get(name)?.exists === false);
+    person.presence = person.accounts[0] ? accountPresence(machine, person.accounts[0]) : null;
+  }
   return [...people.values()].sort((a, b) => Number(b.owner) - Number(a.owner));
 }
+
+/** Something on the machine that keeps SSH from working: what happened, and where to fix it. */
+export type SshdProblem = { title: string; fix: string };
 
 /**
  * What keeps SSH from working on the machine, from hsulabd's last report (`sshd`): OpenSSH not
  * listening, or no host keys to pin. Empty when fine or not reported yet.
  */
-export function sshdProblems(machine: Pick<MachineDetail, "sshd" | "os">): string[] {
+export function sshdProblems(machine: Pick<MachineDetail, "sshd" | "os">): SshdProblem[] {
   const sshd = machine.sshd;
   if (!sshd) return [];
   const os = (machine.os ?? "").toLowerCase();
-  const out: string[] = [];
   if (!sshd.listening)
-    out.push(
+    return [
       /mac|darwin/.test(os)
-        ? "這台 Mac 的「遠端登入」沒有開啟：系統設定 › 一般 › 共享 › 遠端登入"
+        ? { title: "遠端登入沒有開啟", fix: "系統設定 › 一般 › 共享 › 遠端登入" }
         : /windows/.test(os)
-          ? "OpenSSH 伺服器沒有在執行"
-          : "sshd 沒有在執行",
-    );
-  else if (!sshd.hostKeys) out.push("機器沒有 SSH 主機金鑰，hsulab ssh 無法確認連到的是這台機器");
-  return out;
+          ? { title: "OpenSSH 伺服器沒有執行", fix: "服務 › OpenSSH SSH Server › 啟動" }
+          : { title: "sshd 沒有執行", fix: "在機器上啟動 OpenSSH 伺服器" },
+    ];
+  if (!sshd.hostKeys)
+    return [{ title: "沒有 SSH 主機金鑰", fix: "在機器上執行 sudo ssh-keygen -A" }];
+  return [];
 }

@@ -104,12 +104,12 @@ describe("OpenSSH on the machine", () => {
   });
   test("names the Mac setting, or sshd, and says nothing before a report", () => {
     expect(sshdProblems({ os: "macOS 26.1", sshd: report(false, false) })).toEqual([
-      "這台 Mac 的「遠端登入」沒有開啟：系統設定 › 一般 › 共享 › 遠端登入",
+      { title: "遠端登入沒有開啟", fix: "系統設定 › 一般 › 共享 › 遠端登入" },
     ]);
-    expect(sshdProblems({ os: "Ubuntu 24.04", sshd: report(false, true) })).toEqual([
-      "sshd 沒有在執行",
-    ]);
-    expect(sshdProblems({ os: "Ubuntu 24.04", sshd: report(true, false) })[0]).toContain(
+    expect(sshdProblems({ os: "Ubuntu 24.04", sshd: report(false, true) })[0]!.title).toBe(
+      "sshd 沒有執行",
+    );
+    expect(sshdProblems({ os: "Ubuntu 24.04", sshd: report(true, false) })[0]!.title).toContain(
       "主機金鑰",
     );
     expect(sshdProblems({ os: "Ubuntu 24.04", sshd: report(true, true) })).toEqual([]);
@@ -135,8 +135,13 @@ describe("OpenSSH on the machine", () => {
         } as unknown as MachineDetail,
         { accountMap: [] },
       )[0]!;
-    expect(at("hsu", [{ username: "hsu", exists: false, system: false }]).missing).toEqual(["hsu"]);
-    expect(at("backup", [{ username: "backup", exists: true, system: true }]).accounts).toEqual([]);
+    const missing = at("hsu", [{ username: "hsu", exists: false, system: false }]);
+    expect([missing.missing, missing.presence]).toEqual([["hsu"], "missing"]);
+    expect(at("hsu", [{ username: "hsu", exists: true, system: false }]).presence).toBe("found");
+    // No report for the account (an older hsulabd, or none yet): 未回報, never 找不到.
+    expect(at("hsu", []).presence).toBe("unreported");
+    const system = at("backup", [{ username: "backup", exists: true, system: true }]);
+    expect([system.accounts, system.system, system.presence]).toEqual([[], "backup", null]);
     expect(at("_svc", []).accounts).toEqual([]);
   });
 });

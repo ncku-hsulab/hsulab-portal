@@ -414,11 +414,23 @@ const machines: MockMachine[] = [
         revokedAt: null,
         policyVersion: 4,
       },
+      // gpu1 reports `chen` as a system account, so 陳同學 gets no same-name login (系統帳號).
+      {
+        id: "11111111-2222-4333-8444-555555555503",
+        grantee: { type: "user", id: people.chen.id },
+        granteeName: people.chen.name,
+        permissions: ["VIEW", "SSH"],
+        sshAccounts: ["chen"],
+        expiresAt: null,
+        createdAt: iso(-2 * 24 * HOUR),
+        revokedAt: null,
+        policyVersion: 11,
+      },
     ],
     ssh: {
       enabled: true,
       portalCert: true,
-      // 李老師 maps to "lab", which hsulabd reports missing (本機沒有這個帳號).
+      // 李老師 maps to "lab", which hsulabd reports missing (找不到).
       accountMap: [{ grantee: { type: "user", id: people.li.id }, accounts: ["lab"] }],
       sharedServer: { enabled: true, groups: ["docker", "gpu"] },
     },
@@ -502,6 +514,12 @@ const machines: MockMachine[] = [
     kind: "LAB",
     owner: people.li as typeof people.me,
     transport: "quic",
+    ssh: {
+      enabled: true,
+      portalCert: true,
+      accountMap: [],
+      sharedServer: { enabled: false, groups: [] },
+    },
     signers: [
       { userId: me.id, name: "林小華" },
       { userId: people.li.id, name: "李老師" },
@@ -622,8 +640,9 @@ const usernameOf = (id: string) =>
 
 /**
  * `sshLogin` and `sshd` (Connect 2026-12-07): the caller's certificate accounts, and OpenSSH on
- * the machine. A Mac mock has 遠端登入 off, lab-a100's sshd is stopped, and gpu1 has no host keys
- * and one mapped account that does not exist.
+ * the machine. A Mac mock has 遠端登入 off, lab-a100's sshd is stopped, and gpu1 has no host keys,
+ * one mapped account that does not exist (lab) and one system account (chen). lab-a100 runs an
+ * hsulabd that reports no accounts (未回報).
  */
 function sshFacts(m: MockMachine) {
   if (!m.online) return { sshLogin: null, sshd: null };
@@ -638,9 +657,16 @@ function sshFacts(m: MockMachine) {
     sshd: {
       listening: !mac && m.name !== "lab-a100",
       hostKeys: !mac && m.name !== "gpu1",
-      accounts: [me.username, "lab", ...m.grants.flatMap((g) => g.sshAccounts)]
-        .filter((name, index, all) => all.indexOf(name) === index)
-        .map((username) => ({ username, exists: username !== "lab", system: false })),
+      accounts:
+        m.name === "lab-a100"
+          ? []
+          : [me.username, "lab", ...m.grants.flatMap((g) => g.sshAccounts)]
+              .filter((name, index, all) => all.indexOf(name) === index)
+              .map((username) => ({
+                username,
+                exists: username !== "lab",
+                system: m.name === "gpu1" && username === "chen",
+              })),
       reportedAt: iso(),
     },
   };
