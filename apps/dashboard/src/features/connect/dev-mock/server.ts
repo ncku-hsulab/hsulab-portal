@@ -18,7 +18,9 @@
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
  * hidden nav entry and the section's unavailable state. MOCK_LIVE=quiet|slow|bad|forbidden|busy|offline
  * (or `curl -X POST 'localhost:3012/__mock/live?mode=…'`) changes the live stream: no samples, the
- * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20) or 503. MOCK_TAMPER_WORDS=1 serves wrong
+ * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20) or 503.
+ * `curl -X POST 'localhost:3012/__mock/machine-event?name=gpu1&change=offline|online|transport|update|old|applied'`
+ * changes a machine and sends Portal's realtime `connect` event (GET /api/v1/events), as Connect's P8 would. MOCK_TAMPER_WORDS=1 serves wrong
  * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
  * Passkey `canSign: false` (an algorithm Connect cannot verify). MOCK_SLOW_PASSKEYS=<ms> delays
  * the Passkey list, for the loading frames.
@@ -513,6 +515,7 @@ function machineJson(m: MockMachine) {
     mine,
     permissions,
     ownerName: m.owner.name,
+    ownerUsername: usernameOf(m.owner.id),
     canSign,
     myGrantExpiresAt: myGrant?.expiresAt ?? null,
     pendingRequestCount: canSign
@@ -525,8 +528,13 @@ function machineJson(m: MockMachine) {
   };
 }
 
+/** A person's Portal username (the same-name account); "" for roles and strangers. */
+const usernameOf = (id: string) =>
+  Object.values(people).find((person) => person.id === id)?.username ?? "";
+
 const grantJson = (g: Grant) => ({
   ...g,
+  granteeUsername: g.grantee.type === "user" ? usernameOf(g.grantee.id) : "",
   deviceLabel: g.deviceLabel ?? null,
   grantee:
     g.grantee.type === "user" ? { ...g.grantee, chainRootKeyId: rootOf(g.grantee.id) } : g.grantee,
@@ -554,7 +562,11 @@ function detailJson(m: MockMachine) {
       ssh: m.ssh,
       adminsAllowed: m.adminsAllowed,
       ownerAnyPort: true,
-      signers: m.signers.map((signer) => ({ ...signer, chainRootKeyId: rootOf(signer.userId) })),
+      signers: m.signers.map((signer) => ({
+        ...signer,
+        username: usernameOf(signer.userId),
+        chainRootKeyId: rootOf(signer.userId),
+      })),
     },
     inventory: m.inventory,
     addresses: m.addresses,
@@ -647,7 +659,23 @@ const nameOf = (id: string) =>
 function acknowledge(m: MockMachine) {
   // MOCK_APPLY_MS: a slower daemon, to see 套用中… turn into 已生效 (or stay past 20 s).
   const delay = Number(process.env.MOCK_APPLY_MS ?? 1500);
-  if (m.online) setTimeout(() => (m.appliedPolicyVersion = m.policyVersion), delay);
+  if (m.online)
+    setTimeout(() => {
+      m.appliedPolicyVersion = m.policyVersion;
+      machineChanged(m.id, ["policy"]);
+    }, delay);
+}
+
+/**
+ * Portal's realtime stream (GET /api/v1/events) as the pages see it: Connect machine changes
+ * (kind `connect`, P8) and nothing else. `POST /__mock/machine-event?name=gpu1&change=…` on the
+ * Connect port changes a machine the way the daemon or relay would and sends the event.
+ */
+const streams = new Set<ServerResponse>();
+let eventId = 0;
+function machineChanged(machineId: string, kinds: string[]) {
+  const frame = `id: ${++eventId}\nevent: connect\ndata: ${JSON.stringify({ machineId, kinds })}\n\n`;
+  for (const stream of streams) stream.write(frame);
 }
 
 const history: Record<string, { version: number; summary: string; source: string; at: string }[]> =
@@ -676,19 +704,21 @@ function acceptPolicy(m: MockMachine, payload: string, summary = "設定變更")
     ...s,
   }));
   const known = new Map(m.grants.map((g) => [g.id, g]));
-  m.grants = doc.grants.map(
-    (g) =>
-      known.get(g.id) ?? {
-        ...g,
-        grantee: { type: g.grantee.type, id: g.grantee.id },
-        granteeName: nameOf(g.grantee.id),
-        deviceLabel: g.deviceKey ? "MacBook Air" : undefined,
-        expiresAt: g.expiresAt ?? null,
-        createdAt: iso(),
-        revokedAt: null,
-        policyVersion: doc.version,
-      },
-  );
+  m.grants = doc.grants.map((g) => {
+    const old = known.get(g.id);
+    // A new version may change a grant's accounts (set-ssh-account) or permissions.
+    if (old) return { ...old, permissions: g.permissions, sshAccounts: g.sshAccounts };
+    return {
+      ...g,
+      grantee: { type: g.grantee.type, id: g.grantee.id },
+      granteeName: nameOf(g.grantee.id),
+      deviceLabel: g.deviceKey ? "MacBook Air" : undefined,
+      expiresAt: g.expiresAt ?? null,
+      createdAt: iso(),
+      revokedAt: null,
+      policyVersion: doc.version,
+    };
+  });
   m.ssh = doc.ssh;
   m.adminsAllowed = doc.adminsAllowed;
   // A version signed after the reductions clears them.
@@ -1180,6 +1210,17 @@ createServer(async (req, res) => {
     );
     if (reply) return send(res, reply.status, reply.body);
   }
+  if (path === "/events" && !asGuest) {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    res.flushHeaders();
+    streams.add(res);
+    const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
+    req.on("close", () => {
+      clearInterval(ping);
+      streams.delete(res);
+    });
+    return;
+  }
   if (path === "/me" && asGuest) return send(res, 401, { error: "unauthorized" });
   if (path === "/me") return send(res, 200, me);
   if (path === "/me/connect-token" && req.method === "POST")
@@ -1665,6 +1706,25 @@ createServer(async (req, res) => {
   if (path === "/__mock/connect" && req.method === "POST") {
     connectDown = url.searchParams.get("state") === "down";
     return send(res, 200, { down: connectDown });
+  }
+  if (path === "/__mock/machine-event" && req.method === "POST") {
+    const m = machines.find((item) => item.name === url.searchParams.get("name"));
+    if (!m) return problem(res, 404, "not_found");
+    const change = url.searchParams.get("change");
+    let kinds = ["state"];
+    if (change === "offline")
+      Object.assign(m, { online: false, transport: null, lastOnlineAt: iso() });
+    else if (change === "online")
+      Object.assign(m, { online: true, transport: "quic", lastOnlineAt: iso() });
+    else if (change === "transport") m.transport = m.transport === "quic" ? "tcp" : "quic";
+    else if (change === "update") m.daemonVersion = m.latestVersion ?? m.daemonVersion;
+    else if (change === "old") m.daemonVersion = "0.9.1";
+    else if (change === "applied") {
+      m.appliedPolicyVersion = m.policyVersion;
+      kinds = ["policy"];
+    } else return problem(res, 400, "change must be offline|online|transport|update|old|applied");
+    machineChanged(m.id, kinds);
+    return send(res, 200, { online: m.online, transport: m.transport, events: streams.size });
   }
   // Connect down (MOCK_CONNECT_DOWN=1, or POST /__mock/connect?state=down): every route 503s.
   if (connectDown) return problem(res, 503, "unavailable");

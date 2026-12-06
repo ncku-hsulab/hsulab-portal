@@ -19,7 +19,7 @@ import { getMachine, getMachineByName } from "../api/client";
 import type { Grantee, MachineDetail } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { presence } from "../lib/format";
-import { useConnect } from "../lib/query";
+import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
 import type { Names } from "../signing/describe";
 import type { ConnectView, MachinePage } from "../views";
 import { AccessPage } from "./access";
@@ -145,7 +145,7 @@ export function MachineScreen({
   const id = resolved.status === "ready" ? resolved.value.id : null;
   const [detail, reload] = useConnect(["machine", id], (signal) => getMachine(id!, signal), {
     enabled: id !== null,
-    refreshMs: 30_000,
+    fallbackMs: STREAM_DOWN_REFRESH_MS,
   });
   // D9: an old name lands on the current one, so the URL in the bar is the right one to share.
   const current = resolved.status === "ready" ? resolved.value.name : name;

@@ -56,7 +56,7 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
   const [confirmation, reload] = useConnect(
     ["account-confirmation", machine.id, cid],
     (signal) => getAccountConfirmation(machine.id, cid, signal),
-    { refreshMs: polling ? 1500 : undefined },
+    { fallbackMs: polling ? 1500 : undefined },
   );
   const settled =
     confirmation.status === "ready" &&

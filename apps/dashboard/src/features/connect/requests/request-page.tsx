@@ -7,7 +7,7 @@ import type { AccessRequest, RequesterDevice } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { ago, durationLabel, grantEnd, inTime } from "../lib/format";
 import { Ceremony, CeremonyRoute, FlowHero } from "../lib/ceremony-stage";
-import { useConnect, useConnectRefresh } from "../lib/query";
+import { STREAM_DOWN_REFRESH_MS, useConnect, useConnectRefresh } from "../lib/query";
 import { checkRequesterDevice, type CheckedDevice } from "../signing/requester-device";
 import { ApproveCeremony, DeviceCompare, linkLabel, requestSentence } from "./approve-ceremony";
 
@@ -27,7 +27,7 @@ export function RequestPage(props: { id: string; nav: ConnectNav }) {
 
 function RequestFlow({ id, nav }: { id: string; nav: ConnectNav }) {
   const [found, reload] = useConnect(["request", id], (signal) => getRequest(id, signal), {
-    refreshMs: 30_000,
+    fallbackMs: STREAM_DOWN_REFRESH_MS,
   });
   // Back where the person came from (the inbox, a machine); from a push or an email, /connect.
   const back = () => nav.back({ name: "machines", scope: "mine" });

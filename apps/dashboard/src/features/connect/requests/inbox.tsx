@@ -8,7 +8,7 @@ import { listRequests } from "../api/client";
 import type { AccessRequest } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { durationLabel, grantEnd, grantWordsFor, inTime, permissionLabel } from "../lib/format";
-import { useConnect } from "../lib/query";
+import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
 
 export function requestStatus(
   request: AccessRequest,
@@ -48,7 +48,7 @@ export function requestTitle(request: AccessRequest, incoming: boolean): string 
 /** 存取請求 (proposal §2.9): 待我核准 and 我送出的. */
 export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: ConnectNav }) {
   const [requests, reload] = useConnect(["requests", box], (signal) => listRequests(box, signal), {
-    refreshMs: 30_000,
+    fallbackMs: STREAM_DOWN_REFRESH_MS,
   });
   const incoming = box === "incoming";
   return (
