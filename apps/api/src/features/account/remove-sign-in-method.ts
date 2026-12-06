@@ -13,6 +13,8 @@ export async function removeSignInMethod(
   userId: string,
   method: Method,
   enabledProviders: ProviderKey[],
+  /** The sign-in that removes it: its own device gets no push about it. */
+  sessionId?: string,
 ): Promise<"removed" | "not_found" | "last_sign_in_method"> {
   return db.$transaction(async (tx) => {
     // Both removal routes lock the same account before reading credentials; counts see prior commits.
@@ -67,6 +69,7 @@ export async function removeSignInMethod(
         subject: { type: "passkey", id: credential.id },
         data: { name: "nickname" in credential ? credential.nickname : null },
         dedupeKey: `security.passkey_removed:${credential.id}`,
+        originSessions: [sessionId],
       });
     else
       await notify(tx, linkedAccountChanged, {
@@ -74,6 +77,7 @@ export async function removeSignInMethod(
         subject: { type: "identity", id: credential.id },
         data: { provider: method.provider, change: "unlinked" },
         dedupeKey: `security.linked_account_changed:unlinked:${credential.id}`,
+        originSessions: [sessionId],
       });
     return "removed";
   });

@@ -10,6 +10,7 @@ export type EventDataByKind = {
   setup: Record<string, never>;
   /** A HsuLab Connect machine changed; features/connect/lib/realtime.ts refetches its queries. */
   connect: { machineId: string; kinds: ConnectChangeKind[] };
+  sessions: Record<string, never>;
   /** Not a server event: the stream missed too much; refetch everything shown. */
   resync: Record<string, never>;
 };
@@ -32,6 +33,7 @@ export const eventKinds: readonly EventKind[] = [
   "attention",
   "setup",
   "connect",
+  "sessions",
   "resync",
 ];
 

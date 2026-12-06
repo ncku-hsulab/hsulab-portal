@@ -143,6 +143,20 @@ export const cleanLabel = (label: string) =>
     .slice(0, 100);
 
 /**
+ * A browser that signs out stops getting the account's pushes: the subscriptions its sign-ins
+ * registered are forgotten (the browser keeps its own, and signing in again registers it anew).
+ * Otherwise a shared computer would keep showing the last person's notifications, and the next
+ * person could not register it (an endpoint belongs to one account).
+ */
+export async function forgetPushDevices(
+  tx: Pick<Prisma.TransactionClient, "pushSubscription">,
+  sessionIds: readonly string[],
+): Promise<void> {
+  if (sessionIds.length)
+    await tx.pushSubscription.deleteMany({ where: { sessionId: { in: [...sessionIds] } } });
+}
+
+/**
  * Registers this browser for push. An endpoint belongs to the account that registered it;
  * another account presenting the same endpoint is refused rather than taking it over.
  */

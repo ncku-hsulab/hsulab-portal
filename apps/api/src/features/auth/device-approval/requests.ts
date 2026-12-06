@@ -7,14 +7,18 @@ import { publish } from "../../../lib/realtime/events.ts";
 import { PRESENCE_MS } from "../../../lib/realtime/presence.ts";
 
 /**
- * 用其他裝置核准登入 (approved 2026-12-06). A sign-in asks the account's recent devices
- * instead of mailing a code; the person taps the number shown on the new device and confirms
- * with a Passkey there. Every identity gets a request of the same shape, so the requester
- * cannot tell whether an account exists: an unknown one gets a decoy that only expires, and
- * an account without eligible devices gets the email code as before (`reach: "none"`).
+ * 用其他裝置核准登入 (approved 2026-12-06). After the email step the person chooses
+ * 「寄送驗證碼」 or 「用其他裝置核准」; the latter asks the account's recent devices, where the
+ * person taps the number shown on the new device and confirms with a Passkey. Every identity
+ * gets a request of the same shape, so the requester cannot tell whether an account exists: an
+ * unknown one gets a decoy that only expires, and an account without eligible devices gets the
+ * email code instead (`reach: "none"`).
  */
 
+/** How long the asked devices may answer. */
 export const REQUEST_MS = 120_000;
+/** How long the browser may choose, resend the code or switch to it after the email step. */
+export const CHOICE_MS = 15 * 60_000;
 /** Recent devices: online (Portal open) or signed in within this window, with push on. */
 const RECENT_MS = 7 * 86_400_000;
 const COOLDOWN_MS = 30_000;
@@ -110,120 +114,137 @@ async function withinLimits(tx: Prisma.TransactionClient, userId: string, now: D
   return hour < HOURLY_LIMIT && day < DAILY_LIMIT;
 }
 
-export type Started = {
-  id: string;
-  nonce: string;
-  number: number;
-  expiresAt: Date;
-  /** After commit: the pushes to send, the closes for replaced requests, and the email code. */
-  after: { pushes: PushJob[]; mailTo: string | null };
-};
+export type Started = { id: string; nonce: string; number: number; expiresAt: Date };
 type PushJob = {
   subscription: { endpoint: string; p256dh: string; auth: string };
   payload: Parameters<PushSender>[1];
 };
 
 /**
- * Creates the request for any identity. `userId` is null for an unknown identity; `mailTo` is
- * the account to mail a code to when nobody can be asked.
+ * Creates the request for any identity after the email step (and its human check). Nobody is
+ * asked and nothing is mailed yet: the browser chooses next (askDevices, or the email code).
+ * `userId` is null for an unknown identity, so that request stays a decoy.
  */
 export async function startRequest(
   tx: Prisma.TransactionClient,
-  input: {
-    user: { id: string; status: string; deviceApprovalSignIn: boolean } | null;
-    meta: ClientMeta;
-  },
+  input: { userId: string | null; meta: ClientMeta },
 ): Promise<Started> {
   const now = new Date();
   const { number, choices } = pickNumbers();
   const nonce = randomBytes(32).toString("base64url");
   const id = crypto.randomUUID();
-  const expiresAt = new Date(now.getTime() + REQUEST_MS);
-  const user = input.user;
-  let reach: Reach = "none";
-  let pushes: PushJob[] = [];
-  let pushedTo: string[] = [];
-  if (user) {
-    // Serialize with other requests of this account, so two starts cannot both pass the limits.
-    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${user.id}::uuid FOR UPDATE`;
-    if (
-      user.deviceApprovalSignIn &&
-      user.status === "ACTIVE" &&
-      (await withinLimits(tx, user.id, now))
-    ) {
-      const devices = await eligibleDevices(tx, user.id, now);
-      const subscriptions = devices.push.flatMap((device) => device.subscriptions);
-      if (subscriptions.length || devices.inApp.length) {
-        reach = subscriptions.length ? "push" : "in_app";
-        pushedTo = subscriptions.map((subscription) => subscription.id);
-        const device = deviceLabel(input.meta.userAgent);
-        pushes = subscriptions.map((subscription) => ({
-          subscription,
-          payload: {
-            kind: "sign_in_request",
-            requestId: id,
-            title: "要讓新裝置登入嗎？",
-            body: `${device} 正在登入你的帳號`,
-            url: `/apps?sign-in-request=${id}`,
-            tag: `sign-in:${id}`,
-          },
-        }));
-      }
-    }
-  }
-  // One open request per account: a newer one replaces the older (its prompts close).
-  const replaced = user ? await closeOpen(tx, user.id, "CANCELLED", now) : [];
+  const expiresAt = new Date(now.getTime() + CHOICE_MS);
   await tx.signInRequest.create({
     data: {
       id,
-      userId: user?.id ?? null,
+      userId: input.userId,
       nonceHash: nonceDigest(nonce),
       number,
       choices,
       userAgent: input.meta.userAgent?.slice(0, 400) ?? null,
       ipAddress: input.meta.ipAddress?.slice(0, 64) ?? null,
-      reach,
-      pushedTo,
+      reach: "none",
+      pushedTo: [],
       expiresAt,
     },
   });
-  if (user && reach !== "none") {
-    await publish(tx, {
-      kind: "signin-approval",
-      audience: { userIds: [user.id] },
-      data: { type: "request", id },
-    });
-    await tx.auditEvent.create({
-      data: {
-        actorId: null,
-        action: "auth.device_approval.request",
-        targetType: "user",
-        targetId: user.id,
-        outcome: "success",
-        detail: { requestId: id, reach, devices: pushedTo.length, ip: input.meta.ipAddress },
-      },
-    });
-  }
-  return {
-    id,
-    nonce,
-    number,
-    expiresAt,
-    after: {
-      pushes: [...replaced, ...pushes],
-      mailTo: user && reach === "none" ? user.id : null,
-    },
-  };
+  return { id, nonce, number, expiresAt };
 }
 
-/** The closing push that replaces a request's notification (same tag) on the devices asked. */
+export type Asked = {
+  /** The number's lifetime from now on. */
+  expiresAt: Date;
+  /** After commit: the prompts and the closes for replaced requests. */
+  pushes: PushJob[];
+  /** The account to mail a code to when nobody can be asked. */
+  mailTo: string | null;
+};
+
+/**
+ * 「用其他裝置核准」: asks the account's eligible devices, once per request. From here on every
+ * request has the number's lifetime, decoys included, so how it ends never tells accounts
+ * apart. When nobody can be asked (switched off, past the limits, no recent device) an
+ * existing account gets the email code instead and the request only expires, like a decoy.
+ */
+export async function askDevices(tx: Prisma.TransactionClient, id: string): Promise<Asked> {
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + REQUEST_MS);
+  const nothing: Asked = { expiresAt, pushes: [], mailTo: null };
+  const open = { id, state: "PENDING" as const, reach: "none", expiresAt: { gt: now } };
+  const request = await tx.signInRequest.findFirst({
+    where: open,
+    select: { userId: true, userAgent: true, ipAddress: true },
+  });
+  if (!request) return nothing;
+  // Serialize with other requests of this account, so two asks cannot both pass the limits.
+  if (request.userId)
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${request.userId}::uuid FOR UPDATE`;
+  const started = await tx.signInRequest.updateMany({ where: open, data: { expiresAt } });
+  if (started.count !== 1 || !request.userId) return nothing;
+  const userId = request.userId;
+  const user = await tx.user.findUnique({
+    where: { id: userId },
+    select: { status: true, deviceApprovalSignIn: true },
+  });
+  if (!user || user.status === "DISABLED") return nothing;
+  const devices =
+    user.status === "ACTIVE" && user.deviceApprovalSignIn && (await withinLimits(tx, userId, now))
+      ? await eligibleDevices(tx, userId, now)
+      : { push: [], inApp: [] };
+  const subscriptions = devices.push.flatMap((device) => device.subscriptions);
+  if (!subscriptions.length && !devices.inApp.length) return { ...nothing, mailTo: userId };
+  const reach: Reach = subscriptions.length ? "push" : "in_app";
+  const pushedTo = subscriptions.map((subscription) => subscription.id);
+  // One asked request per account: a newer one replaces the older (its prompts close).
+  const replaced = await closeOpen(tx, userId, "CANCELLED", now, id);
+  await tx.signInRequest.update({ where: { id }, data: { reach, pushedTo } });
+  const device = deviceLabel(request.userAgent);
+  const pushes: PushJob[] = subscriptions.map((subscription) => ({
+    subscription,
+    payload: {
+      kind: "sign_in_request",
+      requestId: id,
+      title: "要讓新裝置登入嗎？",
+      body: `${device} 正在登入你的帳號`,
+      url: `/apps?sign-in-request=${id}`,
+      tag: `sign-in:${id}`,
+    },
+  }));
+  await publish(tx, {
+    kind: "signin-approval",
+    audience: { userIds: [userId] },
+    data: { type: "request", id },
+  });
+  await tx.auditEvent.create({
+    data: {
+      actorId: null,
+      action: "auth.device_approval.request",
+      targetType: "user",
+      targetId: userId,
+      outcome: "success",
+      detail: { requestId: id, reach, devices: pushedTo.length, ip: request.ipAddress },
+    },
+  });
+  return { expiresAt, pushes: [...replaced, ...pushes], mailTo: null };
+}
+
+/**
+ * The closing push that replaces a request's notification (same tag) on the devices asked,
+ * except the approving sign-in's own: that page already closed its notification itself.
+ */
 async function closingPushes(
   tx: Prisma.TransactionClient,
   request: { id: string; pushedTo: string[] },
+  approverSessionId?: string,
 ): Promise<PushJob[]> {
   if (!request.pushedTo.length) return [];
   const subscriptions = await tx.pushSubscription.findMany({
-    where: { id: { in: request.pushedTo } },
+    where: {
+      id: { in: request.pushedTo },
+      ...(approverSessionId && {
+        OR: [{ sessionId: null }, { sessionId: { not: approverSessionId } }],
+      }),
+    },
     select: { endpoint: true, p256dh: true, auth: true },
   });
   return subscriptions.map((subscription) => ({
@@ -239,15 +260,16 @@ async function closingPushes(
   }));
 }
 
-/** Ends every open request of an account (a newer request replaces them). */
+/** Ends every asked open request of an account but `keep` (a newer request replaces them). */
 async function closeOpen(
   tx: Prisma.TransactionClient,
   userId: string,
   state: SignInRequestState,
   now: Date,
+  keep: string,
 ): Promise<PushJob[]> {
   const open = await tx.signInRequest.findMany({
-    where: { userId, state: "PENDING" },
+    where: { userId, state: "PENDING", reach: { not: "none" }, id: { not: keep } },
     select: { id: true, pushedTo: true, reach: true, expiresAt: true },
   });
   const pushes: PushJob[] = [];
@@ -257,7 +279,6 @@ async function closeOpen(
       where: { id: request.id },
       data: { state: ended, decidedAt: now },
     });
-    if (request.reach === "none") continue;
     await publish(tx, {
       kind: "signin-approval",
       audience: { userIds: [userId] },
@@ -313,7 +334,7 @@ export async function closeRequest(
         : {}),
     },
   });
-  return closingPushes(tx, request);
+  return closingPushes(tx, request, extra.approverSessionId);
 }
 
 /** An open request past its time becomes EXPIRED the first time anyone reads it. */

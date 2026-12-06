@@ -65,9 +65,10 @@ export const LIMITS = {
   emailLink: sending("email-link", 30, 10 * MINUTE, "ip"),
   emailLinkAll: sending("email-link-all", 600, 10 * MINUTE, "site"),
   guestStart: sending("guest-start", 10, 10 * MINUTE, "ip"),
-  /** 用其他裝置核准登入: a start pushes to the account's devices or mails the code. */
+  /** A member sign-in after the email step; then 寄送驗證碼 (mail) or 用其他裝置核准 (ask). */
   signInApprovalStart: sending("signin-approval-start", 30, 10 * MINUTE, "ip"),
   signInApprovalMail: sending("signin-approval-mail", 30, 10 * MINUTE, "ip"),
+  signInApprovalAsk: sending("signin-approval-ask", 30, 10 * MINUTE, "ip"),
   guestCheck: sending("guest-check", 30, 10 * MINUTE, "ip"),
   notificationTest: sending("notification-test", 1, 30_000, "user"),
   cliDeviceAddress: sending("cli-device-address", 10, MINUTE, "ip"),
@@ -93,6 +94,8 @@ export const LIMITS = {
   nasStrength: limit("nas-strength", 20, MINUTE, "user"),
   /** The new device waits on its request (long poll, up to 25 s each). */
   signInApprovalPoll: limit("signin-approval-poll", 600, 10 * MINUTE, "ip"),
+  /** 輪替 and 立即撤銷舊密鑰, for every kind of token. */
+  tokenRotate: limit("token-rotate", 30, HOUR, "user", "policy"),
   /** Passkey challenges for approving a sign-in. */
   signInApprovalOptions: limit("signin-approval-options", 10, MINUTE, "user"),
 
@@ -243,6 +246,9 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/auth/sign-in/requests/{id}/email": internal(["browser"], {
     limits: ["signInApprovalMail"],
   }),
+  "POST /api/v1/auth/sign-in/requests/{id}/devices": internal(["browser"], {
+    limits: ["signInApprovalAsk"],
+  }),
   "POST /api/v1/auth/logout": internal(["browser"]),
   "POST /api/v1/auth/passkey/options": internal(["browser"]),
   "POST /api/v1/auth/passkey/verify": internal(["browser"]),
@@ -276,6 +282,7 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/me/security/device-approval": p("帳號", ["browser"]),
   "PUT /api/v1/me/security/device-approval": p("帳號", ["browser"]),
   "PUT /api/v1/me/sessions/current/sign-in-requests": p("帳號", ["browser"]),
+  "PUT /api/v1/me/sessions/{id}/sign-in-requests": p("帳號", S),
   "GET /api/v1/me/passkeys": p("帳號", S),
   "PATCH /api/v1/me/passkeys/{id}": p("帳號", S),
   "POST /api/v1/me/passkeys/{id}/revoke": p("帳號", S),
@@ -410,21 +417,32 @@ export const POLICIES: Record<string, Policy> = {
   // 權杖
   "GET /api/v1/me/api-tokens": p("權杖", S),
   "POST /api/v1/me/api-tokens": p("權杖", S),
-  "POST /api/v1/me/api-tokens/{id}/rotate": p("權杖", S),
+  "POST /api/v1/me/api-tokens/{id}/rotate": p("權杖", S, { limits: ["tokenRotate"] }),
+  "POST /api/v1/me/api-tokens/{id}/revoke-previous": p("權杖", S, { limits: ["tokenRotate"] }),
   "POST /api/v1/me/api-tokens/{id}/revoke": p("權杖", S),
   "GET /api/v1/admin/api-tokens": p("權杖", S),
   "POST /api/v1/admin/api-tokens/{id}/revoke": p("權杖", S),
   "GET /api/v1/me/access-tokens": p("權杖", S),
   "POST /api/v1/me/access-tokens": p("權杖", S),
+  "POST /api/v1/me/access-tokens/{id}/rotate": p("權杖", S, { limits: ["tokenRotate"] }),
+  "POST /api/v1/me/access-tokens/{id}/revoke-previous": p("權杖", S, { limits: ["tokenRotate"] }),
   "POST /api/v1/me/access-tokens/{id}/revoke": p("權杖", S),
   "GET /api/v1/admin/access-tokens": p("權杖", S),
   "POST /api/v1/admin/access-tokens": p("權杖", S),
   "PATCH /api/v1/admin/access-tokens/{id}": p("權杖", S),
-  "POST /api/v1/admin/access-tokens/{id}/rotate": p("權杖", S),
+  "POST /api/v1/admin/access-tokens/{id}/rotate": p("權杖", S, { limits: ["tokenRotate"] }),
+  "POST /api/v1/admin/access-tokens/{id}/revoke-previous": p("權杖", S, {
+    limits: ["tokenRotate"],
+  }),
   "POST /api/v1/admin/access-tokens/{id}/revoke": p("權杖", S),
   "GET /api/v1/admin/app-routes/{id}/service-tokens": p("權杖", S),
   "POST /api/v1/admin/app-routes/{id}/service-tokens": p("權杖", S),
-  "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/rotate": p("權杖", S),
+  "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/rotate": p("權杖", S, {
+    limits: ["tokenRotate"],
+  }),
+  "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke-previous": p("權杖", S, {
+    limits: ["tokenRotate"],
+  }),
   "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke": p("權杖", S),
 
   // 應用目錄 API

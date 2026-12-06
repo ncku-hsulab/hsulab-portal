@@ -12,7 +12,7 @@ import type { PushPayload } from "../src/features/notifications/web-push.ts";
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!["127.0.0.1:55432", "127.0.0.1:55443"].includes(databaseUrl.host))
   throw new Error("This integration check runs only against a local container");
-databaseUrl.pathname = "/portal_device_approval_test";
+databaseUrl.pathname = `/${process.env.DEVICE_APPROVAL_TEST_DATABASE ?? "portal_device_approval_test"}`;
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
 const db = createDb(databaseUrl.href);
 const origin = new URL(config.PUBLIC_ORIGIN).origin;
@@ -147,10 +147,23 @@ function browser(ip = "203.0.113.7") {
     get cookie() {
       return cookie;
     },
-    async start(identity: string) {
+    /** The email step; with `ask`, then 用其他裝置核准. */
+    async start(identity: string, ask = true) {
       const began = Date.now();
       const response = await request("/auth/sign-in/start", { body: { identity } });
-      return { response, ms: Date.now() - began, body: (await response.json()) as Started };
+      const ms = Date.now() - began;
+      const body = (await response.json()) as Started;
+      if (!ask || response.status !== 200) return { response, ms, askMs: 0, body };
+      const asked = await this.ask(body.requestId);
+      return { response, ms, askMs: asked.ms, asked: asked.response, body };
+    },
+    async ask(id: string) {
+      const began = Date.now();
+      const response = await request(`/auth/sign-in/requests/${id}/devices`, { body: {} });
+      return { response, ms: Date.now() - began };
+    },
+    async mail(id: string) {
+      return request(`/auth/sign-in/requests/${id}/email`, { body: {} });
     },
     async state(id: string) {
       const response = await request(`/auth/sign-in/requests/${id}?wait=0`);
@@ -189,6 +202,57 @@ await db.passkeyCredential.create({
 let counter = 1;
 
 try {
+  // ── The email step asks nobody and mails nothing: the browser chooses next ──
+  const chooser = browser();
+  const chosen = await chooser.start(alice.username, false);
+  await settle();
+  assert.equal(chosen.response.status, 200);
+  assert.deepEqual(mails, [], "no code before 寄送驗證碼");
+  assert.equal(pushes.length, 0, "no prompt before 用其他裝置核准");
+  assert.equal(
+    (await db.signInRequest.findUniqueOrThrow({ where: { id: chosen.body.requestId } })).reach,
+    "none",
+  );
+  assert.deepEqual(
+    ((await (await laptop.call("/me/sign-in-requests")).json()) as { requests: [] }).requests,
+    [],
+    "an unasked request is not shown to the devices",
+  );
+  // Another browser cannot ask for this one.
+  assert.equal((await browser().ask(chosen.body.requestId)).response.status, 404);
+  // 寄送驗證碼 first: the code goes out and the request can no longer ask the devices.
+  assert.equal((await chooser.mail(chosen.body.requestId)).status, 200);
+  await settle();
+  assert.deepEqual(mails, [alice.email]);
+  assert.equal((await chooser.ask(chosen.body.requestId)).response.status, 200);
+  await settle();
+  assert.equal(pushes.length, 0, "after the code, 用其他裝置核准 asks nobody");
+  // 重新寄送 later still works within the 15 minutes (past the account's own cooldown) …
+  await db.emailChallenge.updateMany({
+    where: { userId: alice.id },
+    data: { createdAt: new Date(Date.now() - 120_000) },
+  });
+  assert.equal((await chooser.mail(chosen.body.requestId)).status, 200);
+  await settle();
+  assert.deepEqual(mails, [alice.email, alice.email], "重新寄送 mails again");
+  // … but not after them.
+  await db.emailChallenge.updateMany({
+    where: { userId: alice.id },
+    data: { createdAt: new Date(Date.now() - 120_000) },
+  });
+  await db.signInRequest.update({
+    where: { id: chosen.body.requestId },
+    data: { createdAt: new Date(Date.now() - 16 * 60_000) },
+  });
+  assert.equal((await chooser.mail(chosen.body.requestId)).status, 200);
+  await settle();
+  assert.equal(mails.length, 2, "an old request mails nothing");
+  await db.emailChallenge.updateMany({
+    where: { userId: alice.id },
+    data: { createdAt: new Date(Date.now() - 120_000) },
+  });
+  mails.length = 0;
+
   // ── Identical answers: unknown identity, account without devices, account with devices ──
   const unknown = await browser().start(`nobody-${suffix}`);
   const noDevice = await browser().start(bob.username);
@@ -198,10 +262,20 @@ try {
     assert.deepEqual(Object.keys(started.body).sort(), ["expiresAt", "number", "requestId"]);
     assert.ok(started.body.number >= 10 && started.body.number <= 99);
     assert.ok(started.ms >= 440, `start answered in ${started.ms} ms`);
+    assert.ok(started.askMs >= 440, `用其他裝置核准 answered in ${started.askMs} ms`);
+    assert.equal(started.asked?.status, 200);
+    assert.deepEqual(Object.keys((await started.asked!.json()) as object), ["expiresAt"]);
     assert.match(started.response.headers.get("set-cookie") ?? "", /hsulab_signin=.+HttpOnly/i);
   }
   await settle();
   assert.deepEqual(mails, [bob.email], "only the account without devices gets the code");
+  // Every asked request lives as long, decoys included, so how it ends tells nothing.
+  const lifetimes = await db.signInRequest.findMany({
+    where: { id: { in: [unknown, noDevice, withDevice].map((started) => started.body.requestId) } },
+    select: { expiresAt: true, createdAt: true },
+  });
+  for (const row of lifetimes)
+    assert.ok(Math.abs(row.expiresAt.getTime() - Date.now() - 120_000) < 10_000);
   const unknownRow = await db.signInRequest.findUniqueOrThrow({
     where: { id: unknown.body.requestId },
   });
@@ -273,24 +347,40 @@ try {
       where: { action: "auth.device_approval.approve", targetId: id },
     }),
   );
-  assert.ok(
-    await db.notification.findFirst({
-      where: { recipientId: alice.id, topic: "security.new_sign_in", subjectId: newSession.id },
-    }),
-    "an approved sign-in is announced",
+  const announced = await db.notification.findFirst({
+    where: { recipientId: alice.id, topic: "security.new_sign_in", subjectId: newSession.id },
+  });
+  assert.ok(announced, "an approved sign-in is announced");
+  assert.deepEqual(
+    [...announced.originSessionIds].sort(),
+    [laptop.session.id, newSession.id].sort(),
+    "but not pushed to the approving device or the new one",
   );
 
-  // ── Deny ──
+  // ── Deny, on a device that was pushed the request itself ──
+  const tablet = await device(alice.id, { push: true, live: true });
   await age(alice.id);
   const denied = browser();
   const denyStart = await denied.start(alice.username);
+  await settle();
   assert.equal(
-    (await laptop.call(`/me/sign-in-requests/${denyStart.body.requestId}/deny`, {})).status,
+    pushes.filter((push) => push.payload.requestId === denyStart.body.requestId).length,
+    2,
+    "the phone and the tablet are asked",
+  );
+  assert.equal(
+    (await tablet.call(`/me/sign-in-requests/${denyStart.body.requestId}/deny`, {})).status,
     200,
   );
   assert.equal((await denied.state(denyStart.body.requestId)).body.state, "denied");
   await settle();
-  assert.equal(closedFor(denyStart.body.requestId).length, 1);
+  assert.deepEqual(
+    closedFor(denyStart.body.requestId).map((push) => push.endpoint),
+    [phone.endpoint],
+    "the tablet closes its own notification; only the phone gets the closing push",
+  );
+  await db.session.delete({ where: { id: tablet.session.id } });
+  await db.pushSubscription.deleteMany({ where: { endpoint: tablet.endpoint } });
 
   // ── Wrong number ends the request ──
   await age(alice.id);

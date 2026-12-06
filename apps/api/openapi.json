@@ -244,6 +244,18 @@
           "expiresAt"
         ]
       },
+      "SignInDevicesAsked": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "expiresAt"
+        ]
+      },
       "SignInRequestState": {
         "type": "object",
         "properties": {
@@ -451,6 +463,17 @@
         "required": [
           "enabled",
           "thisDevice"
+        ]
+      },
+      "SignInRequestsSwitch": {
+        "type": "object",
+        "properties": {
+          "accepts": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepts"
         ]
       },
       "PasskeyAssertion": {
@@ -709,6 +732,12 @@
           },
           "current": {
             "type": "boolean"
+          },
+          "acceptsSignInRequests": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "required": [
@@ -718,7 +747,8 @@
           "ipAddress",
           "createdAt",
           "expiresAt",
-          "current"
+          "current",
+          "acceptsSignInRequests"
         ]
       },
       "ChangeUsername": {
@@ -3217,7 +3247,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 24,
-            "default": 1
+            "default": 24
           }
         },
         "additionalProperties": false
@@ -8152,7 +8182,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 24,
-            "default": 1
+            "default": 24
           }
         },
         "additionalProperties": false
@@ -11784,6 +11814,7 @@
     },
     "/api/v1/auth/logout": {
       "post": {
+        "description": "Signs this browser out of Portal: the member sign-in and an external person's sign-in, with every app session they opened, end; this browser's push subscriptions of that sign-in are forgotten; every sign-in cookie is cleared.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
         "responses": {
           "200": {
             "description": "OK",
@@ -11806,13 +11837,12 @@
         ],
         "x-hsulab-callers": [
           "browser"
-        ],
-        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+        ]
       }
     },
     "/api/v1/auth/sign-in/start": {
       "post": {
-        "description": "Starts a sign-in for any identity. The answer never says whether the account exists: recent devices are asked to approve, or the email code is sent, or (unknown identity) nothing happens. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
+        "description": "Starts a sign-in for any identity, after which the browser chooses `email` or `devices`. Nobody is asked and nothing is mailed yet, and the answer never says whether the account exists. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -11902,6 +11932,96 @@
         "x-hsulab-rate-limits": [
           {
             "name": "signin-approval-start",
+            "limit": 30,
+            "windowSeconds": 600,
+            "per": "ip"
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/sign-in/requests/{id}/devices": {
+      "post": {
+        "description": "用其他裝置核准: asks the account's recent signed-in devices to approve (once). When none can be asked, the email code is sent instead. The same answer for every identity: the number's new expiry.\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDevicesAsked"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "signin-approval-ask",
             "limit": 30,
             "windowSeconds": 600,
             "per": "ip"
@@ -12014,7 +12134,7 @@
     },
     "/api/v1/auth/sign-in/requests/{id}/email": {
       "post": {
-        "description": "改寄驗證碼: stops asking the devices and mails the code instead. The same answer for every identity.\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
+        "description": "寄送驗證碼 (also 重新寄送, and 改用驗證碼 while devices are asked): mails the code and stops asking the devices. Works for 15 minutes after the start; the account's own cooldown and daily quota apply. The same answer for every identity.\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
         "parameters": [
           {
             "schema": {
@@ -12578,15 +12698,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "accepts": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "accepts"
-                ]
+                "$ref": "#/components/schemas/SignInRequestsSwitch"
               }
             }
           }
@@ -12623,6 +12735,89 @@
         ],
         "x-hsulab-callers": [
           "browser"
+        ]
+      }
+    },
+    "/api/v1/me/sessions/{id}/sign-in-requests": {
+      "put": {
+        "description": "接收登入請求 for one of my signed-in devices. Turning it on for another device needs a recent identity check (403 `recent_login_required`); turning it off applies at once. 404 for a session that is not mine, ended, or can never approve (recovery-only, automation key).\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRequestsSwitch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInRequestsSwitch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
         ]
       }
     },
@@ -17071,6 +17266,39 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -17088,7 +17316,148 @@
           "browser",
           "cli"
         ],
-        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+        "x-hsulab-rate-limits": [
+          {
+            "name": "token-rotate",
+            "limit": 30,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）"
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke-previous": {
+      "post": {
+        "description": "立即撤銷舊密鑰: after 輪替, the old secret stops working now. 404 when there is no old secret still working.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "tokenId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "token-rotate",
+            "limit": 30,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ]
       }
     },
     "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke": {
@@ -25753,6 +26122,264 @@
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
+    "/api/v1/me/access-tokens/{id}/rotate": {
+      "post": {
+        "description": "輪替 one of my route access tokens: a new secret, shown once. The old one keeps working for `overlapHours` (0–24, default 24) so tools can switch over; rotating again ends the older one. Needs a recent identity check.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateAccessToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccessToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "token-rotate",
+            "limit": 30,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ]
+      }
+    },
+    "/api/v1/me/access-tokens/{id}/revoke-previous": {
+      "post": {
+        "description": "立即撤銷舊密鑰: after 輪替, the old secret stops working now (the gateway within about a second). 404 when there is no old secret still working.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "token-rotate",
+            "limit": 30,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ]
+      }
+    },
     "/api/v1/me/access-tokens/{id}/revoke": {
       "post": {
         "parameters": [
@@ -26083,7 +26710,7 @@
     },
     "/api/v1/admin/access-tokens/{id}/rotate": {
       "post": {
-        "description": "A new secret, shown once. The old one keeps working for `overlapHours` so apps can switch over; needs a recent sign-in.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "description": "輪替 a service token: a new secret, shown once. The old one keeps working for `overlapHours` (0–24, default 24) so apps can switch over; needs a recent sign-in.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）",
         "parameters": [
           {
             "schema": {
@@ -26155,6 +26782,39 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -26171,6 +26831,138 @@
         "x-hsulab-callers": [
           "browser",
           "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "token-rotate",
+            "limit": 30,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/access-tokens/{id}/revoke-previous": {
+      "post": {
+        "description": "立即撤銷舊密鑰 for a service token: the old secret stops working now. 404 when there is no old secret still working.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "token-rotate",
+            "limit": 30,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
         ]
       }
     },
@@ -26441,7 +27233,7 @@
     },
     "/api/v1/me/api-tokens/{id}/rotate": {
       "post": {
-        "description": "A new secret, shown once. The old one keeps working for `overlapHours` (0–24); needs a recent identity check.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "description": "輪替: a new secret, shown once. The old one keeps working for `overlapHours` (0–24, default 24) so scripts can switch over; rotating again ends the older one. Needs a recent identity check.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）",
         "parameters": [
           {
             "schema": {
@@ -26515,11 +27307,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -26539,6 +27354,138 @@
         "x-hsulab-callers": [
           "browser",
           "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "token-rotate",
+            "limit": 30,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ]
+      }
+    },
+    "/api/v1/me/api-tokens/{id}/revoke-previous": {
+      "post": {
+        "description": "立即撤銷舊密鑰: after 輪替, the old secret stops working now instead of at `previousValidUntil`. 404 when there is no old secret still working.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 30 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "token-rotate",
+            "limit": 30,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
         ]
       }
     },

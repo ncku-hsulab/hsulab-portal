@@ -14,7 +14,8 @@ import type { PushSender } from "../../notifications/web-push.ts";
 import { issueEmailCode } from "../email-code.ts";
 import { applySignIn, createSession } from "../sign-in.ts";
 import {
-  REQUEST_MS,
+  CHOICE_MS,
+  askDevices,
   closeRequest,
   dispatch,
   expireIfDue,
@@ -29,6 +30,7 @@ const MAX_WAIT_SECONDS = 25;
 const startedSchema = z
   .object({ requestId: z.uuid(), number: z.int().min(10).max(99), expiresAt: z.iso.datetime() })
   .openapi("SignInStarted");
+const askedSchema = z.object({ expiresAt: z.iso.datetime() }).openapi("SignInDevicesAsked");
 const requestStateSchema = z
   .object({
     state: z.enum(["pending", "approved", "denied", "mismatch", "expired", "cancelled"]),
@@ -43,23 +45,31 @@ const waitQuery = z.object({
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The cookie that binds a sign-in request to the browser that started it. */
+export const signInCookie = (origin: string) =>
+  origin.startsWith("https:") ? "__Secure-hsulab_signin" : "hsulab_signin";
+export const signInCookiePath = "/api/v1/auth/sign-in";
+
 /**
- * The new device's side of 用其他裝置核准登入. `start` answers the same for every identity
- * (a request, a number, the browser-binding cookie); the waiting screen also takes the email
- * code, so an account without eligible devices or an unknown one looks exactly the same.
+ * The new device's side of a member sign-in after the email step. `start` (the one human
+ * check) answers the same for every identity: a request, a number and the browser-binding
+ * cookie. The browser then chooses 「寄送驗證碼」 (`email`) or 「用其他裝置核准」 (`devices`);
+ * both answer the same for every identity too, so an account without eligible devices or an
+ * unknown one looks exactly the same.
  */
 export function registerSignInRequestRoutes(
   { app, db, config, mailer, protection }: RouteContext,
   deps: { sendPush: PushSender },
 ): void {
   const startsPerSource = LIMITS.signInApprovalStart;
+  const asksPerSource = LIMITS.signInApprovalAsk;
   const pollsPerSource = LIMITS.signInApprovalPoll;
   const mailsPerSource = LIMITS.signInApprovalMail;
   const source = (c: Context) =>
     sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
   const secure = config.PUBLIC_ORIGIN.startsWith("https:");
-  const cookieName = secure ? "__Secure-hsulab_signin" : "hsulab_signin";
-  const cookiePath = "/api/v1/auth/sign-in";
+  const cookieName = signInCookie(config.PUBLIC_ORIGIN);
+  const cookiePath = signInCookiePath;
 
   /** The request, when this browser started it (its cookie carries the nonce). */
   async function ownRequest(c: Context, id: string) {
@@ -80,7 +90,7 @@ export function registerSignInRequestRoutes(
       method: "post",
       path: "/api/v1/auth/sign-in/start",
       description:
-        "Starts a sign-in for any identity. The answer never says whether the account exists: recent devices are asked to approve, or the email code is sent, or (unknown identity) nothing happens. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).",
+        "Starts a sign-in for any identity, after which the browser chooses `email` or `devices`. Nobody is asked and nothing is mailed yet, and the answer never says whether the account exists. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).",
       request: { body: json(startEmailSchema) },
       responses: {
         200: json(startedSchema),
@@ -94,7 +104,7 @@ export function registerSignInRequestRoutes(
       if (await overLimit(db, startsPerSource, source(c)))
         return c.json({ error: "rate_limited" }, 429);
       // The one human check of the flow (Turnstile, `X-HsuLab-Challenge`), before any lookup,
-      // so it says nothing about the account. Passing it covers 改寄驗證碼 too (10 min).
+      // so it says nothing about the account. It covers both choices that follow.
       const verdict = await protection.requireHumanCheck(c, "sign_in");
       if (!verdict.ok && verdict.reason === "challenge") return challengeRequired(c);
       const identity = normalizedIdentity(c.req.valid("json").identity);
@@ -109,18 +119,17 @@ export function registerSignInRequestRoutes(
               OR: [{ username: identity }, { email: identity }],
               status: { not: "DISABLED" },
             },
-            select: { id: true, status: true, deviceApprovalSignIn: true },
+            select: { id: true },
           });
-      const started = await db.$transaction((tx) => startRequest(tx, { user, meta }));
-      const { pushes, mailTo } = started.after;
-      later(dispatch(db, deps.sendPush, pushes));
-      if (mailTo) later(issueEmailCode(db, config, mailer, mailTo, "SIGN_IN"));
+      const started = await db.$transaction((tx) =>
+        startRequest(tx, { userId: user?.id ?? null, meta }),
+      );
       setCookie(c, cookieName, started.nonce, {
         path: cookiePath,
         httpOnly: true,
         secure,
         sameSite: "Strict",
-        maxAge: Math.ceil(REQUEST_MS / 1000) + 60,
+        maxAge: Math.ceil(CHOICE_MS / 1000),
       });
       await sleep(Math.max(0, START_FLOOR_MS - (Date.now() - began)));
       return c.json(
@@ -131,6 +140,29 @@ export function registerSignInRequestRoutes(
         },
         200,
       );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/auth/sign-in/requests/{id}/devices",
+      description:
+        "用其他裝置核准: asks the account's recent signed-in devices to approve (once). When none can be asked, the email code is sent instead. The same answer for every identity: the number's new expiry.",
+      request: { params: idParam },
+      responses: { 200: json(askedSchema), 404: json(errorSchema), 429: json(errorSchema) },
+    }),
+    async (c) => {
+      const began = Date.now();
+      if (await overLimit(db, asksPerSource, source(c)))
+        return c.json({ error: "rate_limited" }, 429);
+      const { id } = c.req.valid("param");
+      if (!(await ownRequest(c, id))) return c.json({ error: "not_found" }, 404);
+      const asked = await db.$transaction((tx) => askDevices(tx, id));
+      later(dispatch(db, deps.sendPush, asked.pushes));
+      if (asked.mailTo) later(issueEmailCode(db, config, mailer, asked.mailTo, "SIGN_IN"));
+      await sleep(Math.max(0, START_FLOOR_MS - (Date.now() - began)));
+      return c.json({ expiresAt: asked.expiresAt.toISOString() }, 200);
     },
   );
 
@@ -185,7 +217,12 @@ export function registerSignInRequestRoutes(
             })
           : null;
         // The approver confirmed with a Passkey on a signed-in device: no authenticator step.
-        const token = await createSession(tx, { userId, method: "DEVICE", meta });
+        const token = await createSession(tx, {
+          userId,
+          method: "DEVICE",
+          meta,
+          approvedFrom: request!.approverSessionId,
+        });
         const session = await tx.session.findUniqueOrThrow({
           where: { tokenHash: sessionDigest(token) },
           select: { id: true },
@@ -204,6 +241,8 @@ export function registerSignInRequestRoutes(
             at: new Date().toISOString(),
           },
           dedupeKey: `security.new_sign_in:${session.id}`,
+          // Both ends already show it: the approving device and this new sign-in.
+          originSessions: [request!.approverSessionId, session.id],
         });
         await tx.auditEvent.create({
           data: {
@@ -248,7 +287,7 @@ export function registerSignInRequestRoutes(
       method: "post",
       path: "/api/v1/auth/sign-in/requests/{id}/email",
       description:
-        "改寄驗證碼: stops asking the devices and mails the code instead. The same answer for every identity.",
+        "寄送驗證碼 (also 重新寄送, and 改用驗證碼 while devices are asked): mails the code and stops asking the devices. Works for 15 minutes after the start; the account's own cooldown and daily quota apply. The same answer for every identity.",
       request: { params: idParam },
       responses: { 200: json(okSchema), 429: json(errorSchema) },
     }),
@@ -258,7 +297,8 @@ export function registerSignInRequestRoutes(
         return c.json({ error: "rate_limited" }, 429);
       const { id } = c.req.valid("param");
       const request = await ownRequest(c, id);
-      if (request?.userId) {
+      const current = request && request.createdAt.getTime() > Date.now() - CHOICE_MS;
+      if (current && request.userId) {
         const userId = request.userId;
         const pushes =
           request.state === "PENDING"

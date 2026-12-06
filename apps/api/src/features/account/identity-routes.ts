@@ -59,6 +59,7 @@ export function registerAccountIdentityRoutes(
         auth.user.id,
         { kind: "identity", provider },
         enabledProviders,
+        auth.sessionId,
       );
       if (result === "last_sign_in_method") return c.json({ error: result }, 403);
       return result === "removed"

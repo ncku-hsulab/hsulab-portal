@@ -13,6 +13,7 @@ import {
   type RouteContext,
 } from "../../../http/context.ts";
 import { deviceLabel } from "../../../lib/device.ts";
+import { publish } from "../../../lib/realtime/events.ts";
 import { LIMITS } from "../../../lib/api-policy.ts";
 import { overLimit } from "../../../lib/rate-limit.ts";
 import type { PushSender } from "../../notifications/web-push.ts";
@@ -50,6 +51,7 @@ const settingSchema = z
   })
   .openapi("DeviceApprovalSetting");
 const idParam = z.object({ id: z.uuid() });
+const acceptsSchema = z.object({ accepts: z.boolean() }).openapi("SignInRequestsSwitch");
 
 /**
  * The approving device's side of 用其他裝置核准登入, and its two settings. A request is shown
@@ -361,30 +363,86 @@ export function registerSignInApprovalRoutes(
       method: "put",
       path: "/api/v1/me/sessions/current/sign-in-requests",
       description: "這台接收登入請求: whether sign-in requests may come to this device.",
-      request: { body: json(z.object({ accepts: z.boolean() })) },
+      request: { body: json(acceptsSchema) },
       responses: { 200: json(settingSchema), 401: json(errorSchema) },
     }),
     async (c) => {
       const auth = await authenticateRequest(c);
       if (!auth || auth.via !== "cookie") return c.json({ error: "unauthorized" }, 401);
       const { accepts: value } = c.req.valid("json");
-      await db.$transaction([
-        db.session.update({
-          where: { id: auth.sessionId },
-          data: { acceptsSignInRequests: value },
-        }),
-        db.auditEvent.create({
-          data: {
-            actorId: auth.user.id,
-            action: "session.sign_in_requests",
-            targetType: "session",
-            targetId: auth.sessionId,
-            outcome: "success",
-            detail: { accepts: value },
-          },
-        }),
-      ]);
+      await setAccepts(auth.user.id, auth.sessionId, value, "this_device");
       return c.json({ enabled: auth.user.deviceApprovalSignIn, thisDevice: value }, 200);
     },
   );
+
+  /**
+   * One device's 接收登入請求, from 帳號安全 › 登入裝置 or the CLI. Only the account's own live
+   * sessions. Turning it off applies at once; turning it on for another device widens who can
+   * approve sign-ins, so it needs a recent identity check (this device's own switch does not).
+   */
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/api/v1/me/sessions/{id}/sign-in-requests",
+      description:
+        "接收登入請求 for one of my signed-in devices. Turning it on for another device needs a recent identity check (403 `recent_login_required`); turning it off applies at once. 404 for a session that is not mine, ended, or can never approve (recovery-only, automation key).",
+      request: { params: idParam, body: json(acceptsSchema) },
+      responses: {
+        200: json(acceptsSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const { id } = c.req.valid("param");
+      const { accepts: value } = c.req.valid("json");
+      const session = await db.session.findFirst({
+        where: {
+          id,
+          userId: auth.user.id,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+          recoveryOnly: false,
+          authMethod: { not: "AUTOMATION_KEY" },
+        },
+        select: { id: true, acceptsSignInRequests: true },
+      });
+      if (!session) return c.json({ error: "not_found" }, 404);
+      const here = auth.via === "cookie" && id === auth.sessionId;
+      if (value && !session.acceptsSignInRequests && !here && !isRecentlyVerified(auth))
+        return c.json({ error: "recent_login_required" }, 403);
+      if (session.acceptsSignInRequests !== value)
+        await setAccepts(auth.user.id, id, value, here ? "this_device" : "other_device");
+      return c.json({ accepts: value }, 200);
+    },
+  );
+
+  /** Saves one device's switch, audits it and tells the account's open pages. */
+  async function setAccepts(
+    userId: string,
+    sessionId: string,
+    accepts: boolean,
+    from: "this_device" | "other_device",
+  ) {
+    await db.$transaction(async (tx) => {
+      await tx.session.update({
+        where: { id: sessionId },
+        data: { acceptsSignInRequests: accepts },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: userId,
+          action: "session.sign_in_requests",
+          targetType: "session",
+          targetId: sessionId,
+          outcome: "success",
+          detail: { accepts, from },
+        },
+      });
+      await publish(tx, { kind: "sessions", audience: { userIds: [userId] }, data: {} });
+    });
+  }
 }

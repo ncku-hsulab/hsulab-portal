@@ -22,7 +22,13 @@ type Client = Prisma.TransactionClient;
 /** Recovery sessions stay restricted after re-enrollment; sign in again for full access. */
 export async function createSession(
   tx: Client,
-  input: { userId: string; method: AuthMethod; meta: ClientMeta },
+  input: {
+    userId: string;
+    method: AuthMethod;
+    meta: ClientMeta;
+    /** The sign-in that approved this one (用其他裝置核准): it already shows the result. */
+    approvedFrom?: string | null;
+  },
 ): Promise<string> {
   const token = sessionToken();
   // Login and reset serialize on the same user; a stale read cannot create full access after reset.
@@ -46,6 +52,7 @@ export async function createSession(
     userId: input.userId,
     sessionId: session.id,
     method: input.method,
+    approvedFrom: input.approvedFrom ?? null,
     ...input.meta,
   });
   return token;

@@ -40,6 +40,8 @@ export const eventData = {
     machineId: z.uuid(),
     kinds: z.array(z.enum(CONNECT_CHANGE_KINDS)).min(1).max(CONNECT_CHANGE_KINDS.length),
   }),
+  /** A signed-in device of this account changed (接收登入請求). */
+  sessions: z.object({}),
 } as const;
 
 export type EventKind = keyof typeof eventData;

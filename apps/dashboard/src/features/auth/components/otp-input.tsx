@@ -15,6 +15,20 @@ import { normaliseOtp, otpGroups } from "./otp-code";
  * Sizes follow the container (container query units), not the viewport, so the code stays on
  * one line down to a 320px phone inside a bottom sheet, and nothing moves while typing.
  */
+/**
+ * Back to the code field after 重新寄送 or a refused code: the pressed control or the field was
+ * disabled meanwhile, so focus fell to the page. After the re-render, when it is enabled again;
+ * digits still there are selected, so typing replaces them.
+ */
+export function refocusCode(id: string) {
+  window.requestAnimationFrame(() => {
+    const field = document.getElementById(id);
+    if (!(field instanceof HTMLInputElement)) return;
+    field.focus({ preventScroll: true });
+    field.select();
+  });
+}
+
 export function OtpInput({
   id,
   value,
@@ -25,6 +39,7 @@ export function OtpInput({
   name = "one-time-code",
   label = `${length} 位數驗證碼`,
   kind = "numeric",
+  focusOnMount = false,
 }: {
   id: string;
   value: string;
@@ -36,10 +51,17 @@ export function OtpInput({
   label?: string;
   /** Device codes (e.g. WDJB-MJHT) also take letters, upper-cased. */
   kind?: "numeric" | "alphanumeric";
+  /** Focus the field when it appears (the step right after a code was sent). */
+  focusOnMount?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
   const [selection, setSelection] = useState<[number, number]>([0, 0]);
   const scope = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // After the step's own slide has started: the field is in place, the page does not jump.
+    if (focusOnMount) field.current?.focus({ preventScroll: true });
+  }, [focusOnMount]);
   const reduced = useReducedMotion();
   // Digits that arrive together (paste, autofill) settle one after another: remember how
   // many were there before this change (state adjusted during render, not a ref).
@@ -154,6 +176,7 @@ export function OtpInput({
           ))}
         </div>
         <input
+          ref={field}
           id={id}
           name={name}
           required

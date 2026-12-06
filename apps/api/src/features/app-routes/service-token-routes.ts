@@ -13,6 +13,7 @@ import {
   createdTokenSchema,
   createToken,
   revokeToken,
+  revokePreviousToken,
   rotateToken,
   rotateTokenSchema,
   TOKEN_SCOPES,
@@ -144,6 +145,31 @@ export function registerServiceTokenRoutes(
         suffixes,
       );
       return rotated ? c.json(rotated, 200) : c.json({ error: "not_found" }, 404);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke-previous",
+      description:
+        "立即撤銷舊密鑰: after 輪替, the old secret stops working now. 404 when there is no old secret still working.",
+      request: { params: tokenParam },
+      responses: { 200: json(accessTokenSchema), ...errors },
+    }),
+    async (c) => {
+      const result = await helpers.manager(c);
+      if ("response" in result) return result.response;
+      const { id, tokenId } = c.req.valid("param");
+      if (!(await helpers.manageableRoute(db, result.auth, id)))
+        return c.json({ error: "not_found" }, 404);
+      const updated = await revokePreviousToken(
+        db,
+        result.auth.user.id,
+        { id: tokenId, ...ownTokens(id) },
+        suffixes,
+      );
+      return updated ? c.json(updated, 200) : c.json({ error: "not_found" }, 404);
     },
   );
 

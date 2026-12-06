@@ -136,6 +136,7 @@ export function registerAccountPasskeyRoutes(
         auth.user.id,
         { kind: "passkey", id },
         enabledProviders,
+        auth.sessionId,
       );
       if (result === "last_sign_in_method") return c.json({ error: result }, 403);
       return result === "removed"

@@ -2,6 +2,7 @@ import { jsonBody, request } from "@/api/client";
 import * as z from "zod/mini";
 import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
+import { ROTATION_OVERLAP_HOURS } from "@/features/access-tokens/rotation-model";
 
 export type ApiToken = components["schemas"]["ApiToken"];
 export type ApiTokenList = components["schemas"]["ApiTokenList"];
@@ -26,12 +27,19 @@ export async function createApiToken(input: {
 }) {
   return parseCreated(await request("/me/api-tokens", jsonBody("POST", input)));
 }
-export async function rotateApiToken(id: string, overlapHours: number) {
+/** 輪替: a new secret; the old one keeps working for 24 hours unless ended sooner. */
+export async function rotateApiToken(id: string) {
   return parseCreated(
     await request(
       `/me/api-tokens/${encodeURIComponent(id)}/rotate`,
-      jsonBody("POST", { overlapHours }),
+      jsonBody("POST", { overlapHours: ROTATION_OVERLAP_HOURS }),
     ),
+  );
+}
+/** 立即撤銷舊密鑰. */
+export async function revokePreviousApiToken(id: string) {
+  return parseApiToken(
+    await request(`/me/api-tokens/${encodeURIComponent(id)}/revoke-previous`, jsonBody("POST", {})),
   );
 }
 export async function revokeApiToken(scope: ApiTokenScope, id: string) {

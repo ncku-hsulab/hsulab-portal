@@ -21,11 +21,14 @@ import { errorMessage } from "@/lib/errors";
 import {
   createServiceToken,
   loadServiceTokens,
+  revokePreviousServiceToken,
   revokeServiceToken,
   rotateServiceToken,
   type AccessToken,
 } from "../access-client";
 import type { AppRoute } from "../client";
+import { RotationSection } from "@/features/access-tokens/rotation";
+import { ROTATION_OVERLAP_HOURS } from "@/features/access-tokens/rotation-model";
 
 const scopeLabel = { GATEWAY: "經由閘道呼叫", DIRECTORY: "讀取使用者" } as const;
 const lifetimes = [
@@ -115,10 +118,10 @@ export function ServiceTokensPage({ route }: { route: AppRoute }) {
         <TokenSheet
           token={open}
           onClose={() => setOpen(null)}
-          onRotate={async (overlapHours) => {
+          onRotate={async () => {
             try {
               const rotated = await guard(() =>
-                rotateServiceToken(route.id, open.id, overlapHours),
+                rotateServiceToken(route.id, open.id, ROTATION_OVERLAP_HOURS),
               );
               setSecret({ token: rotated.token, name: rotated.item.name });
               setOpen(null);
@@ -126,6 +129,17 @@ export function ServiceTokensPage({ route }: { route: AppRoute }) {
             } catch (error) {
               const message = failure(error, "暫時無法輪替。");
               if (message) toast.error(message);
+            }
+          }}
+          onRevokePrevious={async () => {
+            try {
+              setOpen(await revokePreviousServiceToken(route.id, open.id));
+              toast.success("已撤銷舊密鑰，約一秒內在閘道失效");
+              void query.refetch();
+              return true;
+            } catch (error) {
+              toast.error(errorMessage(error, "暫時無法撤銷舊密鑰。"));
+              return false;
             }
           }}
           onRevoke={async () => {
@@ -225,11 +239,13 @@ function TokenSheet({
   token,
   onClose,
   onRotate,
+  onRevokePrevious,
   onRevoke,
 }: {
   token: AccessToken;
   onClose: () => void;
-  onRotate: (overlapHours: number) => Promise<void>;
+  onRotate: () => Promise<void>;
+  onRevokePrevious: () => Promise<boolean>;
   onRevoke: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -256,18 +272,13 @@ function TokenSheet({
             label="上次使用"
             value={token.lastUsedAt ? formatDate(token.lastUsedAt) : "尚未使用"}
           />
-          {token.previousValidUntil && (
-            <ValueRow label="舊權杖可用到" value={formatDate(token.previousValidUntil)} />
-          )}
         </Section>
-        <Section inset label="輪替" footer="舊權杖再用 1 小時，讓伺服器有時間換上新的。">
-          <ActionRow
-            icon={RefreshCw}
-            label="輪替"
-            busy={busy}
-            onClick={() => void run(() => onRotate(1))}
-          />
-        </Section>
+        <RotationSection
+          inset
+          previousValidUntil={token.previousValidUntil}
+          onRotate={onRotate}
+          onRevokePrevious={onRevokePrevious}
+        />
         <Section inset label="撤銷">
           <ActionRow
             icon={Trash2}

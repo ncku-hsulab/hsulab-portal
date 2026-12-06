@@ -82,6 +82,20 @@ async function load(db: Db, ids: string[]) {
 }
 type Delivery = Awaited<ReturnType<typeof load>>[number];
 
+/**
+ * The devices a push goes to: every subscription of the recipient except those of the sign-ins
+ * that started it (`Notification.originSessionIds`, and a topic's own `skipSession` such as
+ * Connect's requester), whose page already shows it. Decided here on the server, never by the
+ * service worker dropping a push.
+ */
+export function pushTargets<Device extends { sessionId: string | null }>(
+  devices: readonly Device[],
+  originSessions: readonly (string | null | undefined)[],
+): Device[] {
+  const skip = new Set(originSessions.filter(Boolean));
+  return devices.filter((device) => device.sessionId === null || !skip.has(device.sessionId));
+}
+
 export type Settled =
   | { state: "SENT" }
   | { state: "SKIPPED" | "FAILED"; code: string }
@@ -167,10 +181,10 @@ async function attempt(
   if (!topicChannelEnabled(rendered.topic, channel, saved, rendered.override))
     return { state: "SKIPPED", code: "turned_off" };
   const adapter = options.channels[delivery.channel];
-  // The requesting session's own devices are left out (an approval asked for elsewhere).
-  const devices = rendered.skipSession
-    ? recipient.pushSubscriptions.filter((device) => device.sessionId !== rendered.skipSession)
-    : recipient.pushSubscriptions;
+  const devices = pushTargets(recipient.pushSubscriptions, [
+    ...row.originSessionIds,
+    rendered.skipSession,
+  ]);
   // A prompt the person just started (fixed channels) is not held for quiet hours.
   if (
     adapter.respectsQuietHours &&

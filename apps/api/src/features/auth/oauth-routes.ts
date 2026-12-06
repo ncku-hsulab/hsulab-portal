@@ -233,6 +233,7 @@ export function registerOAuthRoutes(
             subject: { type: "identity", id: identity.id },
             data: { provider: key, change: "linked" },
             dedupeKey: `security.linked_account_changed:linked:${identity.id}`,
+            originSessions: [auth.sessionId],
           });
         });
       } catch (error) {

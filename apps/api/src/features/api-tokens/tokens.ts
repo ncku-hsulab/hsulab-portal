@@ -15,6 +15,8 @@ export const API_TOKEN_MAX_DAYS = 365;
 export const API_TOKEN_DEFAULT_DAYS = 90;
 /** Active tokens one person may hold. */
 export const API_TOKENS_PER_USER = 20;
+/** After 輪替, the old secret keeps working at most this long (立即撤銷舊密鑰 ends it sooner). */
+export const ROTATION_OVERLAP_HOURS = 24;
 /** `lastUsedAt` is written at most this often per token. */
 const LAST_USED_EVERY_MS = 60_000;
 const DAY_MS = 86_400_000;
@@ -56,7 +58,15 @@ export const newApiTokenSchema = z
   .strict()
   .openapi("NewApiToken");
 export const rotateApiTokenSchema = z
-  .object({ overlapHours: z.number().int().min(0).max(24).default(1) })
+  .object({
+    /** How long the old secret keeps working, so scripts can switch over (0–24 h, default 24). */
+    overlapHours: z
+      .number()
+      .int()
+      .min(0)
+      .max(ROTATION_OVERLAP_HOURS)
+      .default(ROTATION_OVERLAP_HOURS),
+  })
   .strict()
   .openapi("RotateApiToken");
 
@@ -177,6 +187,42 @@ export async function rotateApiToken(
     return updated;
   });
   return record ? { token, item: apiTokenView(record) } : null;
+}
+
+/**
+ * 立即撤銷舊密鑰: ends a rotation overlap now, so only the new secret works. Null when the token
+ * is not found or has no old secret still working.
+ */
+export async function revokePreviousApiToken(
+  db: Db,
+  actorId: string,
+  where: Prisma.ApiTokenWhereInput,
+  now = new Date(),
+) {
+  const record = await db.$transaction(async (tx) => {
+    const current = await tx.apiToken.findFirst({
+      where: {
+        ...where,
+        revokedAt: null,
+        previousHash: { not: null },
+        previousValidUntil: { gt: now },
+      },
+    });
+    if (!current) return null;
+    const updated = await tx.apiToken.update({
+      where: { id: current.id },
+      data: { previousHash: null, previousValidUntil: null },
+      include: apiTokenInclude,
+    });
+    await audit(tx, {
+      actorId,
+      tokenId: current.id,
+      action: "api_token.revoke_previous",
+      detail: { validUntil: current.previousValidUntil!.toISOString() },
+    });
+    return updated;
+  });
+  return record ? apiTokenView(record) : null;
 }
 
 export async function revokeApiToken(

@@ -2,13 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BellRing, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ToggleRow } from "@/components/list";
+import { Section, ToggleRow } from "@/components/list";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import {
   approvalSetting,
   setApprovalEnabled,
+  setDeviceAccepts,
   setThisDeviceAccepts,
   type ApprovalSetting,
 } from "./api";
@@ -59,6 +60,63 @@ export function DeviceApprovalRow() {
       busy={busy}
       onChange={(enabled) => void change(() => reauth(() => setApprovalEnabled(enabled)))}
     />
+  );
+}
+
+/** One device the person may switch: the session id, its name and whether it is asked now. */
+export type RequestDevice = { id: string; device: string; accepts: boolean };
+
+/**
+ * 登入裝置 › 接收登入請求: the switch for each of the account's other devices. Off applies at
+ * once; on widens who can approve a sign-in, so it asks for 確認是你本人 first. Every open page
+ * of the account follows through the realtime `sessions` event.
+ */
+export function OtherDevicesRequestsSection({
+  devices,
+  onChanged,
+}: {
+  devices: readonly RequestDevice[];
+  onChanged: () => void;
+}) {
+  const { setting } = useSetting();
+  const reauth = useReauth();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!setting?.enabled || devices.length === 0) return null;
+  async function change(id: string, accepts: boolean) {
+    setBusy(id);
+    try {
+      await (accepts ? reauth(() => setDeviceAccepts(id, true)) : setDeviceAccepts(id, false));
+      onChanged();
+    } catch (failure) {
+      if (!(failure instanceof ReauthCancelled))
+        toast.error(errorMessage(failure, "暫時無法變更。"));
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <Section
+      caption="接收登入請求"
+      info={
+        <>
+          其他裝置登入時，只會詢問開著的裝置。共用或舊的裝置可以關掉；開啟要先確認是你本人。{" "}
+          <DocLink topic="account-signin" section="settings" variant="info" />
+        </>
+      }
+    >
+      {devices.map((device) => (
+        <ToggleRow
+          key={device.id}
+          icon={Smartphone}
+          label={device.device}
+          detail={device.accepts ? "會收到登入請求" : "不會收到登入請求"}
+          checked={device.accepts}
+          busy={busy === device.id}
+          disabled={busy !== null && busy !== device.id}
+          onChange={(accepts) => void change(device.id, accepts)}
+        />
+      ))}
+    </Section>
   );
 }
 

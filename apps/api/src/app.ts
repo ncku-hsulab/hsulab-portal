@@ -263,7 +263,8 @@ export function createApp({
   );
 
   registerCliConfigRoutes(context);
-  registerAuthRoutes(context);
+  const guests = createGuestService(db, config, mailer);
+  registerAuthRoutes(context, guests);
   const approvalDeps = {
     sendPush: sendPush ?? createPushSender(config),
   };
@@ -282,7 +283,6 @@ export function createApp({
   registerAccountIdentityRoutes(context, enabledProviders);
   registerAccountMfaRoutes(context);
   registerReauthRoutes(context);
-  const guests = createGuestService(db, config, mailer);
   registerAppRouteRoutes(context, machineServices, guests);
   registerAppDeletionRoutes(context);
   registerRouteSsoRoutes(context);

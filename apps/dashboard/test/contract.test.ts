@@ -95,6 +95,7 @@ test("accepts session metadata and rejects unknown login methods", () => {
     createdAt: "2026-09-26T00:00:00.000Z",
     expiresAt: "2026-09-27T00:00:00.000Z",
     current: true,
+    acceptsSignInRequests: true,
   };
   expect(parseSessions([session])).toEqual([session]);
   expect(() => parseSessions([{ ...session, authMethod: "UNKNOWN" }])).toThrow("API 回應格式不符");

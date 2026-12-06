@@ -212,8 +212,8 @@ const RoleDetail = z.intersection(Role, z.looseObject({ "people": z.array(z.loos
 const RoleInput = z.looseObject({ "name": z.string() });
 const RoleMemberInput = z.looseObject({ "userId": z.string() });
 const Roles = z.looseObject({ "roles": z.array(Role) });
-const RotateAccessToken = z.looseObject({ "overlapHours": z._default(z.int(), 1) });
-const RotateApiToken = z.looseObject({ "overlapHours": z._default(z.int(), 1) });
+const RotateAccessToken = z.looseObject({ "overlapHours": z._default(z.int(), 24) });
+const RotateApiToken = z.looseObject({ "overlapHours": z._default(z.int(), 24) });
 const RotateBridgeCredential = z.looseObject({ "overlapMinutes": z._default(z.int(), 60) });
 const RouteDeleted = z.looseObject({ "ok": z.literal(true), "gatewayVersion": z.nullable(z.int()), "removalPending": z.boolean(), "receipt": z.nullable(RouteChangeReceipt) });
 const RouteExternals = z.looseObject({ "settings": ExternalSettings, "patterns": z.array(ExternalPattern), "counts": z.looseObject({ "guests": z.int(), "pending": z.int(), "signedIn": z.int() }) });
@@ -226,15 +226,17 @@ const ServiceDetail = z.looseObject({ "id": z.string(), "name": z.string(), "kin
 const ServiceSummary = z.looseObject({ "id": z.string(), "name": z.string(), "kind": z.enum(["core", "route"]), "category": z.nullable(z.string()), "url": z.nullable(z.string()), "ingress": z.nullable(z.enum(["wan", "internal"])), "section": z.enum(["category", "member", "uncategorized"]), "owner": z.nullable(z.string()), "state": z.enum(["up", "down", "unknown"]), "uptime": z.looseObject({ "day": z.nullable(z.number()), "week": z.nullable(z.number()), "month": z.nullable(z.number()) }), "latencyMs": z.nullable(z.int()), "latencyP95Ms": z.nullable(z.int()), "totalMs": z.nullable(z.int()), "certExpiresAt": z.nullable(z.string()), "history": z.array(z.nullable(z.number())), "latencyTrend": z.array(z.nullable(z.int())) });
 const ServiceMonitoring = z.union([z.looseObject({ "configured": z.literal(false) }), z.looseObject({ "configured": z.literal(true), "checkedAt": z.string(), "historyEnd": z.string(), "historyStepSeconds": z.int(), "trendStepSeconds": z.int(), "services": z.array(ServiceSummary) })]);
 const ServiceStatus = z.looseObject({ "checkedAt": z.string(), "services": z.array(z.looseObject({ "key": z.string(), "label": z.string(), "status": z.enum(["operational", "unavailable", "disabled"]) })) });
-const Session = z.looseObject({ "id": z.string(), "authMethod": z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD", "AUTOMATION_KEY", "DEVICE"]), "device": z.string(), "approvedBy": z.optional(z.nullable(z.string())), "ipAddress": z.nullable(z.string()), "createdAt": z.string(), "expiresAt": z.string(), "current": z.boolean() });
+const Session = z.looseObject({ "id": z.string(), "authMethod": z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD", "AUTOMATION_KEY", "DEVICE"]), "device": z.string(), "approvedBy": z.optional(z.nullable(z.string())), "ipAddress": z.nullable(z.string()), "createdAt": z.string(), "expiresAt": z.string(), "current": z.boolean(), "acceptsSignInRequests": z.nullable(z.boolean()) });
 const SignInApprovalAssertion = z.looseObject({ "challengeId": z.string(), "credential": z.looseObject({ "id": z.string(), "rawId": z.string(), "type": z.enum(["public-key"]), "response": z.looseObject({ "clientDataJSON": z.string(), "attestationObject": z.optional(z.string()), "authenticatorData": z.optional(z.string()), "signature": z.optional(z.string()), "transports": z.optional(z.array(z.string())) }), "clientExtensionResults": z.record(z.string(), z.unknown()) }), "number": z.int() });
 const SignInApprovalNumber = z.looseObject({ "number": z.int() });
 const SignInApprovalRequest = z.looseObject({ "id": z.string(), "device": z.string(), "ipAddress": z.nullable(z.string()), "createdAt": z.string(), "expiresAt": z.string(), "choices": z.array(z.int()), "state": z.enum(["pending", "approved", "denied", "mismatch", "expired", "cancelled"]), "hasPasskey": z.boolean() });
 const SignInBlock = z.looseObject({ "id": z.string(), "kind": z.enum(["ip", "account"]), "subject": z.string(), "reason": z.string(), "reasonLabel": z.string(), "level": z.int(), "hits": z.int(), "firstSeenAt": z.string(), "lastSeenAt": z.string(), "expiresAt": z.string(), "clearedAt": z.nullable(z.string()), "suggestedNetwork": z.nullable(z.string()) });
 const SignInDestination = z.looseObject({ "name": z.nullable(z.string()), "icon": z.boolean() });
+const SignInDevicesAsked = z.looseObject({ "expiresAt": z.string() });
 const TrustedNetwork = z.looseObject({ "id": z.string(), "cidr": z.string(), "label": z.string(), "createdAt": z.string() });
 const SignInProtection = z.looseObject({ "turnstile": z.boolean(), "you": z.looseObject({ "address": z.nullable(z.string()), "trusted": z.boolean() }), "blocks": z.array(SignInBlock), "networks": z.array(TrustedNetwork), "rules": z.array(z.looseObject({ "name": z.string(), "label": z.string(), "limit": z.string() })), "steps": z.array(z.int()), "strictDivisor": z.int() });
 const SignInRequestState = z.looseObject({ "state": z.enum(["pending", "approved", "denied", "mismatch", "expired", "cancelled"]), "user": z.optional(User) });
+const SignInRequestsSwitch = z.looseObject({ "accepts": z.boolean() });
 const SignInStarted = z.looseObject({ "requestId": z.string(), "number": z.int(), "expiresAt": z.string() });
 const StartEmail = z.looseObject({ "identity": z.string() });
 const StartOAuth = z.looseObject({ "purpose": z.enum(["login", "link"]), "returnTo": z.optional(z.string()), "popup": z.optional(z.string()) });
@@ -490,8 +492,10 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   SignInApprovalRequest,
   SignInBlock,
   SignInDestination,
+  SignInDevicesAsked,
   SignInProtection,
   SignInRequestState,
+  SignInRequestsSwitch,
   SignInStarted,
   StartEmail,
   StartOAuth,
