@@ -266,10 +266,8 @@ export function MailboxScreen({
             summary:
               value === "access"
                 ? whoText(box, data)
-                : value === "settings"
-                  ? box.enabled
-                    ? "啟用中"
-                    : "已停用"
+                : value === "settings" && !box.enabled
+                  ? "已停用"
                   : undefined,
           })),
           { overview: LayoutList, access: UsersRound, settings: Settings2, activity: Activity },
@@ -284,12 +282,8 @@ export function MailboxScreen({
             phoneTitle="bar"
             breadcrumbs={crumbs}
             title={box.label}
-            status={
-              <StatusText
-                label={box.enabled ? "啟用中" : "已停用"}
-                tone={box.enabled ? "good" : "quiet"}
-              />
-            }
+            // Enabled is the normal state: no pill; only 已停用 says so.
+            status={box.enabled ? undefined : <StatusText label="已停用" tone="quiet" />}
             subtitle={`${kindMeta[box.kind].label}信箱 · ${box.address ?? "收下寄到未知地址的信"}`}
             copyId={{ value: box.id, label: "信箱 ID" }}
             refreshing={refreshing}

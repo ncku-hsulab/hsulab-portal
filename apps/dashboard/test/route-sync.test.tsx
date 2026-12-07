@@ -113,7 +113,11 @@ test("a route waiting for its machine is a quiet word with the details behind �
     "neutral",
   ]);
   expect(waiting.hint).toContain("自動生效");
-  expect(waitingStatus("machine_owner_required").tone).toBe("warn");
+  // Not the machine's owner is a fact about the route, not a warning: quiet, details behind ⓘ.
+  expect(waitingStatus("machine_owner_required")).toMatchObject({
+    label: "不是機器擁有者",
+    tone: "neutral",
+  });
   // Answered before its compile finished: the newest version stands in, not "unconfigured".
   const compiling = receiptTarget({ ...receipt, configVersion: null, change: 12 }, now);
   expect(syncStatus(sync(), compiling, routeId, now).state).toBe("applied");

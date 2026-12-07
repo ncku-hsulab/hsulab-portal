@@ -246,7 +246,7 @@ function MachineRow({
       title={machine.name}
       subtitle={meta || undefined}
       value={machine.online ? "線上" : "離線"}
-      tone={state.tone === "good" ? "good" : "muted"}
+      tone={state.tone === "good" ? "default" : "muted"}
       href={nav.href(view)}
       onNavigate={() => nav.go(view)}
       tour="connect-machine"

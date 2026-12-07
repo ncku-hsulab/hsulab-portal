@@ -5,7 +5,7 @@ import type { SyncJob, SyncOverview } from "@/api/contract";
 import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { errorMessage } from "@/lib/errors";
-import { isActive, sourceHealth } from "./model";
+import { isActive, shownTone, sourceHealth } from "./model";
 
 const names = { github: "GitHub", cloudflare: "Cloudflare" } as const;
 
@@ -57,7 +57,7 @@ export function SourceLine({
         <ValueRow
           label={source.target ?? "尚未指定帳號"}
           detail={[mode, ...health.timing].join(" · ")}
-          trailing={<StatusText label={health.label} tone={health.tone} />}
+          trailing={<StatusText label={health.label} tone={shownTone(health.tone)} />}
         />
         {source.configured && (
           <ActionRow

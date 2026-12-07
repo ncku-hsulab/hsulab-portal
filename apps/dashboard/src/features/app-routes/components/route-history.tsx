@@ -227,7 +227,6 @@ export function RouteHistory({
                     who(revision),
                   ].join(" · ")}
                   value={current ? "目前" : undefined}
-                  tone="good"
                   trailing={
                     !current && revision.snapshot ? (
                       <RowButton

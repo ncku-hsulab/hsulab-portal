@@ -55,7 +55,7 @@ export function NasSettingsView({
           icon={Server}
           label="NAS API"
           value={data.configured ? "已連線" : "尚未設定"}
-          tone={data.configured ? "good" : "muted"}
+          tone={data.configured ? "default" : "muted"}
         />
         <ValueRow icon={KeyRound} label="連線帳號" value={data.connector ?? "—"} mono />
         <ValueRow

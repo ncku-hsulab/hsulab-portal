@@ -43,7 +43,8 @@ import { viewPath, type UserSection, type UserTab, type View } from "../lib/view
 export const statusLabel = { PENDING: "待啟用", ACTIVE: "啟用", DISABLED: "停用" } as const;
 export const statusTone: Record<AdminUser["status"], Tone> = {
   PENDING: "warn",
-  ACTIVE: "good",
+  // Active is the normal state: never green (DESIGN.md §6, level 0).
+  ACTIVE: "neutral",
   DISABLED: "neutral",
 };
 export const sessionsInfo = "儲存後會登出此人的所有裝置；改的是你自己，你也要重新登入。";

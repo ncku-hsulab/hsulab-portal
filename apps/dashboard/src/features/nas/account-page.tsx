@@ -102,7 +102,7 @@ const tiers = {
 } as const;
 
 const sync = {
-  ACTIVE: { label: "可以使用", tone: "good" },
+  ACTIVE: { label: "可以使用", tone: "default" },
   APPLYING: { label: "同步中", tone: "default" },
   DISABLED: { label: "已停用", tone: "muted" },
   ERROR: { label: "同步沒完成", tone: "bad" },

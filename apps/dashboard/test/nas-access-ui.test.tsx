@@ -124,8 +124,9 @@ test("NAS list shows one status line, one notice and deep links; legacy URLs lan
   for (const automaticSync of [true, false]) {
     for (const pathname of ["/admin/nas", "/admin/nas/new", `/admin/nas/u/${id}/group`]) {
       const html = renderNas(pathname, nasData(automaticSync));
-      // The connection beside the title; sync and counts sit behind the title's ⓘ.
-      expect(html).toContain("已連線");
+      // A working connection says nothing (DESIGN.md §6, level 0); only what is off is named.
+      expect(html).not.toContain("已連線");
+      expect(html).not.toContain("bg-success");
       expect(html).toContain("1 個帳號同步失敗");
       expect(html).toContain(`href="/admin/nas/${id}"`);
       // 帳號 and 設定 are the section's tabs.

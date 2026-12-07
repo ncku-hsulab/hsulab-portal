@@ -89,7 +89,8 @@ export function sortNasItems(items: readonly NasItem[]): NasItem[] {
 }
 
 export const nasTone: Record<NasItem["status"], StatusTone> = {
-  ACTIVE: "good",
+  // Active is the normal state: quiet, never green (DESIGN.md §6, level 0).
+  ACTIVE: "quiet",
   APPLYING: "pending",
   ERROR: "bad",
   DISABLED: "quiet",
@@ -114,12 +115,12 @@ const errorText: Record<string, string> = {
 export const describeNasError = (code: string | null) =>
   (code && errorText[code]) ?? "同步沒有完成。";
 
-/** "● 已連線 · 自動同步 · 5 個帳號": the dot follows the connection. */
+/** "自動同步 · 5 個帳號": a working connection says nothing; only a missing one is named. */
 export function nasStatusLine(data: NasOverview): { tone: StatusTone; parts: string[] } {
   return {
-    tone: data.configured ? "good" : "quiet",
+    tone: "quiet",
     parts: [
-      data.configured ? "已連線" : "尚未設定連線",
+      ...(data.configured ? [] : ["尚未設定連線"]),
       data.automaticSync ? "自動同步" : "自動同步關閉",
       `${data.items.length} 個帳號`,
     ],

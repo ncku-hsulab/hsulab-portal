@@ -166,7 +166,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
                 </>
               ) : undefined
             }
-            tone={machine.online ? "good" : "muted"}
+            tone={machine.online ? "default" : "muted"}
           />
         </Section>
       </Columns>

@@ -76,8 +76,8 @@ export function useRouteStatus(data: AppRoutesOverview, route: AppRoute): SyncSt
     : syncStatus(sync, { configVersion: null, generation: null, since: now }, route.id, now);
 }
 
-export const syncTone = (status: SyncStatus) =>
-  status.tone === "good" ? "good" : status.tone === "warn" ? "warn" : "quiet";
+// Applied is the normal state: quiet, never green (DESIGN.md §6, level 0).
+export const syncTone = (status: SyncStatus) => (status.tone === "warn" ? "warn" : "quiet");
 
 /**
  * One route setting at a time, edited in a sheet over the tab. Each `open` starts a fresh edit;
@@ -339,15 +339,7 @@ export function RouteSync({
         <ValueRow
           icon={Icon}
           label={
-            <span
-              className={
-                status.tone === "good"
-                  ? "text-success"
-                  : status.tone === "warn"
-                    ? "text-warning"
-                    : undefined
-              }
-            >
+            <span className={status.tone === "warn" ? "text-warning" : undefined}>
               {status.label}
             </span>
           }
@@ -392,7 +384,7 @@ function GatewayRow({
         ? ["無法套用", "warn", `${errors.length} 個問題`]
         : behind
           ? ["同步中", "muted", "正在套用設定"]
-          : ["已同步", "good", `設定已同步 · ${seen}`];
+          : ["已同步", "default", `設定已同步 · ${seen}`];
   return (
     <ValueRow
       icon={Server}

@@ -617,7 +617,7 @@ export function GuestPage({
         <ValueRow
           label="狀態"
           value={statusText[guest.status]}
-          tone={guest.status === "active" ? "good" : "muted"}
+          tone={guest.status === "active" ? "default" : "muted"}
         />
         <ValueRow label="來源" value={sourceText[guest.source]} />
         <NavigationRow

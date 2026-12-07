@@ -102,11 +102,11 @@ export function TokenView({
             phoneTitle="bar"
             breadcrumbs={crumbs}
             title={token.name}
+            // In use is the normal state: no pill; only revoked or expired says so.
             status={
-              <StatusText
-                label={active ? "使用中" : token.revokedAt ? "已撤銷" : "已過期"}
-                tone={active ? "good" : "quiet"}
-              />
+              active ? undefined : (
+                <StatusText label={token.revokedAt ? "已撤銷" : "已過期"} tone="quiet" />
+              )
             }
             copyId={{ value: token.prefix, label: "權杖前綴" }}
           />

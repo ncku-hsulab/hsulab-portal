@@ -48,8 +48,9 @@ export function AccountPage({
             avatar={<InitialAvatar name={me.displayName} className="size-12 text-base" />}
             name={me.displayName}
             subtitle={`@${me.username}`}
-            value={statusLabels[me.status]}
-            tone={me.status === "ACTIVE" ? "good" : "warn"}
+            // Active is the normal state: only another state is named.
+            value={me.status === "ACTIVE" ? undefined : statusLabels[me.status]}
+            tone="warn"
           />
         </Section>
         <Section

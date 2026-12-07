@@ -45,7 +45,7 @@ import {
 } from "./user-views";
 
 const rowTone: Record<StatusTone, RowTone> = {
-  good: "good",
+  good: "default",
   pending: "default",
   warn: "warn",
   bad: "bad",
@@ -280,7 +280,10 @@ export function UserScreen({
             navTitle={user.displayName}
             status={
               <span className="inline-flex items-center gap-1.5">
-                <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
+                {/* Active is the normal state: only 待啟用 and 停用 are named. */}
+                {user.status !== "ACTIVE" && (
+                  <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
+                )}
                 {automation && <Chip label="自動化" tone="warn" />}
               </span>
             }

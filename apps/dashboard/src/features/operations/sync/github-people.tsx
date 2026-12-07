@@ -8,7 +8,14 @@ import { useRememberedCount } from "@ncku-hsulab/ui/loading";
 import { VirtualList } from "@ncku-hsulab/ui/virtual-list";
 import { useResource } from "@/hooks/use-resource";
 import { loadGithubPeople, type GithubPeople, type GithubPerson } from "../client";
-import { describePerson, filterPeople, inGroup, peopleGroups, type SyncQuery } from "./model";
+import {
+  describePerson,
+  filterPeople,
+  inGroup,
+  peopleGroups,
+  shownTone,
+  type SyncQuery,
+} from "./model";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 
 /** Everyone Portal knows in the GitHub organization, the ones needing attention first. */
@@ -129,7 +136,7 @@ function PersonRow({ person, mode }: { person: GithubPerson; mode: GithubPeople[
           {state.detail && <span className="block text-pretty">{state.detail}</span>}
         </>
       }
-      trailing={<StatusText label={state.label} tone={state.tone} />}
+      trailing={<StatusText label={state.label} tone={shownTone(state.tone)} />}
     />
   );
 }

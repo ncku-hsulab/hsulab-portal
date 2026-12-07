@@ -71,7 +71,8 @@ export function waitingStatus(reason: string | null): SyncStatus {
     "waiting",
     reason === "machine_owner_required" ? "不是機器擁有者" : "等待機器確認",
     waitingHints[reason ?? ""] ?? waitingHints.service_not_public!,
-    reason === "machine_owner_required" ? "warn" : "neutral",
+    // Not the owner is a fact about this route, not a warning: quiet, the details behind ⓘ.
+    "neutral",
   );
 }
 

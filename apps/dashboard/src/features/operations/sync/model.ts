@@ -5,6 +5,9 @@ import type { GithubPeople, GithubPerson } from "../client";
 
 export type SyncTone = StatusTone;
 
+/** How a tone is drawn: all well is quiet, never green (DESIGN.md §6, level 0). */
+export const shownTone = (tone: SyncTone): StatusTone => (tone === "good" ? "quiet" : tone);
+
 export const failureText: Record<string, string> = {
   authentication_failed: "憑證已失效，請更新伺服器上的專用憑證。",
   permission_denied: "同步憑證缺少所需的權限。",

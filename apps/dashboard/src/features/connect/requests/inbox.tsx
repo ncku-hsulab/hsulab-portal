@@ -22,7 +22,7 @@ export function requestStatus(
     case "PENDING":
       return { label: "待核准", tone: "pending" };
     case "APPROVED":
-      return { label: "已核准", tone: "good" };
+      return { label: "已核准", tone: "quiet" };
     case "DENIED":
       return { label: "已拒絕", tone: "quiet" };
     case "EXPIRED":
@@ -122,9 +122,7 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
                       .filter(Boolean)
                       .join(" · ")}
                     value={!incoming || !pending ? status.label : undefined}
-                    tone={
-                      status.tone === "good" ? "good" : status.tone === "pending" ? "warn" : "muted"
-                    }
+                    tone={status.tone === "pending" ? "warn" : "muted"}
                     href={nav.href(view)}
                     onNavigate={() => nav.go(view)}
                   />

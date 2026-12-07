@@ -19,6 +19,7 @@ import {
   needingAction,
   overallHealth,
   parseSyncTab,
+  shownTone,
   syncQueryDefaults,
   type SyncQuery,
   type SyncTab,
@@ -126,7 +127,7 @@ function Overall({ overview, now }: { overview: SyncOverview; now: number }) {
   const health = overallHealth(overview, now);
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1.5">
-      <StatusText label={health.label} tone={health.tone} className="font-normal" />
+      <StatusText label={health.label} tone={shownTone(health.tone)} className="font-normal" />
       {health.when && <span className="before:mr-1.5 before:content-['·']">{health.when}</span>}
     </span>
   );

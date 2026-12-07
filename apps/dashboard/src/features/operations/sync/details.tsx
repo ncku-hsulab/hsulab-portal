@@ -10,6 +10,7 @@ import {
   filterJobs,
   filterResources,
   type SyncQuery,
+  shownTone,
   type SyncTone,
 } from "./model";
 
@@ -81,7 +82,7 @@ export function CloudflareResources({
                 key={`${item.kind}:${item.id}`}
                 label={item.name}
                 detail={kinds[item.kind]}
-                trailing={<StatusText label={label} tone={tone} />}
+                trailing={<StatusText label={label} tone={shownTone(tone)} />}
               />
             );
           })}
@@ -152,7 +153,7 @@ export function SyncHistory({
                 }
                 detail={job.errorCode ? describeFailure(job.errorCode) : job.summary || undefined}
                 detailLines={2}
-                trailing={<StatusText label={label} tone={tone} />}
+                trailing={<StatusText label={label} tone={shownTone(tone)} />}
               />
             );
           })}

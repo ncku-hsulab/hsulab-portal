@@ -146,12 +146,7 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
           icon={ShieldCheck}
           label="人機驗證"
           info="Cloudflare Turnstile。信任網段與登入過的瀏覽器不需要驗證。設定 TURNSTILE_SITE_KEY 與 TURNSTILE_SECRET_KEY 後啟用。"
-          trailing={
-            <StatusText
-              label={data.turnstile ? "已啟用" : "未設定"}
-              tone={data.turnstile ? "good" : "quiet"}
-            />
-          }
+          trailing={<StatusText label={data.turnstile ? "已啟用" : "未設定"} tone="quiet" />}
         />
         <ValueRow
           icon={Globe}
