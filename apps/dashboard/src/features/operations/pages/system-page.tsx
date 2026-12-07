@@ -253,16 +253,16 @@ function Role({
 
 /** Portal's own database, storage and mail, checked directly. */
 function Dependencies() {
-  const [resource] = useResource(loadServiceStatus, ["admin", "status"], true);
+  const [resource, reload] = useResource(loadServiceStatus, ["admin", "status"], true);
   return (
     <Section caption="Portal 元件">
       <PageState
-        status={resource.status === "loading" ? "loading" : "ready"}
+        status={resource.status}
+        message="暫時無法檢查元件。"
+        onRetry={reload}
         skeleton={<GroupSkeleton rows={3} />}
       >
-        {resource.status !== "ready" ? (
-          <ValueRow label="暫時無法檢查元件。" disabled />
-        ) : (
+        {resource.status === "ready" &&
           resource.value.services.map((service) => {
             const state = dependencyState[service.status];
             return (
@@ -272,8 +272,7 @@ function Dependencies() {
                 trailing={state && <StatusText label={state[0]} tone={state[1]} />}
               />
             );
-          })
-        )}
+          })}
       </PageState>
     </Section>
   );
@@ -288,24 +287,24 @@ function GroupSkeleton({ rows }: { rows: number }) {
 
 /** When each backup schedule last succeeded: quiet when on time, red when overdue. */
 export function Backups() {
-  const [resource] = useResource(loadBackups, ["admin", "status", "backups"], true);
+  const [resource, reload] = useResource(loadBackups, ["admin", "status", "backups"], true);
   const message =
-    resource.status === "loading"
+    resource.status !== "ready"
       ? null
-      : resource.status === "error"
-        ? "暫時無法讀取備份狀態。"
-        : !resource.value.configured
-          ? "尚未設定監控，無法顯示備份時間（需要 PROMETHEUS_URL）。"
-          : resource.value.schedules.length === 0
-            ? "監控中找不到備份排程。"
-            : null;
+      : !resource.value.configured
+        ? "尚未設定監控，無法顯示備份時間（需要 PROMETHEUS_URL）。"
+        : resource.value.schedules.length === 0
+          ? "監控中找不到備份排程。"
+          : null;
   return (
     <Section caption="備份">
       <PageState
-        status={resource.status === "loading" ? "loading" : "ready"}
+        status={resource.status}
+        message="暫時無法讀取備份狀態。"
+        onRetry={reload}
         skeleton={<GroupSkeleton rows={3} />}
       >
-        {message !== null || resource.status !== "ready" || !resource.value.configured ? (
+        {resource.status !== "ready" ? null : message !== null || !resource.value.configured ? (
           <ValueRow label={message} disabled />
         ) : (
           resource.value.schedules.map((schedule) => {
