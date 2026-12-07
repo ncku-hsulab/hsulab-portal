@@ -35,13 +35,12 @@ window.addEventListener("vite:preloadError", (event) => {
   if ("payload" in event) reportRouteFailure(event.payload);
 });
 
-if (!docs)
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <MotionFeatures>
-          <App />
-        </MotionFeatures>
-      </QueryClientProvider>
-    </StrictMode>,
-  );
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <MotionFeatures>
+        <App />
+      </MotionFeatures>
+    </QueryClientProvider>
+  </StrictMode>,
+);
