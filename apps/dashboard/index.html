@@ -32,6 +32,31 @@
       #boot-screen img {
         width: 44px;
         height: 44px;
+        /* Nothing for the first 300 ms (DESIGN.md §6.1); the app's session check carries on. */
+        animation: boot-in 200ms ease-out 300ms both;
+      }
+      /* The session check's indicator sits here: the mark does not move when the app takes over. */
+      #boot-screen i {
+        width: 16px;
+        height: 16px;
+      }
+      #boot-screen span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      @keyframes boot-in {
+        from {
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-screen img {
+          animation-duration: 1ms;
+        }
       }
     </style>
   </head>
@@ -39,7 +64,8 @@
     <div id="root">
       <div id="boot-screen" role="status">
         <img src="/hsulab-mark-light.svg" alt="" />
-        <span>正在載入單一入口…</span>
+        <i></i>
+        <span>正在載入單一入口</span>
         <noscript>請啟用 JavaScript 以使用單一入口。</noscript>
       </div>
     </div>

@@ -57,9 +57,10 @@ import { hasNewRelease } from "@/lib/chunk-recovery";
 import { queryClient, SESSION_EXPIRED, signOutHere } from "@/lib/query-client";
 import { useEventStream } from "@/lib/realtime/use-realtime-event";
 import { AppShell } from "./components/app-shell";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { BrandMark } from "./components/brand-mark";
 import { setPrefetch } from "@ncku-hsulab/ui/prefetch";
-import { PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
+import { LOADING_DELAY_MS, PendingIndicator, usePendingPhase } from "@ncku-hsulab/ui/loading";
 import { SsoContinue } from "./components/sso-continue";
 import {
   canOpenRoute,
@@ -522,12 +523,21 @@ function Dashboard({
  * with a small indicator under it, no sentence (DESIGN.md §6.1).
  */
 function SessionCheck() {
-  const visible = useDelayedPending(true, { minimum: 0 });
+  // index.html's boot screen shows the same mark from 300 ms after the page started: count from
+  // then too, and past it carry the mark on without another delay or fade.
+  const [timing] = useState(() => {
+    const since = performance.now();
+    return since >= LOADING_DELAY_MS
+      ? { shownSince: Date.now() }
+      : { delay: Math.ceil(LOADING_DELAY_MS - since) };
+  });
+  const phase = usePendingPhase(true, { minimum: 0, ...timing });
+  const visible = phase === "shown" || phase === "holding";
   return (
     <div aria-busy="true" className="flex flex-col items-center gap-4">
       {visible && (
         <>
-          <BrandMark className="hsl-fade size-11" />
+          <BrandMark className={cn("size-11", !("shownSince" in timing) && "hsl-fade")} />
           <PendingIndicator pending label="正在確認登入狀態" />
         </>
       )}
