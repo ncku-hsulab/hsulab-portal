@@ -21,6 +21,7 @@ import {
 import { serveMemberDirectory } from "./member-directory.ts";
 import { escapeHtml } from "../lib/html-page.ts";
 import { loggedOutPage, logoutPage, returnApp, statusPage } from "./pages.ts";
+import { oidcFailureReason } from "./sign-in-errors.ts";
 import { oidcClientVersions } from "../features/application-sso/settings.ts";
 import {
   CLI_CLIENT_ID,
@@ -270,24 +271,40 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       Interaction: CLI_REQUEST_SECONDS,
       DeviceCode: CLI_DEVICE_CODE_SECONDS,
     },
-    renderError: async (ctx) => {
+    renderError: async (ctx, out) => {
       ctx.type = "html";
       ctx.set("Cache-Control", "no-store");
       ctx.set(
         "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       );
-      // A registered app's request: its own way back (the CLI has no page to return to).
-      const clientId = ctx.oidc?.client?.clientId;
+      // The app the request named: its own way back (the CLI has no page to return to), and
+      // for a client oidc-provider refused, whether it is disabled or not registered at all.
+      const params = ctx.oidc?.params as
+        | { client_id?: unknown; redirect_uri?: unknown }
+        | undefined;
+      const named = ctx.oidc?.client?.clientId ?? params?.client_id;
       const app =
-        clientId && clientId !== CLI_CLIENT_ID
+        typeof named === "string" && named.length <= 200 && named !== CLI_CLIENT_ID
           ? await db.application
-              .findUnique({ where: { oidcClientId: clientId }, select: { name: true, url: true } })
+              .findUnique({
+                where: { oidcClientId: named },
+                select: {
+                  name: true,
+                  url: true,
+                  enabled: true,
+                  sso: { select: { revokedAt: true } },
+                },
+              })
               .catch(() => null)
           : null;
       ctx.body = statusPage(
         "登入無法完成",
-        "登入要求無效或已過期，請返回原應用重新開始。",
+        oidcFailureReason(
+          out,
+          params,
+          app && { enabled: app.enabled, revoked: Boolean(app.sso?.revokedAt) },
+        ),
         config.PUBLIC_ORIGIN,
         returnApp(app),
       );

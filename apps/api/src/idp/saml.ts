@@ -16,7 +16,8 @@ import {
   validateSamlXml,
   withValidatorBusySignal,
 } from "./saml-validator.ts";
-import { continuePage, statusPage } from "./pages.ts";
+import { continuePage, returnApp, statusPage, type ReturnApp } from "./pages.ts";
+import { SamlRequestError, samlFailureReason } from "./sign-in-errors.ts";
 import {
   identityProvider,
   privateMaterial,
@@ -90,8 +91,15 @@ export function createSamlServer(config: Config, db: Db) {
     status: number,
     message: string,
     headers: Record<string, string> = {},
+    app?: ReturnApp,
   ): void =>
-    page(res, status, statusPage("無法完成登入", message, config.PUBLIC_ORIGIN), "'self'", headers);
+    page(
+      res,
+      status,
+      statusPage("無法完成登入", message, config.PUBLIC_ORIGIN, app),
+      "'self'",
+      headers,
+    );
   const ssoPerSource = rateLimit("saml-sso", SSO_REQUESTS_PER_MINUTE, 60_000);
   const issuer = new URL(required(config.SAML_ISSUER, "SAML_ISSUER"));
   if (issuer.pathname !== "/" || issuer.search || issuer.hash)
@@ -156,19 +164,24 @@ export function createSamlServer(config: Config, db: Db) {
       requestedDestination !== destination ||
       !/^_[A-Za-z0-9_-]{8,}$/.test(requestId)
     )
-      throw new Error("Invalid SAML request fields");
+      throw new SamlRequestError(
+        requestId && issued && requestedDestination !== destination ? "destination" : "malformed",
+        "Invalid SAML request fields",
+      );
     if (parsed.extract.issuer !== sp.entityMeta.getEntityID())
-      throw new Error("Invalid SAML issuer");
+      throw new SamlRequestError("issuer", "Invalid SAML issuer");
     if (Math.abs(Date.now() - Date.parse(issued)) > 300_000)
-      throw new Error("Expired SAML request");
+      throw new SamlRequestError("expired", "Expired SAML request");
     if (acs && acs !== sp.entityMeta.getAssertionConsumerService("post"))
-      throw new Error("Unregistered ACS");
+      throw new SamlRequestError("acs", "Unregistered ACS");
     if (parsed.sigAlg !== "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256")
-      throw new Error("Unsupported SAML signature algorithm");
+      throw new SamlRequestError("signature", "Unsupported SAML signature algorithm");
     return { parsed, requestId };
   }
 
   return createServer(async (req, res) => {
+    // The app this request is for, once known: a refused request leads back into it.
+    let requested: { name: string; url: string } | null = null;
     try {
       const url = new URL(req.url ?? "/", issuer.origin);
       const metadataMatch = /^\/metadata\/([a-z][a-z0-9-]{2,63})$/.exec(url.pathname);
@@ -201,16 +214,17 @@ export function createSamlServer(config: Config, db: Db) {
       });
       if (!app || !app.enabled || app.type !== "SAML")
         return fail(res, 403, "這個應用目前未開放單一登入，請聯絡管理員。");
+      requested = app;
       let rawSearch: string;
       let requestId: string;
       let relayState: string | undefined;
       if (req.method === "GET") {
         const payload = url.searchParams.get("SAMLRequest");
         if (!payload || url.search.length > 20_000)
-          return fail(res, 400, "登入要求無效，請返回原應用重新開始。");
+          return fail(res, 400, "登入要求無效，請返回原應用重新開始。", {}, returnApp(requested));
         relayState = url.searchParams.get("RelayState") ?? undefined;
         if (relayState && Buffer.byteLength(relayState) > 80)
-          return fail(res, 400, "登入要求無效，請返回原應用重新開始。");
+          return fail(res, 400, "登入要求無效，請返回原應用重新開始。", {}, returnApp(requested));
         rawSearch = url.search;
         const checked = await validateRequest(
           rawSearch,
@@ -225,7 +239,13 @@ export function createSamlServer(config: Config, db: Db) {
           existing &&
           (existing.requestHash !== requestHash || existing.spSlug !== slug || existing.consumedAt)
         )
-          return fail(res, 400, "這個登入要求已使用過，請返回原應用重新開始。");
+          return fail(
+            res,
+            400,
+            "這個登入要求已使用過，請返回原應用重新開始。",
+            {},
+            returnApp(requested),
+          );
         if (!existing)
           await db.samlRequest.create({
             data: {
@@ -326,7 +346,14 @@ export function createSamlServer(config: Config, db: Db) {
         });
         return true;
       });
-      if (!consumed) return fail(res, 400, "這個登入要求已使用過，請返回原應用重新開始。");
+      if (!consumed)
+        return fail(
+          res,
+          400,
+          "這個登入要求已使用過，請返回原應用重新開始。",
+          {},
+          returnApp(requested),
+        );
       return page(
         res,
         200,
@@ -344,7 +371,9 @@ export function createSamlServer(config: Config, db: Db) {
     } catch (error) {
       if (error instanceof SamlValidatorBusy)
         return fail(res, 503, "登入服務暫時忙碌，請稍候再試。", { "retry-after": "5" });
-      return fail(res, 400, "登入要求無效或已過期，請返回原應用重新開始。");
+      // The reason when the check knows it (DESIGN.md §6: what happened and what to do), and
+      // the way back into the app once the request named one.
+      return fail(res, 400, samlFailureReason(error), {}, returnApp(requested));
     }
   });
 }
