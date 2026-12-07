@@ -32,16 +32,19 @@ export function GithubPeopleSection({
     resource.status === "ready" ? resource.value.people.length : undefined,
     8,
   );
-  if (resource.status !== "ready")
-    return (
-      <PageState
-        status={resource.status}
-        message={resource.status === "error" ? resource.message : undefined}
-        onRetry={reload}
-        skeleton={<ListSkeleton variant="profile" rows={rows} />}
-      />
-    );
-  return <People value={resource.value} query={query} onQuery={onQuery} />;
+  // One PageState for both states: a placeholder that showed keeps its minimum and fades.
+  return (
+    <PageState
+      status={resource.status}
+      message={resource.status === "error" ? resource.message : undefined}
+      onRetry={reload}
+      skeleton={<ListSkeleton variant="profile" rows={rows} />}
+    >
+      {resource.status === "ready" && (
+        <People value={resource.value} query={query} onQuery={onQuery} />
+      )}
+    </PageState>
+  );
 }
 
 function People({

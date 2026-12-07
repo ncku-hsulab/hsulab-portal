@@ -15,7 +15,7 @@ import {
   Section,
   ValueRow,
 } from "@ncku-hsulab/ui/list";
-import { PageState } from "@ncku-hsulab/ui/loading";
+import { PageState, useContentSwap } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton, RowSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -42,10 +42,11 @@ import {
 export function RolesList({ open }: { open: (id: string) => void }) {
   const [roles, reload] = useResource(loadRoles, ["admin", "roles"], true, true);
   const [adding, setAdding] = useState(false);
-  if (roles.status !== "ready")
+  const swap = useContentSwap(roles.status === "loading");
+  if (roles.status !== "ready" || swap.hold)
     return (
       <PageState
-        status={roles.status}
+        status={swap.hold ? "loading" : roles.status}
         message={roles.status === "error" ? roles.message : undefined}
         onRetry={reload}
         skeleton={<ListSkeleton variant="navigation" caption groups={2} rows={3} />}
@@ -54,7 +55,7 @@ export function RolesList({ open }: { open: (id: string) => void }) {
   const teams = roles.value.filter((role) => role.team);
   const system = roles.value.filter((role) => !role.team);
   return (
-    <>
+    <div className={swap.fade}>
       <Section
         caption="團隊角色"
         info="角色可以當應用的負責人，角色裡的人都能管理；也能限制誰可以登入自架服務。"
@@ -93,7 +94,7 @@ export function RolesList({ open }: { open: (id: string) => void }) {
           open(role.id);
         }}
       />
-    </>
+    </div>
   );
 }
 
@@ -126,10 +127,11 @@ export function RoleView({
   useEffect(() => {
     if (name) onTitle(name);
   }, [name, onTitle]);
-  if (role.status !== "ready")
+  const swap = useContentSwap(role.status === "loading");
+  if (role.status !== "ready" || swap.hold)
     return (
       <PageState
-        status={role.status}
+        status={swap.hold ? "loading" : role.status}
         message={role.status === "error" ? role.message : undefined}
         onRetry={reload}
         skeleton={
@@ -167,7 +169,7 @@ export function RoleView({
   }
 
   return (
-    <>
+    <div className={swap.fade}>
       <Section caption="成員" footer="加入或移出後立即生效，對方會收到通知。">
         {detail.people.map((person) => (
           <ValueRow
@@ -249,7 +251,7 @@ export function RoleView({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

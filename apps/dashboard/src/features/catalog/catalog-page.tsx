@@ -313,6 +313,14 @@ export function CatalogPage({
   // An item's loading frame and its screen are different components: the shared timing holds a
   // placeholder that appeared its minimum and fades the screen in over it.
   const entrySwap = useContentSwap(!listLevel && !inFlow && appsResource.status === "loading");
+  // The same for 新增應用's steps that wait for the list (and the routes, for 自架服務).
+  const flowKind = view.name === "new-kind" ? view.kind : null;
+  const flowSwap = useContentSwap(
+    inFlow &&
+      !!flowKind &&
+      (appsResource.status === "loading" ||
+        (flowKind === "route" && !routes && routesResource.status === "loading")),
+  );
   if (!loaded || (!listLevel && !inFlow && entrySwap.hold)) {
     const failed =
       appsResource.status === "error"
@@ -486,14 +494,16 @@ export function CatalogPage({
           }}
         />
       );
-    else if (!loaded || (kind === "route" && !routes))
+    else if (!loaded || (kind === "route" && !routes) || flowSwap.hold)
       body = (
         <PageState
           skeleton={<ListSkeleton variant="value" caption rows={3} />}
           status={
-            appsResource.status === "error" || routesResource.status === "error"
-              ? "error"
-              : "loading"
+            flowSwap.hold
+              ? "loading"
+              : appsResource.status === "error" || routesResource.status === "error"
+                ? "error"
+                : "loading"
           }
           message={
             appsResource.status === "error"
@@ -580,7 +590,7 @@ export function CatalogPage({
         }
         actions={kind ? undefined : <AppKindsHelpButton compact />}
       >
-        {body}
+        <div className={flowSwap.fade}>{body}</div>
       </FlowDialog>
     );
   }

@@ -1,3 +1,4 @@
+import { useContentSwap } from "@ncku-hsulab/ui/loading";
 import { ClipboardList } from "lucide-react";
 import type { AuditFilters } from "@/api/client";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
@@ -36,10 +37,11 @@ export function AuditActivity({
   empty?: string;
 }) {
   const list = useCursorList(auditQueryList(filters), { retainPrevious: true });
-  if (list.status !== "ready")
+  const swap = useContentSwap(list.status === "loading");
+  if (list.status !== "ready" || swap.hold)
     return (
       <PageState
-        status={list.status}
+        status={swap.hold ? "loading" : list.status}
         message={list.message}
         onRetry={list.reload}
         skeleton={<ListSkeleton variant="two-line" rows={8} />}
@@ -47,7 +49,7 @@ export function AuditActivity({
     );
   const events = list.items;
   return (
-    <>
+    <div className={swap.fade}>
       {events.length === 0 ? (
         <EmptyState icon={<ClipboardList />} title={empty} />
       ) : (
@@ -106,6 +108,6 @@ export function AuditActivity({
           </AppLink>
         </p>
       )}
-    </>
+    </div>
   );
 }

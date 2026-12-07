@@ -53,16 +53,17 @@ export function SignInProtectionView() {
     true,
     true,
   );
-  if (resource.status !== "ready")
-    return (
-      <PageState
-        status={resource.status}
-        message={resource.status === "error" ? resource.message : undefined}
-        onRetry={reload}
-        skeleton={<ListSkeleton variant="value" caption groups={2} rows={3} />}
-      />
-    );
-  return <Protection data={resource.value} reload={reload} />;
+  // One PageState for both states: a placeholder that showed keeps its minimum and fades.
+  return (
+    <PageState
+      status={resource.status}
+      message={resource.status === "error" ? resource.message : undefined}
+      onRetry={reload}
+      skeleton={<ListSkeleton variant="value" caption groups={2} rows={3} />}
+    >
+      {resource.status === "ready" && <Protection data={resource.value} reload={reload} />}
+    </PageState>
+  );
 }
 
 function Protection({ data, reload }: { data: SignInProtection; reload: () => void }) {

@@ -4,7 +4,7 @@ import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
-import { useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { useContentSwap, useRememberedCount } from "@ncku-hsulab/ui/loading";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
@@ -42,6 +42,9 @@ export function StatusPage({
     REFRESH_MS,
   );
   const { view, go, replace, back } = useNestedPages(readView, viewPath);
+  // The page's frame changes once monitoring is known (tabs), so PageState alone cannot hold and
+  // fade across it.
+  const swap = useContentSwap(resource.status === "loading");
   const serviceRows = useRememberedCount(
     "status-services",
     resource.status === "ready" && resource.value.configured
@@ -75,26 +78,11 @@ export function StatusPage({
       />
     );
   else {
-    const monitoring = resource.status === "ready" ? resource.value : null;
-    let content;
-    if (resource.status !== "ready")
-      content = (
-        <PageState
-          status={resource.status}
-          message={resource.status === "error" ? resource.message : undefined}
-          onRetry={reload}
-          skeleton={
-            <ListSkeleton
-              shape={{ leading: "none", detail: true, chevron: true }}
-              caption
-              groups={2}
-              rows={serviceRows}
-            />
-          }
-        />
-      );
+    const monitoring = resource.status === "ready" && !swap.hold ? resource.value : null;
+    let ready;
+    if (resource.status !== "ready" || swap.hold) ready = null;
     else if (!resource.value.configured)
-      content = (
+      ready = (
         <EmptyState
           icon={<Activity />}
           title="尚未設定監控"
@@ -102,9 +90,27 @@ export function StatusPage({
         />
       );
     else if (tab === "services")
-      content = <Services monitoring={resource.value} onOpen={open} isAdmin={isAdmin} />;
-    else if (tab === "cluster") content = <ClusterView />;
-    else content = <IncidentsView onOpen={open} />;
+      ready = <Services monitoring={resource.value} onOpen={open} isAdmin={isAdmin} />;
+    else if (tab === "cluster") ready = <ClusterView />;
+    else ready = <IncidentsView onOpen={open} />;
+    // One PageState for both states: a placeholder that showed keeps its minimum and fades.
+    const content = (
+      <PageState
+        status={swap.hold ? "loading" : resource.status}
+        message={resource.status === "error" ? resource.message : undefined}
+        onRetry={reload}
+        skeleton={
+          <ListSkeleton
+            shape={{ leading: "none", detail: true, chevron: true }}
+            caption
+            groups={2}
+            rows={serviceRows}
+          />
+        }
+      >
+        {ready}
+      </PageState>
+    );
     const header = (
       <PageHeader
         phoneTitle="bar"
@@ -137,7 +143,7 @@ export function StatusPage({
           Boxes,
         )}
       >
-        {content}
+        <div className={swap.fade}>{content}</div>
       </SectionLayout>
     ) : (
       <>

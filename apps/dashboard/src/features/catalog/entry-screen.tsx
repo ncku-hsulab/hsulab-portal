@@ -70,7 +70,7 @@ import {
   type CatalogView,
   type EntryTab,
 } from "./views";
-import { PageState } from "@ncku-hsulab/ui/loading";
+import { PageState, useContentSwap } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 type Run = (action: () => Promise<unknown>, success: string, failure: string) => Promise<boolean>;
@@ -209,12 +209,14 @@ export function EntryScreen({
   }, [misplaced, app.id, nav]);
 
   const at = (target: EntryTab) => entryView(app.id, target);
-  const ready = route?.status === "ready" ? route : null;
-  const pending = route && route.status !== "ready" && (
+  // A route's tab content replaces its placeholder with the shared hold and fade.
+  const routeSwap = useContentSwap(route?.status === "loading");
+  const ready = route?.status === "ready" && !routeSwap.hold ? route : null;
+  const pending = route && !ready && (
     <PageState
-      status={route.status}
-      message={route.message}
-      onRetry={route.retry}
+      status={route.status === "ready" ? "loading" : route.status}
+      message={route.status === "ready" ? undefined : route.message}
+      onRetry={route.status === "ready" ? undefined : route.retry}
       skeleton={<ListSkeleton variant="value" rows={3} />}
     />
   );
@@ -687,6 +689,7 @@ export function EntryScreen({
     </SectionLayout>
   );
 
+  if (isRoute && ready && content) content = <div className={routeSwap.fade}>{content}</div>;
   // The tabs are one level (SectionLayout: siblings rise, phones drill in); a page below a tab is
   // the item of a NavLevel over the tab, as deep below it as it sits (外部人員 › 訪客名單 › a
   // guest), at every width (DESIGN.md §7).

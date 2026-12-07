@@ -70,55 +70,56 @@ export function AuditPage() {
         refreshing={list.status === "ready" && list.refreshing}
       />
       <AuditFilterBar query={query} onChange={setQuery} />
-      {list.status !== "ready" ? (
-        <PageState
-          status={list.status}
-          message={list.message}
-          onRetry={list.reload}
-          skeleton={<ListSkeleton variant="two-line" rows={8} />}
-        />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={<ClipboardList />}
-          title={narrowed ? "沒有符合的紀錄" : "沒有稽核紀錄"}
-          info={narrowed ? "換個操作者、動作或時間範圍看看。" : "登入與管理操作會記錄在這裡。"}
-          action={
-            narrowed && (
-              <Button
-                variant="ghost"
-                className="rounded-full"
-                onClick={() => setQuery(auditQueryDefaults)}
-              >
-                清除篩選
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <>
-          {/* One grid for the header and the rows where the table fits; a list on phones. */}
-          <DataTable label="稽核事件" columns={auditColumns} busy={list.refreshing}>
-            <AuditRows
-              rows={rows}
-              handle={memory.handle}
-              initialSizes={memory.initialSizes}
-              onActor={(actor) => setQuery({ actor })}
+      <PageState
+        status={list.status}
+        message={list.message}
+        onRetry={list.reload}
+        skeleton={<ListSkeleton variant="two-line" rows={8} />}
+      >
+        {list.status === "ready" &&
+          (rows.length === 0 ? (
+            <EmptyState
+              icon={<ClipboardList />}
+              title={narrowed ? "沒有符合的紀錄" : "沒有稽核紀錄"}
+              info={narrowed ? "換個操作者、動作或時間範圍看看。" : "登入與管理操作會記錄在這裡。"}
+              action={
+                narrowed && (
+                  <Button
+                    variant="ghost"
+                    className="rounded-full"
+                    onClick={() => setQuery(auditQueryDefaults)}
+                  >
+                    清除篩選
+                  </Button>
+                )
+              }
             />
-          </DataTable>
-          <AutoLoadRow
-            className="mt-3"
-            hasMore={list.hasMore}
-            status={list.more}
-            count={rows.length}
-            onLoad={list.loadMore}
-            onRetry={list.retryMore}
-            errorText="無法載入較早的紀錄，請再試一次。"
-          />
-          <output aria-live="polite" className="sr-only">
-            {list.more === "loading" ? "正在載入較早的紀錄…" : `已載入 ${rows.length} 筆`}
-          </output>
-        </>
-      )}
+          ) : (
+            <>
+              {/* One grid for the header and the rows where the table fits; a list on phones. */}
+              <DataTable label="稽核事件" columns={auditColumns} busy={list.refreshing}>
+                <AuditRows
+                  rows={rows}
+                  handle={memory.handle}
+                  initialSizes={memory.initialSizes}
+                  onActor={(actor) => setQuery({ actor })}
+                />
+              </DataTable>
+              <AutoLoadRow
+                className="mt-3"
+                hasMore={list.hasMore}
+                status={list.more}
+                count={rows.length}
+                onLoad={list.loadMore}
+                onRetry={list.retryMore}
+                errorText="無法載入較早的紀錄，請再試一次。"
+              />
+              <output aria-live="polite" className="sr-only">
+                {list.more === "loading" ? "正在載入較早的紀錄…" : `已載入 ${rows.length} 筆`}
+              </output>
+            </>
+          ))}
+      </PageState>
     </>
   );
 }

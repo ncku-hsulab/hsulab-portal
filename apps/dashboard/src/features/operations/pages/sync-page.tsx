@@ -100,24 +100,26 @@ export function SyncPage() {
           />
         }
       >
-        {!overview ? (
-          <PageState
-            status={resource.status === "error" ? "error" : "loading"}
-            message={resource.status === "error" ? resource.message : undefined}
-            onRetry={reload}
-            skeleton={<ListSkeleton variant="value" caption groups={2} rows={3} />}
-          />
-        ) : tab === "log" ? (
-          <SyncHistory jobs={overview.jobs} query={query} onQuery={setQuery} />
-        ) : (
-          <SourceTab
-            provider={tab}
-            overview={overview}
-            now={now}
-            query={query}
-            onQuery={setQuery}
-          />
-        )}
+        {/* One PageState for both states: a placeholder that showed keeps its minimum and fades. */}
+        <PageState
+          status={overview ? "ready" : resource.status === "error" ? "error" : "loading"}
+          message={resource.status === "error" ? resource.message : undefined}
+          onRetry={reload}
+          skeleton={<ListSkeleton variant="value" caption groups={2} rows={3} />}
+        >
+          {overview &&
+            (tab === "log" ? (
+              <SyncHistory jobs={overview.jobs} query={query} onQuery={setQuery} />
+            ) : (
+              <SourceTab
+                provider={tab}
+                overview={overview}
+                now={now}
+                query={query}
+                onQuery={setQuery}
+              />
+            ))}
+        </PageState>
       </SectionLayout>
     </>
   );

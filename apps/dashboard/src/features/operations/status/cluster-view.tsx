@@ -1,3 +1,4 @@
+import { useContentSwap } from "@ncku-hsulab/ui/loading";
 import { Server } from "lucide-react";
 import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
@@ -31,10 +32,11 @@ export function ClusterView() {
     false,
     REFRESH_MS,
   );
-  if (resource.status !== "ready")
+  const swap = useContentSwap(resource.status === "loading");
+  if (resource.status !== "ready" || swap.hold)
     return (
       <PageState
-        status={resource.status}
+        status={swap.hold ? "loading" : resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
         skeleton={<ListSkeleton variant="value" caption groups={2} rows={4} />}
@@ -42,7 +44,7 @@ export function ClusterView() {
     );
   const cluster = resource.value;
   return (
-    <>
+    <div className={swap.fade}>
       {cluster.nodes.length === 0 ? (
         <EmptyState icon={<Server />} title="沒有節點資料" />
       ) : (
@@ -61,7 +63,7 @@ export function ClusterView() {
       <p className="mt-8 text-[12px] text-pretty text-muted-foreground">
         更新於 {formatShortDate(cluster.checkedAt)}
       </p>
-    </>
+    </div>
   );
 }
 

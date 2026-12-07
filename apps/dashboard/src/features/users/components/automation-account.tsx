@@ -1,3 +1,4 @@
+import { useContentSwap } from "@ncku-hsulab/ui/loading";
 import { Bot, KeyRound, LogIn, RefreshCw, ShieldOff, UsersRound } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
@@ -44,10 +45,11 @@ export function AutomationOverview({
   const reauth = useReauth();
   const revoked = user.status === "DISABLED";
 
-  if (account.status !== "ready")
+  const swap = useContentSwap(account.status === "loading");
+  if (account.status !== "ready" || swap.hold)
     return (
       <PageState
-        status={account.status}
+        status={swap.hold ? "loading" : account.status}
         message={account.status === "error" ? account.message : undefined}
         onRetry={reload}
         skeleton={<ListSkeleton variant="value" groups={2} rows={3} />}
@@ -71,7 +73,7 @@ export function AutomationOverview({
   }
 
   return (
-    <>
+    <div className={swap.fade}>
       <Section caption="帳號" info="只能用金鑰登入 CLI；每次登入都會通知管理員。">
         <ValueRow icon={UsersRound} label="使用者名稱" value={`@${user.username}`} mono />
         <ValueRow icon={Bot} label="類型" value="自動化測試帳號" />
@@ -133,7 +135,7 @@ export function AutomationOverview({
         verb="撤銷"
         onDelete={revoke}
       />
-    </>
+    </div>
   );
 }
 

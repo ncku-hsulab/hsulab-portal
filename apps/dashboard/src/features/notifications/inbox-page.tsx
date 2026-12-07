@@ -249,31 +249,33 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
               back({ name: "list" });
             }}
           />
-        ) : list.status !== "ready" ? (
+        ) : (
           <PageState
             status={list.status}
             message={list.message}
             onRetry={list.reload}
             skeleton={<ListSkeleton variant="value" rows={2} />}
-          />
-        ) : (
-          <>
-            <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="通知" />
-            <EmptyState
-              icon={<BellOff />}
-              title="找不到這則通知"
-              info="可能已刪除，或超過 30 天。"
-              action={
-                <Button
-                  variant="ghost"
-                  className="rounded-full"
-                  onClick={() => back({ name: "list" })}
-                >
-                  回到通知
-                </Button>
-              }
-            />
-          </>
+          >
+            {list.status === "ready" && (
+              <>
+                <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="通知" />
+                <EmptyState
+                  icon={<BellOff />}
+                  title="找不到這則通知"
+                  info="可能已刪除，或超過 30 天。"
+                  action={
+                    <Button
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={() => back({ name: "list" })}
+                    >
+                      回到通知
+                    </Button>
+                  }
+                />
+              </>
+            )}
+          </PageState>
         )}
       </ViewTransition>
     );

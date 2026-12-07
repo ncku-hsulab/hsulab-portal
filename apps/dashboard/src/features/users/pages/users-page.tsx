@@ -220,66 +220,67 @@ function UserList({ go }: { go: (view: View) => void }) {
           ],
         }}
       />
-      {list.status !== "ready" ? (
-        <PageState
-          status={list.status}
-          message={list.message}
-          onRetry={list.reload}
-          skeleton={<ListSkeleton variant="profile" rows={rows} />}
-        />
-      ) : users.length === 0 ? (
-        <EmptyState
-          icon={<UsersRound />}
-          title={narrowed ? "沒有符合的帳號" : "還沒有帳號"}
-          info={narrowed ? "換個關鍵字、狀態或角色看看。" : "新增成員後，對方會收到啟用通知。"}
-          action={
-            narrowed ? (
-              <Button
-                variant="ghost"
-                className="rounded-full"
-                onClick={() => {
-                  setText("");
-                  setQuery({ q: "", status: "all", role: "all", passkey: "all" });
-                }}
-              >
-                清除篩選
-              </Button>
-            ) : (
-              <Button className="rounded-full" onClick={() => go({ name: "new" })}>
-                <Plus aria-hidden />
-                新增成員
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <div aria-busy={list.refreshing}>
-          <VirtualList
-            items={users}
-            getKey={(user) => user.id}
-            estimateSize={69}
-            label={`帳號，已載入 ${users.length} 筆`}
-            complete={!list.hasMore}
-            handle={memory.handle}
-            initialSizes={memory.initialSizes}
-            className={sectionSurface}
-            itemClassName="min-w-0"
-            renderItem={(user) => <UserRow user={user} go={go} />}
-          />
-          <AutoLoadRow
-            className="mt-3"
-            hasMore={list.hasMore}
-            status={list.more}
-            count={users.length}
-            onLoad={list.loadMore}
-            onRetry={list.retryMore}
-            errorText="無法載入更多帳號，請再試一次。"
-          />
-          <output aria-live="polite" className="sr-only">
-            {list.more === "loading" ? "正在載入更多帳號…" : `已載入 ${users.length} 筆`}
-          </output>
-        </div>
-      )}
+      <PageState
+        status={list.status}
+        message={list.message}
+        onRetry={list.reload}
+        skeleton={<ListSkeleton variant="profile" rows={rows} />}
+      >
+        {list.status === "ready" &&
+          (users.length === 0 ? (
+            <EmptyState
+              icon={<UsersRound />}
+              title={narrowed ? "沒有符合的帳號" : "還沒有帳號"}
+              info={narrowed ? "換個關鍵字、狀態或角色看看。" : "新增成員後，對方會收到啟用通知。"}
+              action={
+                narrowed ? (
+                  <Button
+                    variant="ghost"
+                    className="rounded-full"
+                    onClick={() => {
+                      setText("");
+                      setQuery({ q: "", status: "all", role: "all", passkey: "all" });
+                    }}
+                  >
+                    清除篩選
+                  </Button>
+                ) : (
+                  <Button className="rounded-full" onClick={() => go({ name: "new" })}>
+                    <Plus aria-hidden />
+                    新增成員
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <div aria-busy={list.refreshing}>
+              <VirtualList
+                items={users}
+                getKey={(user) => user.id}
+                estimateSize={69}
+                label={`帳號，已載入 ${users.length} 筆`}
+                complete={!list.hasMore}
+                handle={memory.handle}
+                initialSizes={memory.initialSizes}
+                className={sectionSurface}
+                itemClassName="min-w-0"
+                renderItem={(user) => <UserRow user={user} go={go} />}
+              />
+              <AutoLoadRow
+                className="mt-3"
+                hasMore={list.hasMore}
+                status={list.more}
+                count={users.length}
+                onLoad={list.loadMore}
+                onRetry={list.retryMore}
+                errorText="無法載入更多帳號，請再試一次。"
+              />
+              <output aria-live="polite" className="sr-only">
+                {list.more === "loading" ? "正在載入更多帳號…" : `已載入 ${users.length} 筆`}
+              </output>
+            </div>
+          ))}
+      </PageState>
     </>
   );
 }

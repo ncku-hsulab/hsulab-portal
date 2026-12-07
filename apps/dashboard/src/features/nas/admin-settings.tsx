@@ -1,3 +1,4 @@
+import { useContentSwap } from "@ncku-hsulab/ui/loading";
 import { ArrowUpRight, KeyRound, Plus, Power, RefreshCw, Server } from "lucide-react";
 import { Settings2, ShieldCheck, UsersRound } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -200,10 +201,11 @@ export function NasSso({
   const [apps, reload] = useResource(getAdminApps, ["admin", "apps"], true, true);
   const [, setBusy] = useState(false);
   const onBusyChange = useCallback((value: boolean) => setBusy(value), []);
-  if (apps.status !== "ready")
+  const swap = useContentSwap(apps.status === "loading");
+  if (apps.status !== "ready" || swap.hold)
     return (
       <PageState
-        status={apps.status}
+        status={swap.hold ? "loading" : apps.status}
         message={apps.status === "error" ? apps.message : undefined}
         onRetry={reload}
         skeleton={<ListSkeleton variant="value" rows={3} />}
@@ -212,14 +214,16 @@ export function NasSso({
   const app = apps.value.find((item) => item.id === appId);
   if (!app) return <NasMissing text="找不到 NAS 應用" back={back} />;
   return (
-    <SsoPage
-      app={{ ...app, name: "NAS" }}
-      editing={editing}
-      back={back}
-      goEdit={goEdit}
-      onChange={onChange}
-      onBusyChange={onBusyChange}
-    />
+    <div className={swap.fade}>
+      <SsoPage
+        app={{ ...app, name: "NAS" }}
+        editing={editing}
+        back={back}
+        goEdit={goEdit}
+        onChange={onChange}
+        onBusyChange={onBusyChange}
+      />
+    </div>
   );
 }
 

@@ -24,7 +24,8 @@
  * changes a machine and sends Portal's realtime `connect` event (GET /api/v1/events), as Connect's P8 would. MOCK_TAMPER_WORDS=1 serves wrong
  * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
  * Passkey `canSign: false` (an algorithm Connect cannot verify). MOCK_SLOW_PASSKEYS=<ms> delays
- * the Passkey list, for the loading frames.
+ * the Passkey list, for the loading frames. MOCK_LATENCY_MS=<ms> slows every Portal read and
+ * MOCK_WRITE_LATENCY_MS=<ms> every Portal write.
  *
  * Pending device links (PK-1): /security/devices/link/K7QM-3XPD (pending), R4TW-9HZN (linked),
  * M2CE-8VBA (expired). The CLI sign-in hand-off finds K7QM-3XPD by its key:
@@ -1422,12 +1423,16 @@ const mockMail = [
 }));
 
 const LATENCY_MS = Number(process.env.MOCK_LATENCY_MS ?? 0);
+const WRITE_LATENCY_MS = Number(process.env.MOCK_WRITE_LATENCY_MS ?? 0);
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname.replace(/^\/api\/v1/, "");
   // MOCK_LATENCY_MS: slow reads, to see the placeholders (the live stream stays immediate).
   if (LATENCY_MS && req.method === "GET" && path !== "/events")
     await new Promise((resolve) => setTimeout(resolve, LATENCY_MS));
+  // MOCK_WRITE_LATENCY_MS: slow writes, to see a button stay pressed and its spinner wait 300 ms.
+  if (WRITE_LATENCY_MS && req.method !== "GET" && req.method !== "HEAD")
+    await new Promise((resolve) => setTimeout(resolve, WRITE_LATENCY_MS));
   if (path.startsWith("/admin/") || path.startsWith("/status/")) {
     let parsed: Record<string, unknown> | undefined;
     const reply = await adminMock(

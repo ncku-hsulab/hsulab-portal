@@ -1,3 +1,4 @@
+import { useContentSwap } from "@ncku-hsulab/ui/loading";
 import { Inbox, MailX, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import type { AdminUser } from "@/api/contract";
 import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
@@ -38,10 +39,11 @@ const icons = { personal: UserRound, shared: UsersRound, quarantine: ShieldAlert
 /** 信箱: the mailboxes this person reads, each opening its page in 信箱管理. */
 export function UserMailboxesTab({ user }: { user: AdminUser }) {
   const [resource, reload] = useResource(loadMailboxAdmin, ["admin", "mailboxes"], true, true);
-  if (resource.status !== "ready")
+  const swap = useContentSwap(resource.status === "loading");
+  if (resource.status !== "ready" || swap.hold)
     return (
       <PageState
-        status={resource.status}
+        status={swap.hold ? "loading" : resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
         skeleton={<ListSkeleton variant="navigation" caption rows={2} />}
@@ -50,25 +52,34 @@ export function UserMailboxesTab({ user }: { user: AdminUser }) {
   const access = mailboxesOf(user, resource.value.mailboxes);
   if (access.length === 0)
     return (
-      <EmptyState
-        icon={<Inbox />}
-        title="沒有可讀的信箱"
-        info="在信箱管理加入此人，或替他建立個人信箱。"
-      />
+      <div className={swap.fade}>
+        <EmptyState
+          icon={<Inbox />}
+          title="沒有可讀的信箱"
+          info="在信箱管理加入此人，或替他建立個人信箱。"
+        />
+      </div>
     );
   return (
-    <Section caption="可讀的信箱" info="共用信箱的權限在信箱管理調整；個人信箱只屬於擁有者。">
-      {access.map(({ box, how, manage }) => (
-        <NavigationRow
-          key={box.id}
-          icon={box.enabled ? icons[box.kind] : MailX}
-          title={box.label}
-          subtitle={[box.address ?? "未知收件人", how, manage && "可管理", !box.enabled && "已停用"]
-            .filter(Boolean)
-            .join(" · ")}
-          href={`/admin/mailboxes/m/${box.id}`}
-        />
-      ))}
-    </Section>
+    <div className={swap.fade}>
+      <Section caption="可讀的信箱" info="共用信箱的權限在信箱管理調整；個人信箱只屬於擁有者。">
+        {access.map(({ box, how, manage }) => (
+          <NavigationRow
+            key={box.id}
+            icon={box.enabled ? icons[box.kind] : MailX}
+            title={box.label}
+            subtitle={[
+              box.address ?? "未知收件人",
+              how,
+              manage && "可管理",
+              !box.enabled && "已停用",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            href={`/admin/mailboxes/m/${box.id}`}
+          />
+        ))}
+      </Section>
+    </div>
   );
 }

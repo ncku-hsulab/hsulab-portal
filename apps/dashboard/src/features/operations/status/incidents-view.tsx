@@ -1,3 +1,4 @@
+import { useContentSwap } from "@ncku-hsulab/ui/loading";
 import { Section, Row } from "@ncku-hsulab/ui/list";
 import { PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
@@ -99,10 +100,11 @@ export function IncidentsView({ onOpen }: { onOpen: (id: string) => void }) {
     false,
     REFRESH_MS,
   );
-  if (resource.status !== "ready")
+  const swap = useContentSwap(resource.status === "loading");
+  if (resource.status !== "ready" || swap.hold)
     return (
       <PageState
-        status={resource.status}
+        status={swap.hold ? "loading" : resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
         skeleton={<ListSkeleton variant="two-line" rows={4} />}
@@ -110,13 +112,13 @@ export function IncidentsView({ onOpen }: { onOpen: (id: string) => void }) {
     );
   const log = resource.value;
   return (
-    <>
+    <div className={swap.fade}>
       <IncidentSummary
         incidents={log.incidents}
         stepSeconds={log.stepSeconds}
         footnote={log.truncated ? `只列出最近 ${log.incidents.length} 次。` : undefined}
       />
       <IncidentList incidents={log.incidents} onOpen={onOpen} />
-    </>
+    </div>
   );
 }
