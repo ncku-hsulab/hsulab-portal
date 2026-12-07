@@ -60,7 +60,7 @@ const AppRouteInput = z.looseObject({ "name": z.string(), "hostnameLabel": z.str
 const GatewayAgent = z.looseObject({ "agentId": z.string(), "appliedVersion": z.nullable(z.int()), "lastSeenAt": z.string(), "lastError": z.nullable(z.string()), "certificateNotAfter": z.nullable(z.string()), "online": z.boolean(), "agentVersion": z.nullable(z.string()), "outdated": z.boolean() });
 const GatewaySync = z.looseObject({ "cursor": z.string(), "configVersion": z.nullable(z.int()), "configAt": z.nullable(z.string()), "generation": z.int(), "agents": z.array(z.looseObject({ "agentId": z.string(), "online": z.boolean(), "appliedVersion": z.nullable(z.int()), "accessGeneration": z.nullable(z.int()), "lastSeenAt": z.string(), "lastError": z.nullable(z.string()), "routeErrors": z.array(z.looseObject({ "routeId": z.string(), "code": z.string() })), "agentVersion": z.nullable(z.string()), "outdated": z.boolean() })), "notServed": z.array(z.looseObject({ "routeId": z.string(), "code": z.string() })) });
 const UpstreamNetwork = z.looseObject({ "id": z.string(), "cidr": z.string(), "label": z.string(), "routes": z.int() });
-const AppRoutesOverview = z.looseObject({ "configured": z.boolean(), "wanAddress": z.nullable(z.string()), "wanConfigured": z.boolean(), "allowAnyUpstream": z.boolean(), "suffix": z.nullable(z.string()), "internalSuffix": z.nullable(z.string()), "customHosts": z.array(z.string()), "roles": z.array(z.looseObject({ "key": z.string(), "label": z.string() })), "networks": z.array(UpstreamNetwork), "routes": z.array(AppRoute), "gateways": z.array(GatewayAgent), "sync": GatewaySync });
+const AppRoutesOverview = z.looseObject({ "configured": z.boolean(), "wanAddress": z.nullable(z.string()), "wanConfigured": z.boolean(), "allowAnyUpstream": z.boolean(), "suffix": z.nullable(z.string()), "internalSuffix": z.nullable(z.string()), "labDomains": z.array(z.string()), "labDomainsAllowed": z.boolean(), "roles": z.array(z.looseObject({ "key": z.string(), "label": z.string() })), "networks": z.array(UpstreamNetwork), "routes": z.array(AppRoute), "gateways": z.array(GatewayAgent), "sync": GatewaySync });
 const ApplicationCategories = z.looseObject({ "categories": z.array(z.string()) });
 const ApplicationIconSaved = z.looseObject({ "ok": z.literal(true), "iconId": z.string() });
 const ApplicationLinkInput = z.looseObject({ "label": z.string(), "url": z.string(), "roles": z.array(z.string()) });
@@ -110,6 +110,9 @@ const User = z.looseObject({ "id": z.string(), "username": z.string(), "email": 
 const CreatedAutomationAccount = z.intersection(User, z.looseObject({ "key": AutomationKey }));
 const CreatedBridgeCredential = z.looseObject({ "token": z.string(), "item": BridgeCredential, "previousValidUntil": z.nullable(z.string()) });
 const CreatedUser = z.intersection(User, z.looseObject({ "invitation": z.enum(["accepted", "failed", "limited"]) }));
+const CustomHostCheck = z.looseObject({ "ok": z.boolean(), "host": z.string(), "expected": z.string(), "found": z.array(z.string()), "reason": z.nullable(z.enum(["missing", "mismatch", "unreachable"])), "proxied": z.boolean() });
+const CustomHostCheckInput = z.looseObject({ "host": z.string(), "routeId": z.optional(z.string()) });
+const CustomHostDnsProblem = z.looseObject({ "error": z.enum(["custom_host_dns"]), "host": z.string(), "expected": z.string(), "found": z.array(z.string()), "reason": z.enum(["missing", "mismatch", "unreachable"]), "proxied": z.boolean() });
 const DeleteAppRoute = z.looseObject({ "deleteSso": z._default(z.boolean(), false) });
 const DeviceApprovalSetting = z.looseObject({ "enabled": z.boolean(), "thisDevice": z.boolean() });
 const DirectoryLink = z.looseObject({ "id": z.string(), "label": z.string(), "url": z.string() });
@@ -365,6 +368,9 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   CreatedAutomationAccount,
   CreatedBridgeCredential,
   CreatedUser,
+  CustomHostCheck,
+  CustomHostCheckInput,
+  CustomHostDnsProblem,
   DeleteAppRoute,
   DeviceApprovalSetting,
   DirectoryApplication,

@@ -101,6 +101,15 @@ export const routeSnapshotSchema = z
   })
   .openapi("AppRouteSnapshot");
 
+/** A host name as typed: trimmed, lowercase, without a trailing dot. */
+const customHostSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .overwrite((host) => host.replace(/\.$/, ""))
+  .min(1)
+  .max(253);
+
 export const appRouteInputSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
@@ -108,11 +117,13 @@ export const appRouteInputSchema = z
     /** New routes are public (WAN) unless asked otherwise; existing routes keep theirs. */
     ingress: z.enum(["INTERNAL", "WAN"]).default("WAN"),
     /**
-     * Serve the route at this exact host instead of `<label>.<suffix>`; null for none. Only
-     * administrators may set or change it, and only to a host the operator allows
-     * (`customHosts` in the overview).
+     * A custom domain: serve the route at this exact host instead of `<label>.<suffix>`; null
+     * for none. Any domain outside the route suffixes and the platform's own hosts; the route
+     * must use the WAN ingress. Before it goes live its DNS must resolve to exactly `wanAddress`
+     * (one A record, no AAAA, not proxied): otherwise 422 `custom_host_dns`. A name under the
+     * lab's domains (`labDomains`) only administrators set or change (403).
      */
-    customHost: z.string().trim().toLowerCase().min(1).max(253).nullable().optional(),
+    customHost: customHostSchema.nullable().optional(),
     /** The IP upstream; null when `machine` is set (exactly one of the two). */
     upstream: upstreamSchema.nullable(),
     /** A HsuLab Connect machine service instead of an IP upstream. */
@@ -283,6 +294,43 @@ export const routeConflictSchema = z
   })
   .openapi("AppRouteConflict");
 
+/** Where a custom domain points now, against where it must point (`wanAddress`). */
+const customHostDnsFields = {
+  host: z.string(),
+  /** The public address the name must resolve to. */
+  expected: z.ipv4(),
+  /** The A and AAAA addresses it resolves to now; empty when it has none. */
+  found: z.array(z.string()),
+  /** `missing`: no record yet; `mismatch`: points elsewhere; `unreachable`: DNS did not answer. */
+  reason: z.enum(["missing", "mismatch", "unreachable"]),
+  /** Some address is Cloudflare's: the record is proxied and must be DNS only. */
+  proxied: z.boolean(),
+};
+
+export const customHostDnsSchema = z
+  .object({ error: z.literal("custom_host_dns"), ...customHostDnsFields })
+  .openapi("CustomHostDnsProblem");
+
+export const customHostCheckInputSchema = z
+  .object({
+    host: customHostSchema,
+    /** The route the domain is for, when it has one (its own host is not "taken"). */
+    routeId: z.uuid().optional(),
+  })
+  .openapi("CustomHostCheckInput");
+
+export const customHostCheckSchema = z
+  .object({
+    ok: z.boolean(),
+    host: z.string(),
+    expected: z.ipv4(),
+    found: z.array(z.string()),
+    /** Null when the name points at `expected`. */
+    reason: z.enum(["missing", "mismatch", "unreachable"]).nullable(),
+    proxied: z.boolean(),
+  })
+  .openapi("CustomHostCheck");
+
 export const configInvalidSchema = z
   .object({
     error: z.literal("gateway_config_invalid"),
@@ -363,8 +411,10 @@ export const appRoutesOverviewSchema = z
     suffix: z.string().nullable(),
     /** Suffix for INTERNAL routes; equals `suffix` when no separate one is configured. */
     internalSuffix: z.string().nullable(),
-    /** Hosts an administrator may give a route (APP_ROUTE_CUSTOM_HOSTS); empty for members. */
-    customHosts: z.array(z.string()),
+    /** Custom domains under these only administrators set (APP_ROUTE_LAB_DOMAINS). */
+    labDomains: z.array(z.string()),
+    /** Whether this person may set or change a custom domain under `labDomains`. */
+    labDomainsAllowed: z.boolean(),
     roles: z.array(z.object({ key: z.string(), label: z.string() })),
     networks: z.array(upstreamNetworkSchema),
     routes: z.array(appRouteSchema),

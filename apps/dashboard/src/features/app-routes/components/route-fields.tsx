@@ -12,9 +12,24 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { suffixOf } from "../client";
+import {
+  checkCustomHost,
+  customHostDnsText,
+  routeErrors,
+  suffixOf,
+  type CustomHostCheck,
+} from "../client";
+import { routeErrorMessage } from "./shared";
 import { CategoryField } from "@/components/category-field";
-import { FieldRow, insetControl, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
+import {
+  ActionRow,
+  CopyRow,
+  FieldRow,
+  insetControl,
+  Section,
+  ToggleRow,
+  ValueRow,
+} from "@ncku-hsulab/ui/list";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { DelayedFallback } from "@ncku-hsulab/ui/loading";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
@@ -60,8 +75,14 @@ type Props = {
   draft: Draft;
   set: (patch: Partial<Draft>) => void;
   suffixes: { wan: string; internal: string };
-  /** Hosts an administrator may give the route; empty for everyone else. */
-  customHosts?: string[];
+  /** Custom domains under these only administrators set (`labDomainsAllowed`). */
+  labDomains?: string[];
+  labDomainsAllowed?: boolean;
+  /** The route being edited (its own custom domain is not "taken" when checked). */
+  routeId?: string;
+  /** The custom domain's last DNS check (from 重新檢查 or a refused save); null before one. */
+  hostCheck?: CustomHostCheck | null;
+  onHostCheck?: (check: CustomHostCheck | null) => void;
   roles: Role[];
   networks: UpstreamNetwork[];
   allowAnyUpstream: boolean;
@@ -131,50 +152,153 @@ function HostRow({ draft, set, suffixes }: Props) {
   );
 }
 
+const underDomain = (host: string, domains: readonly string[]) =>
+  domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
+
 /**
- * The address alone, edited from a route's 概覽. Administrators may also pick one of the
- * operator's custom hosts (docs.hsulab.net); everyone else sees a custom host as it is.
+ * The address alone, edited from a route's 概覽: `<label>.<suffix>`, or a custom domain whose
+ * DNS A record points at the public address. A name under the lab's domains is an
+ * administrator's; everyone else sees such a host as it is.
  */
 export function HostFields(props: Props) {
-  const { draft, set, suffixes, customHosts = [] } = props;
+  const { draft, set, suffixes, labDomains = [], labDomainsAllowed = false } = props;
   const custom = draft.customHost ?? null;
-  if (custom && !customHosts.includes(custom))
+  // Picked 自訂網域 but nothing typed yet: the field shows, the choice stays on it.
+  const [picked, setPicked] = useState(custom !== null);
+  const [initial] = useState(custom);
+  if (initial && underDomain(initial, labDomains) && !labDomainsAllowed)
     return (
-      <Section label="網址" footer="自訂網域只有管理員可以變更。">
-        <ValueRow label="網址" value={custom} mono />
+      <Section label="網址" footer="這個網域只有管理員可以變更。">
+        <ValueRow label="網址" value={initial} mono />
       </Section>
     );
-  const own = (
-    <Section label="網址" footer="小寫英數與連字號；舊網址會立即停止運作。">
-      <HostRow {...props} />
-    </Section>
-  );
-  if (!customHosts.length) return own;
   const label = draft.hostnameLabel || "名稱";
   return (
     <>
-      <Section caption="網域" info="選自訂網域時，只在那個網址提供；舊網址立即停止運作。">
+      <Section caption="網域">
         <ChoiceRows
           name="route-domain"
-          value={custom ?? ""}
-          onChange={(value) => set({ customHost: value || null })}
+          value={picked ? "custom" : "default"}
+          onChange={(value) => {
+            setPicked(value === "custom");
+            set({ customHost: value === "custom" ? (initial ?? "") || null : null });
+          }}
           options={[
             {
-              value: "",
+              value: "default",
               label: (
                 <span className={mono}>{`${label}.${suffixOf(suffixes, draft.ingress)}`}</span>
               ),
               hint: "預設",
             },
-            ...customHosts.map((host) => ({
-              value: host,
-              label: <span className={mono}>{host}</span>,
-              hint: "自訂網域",
-            })),
+            { value: "custom", label: "自訂網域", hint: "使用自己的網域" },
           ]}
         />
       </Section>
-      {!custom && own}
+      {picked ? (
+        <CustomHostFields {...props} />
+      ) : (
+        <Section label="網址" footer="小寫英數與連字號；舊網址會立即停止運作。">
+          <HostRow {...props} />
+        </Section>
+      )}
+    </>
+  );
+}
+
+/** The custom domain, where its A record must point, and its DNS check. */
+function CustomHostFields({
+  draft,
+  set,
+  wanAddress = null,
+  labDomains = [],
+  labDomainsAllowed = false,
+  routeId,
+  hostCheck = null,
+  onHostCheck,
+}: Props) {
+  const host = (draft.customHost ?? "").trim().toLowerCase().replace(/\.$/, "");
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState("");
+  const adminOnly = host !== "" && underDomain(host, labDomains) && !labDomainsAllowed;
+  const notWan = draft.ingress !== "WAN";
+  async function recheck() {
+    if (!host || checking) return;
+    setChecking(true);
+    setCheckError("");
+    try {
+      onHostCheck?.(await checkCustomHost(host, routeId));
+    } catch (failure) {
+      onHostCheck?.(null);
+      setCheckError(routeErrorMessage(failure, "暫時無法檢查，請稍後再試。"));
+    } finally {
+      setChecking(false);
+    }
+  }
+  const shown = hostCheck && hostCheck.host === host ? hostCheck : null;
+  return (
+    <>
+      <Section
+        caption="自訂網域"
+        info={
+          <>
+            在網域的 DNS 新增 A 記錄指向這個位址，只用 DNS、不經 Cloudflare 代理。儲存前會先確認。{" "}
+            <DocLink variant="info" topic="app-kinds" section="custom-domain" />
+          </>
+        }
+        footer={
+          notWan
+            ? routeErrors.custom_host_needs_wan
+            : wanAddress
+              ? "只用 DNS，不要開啟 Cloudflare 代理。"
+              : routeErrors.custom_host_unavailable
+        }
+      >
+        <FieldRow
+          id="route-custom-host"
+          label="網域"
+          hint={adminOnly ? routeErrors.custom_host_admin_only : undefined}
+        >
+          <input
+            id="route-custom-host"
+            value={draft.customHost ?? ""}
+            onChange={(event) => {
+              set({ customHost: event.target.value.replace(/\s/g, "").toLowerCase() || null });
+              onHostCheck?.(null);
+              setCheckError("");
+            }}
+            maxLength={253}
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="wiki.example.org"
+            className={cn(insetControl, mono)}
+          />
+        </FieldRow>
+        {wanAddress && <CopyRow label="A 記錄" value={wanAddress} mono stack={false} />}
+      </Section>
+      {host && wanAddress && !notWan && !adminOnly && (
+        <Section
+          label="DNS"
+          footer={checkError || (shown && !shown.ok ? customHostDnsText(shown) : undefined)}
+        >
+          {shown && (
+            <ValueRow
+              label="DNS"
+              value={shown.ok ? "已指向此處" : "尚未指向此處"}
+              tone={shown.ok ? "good" : "bad"}
+            />
+          )}
+          {!shown?.ok && (
+            <ActionRow
+              label={shown || checkError ? "重新檢查" : "檢查 DNS"}
+              busy={checking}
+              onClick={() => void recheck()}
+            />
+          )}
+        </Section>
+      )}
     </>
   );
 }

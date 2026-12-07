@@ -845,8 +845,9 @@ model AppRoute {
   id                     String                  @id @default(uuid()) @db.Uuid
   hostnameLabel          String                  @unique @db.VarChar(63)
   ingress                AppRouteIngress         @default(INTERNAL)
-  /// Served at this exact host instead of `<label>.<suffix>` (an operator-allowed name from
-  /// APP_ROUTE_CUSTOM_HOSTS, e.g. docs.hsulab.net); only administrators set it. Null for most.
+  /// A custom domain: served at this exact host (lowercase) instead of `<label>.<suffix>`,
+  /// e.g. docs.hsulab.net. Its DNS points at GATEWAY_WAN_ADDRESS; names under
+  /// APP_ROUTE_LAB_DOMAINS only administrators set. Null for most.
   customHost             String?                 @unique @db.VarChar(253)
   /// The address upstream; null exactly when the route points at a HsuLab Connect machine.
   upstreamScheme         String?                 @db.VarChar(5)

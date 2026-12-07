@@ -49,7 +49,8 @@ test.skipIf(!chrome)(
       allowAnyUpstream: true,
       suffix: "apps.example.test",
       internalSuffix: null,
-      customHosts: [],
+      labDomains: ["hsulab.test"],
+      labDomainsAllowed: false,
       roles: [],
       networks: [],
       routes: [

@@ -7,6 +7,7 @@ import { registerAccountIdentityRoutes } from "./features/account/identity-route
 import { registerAccountMfaRoutes } from "./features/account/mfa-routes.ts";
 import { registerReauthRoutes } from "./features/account/reauth-routes.ts";
 import { registerAppRouteRoutes } from "./features/app-routes/routes.ts";
+import type { HostLookup } from "./features/app-routes/custom-hosts.ts";
 import type { MachineServicePolicy } from "./features/app-routes/machine-target.ts";
 import { registerRouteSsoRoutes } from "./features/app-routes/sso-link.ts";
 import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.ts";
@@ -115,6 +116,8 @@ type Dependencies = {
   turnstileVerify?: Verify;
   /** Web Push for sign-in approval requests; tests pass a recorder. */
   sendPush?: PushSender;
+  /** Public DNS for custom domains (tests answer it themselves). */
+  customHostLookup?: HostLookup;
 };
 
 /** Sign-in, sign-out and re-verification issue or renew cookies: browser sessions only. */
@@ -138,6 +141,7 @@ export function createApp({
   realtime,
   turnstileVerify,
   sendPush,
+  customHostLookup,
 }: Dependencies): OpenAPIHono {
   const app = new OpenAPIHono({
     defaultHook: (result, c) => {
@@ -283,7 +287,7 @@ export function createApp({
   registerAccountIdentityRoutes(context, enabledProviders);
   registerAccountMfaRoutes(context);
   registerReauthRoutes(context);
-  registerAppRouteRoutes(context, machineServices, guests);
+  registerAppRouteRoutes(context, machineServices, guests, customHostLookup);
   registerAppDeletionRoutes(context);
   registerRouteSsoRoutes(context);
   registerDirectoryRoutes(context);

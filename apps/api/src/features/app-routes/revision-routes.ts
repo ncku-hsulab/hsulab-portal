@@ -8,6 +8,7 @@ import { manageableAppsWhere } from "../admin/app-access.ts";
 import {
   appRouteChangedSchema,
   configInvalidSchema,
+  customHostDnsSchema,
   gatewaySyncSchema,
   revertRouteSchema,
   routeConflictSchema,
@@ -121,7 +122,7 @@ export function registerRevisionRoutes(
         403: json(errorSchema),
         404: json(errorSchema),
         409: json(z.union([routeConflictSchema, errorSchema])),
-        422: json(configInvalidSchema),
+        422: json(z.union([configInvalidSchema, customHostDnsSchema])),
       },
     }),
     async (c) => {

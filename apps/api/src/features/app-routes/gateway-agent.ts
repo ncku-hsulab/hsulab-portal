@@ -105,6 +105,19 @@ const settingsSchema = z.object({
     .default("false")
     .transform((value) => value === "true"),
   GATEWAY_CERT_RESOLVER: z.string().default("letsencrypt"),
+  // Custom domains outside GATEWAY_DNS_CERT_DOMAINS get their certificate from this HTTP-01
+  // resolver (unset: from GATEWAY_CERT_RESOLVER, as before).
+  GATEWAY_HTTP_CERT_RESOLVER: z.string().min(1).optional(),
+  // Zones GATEWAY_CERT_RESOLVER proves by DNS (comma separated, e.g. `hsulab.net`).
+  GATEWAY_DNS_CERT_DOMAINS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((domain) => domain.trim().toLowerCase())
+        .filter(Boolean),
+    ),
   /** The release of this image (set at build); reported so Portal can tell an outdated agent (and hold a release that needs a newer one). */
   PORTAL_VERSION: z
     .string()
@@ -606,6 +619,8 @@ export async function runAgent(settings: Settings) {
   const options: RenderOptions = {
     authUrl,
     certResolver: settings.GATEWAY_CERT_RESOLVER,
+    httpCertResolver: settings.GATEWAY_HTTP_CERT_RESOLVER,
+    dnsCertDomains: settings.GATEWAY_DNS_CERT_DOMAINS,
     relayUrl: settings.GATEWAY_RELAY_URL?.replace(/\/$/, ""),
   };
   const writer = new TraefikWriter({

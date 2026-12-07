@@ -22,42 +22,69 @@ import {
   sealIdentityKey,
 } from "../src/features/app-routes/gateway-identity.ts";
 import { renderTraefik, routingProjection } from "../src/features/app-routes/gateway-routing.ts";
-import { customHostProblem, routeHost } from "../src/features/app-routes/suffixes.ts";
+import { routeHost } from "../src/features/app-routes/suffixes.ts";
+import {
+  checkHostDns,
+  customHostProblem,
+  labHost,
+  type HostLookup,
+} from "../src/features/app-routes/custom-hosts.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { env, harness, input, publicKey, renderOptions } from "./app-route-harness.ts";
 
 const DOCS = "docs.hsulab.test";
-const allowDocs = { APP_ROUTE_CUSTOM_HOSTS: ` ${DOCS.toUpperCase()} ` };
+const EXTERNAL = "wiki.example.org";
+const PUBLIC_IP = "140.116.1.2";
+/** WAN on, the public address, and `hsulab.test` as the lab's own domain. */
+const wan = {
+  GATEWAY_WAN_ENABLED: "true",
+  GATEWAY_WAN_ADDRESS: PUBLIC_IP,
+  APP_ROUTE_LAB_DOMAINS: "hsulab.test",
+};
+/** Public DNS where these names point at the public address. */
+const pointed =
+  (...hosts: string[]): HostLookup =>
+  async (host) => ({ a: hosts.includes(host) ? [PUBLIC_IP] : [], aaaa: [] });
 
-test("the custom-host list is checked when Portal starts", () => {
-  assert.deepEqual(readConfig(env).APP_ROUTE_CUSTOM_HOSTS, []);
-  assert.deepEqual(readConfig({ ...env, ...allowDocs }).APP_ROUTE_CUSTOM_HOSTS, [DOCS]);
-  for (const hosts of [
-    "x.apps.hsulab.test", // under the route suffix: that name belongs to <label> routes
-    "apps.hsulab.test",
+test("the lab's domains are read when Portal starts", () => {
+  assert.deepEqual(readConfig(env).APP_ROUTE_LAB_DOMAINS, ["hsulab.net"]);
+  assert.deepEqual(
+    readConfig({ ...env, APP_ROUTE_LAB_DOMAINS: " HsuLab.test , lab.example " })
+      .APP_ROUTE_LAB_DOMAINS,
+    ["hsulab.test", "lab.example"],
+  );
+  for (const domains of ["*.hsulab.test", "hsulab.test/x", "localhost"])
+    assert.throws(() => readConfig({ ...env, APP_ROUTE_LAB_DOMAINS: domains }), domains);
+});
+
+test("a custom domain is any name outside the suffixes and the platform's own hosts", () => {
+  const context = {
+    suffixes: ["apps.hsulab.test", "int.hsulab.test"],
+    reserved: ["portal.hsulab.test", "hsulab.test"],
+  };
+  for (const host of [EXTERNAL, DOCS, "a.b.example.co.uk", "xn--bcher-kva.example"])
+    assert.equal(customHostProblem(host, context), null, host);
+  for (const host of [
+    "140.116.1.2",
+    "::1",
     "localhost",
-    "docs.hsulab.test,docs.hsulab.test",
-    "docs.hsulab.test/x",
-    "*.hsulab.test",
+    "*.example.org",
+    "a/b.example.org",
+    "-a.example.org",
   ])
-    assert.throws(() => readConfig({ ...env, APP_ROUTE_CUSTOM_HOSTS: hosts }), hosts);
-  // Never one of Portal's own hosts.
-  assert.throws(() =>
-    readConfig({
-      ...env,
-      PUBLIC_ORIGIN: "https://portal.hsulab.test",
-      APP_ROUTE_CUSTOM_HOSTS: "portal.hsulab.test",
-    }),
-  );
-  const { APP_ROUTE_SUFFIX: _suffix, ...withoutSuffix } = env;
-  assert.throws(() => readConfig({ ...withoutSuffix, ...allowDocs }), /requires APP_ROUTE_SUFFIX/);
-  assert.equal(
-    customHostProblem("docs.int.hsulab.test", {
-      suffixes: ["apps.hsulab.test", "int.hsulab.test"],
-      reserved: [],
-    }),
-    "under_suffix",
-  );
+    assert.equal(customHostProblem(host, context), "custom_host_invalid", host);
+  for (const host of [
+    "apps.hsulab.test",
+    "x.apps.hsulab.test",
+    "docs.int.hsulab.test",
+    "portal.hsulab.test",
+    "hsulab.test",
+  ])
+    assert.equal(customHostProblem(host, context), "custom_host_reserved", host);
+  assert.equal(labHost(DOCS, ["hsulab.test"]), true);
+  assert.equal(labHost("a.b.hsulab.test", ["hsulab.test"]), true);
+  assert.equal(labHost("nothsulab.test", ["hsulab.test"]), false);
+  assert.equal(labHost(null, ["hsulab.test"]), false);
 });
 
 test("a route's host is its custom host when it has one", () => {
@@ -65,20 +92,56 @@ test("a route's host is its custom host when it has one", () => {
   const route = { hostnameLabel: "docs", ingress: "WAN" as const };
   assert.equal(routeHost(suffixes, { ...route, customHost: null }), "docs.apps.hsulab.test");
   assert.equal(routeHost(suffixes, { ...route, customHost: DOCS }), DOCS);
-  assert.equal(routeHost(suffixes, { ...route, ingress: "INTERNAL", customHost: DOCS }), DOCS);
 });
 
-test("an administrator sets an allowed custom host; it is signed, routed on apps-wan with its own certificate", async () => {
-  const h = harness({ ...allowDocs, GATEWAY_WAN_ENABLED: "true" });
-  const overview = await (await h.call()).json();
-  assert.deepEqual(overview.customHosts, [DOCS], "administrators see the allowed hosts");
+test("the DNS check accepts exactly one A record with the public address", async () => {
+  const records =
+    (a: string[], aaaa: string[] = []): HostLookup =>
+    async () => ({ a, aaaa });
+  assert.deepEqual(await checkHostDns(EXTERNAL, PUBLIC_IP, records([PUBLIC_IP])), {
+    ok: true,
+    host: EXTERNAL,
+    expected: PUBLIC_IP,
+    found: [PUBLIC_IP],
+  });
+  // Proxied by Cloudflare: its addresses, flagged so the person turns the proxy off.
+  assert.deepEqual(await checkHostDns(EXTERNAL, PUBLIC_IP, records(["104.21.3.4", "172.67.1.2"])), {
+    ok: false,
+    host: EXTERNAL,
+    expected: PUBLIC_IP,
+    found: ["104.21.3.4", "172.67.1.2"],
+    reason: "mismatch",
+    proxied: true,
+  });
+  const other = await checkHostDns(EXTERNAL, PUBLIC_IP, records([PUBLIC_IP, "198.51.100.7"]));
+  assert.equal(other.ok, false, "a second address sends some visitors elsewhere");
+  assert.equal(!other.ok && other.proxied, false);
+  const v6 = await checkHostDns(EXTERNAL, PUBLIC_IP, records([PUBLIC_IP], ["2001:db8::1"]));
+  assert.deepEqual(!v6.ok && v6.found, [PUBLIC_IP, "2001:db8::1"], "an AAAA record goes elsewhere");
+  const missing = await checkHostDns(EXTERNAL, PUBLIC_IP, records([]));
+  assert.equal(!missing.ok && missing.reason, "missing");
+  const down = await checkHostDns(EXTERNAL, PUBLIC_IP, async () => {
+    throw new Error("timeout");
+  });
+  assert.equal(!down.ok && down.reason, "unreachable");
+});
 
-  const created = await h.call("", { ...input, hostnameLabel: "docs", customHost: DOCS });
+test("an administrator gives a route a lab domain; it is signed and routed with its own certificate", async () => {
+  const h = harness(wan, "admin", pointed(DOCS));
+  const overview = await (await h.call()).json();
+  assert.deepEqual(overview.labDomains, ["hsulab.test"]);
+  assert.equal(overview.labDomainsAllowed, true);
+  assert.equal(overview.wanAddress, PUBLIC_IP);
+
+  const created = await h.call("", {
+    ...input,
+    hostnameLabel: "docs",
+    customHost: "Docs.HsuLab.test.",
+  });
   assert.equal(created.status, 200);
   const route = await created.json();
-  assert.equal(route.hostname, DOCS);
+  assert.equal(route.hostname, DOCS, "stored lowercase, without the trailing dot");
   assert.equal(route.customHost, DOCS);
-  assert.equal(route.ingress, "WAN");
 
   const accepted = acceptConfig(h.published()!, null, publicKey, undefined, true);
   assert.ok("config" in accepted);
@@ -88,21 +151,27 @@ test("an administrator sets an allowed custom host; it is signed, routed on apps
   // Format 1 cannot say it, so an agent of that format never serves it under another name.
   assert.equal(legacyConfig(accepted.config), null);
 
-  const rendered = renderTraefik(routingProjection(accepted.config), renderOptions);
-  const routers = Object.values(rendered.http.routers) as {
+  type Router = {
     rule: string;
     entryPoints: string[];
     tls: { certResolver: string; domains: { main: string }[] };
-  }[];
-  assert.equal(routers.length, 2);
-  for (const router of routers) {
+  };
+  const routersOf = (options: Parameters<typeof renderTraefik>[1]) =>
+    Object.values(
+      renderTraefik(routingProjection(accepted.config), options).http.routers,
+    ) as Router[];
+  const split = {
+    ...renderOptions,
+    httpCertResolver: "letsencrypt-http",
+    dnsCertDomains: ["hsulab.test"],
+  };
+  for (const router of routersOf(split)) {
     assert.match(router.rule, /^Host\(`docs\.hsulab\.test`\)/);
     assert.deepEqual(router.entryPoints, ["apps-wan"]);
-    assert.deepEqual(router.tls, {
-      certResolver: "letsencrypt",
-      domains: [{ main: DOCS }],
-    });
+    // In our DNS zone: the DNS-01 resolver, as before.
+    assert.deepEqual(router.tls, { certResolver: "letsencrypt", domains: [{ main: DOCS }] });
   }
+  assert.equal(routersOf(renderOptions).length, 2);
 
   // Back to `<label>.<suffix>`: the field leaves the signed configuration with the route.
   const cleared = await h.call(`/${route.id}`, { expectedRevision: 1, customHost: null }, "PATCH");
@@ -113,28 +182,120 @@ test("an administrator sets an allowed custom host; it is signed, routed on apps
   assert.equal(after.routes[0]!.host, "docs.apps.hsulab.test");
 });
 
-test("a host not on the operator's list is refused and nothing is signed", async () => {
-  const h = harness(allowDocs);
-  const refused = await h.call("", { ...input, customHost: "other.hsulab.test" });
-  assert.equal(refused.status, 400);
-  assert.deepEqual(await refused.json(), { error: "custom_host_not_allowed" });
-  assert.equal(h.published(), null);
-
-  const none = harness();
-  const off = await none.call("", { ...input, customHost: DOCS });
-  assert.deepEqual(await off.json(), { error: "custom_host_not_allowed" });
-  assert.deepEqual((await (await none.call()).json()).customHosts, []);
+test("any member sets an outside domain on a route they manage; it gets an HTTP-01 certificate", async () => {
+  const h = harness(wan, "member", pointed(EXTERNAL));
+  const created = await h.call("", { ...input, customHost: EXTERNAL });
+  assert.equal(created.status, 200);
+  const route = await created.json();
+  assert.equal(route.hostname, EXTERNAL);
+  const accepted = acceptConfig(h.published()!, null, publicKey, undefined, true);
+  assert.ok("config" in accepted);
+  const routers = Object.values(
+    renderTraefik(routingProjection(accepted.config), {
+      ...renderOptions,
+      httpCertResolver: "letsencrypt-http",
+      dnsCertDomains: ["hsulab.test"],
+    }).http.routers,
+  ) as { tls: unknown }[];
+  for (const router of routers)
+    assert.deepEqual(router.tls, {
+      certResolver: "letsencrypt-http",
+      domains: [{ main: EXTERNAL }],
+    });
+  // The member moves it back again.
+  const cleared = await h.call(`/${route.id}`, { expectedRevision: 1, customHost: null }, "PATCH");
+  assert.equal(cleared.status, 200);
 });
 
-test("only administrators set, change or revert a custom host", async () => {
-  // A member never sees the list and cannot create a route with one.
-  const member = harness(allowDocs, "member");
-  assert.deepEqual((await (await member.call()).json()).customHosts, []);
+test("a domain whose DNS points elsewhere is refused with what it points to; nothing is signed", async () => {
+  const h = harness(wan, "member", async () => ({ a: ["104.21.3.4"], aaaa: [] }));
+  const refused = await h.call("", { ...input, customHost: EXTERNAL });
+  assert.equal(refused.status, 422);
+  assert.deepEqual(await refused.json(), {
+    error: "custom_host_dns",
+    host: EXTERNAL,
+    expected: PUBLIC_IP,
+    found: ["104.21.3.4"],
+    reason: "mismatch",
+    proxied: true,
+  });
+  assert.equal(h.published(), null);
+  assert.equal(h.record(), null);
+
+  // 重新檢查: the same answer from the check, which changes nothing.
+  const check = await h.call("/custom-host-check", { host: EXTERNAL });
+  assert.equal(check.status, 200);
+  assert.deepEqual(await check.json(), {
+    ok: false,
+    host: EXTERNAL,
+    expected: PUBLIC_IP,
+    found: ["104.21.3.4"],
+    reason: "mismatch",
+    proxied: true,
+  });
+  const fixed = harness(wan, "member", pointed(EXTERNAL));
+  assert.deepEqual(await (await fixed.call("/custom-host-check", { host: EXTERNAL })).json(), {
+    ok: true,
+    host: EXTERNAL,
+    expected: PUBLIC_IP,
+    found: [PUBLIC_IP],
+    reason: null,
+    proxied: false,
+  });
+});
+
+test("reserved hosts, IP addresses and internal routes cannot have a custom domain", async () => {
+  const h = harness({ ...wan, PUBLIC_ORIGIN: "https://portal.hsulab.test" }, "admin", async () => ({
+    a: [PUBLIC_IP],
+    aaaa: [],
+  }));
+  for (const [host, error] of [
+    ["portal.hsulab.test", "custom_host_reserved"],
+    ["hsulab.test", "custom_host_reserved"],
+    ["x.apps.hsulab.test", "custom_host_reserved"],
+    ["140.116.1.2", "custom_host_invalid"],
+    ["not a host", "custom_host_invalid"],
+  ]) {
+    const refused = await h.call("", { ...input, customHost: host });
+    assert.equal(refused.status, 400, host);
+    assert.deepEqual(await refused.json(), { error }, host);
+    const check = await h.call("/custom-host-check", { host });
+    assert.deepEqual(await check.json(), { error }, host);
+  }
+  const internal = await h.call("", { ...input, ingress: "INTERNAL", customHost: EXTERNAL });
+  assert.deepEqual(await internal.json(), { error: "custom_host_needs_wan" });
+  assert.equal(h.published(), null);
+
+  // Without the public address there is nothing to point a domain at.
+  const none = harness({}, "admin", pointed(EXTERNAL));
+  const off = await none.call("", { ...input, customHost: EXTERNAL });
+  assert.deepEqual(await off.json(), { error: "custom_host_unavailable" });
+});
+
+test("a custom domain serves one route", async () => {
+  const h = harness(wan, "admin", pointed(EXTERNAL));
+  const first = await (await h.call("", { ...input, customHost: EXTERNAL })).json();
+  const taken = await h.call("/custom-host-check", { host: "WIKI.example.org" });
+  assert.equal(taken.status, 409);
+  assert.deepEqual(await taken.json(), { error: "hostname_exists" });
+  // Its own route may check it again.
+  const own = await h.call("/custom-host-check", { host: EXTERNAL, routeId: first.id });
+  assert.equal((await own.json()).ok, true);
+  const second = await h.call("", { ...input, hostnameLabel: "other", customHost: EXTERNAL });
+  assert.equal(second.status, 409);
+  assert.deepEqual(await second.json(), { error: "hostname_exists" });
+});
+
+test("only administrators set, change or revert a lab-domain host", async () => {
+  const member = harness(wan, "member", pointed(DOCS, EXTERNAL));
+  assert.equal((await (await member.call()).json()).labDomainsAllowed, false);
   const denied = await member.call("", { ...input, customHost: DOCS });
   assert.equal(denied.status, 403);
   assert.deepEqual(await denied.json(), { error: "custom_host_admin_only" });
+  const check = await member.call("/custom-host-check", { host: DOCS });
+  assert.equal(check.status, 403);
 
-  // The member owns a route an administrator later moved to the custom host.
+  // The member owns a route an administrator later moved to the lab domain.
   const owned = await member.call("", input);
   assert.equal(owned.status, 200);
   const { id } = await owned.json();
@@ -143,9 +304,11 @@ test("only administrators set, change or revert a custom host", async () => {
   assert.equal(moved.status, 200);
   member.actAs("member");
 
-  const change = await member.call(`/${id}`, { expectedRevision: 2, customHost: null }, "PATCH");
-  assert.equal(change.status, 403);
-  assert.deepEqual(await change.json(), { error: "custom_host_admin_only" });
+  for (const customHost of [null, EXTERNAL]) {
+    const change = await member.call(`/${id}`, { expectedRevision: 2, customHost }, "PATCH");
+    assert.equal(change.status, 403);
+    assert.deepEqual(await change.json(), { error: "custom_host_admin_only" });
+  }
   const revert = await member.call(`/${id}/revert`, { toRevision: 1, expectedRevision: 2 });
   assert.equal(revert.status, 403, "reverting past the change would change the host too");
   assert.deepEqual(await revert.json(), { error: "custom_host_admin_only" });

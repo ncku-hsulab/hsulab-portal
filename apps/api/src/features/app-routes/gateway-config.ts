@@ -449,10 +449,10 @@ export const gatewayConfigSchema = z
     suffix: z.string().max(200),
     internalSuffix: z.string().max(200).optional(),
     /**
-     * Exact hosts a route may use instead of `<label>.<suffix>` (the operator's allow-list).
+     * The custom domains routes use instead of `<label>.<suffix>` (one per route at most).
      * Only sent when there are any, so agents without the field keep accepting the config.
      */
-    customHosts: z.array(z.string().max(253)).max(50).optional(),
+    customHosts: z.array(z.string().max(253)).max(500).optional(),
     networks: z.array(z.string().max(49)).max(256),
     allowAnyUpstream: z.boolean(),
     routes: z.array(routeSchema).max(500),

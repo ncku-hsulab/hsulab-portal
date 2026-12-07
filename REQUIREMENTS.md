@@ -203,6 +203,8 @@ Approved direction on 2026-10-08: Portal manages GitHub membership using existin
 
 新增畫面示意：`[ notebook ] [ apps.hsulab.net ▾ ]`，完整預覽 `notebook.apps.hsulab.net`。下拉也可選 `hsulab.net`；候選來自已核准且已驗證控制權的 suffix 清單，suffix 對應實際 zone，不假定每個 suffix 都是獨立 Cloudflare zone。
 
+2026-12-08 使用者核定自訂網域（本地實作，尚未部署）：每個自架服務都能在 **網址 › 自訂網域** 填任何網域，取代 `APP_ROUTE_CUSTOM_HOSTS` 允許清單。能改路由網址的人就能設定；`hsulab.net`（`APP_ROUTE_LAB_DOMAINS`）底下的名稱只有管理員能設定或變更。伺服器驗證小寫 FQDN、非 IP、不是 suffix 或其底下的名稱、不是平台自己的網址、全站唯一，且限 WAN 入口；生效前以公開 DNS（DoH：Cloudflare、Google）確認只有一筆 A 記錄指向公開位址（`GATEWAY_WAN_ADDRESS`）、沒有 AAAA，否則回報目前指向哪裡並提供「重新檢查」。憑證：`hsulab.net` 底下照舊 DNS-01，其他網域用 HTTP-01 resolver（`letsencrypt-http`，WAN :80）。細節見 `deploy/k8s/README.md`「Custom domains」。
+
 - 表單：名稱、域名前綴、suffix、目的服務 scheme／host／port、必要 path、HTTPS 策略、SSO 應用／角色、是否公開、是否顯示於應用入口、健康檢查與維護狀態。
 - 允許的 upstream 依管理員已核准的可轉送網段與目的服務管理，網段支援公網及私網 IPv4／IPv6；阻擋 metadata、管理 socket、未授權網段與任意公開轉送。檢查重導向／DNS 重綁風險，不將此功能做成 open proxy。
 - 驗證完整 hostname 唯一、保留登入／管理網域、合法 label、DNS 記錄衝突與憑證覆蓋。沒有顯式授權不能覆蓋已存在記錄；以 provider resource ID 管理。

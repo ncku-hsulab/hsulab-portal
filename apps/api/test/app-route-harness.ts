@@ -5,6 +5,7 @@ import { unusedProtection } from "./fake-protection.ts";
 import { fakeConfigChanges } from "./fake-config-changes.ts";
 import { registerAppRouteRoutes } from "../src/features/app-routes/routes.ts";
 import type { RouteRecord } from "../src/features/app-routes/store.ts";
+import type { HostLookup } from "../src/features/app-routes/custom-hosts.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 
@@ -57,7 +58,12 @@ export const renderOptions = { authUrl: "http://127.0.0.1:8082", certResolver: "
  * The app-route API over an in-memory store with one route: enough of Prisma for the change
  * service, the compiler (advisory lock, versions) and the overview.
  */
-export function harness(extra: Record<string, string> = {}, role: string | null = "admin") {
+export function harness(
+  extra: Record<string, string> = {},
+  role: string | null = "admin",
+  /** Public DNS for custom domains; by default every name has no record. */
+  lookup: HostLookup = async () => ({ a: [], aaaa: [] }),
+) {
   let actor = role;
   const config = readConfig({ ...env, ...extra });
   let record: RouteRecord | null = null;
@@ -74,7 +80,12 @@ export function harness(extra: Record<string, string> = {}, role: string | null 
     async findUnique() {
       return record;
     },
-    async findFirst() {
+    async findFirst({ where }: { where?: { customHost?: string; id?: { not?: string } } } = {}) {
+      // Another route with this custom domain: only the one route can have it.
+      if (where && "customHost" in where)
+        return record && record.customHost === where.customHost && record.id !== where.id?.not
+          ? record
+          : null;
       return record;
     },
     async findUniqueOrThrow() {
@@ -213,46 +224,51 @@ export function harness(extra: Record<string, string> = {}, role: string | null 
     },
   } as unknown as Db;
   const app = new OpenAPIHono();
-  registerAppRouteRoutes({
-    app,
-    db,
-    config,
-    origin: config.PUBLIC_ORIGIN,
-    mailer: { async sendCode() {}, async sendNotice() {} },
-    clearSessionCookie() {},
-    protection: unusedProtection,
-    authenticateRequest: async () =>
-      actor === null
-        ? null
-        : {
-            user: {
-              id: userId,
-              username: "admin",
-              email: "admin@hsulab.test",
-              displayName: "Admin",
-              status: "ACTIVE",
-              emailVerifiedAt: new Date(),
-              mfaRecoveryRequired: false,
-              createdAt: new Date(),
-              updatedAt: new Date(),
-              nasTier: null,
-              nasAccessUpdatedAt: null,
-              showRecentApps: true,
-              deviceApprovalSignIn: true,
-              workspaceTabs: [],
-              consoleTabs: [],
-              connectChainCreatedAt: null,
-              kind: "PERSON" as const,
+  registerAppRouteRoutes(
+    {
+      app,
+      db,
+      config,
+      origin: config.PUBLIC_ORIGIN,
+      mailer: { async sendCode() {}, async sendNotice() {} },
+      clearSessionCookie() {},
+      protection: unusedProtection,
+      authenticateRequest: async () =>
+        actor === null
+          ? null
+          : {
+              user: {
+                id: userId,
+                username: "admin",
+                email: "admin@hsulab.test",
+                displayName: "Admin",
+                status: "ACTIVE",
+                emailVerifiedAt: new Date(),
+                mfaRecoveryRequired: false,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                nasTier: null,
+                nasAccessUpdatedAt: null,
+                showRecentApps: true,
+                deviceApprovalSignIn: true,
+                workspaceTabs: [],
+                consoleTabs: [],
+                connectChainCreatedAt: null,
+                kind: "PERSON" as const,
+              },
+              roles: [actor],
+              sessionId: randomUUID(),
+              method: "PASSKEY",
+              verifiedAt: new Date(),
+              recoveryRequired: false,
+              automation: false,
+              via: "cookie",
             },
-            roles: [actor],
-            sessionId: randomUUID(),
-            method: "PASSKEY",
-            verifiedAt: new Date(),
-            recoveryRequired: false,
-            automation: false,
-            via: "cookie",
-          },
-  });
+    },
+    undefined,
+    null,
+    lookup,
+  );
   const call = async (path = "", body?: unknown, method = "POST") =>
     app.request(`/api/v1/admin/app-routes${path}`, {
       method: body === undefined ? "GET" : method,

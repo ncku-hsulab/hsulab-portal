@@ -1,4 +1,4 @@
-import { jsonBody, request } from "@/api/client";
+import { ApiError, jsonBody, request } from "@/api/client";
 import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 
@@ -22,6 +22,8 @@ export type RuleMode = RouteRule["mode"];
 export const ruleMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 
 export type MachineMode = NonNullable<AppRoute["machine"]>["mode"];
+/** Where a custom domain points now, against the public address it must point to. */
+export type CustomHostCheck = components["schemas"]["CustomHostCheck"];
 
 export const parseSync = parseAs(schemas.GatewaySync);
 const parseNetwork = parseAs(schemas.UpstreamNetwork);
@@ -202,12 +204,49 @@ export async function deleteUpstreamNetwork(id: string): Promise<void> {
   );
 }
 
+/** 重新檢查: the save's rules for a custom domain, then where public DNS sends it. */
+export async function checkCustomHost(host: string, routeId?: string): Promise<CustomHostCheck> {
+  return parseAs(schemas.CustomHostCheck)(
+    await request(
+      "/admin/app-routes/custom-host-check",
+      jsonBody("POST", routeId ? { host, routeId } : { host }),
+    ),
+  );
+}
+
+/** A save refused because the custom domain's DNS does not point here yet, as a check. */
+export function customHostDnsOf(failure: unknown): CustomHostCheck | null {
+  if (!(failure instanceof ApiError) || failure.code !== "custom_host_dns") return null;
+  const parsed = schemas.CustomHostDnsProblem.safeParse(failure.body);
+  if (!parsed.success) return null;
+  const { error: _error, ...check } = parsed.data;
+  return { ...check, ok: false };
+}
+
+/** One line: what the name points to now and what to change. */
+export function customHostDnsText(check: CustomHostCheck): string {
+  if (check.ok) return `DNS 已指向 ${check.expected}。`;
+  if (check.reason === "unreachable") return `暫時查不到 ${check.host} 的 DNS，請稍後重新檢查。`;
+  if (check.reason === "missing")
+    return `${check.host} 還沒有 DNS 記錄，請新增 A 記錄指向 ${check.expected}。`;
+  const also = [
+    ...(check.found.some((address) => address.includes(":")) ? ["刪除 AAAA 記錄"] : []),
+    ...(check.proxied ? ["關閉 Cloudflare 代理"] : []),
+  ];
+  return `${check.host} 目前指向 ${check.found.join("、")}，請改成 ${check.expected}${
+    also.length ? ` 並${also.join("、")}` : ""
+  }。`;
+}
+
 /** What each server refusal means for the person editing. */
 export const routeErrors: Record<string, string> = {
   invalid_hostname: "網址名稱只能用小寫英數與連字號，且不能以連字號開頭或結尾。",
   reserved_hostname: "這個名稱保留給登入或管理用途，請換一個。",
-  custom_host_not_allowed: "這個網域不在允許清單中。",
-  custom_host_admin_only: "只有管理員可以設定自訂網域。",
+  custom_host_invalid: "請輸入完整的網域名稱，例如 docs.example.org。",
+  custom_host_reserved: "這個網域由平台使用，請換一個。",
+  custom_host_needs_wan: "自訂網域只能用在公開網路（WAN）入口。",
+  custom_host_unavailable: "公開入口位址尚未設定，暫時不能使用自訂網域。",
+  custom_host_admin_only: "實驗室網域只有管理員可以設定或變更。",
   not_ip: "目的地請填 IP 位址，或叢集內服務的名稱（服務.命名空間.svc）。其他主機名稱不接受。",
   blocked_target:
     "這個目的地屬於禁止轉送的範圍（本機、metadata、政策限制的叢集位址、控制節點、入口 VIP、本代理或管理員封鎖的位址）。叢集內服務須解析到 Service 位址，不接受 ExternalName 與系統命名空間。",

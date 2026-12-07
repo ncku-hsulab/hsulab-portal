@@ -32,7 +32,8 @@ const config = readConfig({
   ...process.env,
   DATABASE_URL: databaseUrl.href,
   APP_ROUTE_SUFFIX: "apps.hsulab.test",
-  APP_ROUTE_CUSTOM_HOSTS: "docs.hsulab.test",
+  APP_ROUTE_LAB_DOMAINS: "hsulab.test",
+  GATEWAY_WAN_ADDRESS: "140.116.1.2",
   GATEWAY_CONFIG_SIGNING_KEY: keys.privateKey
     .export({ format: "der", type: "pkcs8" })
     .toString("base64"),
@@ -42,7 +43,13 @@ const config = readConfig({
 const db = createDb(databaseUrl.href);
 assert.equal(await db.user.count(), 0, "App route checks need an empty isolated user database");
 assert.equal(await db.appRoute.count(), 0);
-const app = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
+// Public DNS: every custom domain in this check points at the public address.
+const app = createApp({
+  db,
+  config,
+  mailer: { async sendCode() {}, async sendNotice() {} },
+  customHostLookup: async () => ({ a: ["140.116.1.2"], aaaa: [] }),
+});
 const origin = new URL(config.PUBLIC_ORIGIN).origin;
 const suffix = randomUUID().slice(0, 6);
 
@@ -193,15 +200,15 @@ try {
   );
   assert.equal((await call("/admin/app-routes", base)).status, 409, "hostname is unique");
 
-  // A custom host: administrators only, from the operator's list, one route per host.
+  // A custom domain: lab domains for administrators only, one route per host (any case).
   const docs = { ...base, hostnameLabel: `docs-${suffix}`, customHost: "docs.hsulab.test" };
   assert.equal(
     await error(await call("/admin/app-routes", docs, memberCookie)),
     "custom_host_admin_only",
   );
   assert.equal(
-    await error(await call("/admin/app-routes", { ...docs, customHost: "wiki.hsulab.test" })),
-    "custom_host_not_allowed",
+    await error(await call("/admin/app-routes", { ...docs, customHost: "hsulab.test" })),
+    "custom_host_reserved",
   );
   const docsRoute = (await (await call("/admin/app-routes", docs)).json()) as {
     id: string;
@@ -213,7 +220,11 @@ try {
     (await db.application.findUniqueOrThrow({ where: { id: docsRoute.applicationId } })).url,
     "https://docs.hsulab.test/",
   );
-  const docsAgain = await call("/admin/app-routes", { ...docs, hostnameLabel: `docs2-${suffix}` });
+  const docsAgain = await call("/admin/app-routes", {
+    ...docs,
+    hostnameLabel: `docs2-${suffix}`,
+    customHost: "DOCS.hsulab.test",
+  });
   assert.equal(docsAgain.status, 409);
   assert.equal(await error(docsAgain), "hostname_exists", "a custom host serves one route");
   assert.equal(

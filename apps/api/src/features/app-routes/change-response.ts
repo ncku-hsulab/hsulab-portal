@@ -16,13 +16,17 @@ export function answerChange(c: Context, result: ChangeResult, suffixes: RouteSu
     case "revision_not_found":
       return c.json({ error: "revision_not_found" }, 404);
     case "invalid":
-      // Setting a custom host is an administrator's right, not a mistake in the input.
+      // A lab-domain host is an administrator's right, not a mistake in the input.
       return c.json(
         { error: result.problem },
         result.problem === "custom_host_admin_only" ? 403 : 400,
       );
     case "hostname_exists":
       return c.json({ error: "hostname_exists" }, 409);
+    case "custom_host_dns": {
+      const { ok: _ok, ...check } = result.check;
+      return c.json({ error: "custom_host_dns" as const, ...check }, 422);
+    }
     case "conflict":
       return c.json(
         {

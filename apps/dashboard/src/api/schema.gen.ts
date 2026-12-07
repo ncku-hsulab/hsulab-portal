@@ -3712,7 +3712,112 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["GatewayConfigInvalid"];
+                        "application/json": components["schemas"]["GatewayConfigInvalid"] | components["schemas"]["CustomHostDnsProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/custom-host-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Checks a custom domain before saving it (重新檢查): the same rules a save applies (format, reserved hosts, lab domains for administrators only, not taken by another route), then whether public DNS resolves it to exactly `wanAddress`. Changes nothing.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：每分鐘 30 次（每人）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CustomHostCheckInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CustomHostCheck"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
                     };
                 };
             };
@@ -3737,7 +3842,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * @description Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.
+         * @description Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid, or (`custom_host_dns`) when a new custom domain does not resolve to `wanAddress` yet; nothing is saved then.
          *
          *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
@@ -3817,7 +3922,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["GatewayConfigInvalid"];
+                        "application/json": components["schemas"]["GatewayConfigInvalid"] | components["schemas"]["CustomHostDnsProblem"];
                     };
                 };
             };
@@ -4721,7 +4826,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["GatewayConfigInvalid"];
+                        "application/json": components["schemas"]["GatewayConfigInvalid"] | components["schemas"]["CustomHostDnsProblem"];
                     };
                 };
             };
@@ -19177,7 +19282,8 @@ export interface components {
             allowAnyUpstream: boolean;
             suffix: string | null;
             internalSuffix: string | null;
-            customHosts: string[];
+            labDomains: string[];
+            labDomainsAllowed: boolean;
             roles: {
                 key: string;
                 label: string;
@@ -19334,6 +19440,17 @@ export interface components {
             /** Format: uuid */
             routeId: string | null;
         };
+        CustomHostDnsProblem: {
+            /** @enum {string} */
+            error: "custom_host_dns";
+            host: string;
+            /** Format: ip */
+            expected: string;
+            found: string[];
+            /** @enum {string} */
+            reason: "missing" | "mismatch" | "unreachable";
+            proxied: boolean;
+        };
         AppRouteInput: {
             name: string;
             hostnameLabel: string;
@@ -19360,6 +19477,21 @@ export interface components {
             /** @enum {string} */
             lease?: "temporary" | "service";
             leaseDevice?: string;
+        };
+        CustomHostCheck: {
+            ok: boolean;
+            host: string;
+            /** Format: ip */
+            expected: string;
+            found: string[];
+            /** @enum {string|null} */
+            reason: "missing" | "mismatch" | "unreachable" | null;
+            proxied: boolean;
+        };
+        CustomHostCheckInput: {
+            host: string;
+            /** Format: uuid */
+            routeId?: string;
         };
         AppRouteConflict: {
             /** @enum {string} */

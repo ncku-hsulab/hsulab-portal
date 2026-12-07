@@ -33,7 +33,8 @@ const data: AppRoutesOverview = {
   allowAnyUpstream: true,
   suffix: "apps.hsulab.test",
   internalSuffix: null,
-  customHosts: [],
+  labDomains: ["hsulab.test"],
+  labDomainsAllowed: false,
   roles: [],
   networks: [],
   routes: [],
@@ -170,28 +171,58 @@ test("a refused probe carries Portal's hint into the warning", async () => {
   expect(result).toEqual({ status: "failed", reason: "連線被拒絕", hint });
 });
 
-test("only administrators get the custom-host choice; others see a custom host as it is", () => {
-  const host = (customHost: string | null, customHosts: string[]) =>
+test("every route offers a custom domain; lab domains stay read-only for members", () => {
+  const host = (
+    customHost: string | null,
+    labDomainsAllowed: boolean,
+    extra: Partial<Parameters<typeof HostFields>[0]> = {},
+  ) =>
     renderToStaticMarkup(
       <HostFields
-        draft={{ ...draft, customHost }}
+        draft={{ ...draft, ingress: "WAN", customHost }}
         set={() => {}}
         suffixes={{ wan: "apps.hsulab.test", internal: "apps.hsulab.test" }}
-        customHosts={customHosts}
+        labDomains={["hsulab.test"]}
+        labDomainsAllowed={labDomainsAllowed}
+        wanAddress="140.116.1.2"
         roles={[]}
         networks={[]}
         allowAnyUpstream
+        {...extra}
       />,
     );
-  const admin = host(null, ["docs.hsulab.test"]);
-  expect(admin).toContain('value="docs.hsulab.test"');
-  expect(admin).toContain("example.apps.hsulab.test");
-  expect(admin).toContain('id="route-host"');
-  // On the custom host the label is not the address, so it is not offered.
-  expect(host("docs.hsulab.test", ["docs.hsulab.test"])).not.toContain('id="route-host"');
-  const member = host("docs.hsulab.test", []);
-  expect(member).toContain("docs.hsulab.test");
-  expect(member).toContain("只有管理員可以變更");
-  expect(member).not.toContain('id="route-host"');
-  expect(host(null, [])).not.toContain("docs.hsulab.test");
+  // Anyone: the default address, and 自訂網域 to choose.
+  const member = host(null, false);
+  expect(member).toContain("example.apps.hsulab.test");
+  expect(member).toContain("自訂網域");
+  expect(member).toContain('id="route-host"');
+  expect(member).not.toContain('id="route-custom-host"');
+  // On a custom domain: the field, the A record to copy, and the DNS check.
+  const custom = host("wiki.example.org", false);
+  expect(custom).toContain('id="route-custom-host"');
+  expect(custom).toContain('value="wiki.example.org"');
+  expect(custom).toContain("140.116.1.2");
+  expect(custom).toContain("檢查 DNS");
+  expect(custom).not.toContain('id="route-host"');
+  // A refused check says where the name points now and what to change.
+  const refused = host("wiki.example.org", false, {
+    hostCheck: {
+      ok: false,
+      host: "wiki.example.org",
+      expected: "140.116.1.2",
+      found: ["104.21.3.4"],
+      reason: "mismatch",
+      proxied: true,
+    },
+  });
+  expect(refused).toContain(
+    "wiki.example.org 目前指向 104.21.3.4，請改成 140.116.1.2 並關閉 Cloudflare 代理。",
+  );
+  expect(refused).toContain("重新檢查");
+  // A lab domain: administrators edit it, members only read it.
+  expect(host("docs.hsulab.test", true)).toContain('id="route-custom-host"');
+  const locked = host("docs.hsulab.test", false);
+  expect(locked).toContain("docs.hsulab.test");
+  expect(locked).toContain("只有管理員可以變更");
+  expect(locked).not.toContain('id="route-custom-host"');
 });

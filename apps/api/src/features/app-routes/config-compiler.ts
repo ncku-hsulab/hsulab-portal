@@ -152,20 +152,15 @@ export async function desiredConfig(
     stored.flatMap((route) => (route.machineId ? [route.machineId] : [])),
   );
   const routes = stored.filter((route) => servable(route, confirmed));
-  const allowed = new Set(suffixes.custom ?? []);
   const inUse = [
-    ...new Set(
-      routes.flatMap((route) =>
-        route.customHost && allowed.has(route.customHost) ? [route.customHost] : [],
-      ),
-    ),
+    ...new Set(routes.flatMap((route) => (route.customHost ? [route.customHost] : []))),
   ].sort();
   return {
     suffix: suffixes.wan,
     // Sent only when it differs, so agents without the field keep accepting the config.
     ...(suffixes.internal !== suffixes.wan ? { internalSuffix: suffixes.internal } : {}),
-    // The allowed custom hosts routes use, only when there are any (agents before the field
-    // reject it). A route whose host left the operator's list is refused as host_invalid.
+    // The custom domains routes use, only when there are any (agents before the field reject
+    // it). The agent serves a host outside the suffixes only when it is on this list.
     ...(inUse.length ? { customHosts: inUse } : {}),
     allowAnyUpstream,
     networks: networks.map((network) => network.cidr),

@@ -72,8 +72,65 @@ type Revision = {
 
 const SUFFIX = "apps.example.test";
 const INTERNAL_SUFFIX = "lab.example.test";
-/** APP_ROUTE_CUSTOM_HOSTS: administrators may put a route on one of these. */
-const CUSTOM_HOSTS = ["docs.example.test"];
+/** APP_ROUTE_LAB_DOMAINS: custom domains under these are administrators' to set. */
+const LAB_DOMAINS = ["example.test"];
+const WAN_ADDRESS = "203.0.113.10";
+/**
+ * Public DNS for custom domains: names starting with `cf-` look proxied by Cloudflare, `new-`
+ * have no record yet, everything else points at the public address.
+ */
+function mockDns(host: string) {
+  const found = host.startsWith("cf-")
+    ? ["104.21.3.4", "172.67.1.2"]
+    : host.startsWith("new-")
+      ? []
+      : [WAN_ADDRESS];
+  const points = found.length === 1 && found[0] === WAN_ADDRESS;
+  return {
+    ok: points,
+    host,
+    expected: WAN_ADDRESS,
+    found,
+    reason: points ? null : found.length ? ("mismatch" as const) : ("missing" as const),
+    proxied: host.startsWith("cf-"),
+  };
+}
+const labHost = (host: string | null | undefined) =>
+  host != null && LAB_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+/** Why a custom domain is refused before its DNS is asked, as the API answers. */
+function customHostRule(
+  host: string | null | undefined,
+  previous: string | null | undefined,
+  admin: boolean,
+  routeId: string | null,
+): MockReply | null {
+  if ((labHost(host) || labHost(previous)) && !admin)
+    return ok({ error: "custom_host_admin_only" }, 403);
+  if (!host) return null;
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host))
+    return ok({ error: "custom_host_invalid" }, 400);
+  if (
+    host === "example.test" ||
+    host.endsWith(`.${SUFFIX}`) ||
+    host.endsWith(`.${INTERNAL_SUFFIX}`)
+  )
+    return ok({ error: "custom_host_reserved" }, 400);
+  if (routes.some((other) => other.id !== routeId && other.customHost === host))
+    return ok({ error: "hostname_exists" }, 409);
+  return null;
+}
+/** Why a save with this custom domain is refused (null: it may go live). */
+function customHostRefusal(
+  host: string | null | undefined,
+  previous: string | null | undefined,
+  admin: boolean,
+  routeId: string | null,
+): MockReply | null {
+  const refused = customHostRule(host, previous, admin, routeId);
+  if (refused || !host) return refused;
+  const { ok: points, ...check } = mockDns(host);
+  return points ? null : ok({ error: "custom_host_dns", ...check }, 422);
+}
 const hostOf = (route: Pick<Route, "hostnameLabel" | "ingress" | "customHost">) =>
   route.customHost ??
   `${route.hostnameLabel}.${route.ingress === "WAN" ? SUFFIX : INTERNAL_SUFFIX}`;
@@ -363,12 +420,13 @@ export async function adminRoutesMock(
   if (parts.length === 0 && method === "GET")
     return ok({
       configured: true,
-      wanAddress: "203.0.113.10",
+      wanAddress: WAN_ADDRESS,
       wanConfigured: true,
       allowAnyUpstream: false,
       suffix: SUFFIX,
       internalSuffix: INTERNAL_SUFFIX,
-      customHosts: context.me.roles.includes("admin") ? CUSTOM_HOSTS : [],
+      labDomains: LAB_DOMAINS,
+      labDomainsAllowed: context.me.roles.includes("admin"),
       roles: [
         { key: "member", label: "成員" },
         { key: "admin", label: "管理員" },
@@ -388,8 +446,26 @@ export async function adminRoutesMock(
       })),
       sync: sync(),
     });
+  if (parts[0] === "custom-host-check" && method === "POST") {
+    const { host, routeId } = (await request.json()) as { host: string; routeId?: string };
+    return (
+      customHostRule(
+        host,
+        routes.find((item) => item.id === routeId)?.customHost,
+        context.me.roles.includes("admin"),
+        routeId ?? null,
+      ) ?? ok(mockDns(host))
+    );
+  }
   if (parts.length === 0 && method === "POST") {
     const { access, ...input } = (await request.json()) as Partial<Route> & { access?: string };
+    const refused = customHostRefusal(
+      input.customHost,
+      null,
+      context.me.roles.includes("admin"),
+      null,
+    );
+    if (refused) return refused;
     const route: Route = {
       ...(input as Route),
       accessPolicy:
@@ -453,8 +529,19 @@ export async function adminRoutesMock(
   const route = routes.find((item) => item.id === parts[0]);
   if (!route) return ok({ code: "not_found" }, 404);
   if (parts.length === 1 && method === "PATCH") {
-    const { expectedRevision: _, ...changes } = await request.json();
-    save(route, changes as Partial<Route>, context);
+    const { expectedRevision: _, ...changes } = (await request.json()) as Partial<Route> & {
+      expectedRevision?: number;
+    };
+    if (changes.customHost !== undefined && changes.customHost !== (route.customHost ?? null)) {
+      const refused = customHostRefusal(
+        changes.customHost,
+        route.customHost,
+        context.me.roles.includes("admin"),
+        route.id,
+      );
+      if (refused) return refused;
+    }
+    save(route, changes, context);
     return ok(saved(route));
   }
   if (parts[1] === "history") return ok({ revisions: historyOf(route, context), nextCursor: null });

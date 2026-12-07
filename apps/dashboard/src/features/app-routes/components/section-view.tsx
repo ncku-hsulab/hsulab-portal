@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import {
+  customHostDnsOf,
   probeUpstream,
   routeSuffixes,
   hostOf,
@@ -9,6 +10,7 @@ import {
   type AppRoute,
   type AppRouteInput,
   type AppRoutesOverview,
+  type CustomHostCheck,
 } from "../client";
 import { recordEdit } from "../lib/route-saves";
 import type { RouteSection } from "../lib/sub-path";
@@ -71,6 +73,8 @@ export function SectionSheet({
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
+  // A custom domain's DNS: shown beside the field (with 重新檢查), never as the sheet's error.
+  const [hostCheck, setHostCheck] = useState<CustomHostCheck | null>(null);
   const set = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setError("");
@@ -80,7 +84,7 @@ export function SectionSheet({
   const changed = meta.keys.filter(
     (key) => JSON.stringify(input[key]) !== JSON.stringify(original[key]),
   );
-  // The custom host goes only when it changes (only administrators may change it).
+  // The custom domain goes only when it changes (a lab domain is an administrator's to change).
   const patch = Object.fromEntries(
     meta.keys
       .filter((key) => key !== "customHost" || changed.includes(key))
@@ -101,7 +105,9 @@ export function SectionSheet({
       reload();
       onOpenChange(false);
     } catch (failure) {
-      setError(routeErrorMessage(failure, "暫時無法儲存。"));
+      const dns = customHostDnsOf(failure);
+      if (dns) setHostCheck(dns);
+      else setError(routeErrorMessage(failure, "暫時無法儲存。"));
     } finally {
       setBusy(false);
     }
@@ -146,11 +152,11 @@ export function SectionSheet({
           draft={draft}
           set={set}
           suffixes={routeSuffixes(data)}
-          customHosts={data.customHosts.filter(
-            // Each custom host serves one route; one another route uses is not offered.
-            (host) =>
-              !data.routes.some((other) => other.id !== route.id && other.customHost === host),
-          )}
+          labDomains={data.labDomains}
+          labDomainsAllowed={data.labDomainsAllowed}
+          routeId={route.id}
+          hostCheck={hostCheck}
+          onHostCheck={setHostCheck}
           roles={data.roles}
           networks={data.networks}
           allowAnyUpstream={data.allowAnyUpstream}

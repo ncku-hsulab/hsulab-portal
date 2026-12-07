@@ -98,6 +98,8 @@ export const LIMITS = {
   tokenRotate: limit("token-rotate", 30, HOUR, "user", "policy"),
   /** Passkey challenges for approving a sign-in. */
   signInApprovalOptions: limit("signin-approval-options", 10, MINUTE, "user"),
+  /** 重新檢查 a custom domain: each one asks public DNS resolvers. */
+  customHostCheck: limit("custom-host-check", 30, MINUTE, "user", "policy"),
   /** Key sign-in challenges per automation test account (counted from the stored challenges). */
   automationChallenge: limit("automation-challenge", 10, MINUTE, "user"),
 
@@ -354,6 +356,9 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/admin/app-routes": scoped("路由與閘道", "apps:read"),
   "POST /api/v1/admin/app-routes": scoped("路由與閘道", "apps:write"),
   "PATCH /api/v1/admin/app-routes/{id}": scoped("路由與閘道", "apps:write"),
+  "POST /api/v1/admin/app-routes/custom-host-check": scoped("路由與閘道", "apps:read", {
+    limits: ["customHostCheck"],
+  }),
   "POST /api/v1/admin/app-routes/{id}/delete": scoped("路由與閘道", "apps:write"),
   "POST /api/v1/admin/app-routes/{id}/heartbeat": scoped("路由與閘道", "apps:write"),
   "POST /api/v1/admin/app-routes/networks": p("路由與閘道", S),

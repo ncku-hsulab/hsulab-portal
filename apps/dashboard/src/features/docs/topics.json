@@ -3,7 +3,7 @@
     "access-protection": ["externals", "identity", "ingress", "rules", "sync"],
     "account-signin": ["device-approval", "devices", "settings"],
     "admin-services": ["acl", "scope"],
-    "app-kinds": ["connections", "direct-reach", "directory"],
+    "app-kinds": ["connections", "custom-domain", "direct-reach", "directory"],
     "apps-gateway": ["infra", "public", "routes", "vip"],
     "booking": ["availability", "events", "ics", "notifications", "rules", "states"],
     "cli": ["agents", "commands", "expose", "install", "sign-in"],

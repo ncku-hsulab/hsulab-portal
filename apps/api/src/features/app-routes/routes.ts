@@ -23,6 +23,9 @@ import {
   appRouteLeaseSchema,
   appRoutesOverviewSchema,
   configInvalidSchema,
+  customHostCheckInputSchema,
+  customHostCheckSchema,
+  customHostDnsSchema,
   deleteAppRouteSchema,
   networkInputSchema,
   publishedSchema,
@@ -67,7 +70,14 @@ import { gatewayAgentUnhealthy } from "../notifications/catalog.ts";
 import { agentCurrent } from "./agent-release.ts";
 import { AGENT_ONLINE_MS, registerProbeRoutes } from "./probe.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
-import { normalizeInput, routeInclude, routeView } from "./store.ts";
+import { customHostInputProblem, normalizeInput, routeInclude, routeView } from "./store.ts";
+import {
+  checkHostDns,
+  labHost,
+  publicDnsLookup,
+  reservedHosts,
+  type HostLookup,
+} from "./custom-hosts.ts";
 
 // A replaced agent pod stops reporting; its row goes once a healthy agent has reported for an hour.
 const AGENT_REPORT_RETENTION_MS = 60 * 60 * 1000;
@@ -84,12 +94,13 @@ export function registerAppRouteRoutes(
   context: RouteContext,
   machineServices?: MachineServicePolicy,
   guests: GuestService | null = null,
+  lookup: HostLookup = publicDnsLookup,
 ): void {
   const { app, db, config, authenticateRequest } = context;
   const suffixes = routeSuffixes(config);
   const publishable = compilable(config);
   const wanConfigured = Boolean(config.GATEWAY_WAN_ENABLED && config.GATEWAY_WAN_ADDRESS);
-  const changes = createRouteChanges(db, config, machineServices);
+  const changes = createRouteChanges(db, config, machineServices, lookup);
 
   async function admin(c: Context) {
     const auth = await authenticateRequest(c);
@@ -190,7 +201,8 @@ export function registerAppRouteRoutes(
           allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
           suffix: suffixes?.wan ?? null,
           internalSuffix: suffixes?.internal ?? null,
-          customHosts: hasAdminRole(auth) ? [...(suffixes?.custom ?? [])] : [],
+          labDomains: config.APP_ROUTE_LAB_DOMAINS,
+          labDomainsAllowed: hasAdminRole(auth),
           roles,
           networks: networks.map((network) => ({
             id: network.id,
@@ -239,7 +251,7 @@ export function registerAppRouteRoutes(
         403: json(errorSchema),
         404: json(errorSchema),
         409: json(errorSchema),
-        422: json(configInvalidSchema),
+        422: json(z.union([configInvalidSchema, customHostDnsSchema])),
       },
     }),
     async (c) => {
@@ -262,10 +274,61 @@ export function registerAppRouteRoutes(
 
   app.openapi(
     createRoute({
+      method: "post",
+      path: "/api/v1/admin/app-routes/custom-host-check",
+      description:
+        "Checks a custom domain before saving it (重新檢查): the same rules a save applies (format, reserved hosts, lab domains for administrators only, not taken by another route), then whether public DNS resolves it to exactly `wanAddress`. Changes nothing.",
+      request: { body: json(customHostCheckInputSchema) },
+      responses: {
+        200: json(customHostCheckSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+        409: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const result = await manager(c);
+      if ("response" in result) return result.response;
+      if (!suffixes) return c.json({ error: "gateway_not_configured" }, 400);
+      const expected = config.GATEWAY_WAN_ADDRESS;
+      if (!expected) return c.json({ error: "custom_host_unavailable" }, 400);
+      const { host, routeId } = c.req.valid("json");
+      const current = routeId ? await manageableRoute(db, result.auth, routeId) : null;
+      if (routeId && !current) return c.json({ error: "not_found" }, 404);
+      if (
+        (labHost(host, config.APP_ROUTE_LAB_DOMAINS) ||
+          labHost(current?.customHost, config.APP_ROUTE_LAB_DOMAINS)) &&
+        !hasAdminRole(result.auth)
+      )
+        return c.json({ error: "custom_host_admin_only" }, 403);
+      // The host's own rules; a route without WAN learns that when it saves.
+      const problem = customHostInputProblem(host, "WAN", {
+        suffixes,
+        portalHost: new URL(config.PUBLIC_ORIGIN).hostname,
+        reservedHosts: reservedHosts(config),
+      });
+      if (problem) return c.json({ error: problem }, 400);
+      const taken = await db.appRoute.findFirst({
+        where: { customHost: host, ...(routeId ? { id: { not: routeId } } : {}) },
+        select: { id: true },
+      });
+      if (taken) return c.json({ error: "hostname_exists" }, 409);
+      const check = await checkHostDns(host, expected, lookup);
+      return c.json(
+        check.ok ? { ...check, reason: null, proxied: false } : { ...check, ok: false },
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "patch",
       path: "/api/v1/admin/app-routes/{id}",
       description:
-        "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.",
+        "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid, or (`custom_host_dns`) when a new custom domain does not resolve to `wanAddress` yet; nothing is saved then.",
       request: { params: idParam, body: json(updateAppRouteSchema) },
       responses: {
         200: json(appRouteChangedSchema),
@@ -274,7 +337,7 @@ export function registerAppRouteRoutes(
         403: json(errorSchema),
         404: json(errorSchema),
         409: json(z.union([routeConflictSchema, errorSchema])),
-        422: json(configInvalidSchema),
+        422: json(z.union([configInvalidSchema, customHostDnsSchema])),
       },
     }),
     async (c) => {

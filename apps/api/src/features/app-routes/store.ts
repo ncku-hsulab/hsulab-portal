@@ -1,5 +1,6 @@
 import type { z } from "@hono/zod-openapi";
 import { inputAddress, routeHost, type RouteSuffixes } from "./suffixes.ts";
+import { customHostProblem, type CustomHostProblem } from "./custom-hosts.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import type { accessPolicySchema, appRouteInputSchema, legacyAccessSchema } from "./contracts.ts";
@@ -190,8 +191,9 @@ export function routeView(
 export type InputProblem =
   | "invalid_hostname"
   | "reserved_hostname"
-  | "custom_host_not_allowed"
+  | CustomHostProblem
   | "custom_host_admin_only"
+  | "custom_host_unavailable"
   | "invalid_target"
   | "service_not_public"
   | "machine_owner_required"
@@ -208,6 +210,23 @@ export type InputProblem =
   | "invalid_token_header";
 
 /**
+ * Why a route cannot have this custom domain, or null: the host's own rules, and the WAN
+ * ingress (its DNS points at the public address, where only the WAN entrance listens).
+ */
+export function customHostInputProblem(
+  host: string,
+  ingress: RouteInput["ingress"],
+  options: { suffixes: RouteSuffixes; portalHost: string; reservedHosts?: readonly string[] },
+): CustomHostProblem | null {
+  const problem = customHostProblem(host, {
+    suffixes: [options.suffixes.wan, options.suffixes.internal],
+    reserved: [...(options.reservedHosts ?? []), options.portalHost],
+  });
+  if (problem) return problem;
+  return ingress === "WAN" ? null : "custom_host_needs_wan";
+}
+
+/**
  * Checks a complete route against the approved networks, blocked ranges and known roles.
  * Returns the normalized client allowlist, or the first problem. A Service name that does not
  * resolve is saved (it is left out of the gateway until it does); any other target problem
@@ -219,19 +238,24 @@ export async function checkRouteInput(
   options: {
     suffixes: RouteSuffixes;
     portalHost: string;
+    /** Hosts the platform serves itself (reservedHosts). */
+    reservedHosts?: readonly string[];
     blocked: string | undefined;
     allowAnyUpstream?: boolean;
     resolver?: ServiceResolver;
   },
 ): Promise<{ sourceAllowlist: string[] } | { problem: InputProblem }> {
+  // Any domain outside the suffixes and the platform's own hosts; who may set it, whether it is
+  // free and whether its DNS points here are the change service's checks.
+  if (input.customHost != null) {
+    const problem = customHostInputProblem(input.customHost, input.ingress, options);
+    if (problem) return { problem };
+  }
   const host = routeHost(options.suffixes, inputAddress(input));
   if (!HOSTNAME_LABEL.test(input.hostnameLabel) || host.length > 253)
     return { problem: "invalid_hostname" };
   if (RESERVED_LABELS.has(input.hostnameLabel) || host === options.portalHost)
     return { problem: "reserved_hostname" };
-  // Only a host on the operator's list; whether this person may set it is the caller's check.
-  if (input.customHost != null && !(options.suffixes.custom ?? []).includes(input.customHost))
-    return { problem: "custom_host_not_allowed" };
   // Exactly one target: an IP upstream or a machine service.
   if ((input.upstream === null) === ((input.machine ?? null) === null))
     return { problem: "invalid_target" };

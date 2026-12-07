@@ -41,6 +41,14 @@ import {
   type RouteRecord,
 } from "./store.ts";
 import { inputAddress, routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
+import {
+  checkHostDns,
+  labHost,
+  publicDnsLookup,
+  reservedHosts,
+  type HostDnsCheck,
+  type HostLookup,
+} from "./custom-hosts.ts";
 
 /**
  * RouteChangeService: every change to a route (create, patch, revert, delete, lease expiry) is
@@ -54,7 +62,7 @@ import { inputAddress, routeHost, routeSuffixes, type RouteSuffixes } from "./su
 export const KEPT_REVISIONS = 50;
 
 export type Source = "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MACHINE" | "API";
-/** `admin`: a Portal administrator, the only one who may set or change a custom host. */
+/** `admin`: a Portal administrator, the only one who may set or change a lab-domain host. */
 export type Actor = { id: string | null; source: Source; admin?: boolean };
 export type Receipt = {
   revision: number;
@@ -69,6 +77,8 @@ export type ChangeFailure =
   | { kind: "not_found" }
   | { kind: "invalid"; problem: InputProblem }
   | { kind: "hostname_exists" }
+  /** The custom domain's DNS does not point at the public address (yet). */
+  | { kind: "custom_host_dns"; check: Extract<HostDnsCheck, { ok: false }> }
   | {
       kind: "conflict";
       conflictingFields: string[];
@@ -110,12 +120,15 @@ export function createRouteChanges(
   db: Db,
   config: Config,
   machines: MachineServicePolicy = storedServicePolicy(db),
+  lookup: HostLookup = publicDnsLookup,
 ) {
   const suffixes = routeSuffixes(config);
   const portalHost = new URL(config.PUBLIC_ORIGIN).hostname;
+  const reserved = reservedHosts(config);
   const checkOptions = (s: RouteSuffixes) => ({
     suffixes: s,
     portalHost,
+    reservedHosts: reserved,
     blocked: config.GATEWAY_BLOCKED_CIDRS,
     allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
   });
@@ -209,6 +222,30 @@ export function createRouteChanges(
     return { machineDirectCandidate: sibling?.machineDirectCandidate ?? null, machineClaimedBy };
   }
 
+  /** A name under the lab's domains is an administrator's to give or take (either side). */
+  function requireAdminFor(host: string | null, previous: string | null, actor: Actor) {
+    const domains = config.APP_ROUTE_LAB_DOMAINS;
+    if ((labHost(host, domains) || labHost(previous, domains)) && !actor.admin)
+      throw new Refused({ kind: "invalid", problem: "custom_host_admin_only" });
+  }
+
+  /**
+   * A route's new custom domain goes live only when it is free and its DNS already points at
+   * the public address (checked against public resolvers, a few seconds at most).
+   */
+  async function admitCustomHost(tx: Tx, host: string | null, routeId: string | null) {
+    if (host === null) return;
+    const expected = config.GATEWAY_WAN_ADDRESS;
+    if (!expected) throw new Refused({ kind: "invalid", problem: "custom_host_unavailable" });
+    const taken = await tx.appRoute.findFirst({
+      where: { customHost: host, ...(routeId ? { id: { not: routeId } } : {}) },
+      select: { id: true },
+    });
+    if (taken) throw new Refused({ kind: "hostname_exists" });
+    const check = await checkHostDns(host, expected, lookup);
+    if (!check.ok) throw new Refused({ kind: "custom_host_dns", check });
+  }
+
   /** Checks the touched routes against the gateway rules and records the change to compile. */
   async function compileLater(tx: Tx, touched: string[]): Promise<number> {
     await checkChange(tx, config, touched);
@@ -289,10 +326,11 @@ export function createRouteChanges(
   ): Promise<{ record: RouteRecord; revision: number }> {
     if (!suffixes) throw new Refused({ kind: "invalid", problem: "invalid_hostname" });
     const input = snapshotInput(next);
-    if (changed.includes("customHost") && !actor.admin)
-      throw new Refused({ kind: "invalid", problem: "custom_host_admin_only" });
+    const hostChanged = changed.includes("customHost");
+    if (hostChanged) requireAdminFor(input.customHost ?? null, route.customHost, actor);
     const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
     if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
+    if (hostChanged) await admitCustomHost(tx, input.customHost ?? null, route.id);
     const revision = route.revision + 1;
     const attached = await candidateFor(tx, input.machine ?? null, route, actor);
     await tx.appRoute.update({
@@ -358,10 +396,10 @@ export function createRouteChanges(
     ): Promise<ChangeResult> {
       return run(actor, async (tx) => {
         if (!suffixes) throw new Refused({ kind: "invalid", problem: "invalid_hostname" });
-        if (input.customHost != null && !actor.admin)
-          throw new Refused({ kind: "invalid", problem: "custom_host_admin_only" });
+        requireAdminFor(input.customHost ?? null, null, actor);
         const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
         if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
+        await admitCustomHost(tx, input.customHost ?? null, null);
         const application = await tx.application.create({
           data: {
             ...applicationData(input, suffixes),

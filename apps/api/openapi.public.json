@@ -622,11 +622,14 @@
               "null"
             ]
           },
-          "customHosts": {
+          "labDomains": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "labDomainsAllowed": {
+            "type": "boolean"
           },
           "roles": {
             "type": "array",
@@ -675,7 +678,8 @@
           "allowAnyUpstream",
           "suffix",
           "internalSuffix",
-          "customHosts",
+          "labDomains",
+          "labDomainsAllowed",
           "roles",
           "networks",
           "routes",
@@ -1354,6 +1358,49 @@
           "routeId"
         ]
       },
+      "CustomHostDnsProblem": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "custom_host_dns"
+            ]
+          },
+          "host": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string",
+            "format": "ip"
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "mismatch",
+              "unreachable"
+            ]
+          },
+          "proxied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "error",
+          "host",
+          "expected",
+          "found",
+          "reason",
+          "proxied"
+        ]
+      },
       "AppRouteInput": {
         "type": "object",
         "properties": {
@@ -1483,6 +1530,67 @@
           "directoryRoles"
         ],
         "additionalProperties": false
+      },
+      "CustomHostCheck": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string",
+            "format": "ip"
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "missing",
+              "mismatch",
+              "unreachable",
+              null
+            ]
+          },
+          "proxied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "host",
+          "expected",
+          "found",
+          "reason",
+          "proxied"
+        ]
+      },
+      "CustomHostCheckInput": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          },
+          "routeId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "host"
+        ]
       },
       "AppRouteConflict": {
         "type": "object",
@@ -11627,7 +11735,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayConfigInvalid"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomHostDnsProblem"
+                    }
+                  ]
                 }
               }
             }
@@ -11657,9 +11772,149 @@
         "x-hsulab-scope": "apps:write"
       }
     },
+    "/api/v1/admin/app-routes/custom-host-check": {
+      "post": {
+        "description": "Checks a custom domain before saving it (重新檢查): the same rules a save applies (format, reserved hosts, lab domains for administrators only, not taken by another route), then whether public DNS resolves it to exactly `wanAddress`. Changes nothing.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：每分鐘 30 次（每人）",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomHostCheckInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomHostCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "custom-host-check",
+            "limit": 30,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
+      }
+    },
     "/api/v1/admin/app-routes/{id}": {
       "patch": {
-        "description": "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
+        "description": "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid, or (`custom_host_dns`) when a new custom domain does not resolve to `wanAddress` yet; nothing is saved then.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -11754,7 +12009,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayConfigInvalid"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomHostDnsProblem"
+                    }
+                  ]
                 }
               }
             }
@@ -12659,7 +12921,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayConfigInvalid"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomHostDnsProblem"
+                    }
+                  ]
                 }
               }
             }

@@ -64,7 +64,16 @@ export const projectionHash = (projection: RoutingProjection) =>
 export type RenderOptions = {
   /** The gateway agent's access check/callback endpoint, local or a private Service. */
   authUrl: string;
+  /** The DNS-01 resolver: the suffix wildcards and names under `dnsCertDomains`. */
   certResolver: string;
+  /**
+   * The HTTP-01 resolver for every other custom domain (agent setting
+   * `GATEWAY_HTTP_CERT_RESOLVER`, e.g. `letsencrypt-http`). Without it every certificate comes
+   * from `certResolver`.
+   */
+  httpCertResolver?: string | undefined;
+  /** Domains `certResolver` can prove by DNS (our Cloudflare zones, e.g. `hsulab.net`). */
+  dnsCertDomains?: readonly string[] | undefined;
   /**
    * The HsuLab Connect relay's HTTP listener (agent setting `GATEWAY_RELAY_URL`). Never taken
    * from signed configuration, so the cluster-range block stays intact for address upstreams.
@@ -112,13 +121,21 @@ const hostRule = (host: string) => `Host(\`${host}\`)`;
  * replaces the cookie, token and identity headers, so the app never sees gateway credentials.
  */
 export function renderTraefik(projection: RoutingProjection, options: RenderOptions) {
-  // `<label>.<suffix>` shares the suffix's wildcard; a custom host (outside every suffix) gets
-  // its own certificate from the same resolver (DNS-01, so it needs no open port 80).
+  // `<label>.<suffix>` shares the suffix's wildcard (DNS-01). A custom domain gets a certificate
+  // of its own: by DNS-01 when it is in one of our zones, else by HTTP-01 (its DNS already
+  // points at the public address, whose port 80 answers the challenge).
   const tlsFor = (route: RoutingRoute) => {
     const suffix = configSuffix(projection, route.ingress);
+    if (route.host.endsWith(`.${suffix}`))
+      return { certResolver: options.certResolver, domains: [{ main: `*.${suffix}` }] };
+    const byDns =
+      !options.httpCertResolver ||
+      (options.dnsCertDomains ?? []).some(
+        (domain) => route.host === domain || route.host.endsWith(`.${domain}`),
+      );
     return {
-      certResolver: options.certResolver,
-      domains: [{ main: route.host.endsWith(`.${suffix}`) ? `*.${suffix}` : route.host }],
+      certResolver: byDns ? options.certResolver : options.httpCertResolver!,
+      domains: [{ main: route.host }],
     };
   };
   const routers: Record<string, unknown> = {};
