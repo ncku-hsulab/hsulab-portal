@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { Activity, AtSign, LayoutList, Mail, Settings2 } from "lucide-react";
 import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { Inbox, MailX, Plus, ShieldAlert, UserRound, UsersRound } from "lucide-react";
@@ -367,6 +368,8 @@ function AccessForm({
 function SettingsTab({ box, reload }: { box: AdminMailbox; reload: () => void }) {
   const [label, setLabel] = useState(box.label);
   const [busy, setBusy] = useState(false);
+  // submit() refuses a second save at once; 儲存 greys out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState("");
   async function toggle(enabled: boolean) {
@@ -434,7 +437,8 @@ function SettingsTab({ box, reload }: { box: AdminMailbox; reload: () => void })
               {dirty && (
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={slow}
+                  aria-busy={busy || undefined}
                   className="-mr-2 shrink-0 rounded-full px-2.5 py-2 text-[15px] font-semibold text-link hover:bg-muted disabled:opacity-50"
                 >
                   儲存

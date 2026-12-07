@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { Globe, Network, Plus, ShieldCheck, Timer, UserRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -69,6 +70,8 @@ export function SignInProtectionView() {
 function Protection({ data, reload }: { data: SignInProtection; reload: () => void }) {
   const [open, setOpen] = useState<SignInBlock | null>(null);
   const [clearing, setClearing] = useState(false);
+  // 解除 shows its own wait; 加入信任網段 takes no press meanwhile, greyed only past 300 ms.
+  const slowClearing = useDelayedPending(clearing);
   const [adding, setAdding] = useState<{ cidr: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -79,6 +82,7 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
   const recent = data.blocks.filter((block) => !isActive(block, now)).slice(0, 20);
 
   async function clear(block: SignInBlock) {
+    if (clearing) return;
     setClearing(true);
     try {
       await clearSignInBlock(block.id);
@@ -230,18 +234,14 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
             {(isActive(open) || open.suggestedNetwork) && (
               <Section>
                 {isActive(open) && (
-                  <ActionRow
-                    label="解除"
-                    busy={clearing}
-                    disabled={clearing}
-                    onClick={() => void clear(open)}
-                  />
+                  <ActionRow label="解除" busy={clearing} onClick={() => void clear(open)} />
                 )}
                 {open.suggestedNetwork && (
                   <ActionRow
                     label="加入信任網段"
-                    disabled={clearing}
+                    disabled={slowClearing}
                     onClick={() => {
+                      if (clearing) return;
                       const cidr = open.suggestedNetwork!;
                       setOpen(null);
                       setError("");

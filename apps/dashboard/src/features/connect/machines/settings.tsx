@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import {
   Cpu,
   Download,
@@ -47,12 +48,15 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
   const refresh = useConnectRefresh();
   const [confirm, setConfirm] = useState<CommandKind | null>(null);
   const [busy, setBusy] = useState(false);
+  // A command being sent refuses another at once; the rows grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const pending = machine.pendingCommand;
   const update = hasUpdate(machine);
 
   async function run(kind: CommandKind) {
+    if (busy) return;
     setBusy(true);
     try {
       const result = await sendCommand(
@@ -115,8 +119,8 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
             <ActionRow
               icon={Download}
               label="更新 hsulabd"
-              disabled={busy || Boolean(pending)}
-              onClick={() => setConfirm("update")}
+              disabled={slow || Boolean(pending)}
+              onClick={() => !busy && setConfirm("update")}
             />
           )}
           {role.manage && (
@@ -140,8 +144,8 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
             <ActionRow
               icon={RotateCw}
               label="重新啟動 hsulabd"
-              disabled={busy || Boolean(pending)}
-              onClick={() => setConfirm("restart")}
+              disabled={slow || Boolean(pending)}
+              onClick={() => !busy && setConfirm("restart")}
             />
           )}
         </Section>

@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { ArrowUpRight, ChevronDown, Star } from "lucide-react";
 import { useId } from "react";
 import type { DirectoryApp } from "@/api/contract";
@@ -51,6 +52,8 @@ export function AppRow({
   onOpen: () => void;
 }) {
   const noteId = useId();
+  // favorite() refuses a second save at once; the star greys out only past 300 ms.
+  const slow = useDelayedPending(saving);
   const hasLinks = app.links.length > 0;
   const open = {
     target: "_blank",
@@ -91,7 +94,7 @@ export function AppRow({
           data-tour="app-favorite"
           aria-label={`${app.favorite ? "取消收藏" : "收藏"}${app.name}`}
           aria-pressed={app.favorite}
-          disabled={saving}
+          disabled={slow}
           onClick={onFavorite}
           className={trailingButton}
         >

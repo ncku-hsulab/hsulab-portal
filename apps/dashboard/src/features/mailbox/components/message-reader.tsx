@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import {
   Archive,
   ArchiveRestore,
@@ -151,6 +152,8 @@ export function MessageReader({
 }) {
   // Plain-text view is a per-message choice; opening another message shows its layout again.
   const [plainFor, setPlainFor] = useState<string | null>(null);
+  // The page's act() refuses a second action at once; the buttons grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const plain = plainFor === message.id;
   const setPlain = (on: boolean) => setPlainFor(on ? message.id : null);
   return (
@@ -168,7 +171,7 @@ export function MessageReader({
           page ? "flex items-center gap-1 border-b border-border px-2 py-1.5 sm:px-4" : paneBar,
         )}
       >
-        <fieldset disabled={busy} className="ml-auto flex items-center">
+        <fieldset disabled={slow} className="ml-auto flex items-center">
           {message.trashedAt === null ? (
             <>
               <ActionButton

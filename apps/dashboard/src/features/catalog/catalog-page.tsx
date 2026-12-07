@@ -183,6 +183,9 @@ export function CatalogPage({
 
   /** Runs one change, reports it and reloads; true when it worked. */
   async function run(action: () => Promise<unknown>, success: string, failure: string) {
+    // One change at a time: a second press while one runs does nothing (controls grey out
+    // only past 300 ms).
+    if (busy) return false;
     setBusy(true);
     try {
       await action();

@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -166,6 +167,8 @@ function Quiet({
   onChange: (value: QuietHours | null) => void;
 }) {
   const zone = value?.timeZone ?? browserZone();
+  // The times grey out only if saving the quiet hours lasts past 300 ms.
+  const slow = useDelayedPending(saving === "quiet");
   const set = (patch: Partial<QuietHours>) =>
     onChange({ start: 22 * 60, end: 7 * 60, ...value, timeZone: zone, ...patch });
   return (
@@ -187,7 +190,7 @@ function Quiet({
             <TimeSelect
               label="開始"
               value={value.start}
-              disabled={saving === "quiet"}
+              disabled={slow}
               exclude={value.end}
               onChange={(start) => set({ start })}
             />
@@ -196,7 +199,7 @@ function Quiet({
             <TimeSelect
               label="結束"
               value={value.end}
-              disabled={saving === "quiet"}
+              disabled={slow}
               exclude={value.start}
               onChange={(end) => set({ end })}
             />

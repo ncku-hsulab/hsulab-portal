@@ -8,7 +8,7 @@ import { Input } from "@ncku-hsulab/ui/input";
 import { Label } from "@ncku-hsulab/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { OtpInput } from "./otp-input";
-import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
 /**
  * After email or GitHub / Discord: the authenticator's 6-digit code, or a recovery code when
@@ -26,10 +26,13 @@ export function SecondStep({
   const [code, setCode] = useState("");
   const [recovery, setRecovery] = useState("");
   const [busy, setBusy] = useState(false);
+  // submit() refuses a second try at once; the field and button grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [error, setError] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -87,7 +90,7 @@ export function SecondStep({
                   length={6}
                   value={code}
                   onChange={setCode}
-                  disabled={busy}
+                  disabled={slow}
                   invalid={Boolean(error)}
                 />
               </>
@@ -113,7 +116,8 @@ export function SecondStep({
           )}
           <Button
             type="submit"
-            disabled={busy || (mode === "totp" ? code.length < 6 : recovery.trim().length < 8)}
+            disabled={slow || (mode === "totp" ? code.length < 6 : recovery.trim().length < 8)}
+            aria-busy={busy || undefined}
             className="mt-5 h-12 w-full rounded-full text-[15px]"
           >
             <DelayedSpinner pending={busy} />

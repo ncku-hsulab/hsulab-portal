@@ -14,7 +14,7 @@ import {
   insetControl,
 } from "@ncku-hsulab/ui/list";
 import { SaveBar } from "@ncku-hsulab/ui/settings-page";
-import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { Button } from "@ncku-hsulab/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
@@ -57,6 +57,8 @@ export function PasswordView({
   const [confirming, setConfirming] = useState(false);
   const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A change in progress refuses another at once; the rows grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [error, setError] = useState("");
   const [applied, setApplied] = useState<Applied | null>(null);
   const active = account.status === "ACTIVE";
@@ -124,6 +126,7 @@ export function PasswordView({
   }
 
   async function run(make: () => string, attempts: number) {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -169,15 +172,15 @@ export function PasswordView({
           icon={Sparkles}
           label="產生並設定新密碼"
           busy={busy && !manual}
-          disabled={busy || !active}
-          onClick={() => setConfirming(true)}
+          disabled={slow || !active}
+          onClick={() => !busy && setConfirming(true)}
         />
         {!manual && (
           <ActionRow
             icon={PenLine}
             label="自己輸入密碼"
-            disabled={busy || !active}
-            onClick={() => setManual(true)}
+            disabled={slow || !active}
+            onClick={() => !busy && setManual(true)}
             chevron
           />
         )}
@@ -229,6 +232,9 @@ function AppliedView({
   const heading = useRef<HTMLHeadingElement>(null);
   const reduced = useReducedMotion() ?? false;
   useEffect(() => heading.current?.focus(), []);
+  // 完成 waits for the encrypted copy: no press until it is stored, greyed only past 300 ms.
+  const storing = applied.vault === "saving";
+  const slowStoring = useDelayedPending(storing);
   const reveal = (delay: number) =>
     reduced
       ? {}
@@ -291,8 +297,9 @@ function AppliedView({
         <Button
           type="button"
           className="mt-8 h-12 w-full rounded-full sm:w-auto sm:px-10"
-          disabled={applied.vault === "saving"}
-          onClick={onDone}
+          disabled={slowStoring}
+          aria-disabled={storing || undefined}
+          onClick={() => !storing && onDone()}
         >
           完成
         </Button>
@@ -316,6 +323,7 @@ function ManualPassword({
 }) {
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
+  const slow = useDelayedPending(busy);
   // The NAS's score for one exact password; stale once the password changes.
   const [scoredFor, setScoredFor] = useState<{ password: string; result: Strength | null } | null>(
     null,
@@ -383,7 +391,8 @@ function ManualPassword({
               spellCheck={false}
               autoCapitalize="off"
               maxLength={127}
-              disabled={busy || !active}
+              disabled={slow || !active}
+              readOnly={busy}
               aria-describedby={password ? "nas-password-state" : undefined}
               onChange={(event) => {
                 setPassword(event.target.value);

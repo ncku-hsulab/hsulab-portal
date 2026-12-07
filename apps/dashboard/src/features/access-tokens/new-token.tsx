@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { AppWindow } from "lucide-react";
 import { ValueText } from "@ncku-hsulab/ui/value-text";
 import { CodeBlock } from "@/features/integration-docs/code-block";
@@ -55,6 +56,8 @@ export function NewTokenView({
   const [limited, setLimited] = useState(false);
   const [limit, setLimit] = useState("600");
   const [busy, setBusy] = useState(false);
+  // 返回 waits for a create in progress: no press at once, greyed only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [error, setError] = useState("");
   const rate = Number(limit);
   const valid = Boolean(
@@ -110,7 +113,7 @@ export function NewTokenView({
         actions={
           <>
             {step === "review" && (
-              <NavButton strong={false} disabled={busy} onClick={() => setStep("form")}>
+              <NavButton strong={false} disabled={slow} onClick={() => !busy && setStep("form")}>
                 返回
               </NavButton>
             )}

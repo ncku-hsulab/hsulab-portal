@@ -1,5 +1,5 @@
 import { Globe, Laptop, PenLine, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { PageState } from "@ncku-hsulab/ui/loading";
+import { PageState, useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { RowSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -676,6 +676,8 @@ export function RemoveSignerSheet({
   const [revokeGrants, setRevokeGrants] = useState(false);
   const [removeApproved, setRemoveApproved] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The choices hold still while removing (no change at once; greyed only past 300 ms).
+  const slow = useDelayedPending(busy);
   const [error, setError] = useState("");
   const [grants] = useConnect(["key-grants", deviceKey.id], (signal) =>
     getKeyGrants(deviceKey.id, signal),
@@ -743,8 +745,8 @@ export function RemoveSignerSheet({
               label="一併移除它加入的裝置"
               detail="遺失或被盜時建議移除。"
               checked={removeApproved}
-              disabled={busy}
-              onChange={setRemoveApproved}
+              disabled={slow}
+              onChange={(next) => !busy && setRemoveApproved(next)}
             />
           </Section>
         )}
@@ -783,8 +785,8 @@ export function RemoveSignerSheet({
                     : "換新裝置時可以保留。"
                 }
                 checked={revokeGrants}
-                disabled={busy}
-                onChange={setRevokeGrants}
+                disabled={slow}
+                onChange={(next) => !busy && setRevokeGrants(next)}
               />
             )}
         </Section>

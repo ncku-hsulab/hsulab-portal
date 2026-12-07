@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import {
   Activity,
   AppWindow,
@@ -264,6 +265,8 @@ function TokenOverview({
 
 function RateLimit({ token, reload }: { token: AccessToken; reload: () => void }) {
   const [busy, setBusy] = useState(false);
+  // save() refuses a second press at once; 儲存 greys out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [limited, setLimited] = useState(token.rateLimit !== null);
   const [limit, setLimit] = useState(String(token.rateLimit ?? 600));
   const rate = limited ? Number(limit) : null;
@@ -290,7 +293,7 @@ function RateLimit({ token, reload }: { token: AccessToken; reload: () => void }
         info="超過上限的請求收到 429，不影響其他權杖與瀏覽器的使用。"
         action={
           changed ? (
-            <GroupAction disabled={!valid || busy} onClick={() => void save()}>
+            <GroupAction disabled={!valid || slow} onClick={() => void save()}>
               儲存
             </GroupAction>
           ) : undefined

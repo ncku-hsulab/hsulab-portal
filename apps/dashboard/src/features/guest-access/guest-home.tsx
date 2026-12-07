@@ -5,7 +5,7 @@ import { Button } from "@ncku-hsulab/ui/button";
 import { guestApi, type GuestMe } from "./client";
 import { GuestShell, StepHeading, TextAction } from "./guest-shell";
 import { dateIn, useLang, words } from "./i18n";
-import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
 /**
  * What an external person sees on Portal: who they are, the apps they may open, and 登出 (which
@@ -15,6 +15,7 @@ export function GuestHome({ me, onSignedOut }: { me: GuestMe; onSignedOut: () =>
   const { lang, toggle } = useLang();
   const t = words[lang];
   const [busy, setBusy] = useState(false);
+  const slow = useDelayedPending(busy);
   return (
     <GuestShell step="me" lang={lang} t={t} onLang={toggle}>
       <StepHeading
@@ -48,8 +49,10 @@ export function GuestHome({ me, onSignedOut }: { me: GuestMe; onSignedOut: () =>
       </Section>
       <Button
         variant="outline"
-        disabled={busy}
+        disabled={slow}
+        aria-disabled={busy || undefined}
         onClick={async () => {
+          if (busy) return;
           setBusy(true);
           await guestApi.signOut();
           setBusy(false);

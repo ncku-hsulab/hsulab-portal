@@ -1,5 +1,5 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
-import { PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
@@ -99,6 +99,8 @@ function ApprovalCeremony({
   const [picked, setPicked] = useState<number | null>(null);
   const [ready, setReady] = useState<{ challengeId: string; options: unknown } | null>(null);
   const [busy, setBusy] = useState(false);
+  // pick() refuses a second number at once; the numbers grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [hasPasskey, setHasPasskey] = useState(true);
@@ -141,6 +143,7 @@ function ApprovalCeremony({
   }
 
   async function pick(number: number) {
+    if (busy) return;
     setPicked(number);
     setProblem(null);
     setBusy(true);
@@ -235,7 +238,8 @@ function ApprovalCeremony({
         <m.button
           key={number}
           type="button"
-          disabled={busy}
+          disabled={slow}
+          aria-disabled={busy || undefined}
           onClick={() => void pick(number)}
           initial={reduced ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}

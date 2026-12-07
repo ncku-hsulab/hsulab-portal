@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { ImageUp, Trash2 } from "lucide-react";
 import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { useRef, useState, type FormEvent } from "react";
@@ -311,6 +312,8 @@ function IconSection({
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
+  // An upload or removal refuses another at once; the rows grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   return (
     <>
       <div className="flex flex-col items-center px-4 pt-4 pb-8">
@@ -338,16 +341,16 @@ function IconSection({
         <ActionRow
           icon={ImageUp}
           label={app.iconId ? "更換圖示" : "上傳圖示"}
-          disabled={busy}
-          onClick={() => input.current?.click()}
+          disabled={slow}
+          onClick={() => !busy && input.current?.click()}
         />
         {app.iconId && (
           <ActionRow
             icon={Trash2}
             label="移除圖示"
             destructive
-            disabled={busy}
-            onClick={() => setConfirming(true)}
+            disabled={slow}
+            onClick={() => !busy && setConfirming(true)}
           />
         )}
       </Section>

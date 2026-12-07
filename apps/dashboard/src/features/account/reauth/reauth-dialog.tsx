@@ -32,7 +32,7 @@ import {
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
-import { DelayedSpinner, PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
 type CodeMethod = Exclude<ReauthMethod, "passkey">;
 type Step =
@@ -150,6 +150,7 @@ export function ReauthDialog({
   );
 
   function choose(method: ReauthMethod) {
+    if (pending) return;
     if (method === "passkey")
       return void run(
         "passkey",
@@ -204,6 +205,9 @@ export function ReauthDialog({
   const status = step.name === "ready" ? step.status : null;
   const methods = status ? reauthMethods(status) : null;
   const busy = pending !== null;
+  // While a method runs, the others take no press at once (run() and choose() check it); they
+  // grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
 
   const label = (method: ReauthMethod): string =>
     method === "passkey"
@@ -241,7 +245,8 @@ export function ReauthDialog({
               placeholder="xxxx-xxxx"
               aria-label="復原碼"
               aria-invalid={invalid || undefined}
-              disabled={busy}
+              disabled={slow}
+              aria-disabled={busy || undefined}
               className="h-12 rounded-xl border-0 bg-card font-mono tracking-wider shadow-none"
             />
           ) : (
@@ -250,7 +255,8 @@ export function ReauthDialog({
               length={method === "email" ? 8 : 6}
               value={value}
               onChange={set}
-              disabled={busy}
+              disabled={slow}
+              aria-disabled={busy || undefined}
               invalid={invalid}
             />
           )}
@@ -258,7 +264,8 @@ export function ReauthDialog({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Button
               type="submit"
-              disabled={busy || !codeReady(method, value)}
+              disabled={slow || !codeReady(method, value)}
+              aria-busy={pending === method || undefined}
               className="h-11 flex-1 rounded-full sm:flex-none sm:px-6"
             >
               <DelayedSpinner pending={pending === method} />
@@ -267,7 +274,8 @@ export function ReauthDialog({
             {method === "email" && (
               <button
                 type="button"
-                disabled={busy}
+                disabled={slow}
+                aria-disabled={busy || undefined}
                 onClick={() =>
                   void run(
                     "email",
@@ -325,7 +333,8 @@ export function ReauthDialog({
             <div className="grid grid-cols-1 gap-1">
               <Button
                 className="h-12 w-full rounded-full text-[15px]"
-                disabled={busy}
+                disabled={slow}
+                aria-disabled={busy || undefined}
                 aria-expanded={
                   methods.primary === "passkey" ? undefined : active === methods.primary
                 }
@@ -361,7 +370,8 @@ export function ReauthDialog({
                     <div key={method} className="min-w-0">
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={slow}
+                        aria-disabled={busy || undefined}
                         aria-expanded={method === "passkey" ? undefined : open}
                         aria-controls={open ? fieldId(method) : undefined}
                         onClick={() => choose(method)}
@@ -405,8 +415,9 @@ export function ReauthDialog({
         <Button
           variant="ghost"
           className="h-11 rounded-full text-muted-foreground hover:text-foreground"
-          disabled={busy}
-          onClick={() => onDone(false)}
+          disabled={slow}
+          aria-disabled={busy || undefined}
+          onClick={() => !busy && onDone(false)}
         >
           取消
         </Button>

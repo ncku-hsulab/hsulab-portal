@@ -36,7 +36,7 @@ import {
   SsoSettingsForm,
 } from "./sso-settings-form";
 import { DocLink } from "@/features/docs/doc-link";
-import { PageState } from "@ncku-hsulab/ui/loading";
+import { PageState, useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 function download(value: string, name: string, type: string) {
@@ -67,6 +67,9 @@ export function SsoPage({
   const [view, setView] = useState<SsoView | null>(null);
   const [draft, setDraft] = useState<SsoSettings | null>(null);
   const [busy, setBusy] = useState(false);
+  // While an action runs nothing else starts (each handler checks busy); controls grey out only
+  // past 300 ms.
+  const slow = useDelayedPending(busy);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [secret, setSecret] = useState<string | null>(null);
@@ -117,6 +120,7 @@ export function SsoPage({
   }, [secret]);
 
   async function run(action: () => Promise<SsoView>, done: string) {
+    if (busy) return false;
     setBusy(true);
     secretRequest.current?.abort();
     setSecret(null);
@@ -144,7 +148,7 @@ export function SsoPage({
   }
 
   async function showSecret() {
-    if (!view) return;
+    if (!view || busy) return;
     const owner = lifetime.current;
     setBusy(true);
     try {
@@ -183,8 +187,9 @@ export function SsoPage({
         <Button
           variant="outline"
           className="rounded-full"
-          disabled={busy}
+          disabled={slow}
           onClick={() => {
+            if (busy) return;
             setSecret(null);
             setRevision((value) => value + 1);
           }}
@@ -233,7 +238,7 @@ export function SsoPage({
             {view?.source === "deployment" && (
               <Notice className="mb-6">目前沿用部署設定；儲存後改由這裡管理。</Notice>
             )}
-            {draft && <SsoSettingsForm value={draft} onChange={setDraft} disabled={busy} />}
+            {draft && <SsoSettingsForm value={draft} onChange={setDraft} disabled={slow} />}
           </>,
         )}
         <SaveBar
@@ -406,8 +411,9 @@ export function SsoPage({
                     label="接入設定"
                     value={settings.type}
                     chevron
-                    disabled={busy}
+                    disabled={slow}
                     onClick={() => {
+                      if (busy) return;
                       setSecret(null);
                       goEdit();
                     }}
@@ -426,16 +432,16 @@ export function SsoPage({
                     <ActionRow
                       icon={RefreshCw}
                       label={app.type === "OIDC" ? "重新產生 secret" : "重新產生簽章憑證"}
-                      disabled={busy || !view.available}
-                      onClick={() => setConfirm("rotate")}
+                      disabled={slow || !view.available}
+                      onClick={() => !busy && setConfirm("rotate")}
                     />
                   )}
                   <ActionRow
                     icon={ShieldOff}
                     label="撤銷登入憑證"
                     destructive
-                    disabled={busy || view.revoked || !view.available}
-                    onClick={() => setConfirm("revoke")}
+                    disabled={slow || view.revoked || !view.available}
+                    onClick={() => !busy && setConfirm("revoke")}
                   />
                 </Section>
               </>

@@ -5,18 +5,29 @@ import { Button } from "@ncku-hsulab/ui/button";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { RequestState } from "../device-approval/api";
 import { endedTitle } from "../lib/sign-in-flow";
-import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
 const pill =
   "h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]";
 
 /** 返回 at the top of a step after the email. */
-export function BackLink({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+export function BackLink({
+  onClick,
+  disabled,
+  blocked,
+}: {
+  onClick: () => void;
+  /** Greyed (pass the busy state through useDelayedPending: only past 300 ms). */
+  disabled?: boolean;
+  /** Takes no press now, without a change in look (an action is running). */
+  blocked?: boolean;
+}) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={() => !blocked && onClick()}
       disabled={disabled}
+      aria-disabled={blocked || undefined}
       className="group -ml-1 mb-6 inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-sm text-muted-foreground hover:text-foreground focus-inset disabled:opacity-50"
     >
       <ArrowLeft
@@ -57,6 +68,8 @@ export function ChooseStep({
   // The email step's button is gone: keyboard focus continues on the first choice.
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus({ preventScroll: true }), []);
+  // The choices take no press while one runs (the caller checks busy); grey only past 300 ms.
+  const slow = useDelayedPending(busy !== null);
   return (
     <div>
       <StepTitle title="驗證身分" line={identity} />
@@ -65,7 +78,8 @@ export function ChooseStep({
           ref={first}
           type="button"
           onClick={onMail}
-          disabled={busy !== null}
+          disabled={slow}
+          aria-disabled={busy !== null || undefined}
           className={pill}
         >
           <DelayedSpinner pending={busy === "mail"} fallback={<Mail />} />
@@ -75,7 +89,8 @@ export function ChooseStep({
           type="button"
           variant="secondary"
           onClick={onDevices}
-          disabled={busy !== null}
+          disabled={slow}
+          aria-disabled={busy !== null || undefined}
           className={cn(pill, "bg-card shadow-soft hover:bg-card/80")}
         >
           <DelayedSpinner pending={busy === "devices"} fallback={<MonitorSmartphone />} />
@@ -102,12 +117,19 @@ export function DeviceStep({
   onMail: () => void;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const slow = useDelayedPending(busy);
   const ended = endedTitle(state);
   if (ended)
     return (
       <div aria-live="polite">
         <StepTitle title={ended} />
-        <Button type="button" onClick={onMail} disabled={busy} className={cn(pill, "mt-8")}>
+        <Button
+          type="button"
+          onClick={onMail}
+          disabled={slow}
+          aria-disabled={busy || undefined}
+          className={cn(pill, "mt-8")}
+        >
           <DelayedSpinner pending={busy} fallback={<Mail />} />
           寄送驗證碼
         </Button>
@@ -131,10 +153,11 @@ export function DeviceStep({
       <button
         type="button"
         onClick={onMail}
-        disabled={busy}
+        disabled={slow}
+        aria-busy={busy || undefined}
         className="-mx-2 mt-6 min-h-11 rounded-lg px-2 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-inset disabled:opacity-50"
       >
-        {busy ? "寄送中…" : "改用驗證碼"}
+        {slow ? "寄送中…" : "改用驗證碼"}
       </button>
     </div>
   );

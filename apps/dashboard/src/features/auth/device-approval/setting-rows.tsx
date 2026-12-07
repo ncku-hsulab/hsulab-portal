@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { useQueryClient } from "@tanstack/react-query";
 import { BellRing, Smartphone } from "lucide-react";
 import { useState } from "react";
@@ -81,8 +82,11 @@ export function OtherDevicesRequestsSection({
   const { setting } = useSetting();
   const reauth = useReauth();
   const [busy, setBusy] = useState<string | null>(null);
+  // One device at a time: the others take no press at once and grey out only past 300 ms.
+  const slow = useDelayedPending(busy !== null);
   if (!setting?.enabled || devices.length === 0) return null;
   async function change(id: string, accepts: boolean) {
+    if (busy) return;
     setBusy(id);
     try {
       await (accepts ? reauth(() => setDeviceAccepts(id, true)) : setDeviceAccepts(id, false));
@@ -112,7 +116,7 @@ export function OtherDevicesRequestsSection({
           detail={device.accepts ? "會收到登入請求" : "不會收到登入請求"}
           checked={device.accepts}
           busy={busy === device.id}
-          disabled={busy !== null && busy !== device.id}
+          disabled={slow && busy !== device.id}
           onChange={(accepts) => void change(device.id, accepts)}
         />
       ))}

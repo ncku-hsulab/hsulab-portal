@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import {
   Ban,
   Clock,
@@ -192,6 +193,8 @@ export function NewApiTokenView({
   const [scopes, setScopes] = useState<string[]>([]);
   const [lifetime, setLifetime] = useState<Lifetime>("90");
   const [busy, setBusy] = useState(false);
+  // 返回 waits for a create in progress: no press at once, greyed only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [error, setError] = useState("");
   const valid = Boolean(name.trim() && scopes.length);
   const reads = list.scopes.filter((item) => READ_SCOPES.includes(item.scope));
@@ -241,7 +244,7 @@ export function NewApiTokenView({
         actions={
           <>
             {step === "review" && (
-              <NavButton strong={false} disabled={busy} onClick={() => setStep("form")}>
+              <NavButton strong={false} disabled={slow} onClick={() => !busy && setStep("form")}>
                 返回
               </NavButton>
             )}

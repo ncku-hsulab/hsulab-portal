@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { ArrowDown, ArrowUp, Link2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -36,6 +37,7 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
   // undefined: closed; null: a new link.
   const [editing, setEditing] = useState<Link | null | undefined>(undefined);
   const [session, setSession] = useState(0);
+  const slow = useDelayedPending(busy);
   const links = app.links;
   const open = (link: Link | null) => {
     setSession((value) => value + 1);
@@ -72,7 +74,12 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
         />
       ))}
       {links.length < MAX_LINKS && (
-        <ActionRow icon={Plus} label="新增連結" disabled={busy} onClick={() => open(null)} />
+        <ActionRow
+          icon={Plus}
+          label="新增連結"
+          disabled={slow}
+          onClick={() => !busy && open(null)}
+        />
       )}
       <LinkSheet
         key={session}
@@ -118,6 +125,7 @@ function LinkSheet({
   const [inherit, setInherit] = useState(!link || link.roles.length === 0);
   const [roles, setRoles] = useState<string[]>(link?.roles ?? []);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const slow = useDelayedPending(busy);
   const otherRoles = roles.some((role) => !isAssignedRole(role));
   const nextRoles = inherit ? [] : roles;
   const input = { label: label.trim(), url: url.trim(), roles: nextRoles };
@@ -198,17 +206,17 @@ function LinkSheet({
         {link && (
           <Section label="管理連結">
             {onMove?.up && (
-              <ActionRow icon={ArrowUp} label="往上移" disabled={busy} onClick={onMove.up} />
+              <ActionRow icon={ArrowUp} label="往上移" disabled={slow} onClick={onMove.up} />
             )}
             {onMove?.down && (
-              <ActionRow icon={ArrowDown} label="往下移" disabled={busy} onClick={onMove.down} />
+              <ActionRow icon={ArrowDown} label="往下移" disabled={slow} onClick={onMove.down} />
             )}
             <ActionRow
               icon={Trash2}
               label="刪除連結"
               destructive
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
+              disabled={slow}
+              onClick={() => !busy && setConfirmDelete(true)}
             />
           </Section>
         )}

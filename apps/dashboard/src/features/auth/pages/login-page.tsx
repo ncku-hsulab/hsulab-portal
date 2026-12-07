@@ -44,7 +44,7 @@ import {
   PRESS_AGAIN,
   refusedWithoutSheet,
 } from "../lib/passkeys";
-import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -120,6 +120,7 @@ export function LoginPage({
   }, []);
 
   async function providerLogin(provider: ProviderKey) {
+    if (busy || leaving) return;
     setLeaving(provider);
     setMessage(null);
     try {
@@ -164,6 +165,7 @@ export function LoginPage({
   /** The email step: the one human check, then a request that looks alike for everyone. */
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || leaving) return;
     setBusy("submit");
     setMessage(null);
     try {
@@ -187,6 +189,7 @@ export function LoginPage({
   async function mail() {
     if (step.name !== "choose" && step.name !== "device" && step.name !== "code") return;
     const resend = step.name === "code";
+    if (busy) return;
     setBusy("mail");
     setMessage(null);
     try {
@@ -208,7 +211,7 @@ export function LoginPage({
   }
 
   async function devices() {
-    if (step.name !== "choose") return;
+    if (step.name !== "choose" || busy) return;
     setBusy("devices");
     setMessage(null);
     try {
@@ -320,6 +323,7 @@ export function LoginPage({
   const loginChallenge = useChallengeCache(getBoundLoginOptions, onIdentity && !welcome);
 
   async function passkeyLogin() {
+    if (busy || leaving) return;
     // Everything up to loginWithPasskey() runs synchronously inside the click. The autofill
     // request is aborted but not awaited: WebKit queues the new request until the old one is
     // cancelled, whereas awaiting here would spend the user activation (WebKit bug 258642).
@@ -393,6 +397,8 @@ export function LoginPage({
     setDirection(depth > lastDepth ? 1 : -1);
   }
   const verifying = busy === "passkey" || (busy === "submit" && step.name === "code");
+  // Controls refuse a press at once (each action checks busy); they grey out only past 300 ms.
+  const slow = useDelayedPending(busy !== null || leaving !== null);
   const messageLine = (
     <AnimatePresence initial={false}>
       {message && (
@@ -457,7 +463,8 @@ export function LoginPage({
                       <Button
                         type="button"
                         onClick={() => void passkeyLogin()}
-                        disabled={busy !== null}
+                        disabled={slow}
+                        aria-disabled={busy !== null || leaving !== null || undefined}
                         className="mt-8 h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
                       >
                         <PasskeyIcon className="size-[18px]" />
@@ -493,7 +500,7 @@ export function LoginPage({
                           />
                           <SendCodeButton
                             state={sent ? "sent" : busy === "submit" ? "sending" : "idle"}
-                            disabled={busy !== null || sent}
+                            disabled={slow || sent}
                           />
                         </div>
                       </div>
@@ -503,14 +510,14 @@ export function LoginPage({
                       <ProviderButtons
                         providers={providers}
                         leaving={leaving}
-                        disabled={busy !== null || leaving !== null}
+                        disabled={slow}
                         onChoose={(provider) => void providerLogin(provider)}
                       />
                     )}
                   </>
                 ) : step.name === "choose" ? (
                   <>
-                    <BackLink onClick={() => restart()} disabled={busy !== null} />
+                    <BackLink onClick={() => restart()} disabled={slow} blocked={busy !== null} />
                     <ChooseStep
                       identity={identity.trim()}
                       busy={busy === "mail" || busy === "devices" ? busy : null}
@@ -521,7 +528,7 @@ export function LoginPage({
                   </>
                 ) : step.name === "device" ? (
                   <>
-                    <BackLink onClick={() => restart()} disabled={busy !== null} />
+                    <BackLink onClick={() => restart()} disabled={slow} blocked={busy !== null} />
                     <DeviceStep
                       number={step.request.number}
                       state={step.state}
@@ -544,19 +551,20 @@ export function LoginPage({
                           setCode(value);
                           if (message?.error) setMessage(null);
                         }}
-                        disabled={busy === "submit"}
+                        disabled={busy === "submit" && slow}
                         invalid={message?.error}
                         focusOnMount
                       />
                       {messageLine}
                       <Button
                         type="submit"
-                        disabled={busy !== null || code.length < 8}
+                        disabled={slow || code.length < 8}
+                        aria-busy={busy === "submit" || undefined}
                         className="group h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
                       >
                         <DelayedSpinner pending={busy === "submit"} />
                         登入
-                        {busy !== "submit" && (
+                        {!(busy === "submit" && slow) && (
                           <ArrowRight className="-ml-1 transition-transform duration-300 group-hover:translate-x-0.5 motion-reduce:transition-none" />
                         )}
                       </Button>

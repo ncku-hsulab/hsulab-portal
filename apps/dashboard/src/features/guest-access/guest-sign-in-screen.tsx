@@ -10,7 +10,7 @@ import type { Answer } from "./client";
 import { guestApi, type Next, type SignInInfo } from "./client";
 import { useLang, words } from "./i18n";
 import { GuestShell, StayPicker, StepHeading, TextAction } from "./guest-shell";
-import { DelayedSpinner, PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
 type Step =
   | "loading"
@@ -68,6 +68,9 @@ export function GuestSignInScreen() {
   const [nameRequired, setNameRequired] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Every action goes through run(), which refuses a second one at once; controls grey out only
+  // past 300 ms.
+  const slow = useDelayedPending(busy);
   const [resendAt, setResendAt] = useState(0);
   const [resent, setResent] = useState(false);
 
@@ -256,7 +259,7 @@ export function GuestSignInScreen() {
           {errorLine}
           <Button
             type="submit"
-            disabled={busy || !email.includes("@")}
+            disabled={slow || !email.includes("@")}
             className={`${primary} mt-4`}
           >
             <DelayedSpinner pending={busy} />
@@ -295,16 +298,16 @@ export function GuestSignInScreen() {
               }}
               label={t.codeLabel}
               invalid={Boolean(error)}
-              disabled={busy}
+              disabled={slow}
               focusOnMount
             />
           </div>
           {errorLine}
           {info && <StayPicker t={t} choices={info.stay.choices} value={stay} onChange={setStay} />}
-          <Button type="submit" disabled={busy || code.length < 6} className={`${primary} mt-5`}>
+          <Button type="submit" disabled={slow || code.length < 6} className={`${primary} mt-5`}>
             <DelayedSpinner pending={busy} />
             {t.continue}
-            {!busy && (
+            {!slow && (
               <ArrowRight className="-ml-1 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
             )}
           </Button>
@@ -340,12 +343,12 @@ export function GuestSignInScreen() {
             className="mt-8 h-12 rounded-2xl bg-card px-4"
           />
           {errorLine}
-          <Button type="submit" disabled={busy || !name.trim()} className={`${primary} mt-4`}>
+          <Button type="submit" disabled={slow || !name.trim()} className={`${primary} mt-4`}>
             {t.continue}
           </Button>
           {!nameRequired && (
             <div className="mt-6 text-center">
-              <TextAction onClick={() => void saveName(null)} disabled={busy}>
+              <TextAction onClick={() => void saveName(null)} disabled={slow}>
                 {t.skipName}
               </TextAction>
             </div>
@@ -370,7 +373,7 @@ export function GuestSignInScreen() {
             />
           </label>
           {errorLine}
-          <Button type="submit" disabled={busy} className={`${primary} mt-4`}>
+          <Button type="submit" disabled={slow} className={`${primary} mt-4`}>
             {t.sendRequest}
           </Button>
           {skip}

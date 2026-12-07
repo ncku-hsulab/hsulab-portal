@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -104,6 +105,8 @@ export function NewAppView({
   const [listed, setListed] = useState(true);
   const [position, setPosition] = useState<Position>("end");
   const [step, setStep] = useState(0);
+  // Creating greys the fields only past 300 ms (the sheet's button refuses a second press).
+  const slow = useDelayedPending(busy);
   const [direction, setDirection] = useState(1);
 
   const sso_ = type === "OIDC" || type === "SAML";
@@ -300,7 +303,7 @@ export function NewAppView({
             <SsoSettingsForm
               value={sso}
               onChange={setSso}
-              disabled={busy}
+              disabled={slow}
               redirectPlaceholder={forRoute?.redirectPlaceholder}
             />
           </>

@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { CheckCircle2, Clock3, Loader2, TriangleAlert, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -28,6 +29,8 @@ export function SaveFeedback({
   const save = useRouteSave(route.id);
   const ticked = useTicker(save !== null);
   const [busy, setBusy] = useState(false);
+  // undo() refuses a second press at once; the button greys out only past 300 ms.
+  const slow = useDelayedPending(busy);
   if (!save) return null;
   // The ticker may still hold a time from before this save.
   const now = Math.max(ticked, save.at);
@@ -95,7 +98,8 @@ export function SaveFeedback({
         <button
           type="button"
           onClick={() => void undo()}
-          disabled={busy}
+          disabled={slow}
+          aria-busy={busy || undefined}
           className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold text-foreground hover:bg-muted focus-inset disabled:opacity-60"
         >
           <Undo2 className="size-4" aria-hidden />

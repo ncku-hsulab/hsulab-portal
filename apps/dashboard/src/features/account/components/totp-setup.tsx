@@ -11,7 +11,7 @@ import { OtpInput } from "@/features/auth/components/otp-input";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
 import { RecoveryCodes } from "./recovery-codes";
-import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
 /** The key in groups of four, easier to type into an authenticator by hand. */
 const grouped = (secret: string) => secret.match(/.{1,4}/g)?.join(" ") ?? secret;
@@ -118,6 +118,8 @@ export function TotpSetupFlow({
   const [qr, setQr] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  // verify() refuses a second try at once; the field and button grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [error, setError] = useState("");
   const reauth = useReauth();
 
@@ -232,7 +234,7 @@ export function TotpSetupFlow({
             length={6}
             value={code}
             onChange={setCode}
-            disabled={busy}
+            disabled={slow}
             invalid={Boolean(error)}
           />
         </div>
@@ -242,10 +244,21 @@ export function TotpSetupFlow({
           </p>
         )}
         <div className="mt-6 flex gap-2">
-          <Button type="button" variant="ghost" className="rounded-full" onClick={() => go("scan")}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="rounded-full"
+            disabled={slow}
+            onClick={() => !busy && go("scan")}
+          >
             上一步
           </Button>
-          <Button type="submit" className="ml-auto rounded-full" disabled={busy || code.length < 6}>
+          <Button
+            type="submit"
+            className="ml-auto rounded-full"
+            disabled={slow || code.length < 6}
+            aria-busy={busy || undefined}
+          >
             <DelayedSpinner pending={busy} />
             確認
           </Button>

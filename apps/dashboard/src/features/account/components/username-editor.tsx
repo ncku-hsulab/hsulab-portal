@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { changeUsername } from "@/api/client";
@@ -25,6 +26,8 @@ export function UsernameEditor({
   const [expectedUsername, setExpectedUsername] = useState(username);
   const [value, setValue] = useState(expectedUsername);
   const [busy, setBusy] = useState(false);
+  // Saving refuses a second request at once; the field greys out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const [previousOpen, setPreviousOpen] = useState(open);
@@ -82,7 +85,8 @@ export function UsernameEditor({
           autoCapitalize="off"
           autoComplete="off"
           spellCheck={false}
-          disabled={busy || saved}
+          disabled={slow || saved}
+          readOnly={busy}
           value={value}
           onChange={(event) => setValue(event.target.value)}
           className={`${insetControl} font-mono`}

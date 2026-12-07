@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { useEffect, useState, type ReactNode } from "react";
 import { secondsLeft } from "../lib/sign-in-flow";
 
@@ -41,12 +42,18 @@ export function CodeActions({
   labels: { change: string; resend: string; resendIn: (seconds: number) => string };
 }) {
   const wait = useCountdown(resendAt);
+  // While busy a press does nothing at once; the actions grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   return (
     <div className="mt-6 flex items-center justify-between gap-4">
-      <CodeTextAction onClick={onChange} disabled={busy}>
+      <CodeTextAction onClick={() => !busy && onChange()} disabled={slow} blocked={busy}>
         {labels.change}
       </CodeTextAction>
-      <CodeTextAction onClick={onResend} disabled={busy || wait > 0}>
+      <CodeTextAction
+        onClick={() => !busy && onResend()}
+        disabled={slow || wait > 0}
+        blocked={busy}
+      >
         {/* tabular digits, so the countdown never shifts the line */}
         <span className="tabular-nums">{wait > 0 ? labels.resendIn(wait) : labels.resend}</span>
       </CodeTextAction>
@@ -58,16 +65,19 @@ function CodeTextAction({
   children,
   onClick,
   disabled,
+  blocked,
 }: {
   children: ReactNode;
   onClick: () => void;
   disabled: boolean;
+  blocked: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-disabled={blocked || undefined}
       className="-mx-2 min-h-11 rounded-lg px-2 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-inset disabled:text-muted-foreground/70 disabled:hover:no-underline"
     >
       {children}

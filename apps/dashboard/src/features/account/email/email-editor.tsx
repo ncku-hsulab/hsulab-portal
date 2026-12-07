@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -38,6 +39,8 @@ export function EmailEditor({
   const [value, setValue] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  // send() and verify() refuse a second request at once; fields grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [error, setError] = useState("");
 
   const [previousOpen, setPreviousOpen] = useState(open);
@@ -73,6 +76,7 @@ export function EmailEditor({
   }, [open, step.name]);
 
   async function send(address: string) {
+    if (busy) return false;
     setBusy(true);
     setError("");
     try {
@@ -89,6 +93,7 @@ export function EmailEditor({
   }
 
   async function verify() {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -151,7 +156,8 @@ export function EmailEditor({
               spellCheck={false}
               required
               maxLength={254}
-              disabled={busy}
+              disabled={slow}
+              readOnly={busy}
               value={value}
               onChange={(event) => {
                 setValue(event.target.value);
@@ -173,13 +179,13 @@ export function EmailEditor({
               setCode(next);
               setError("");
             }}
-            disabled={busy}
+            disabled={slow}
             invalid={Boolean(error)}
           />
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <button
               type="button"
-              disabled={busy}
+              disabled={slow}
               onClick={() =>
                 void send(step.email).then((sent) => sent && toast.success("已重新寄出驗證碼。"))
               }
@@ -189,8 +195,9 @@ export function EmailEditor({
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={slow}
               onClick={() => {
+                if (busy) return;
                 setValue(step.email);
                 setError("");
                 setStep({ name: "address" });

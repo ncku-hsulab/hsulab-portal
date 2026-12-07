@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AppWindow,
@@ -81,6 +82,8 @@ function Overview({
   // Opening reads the heading first (a screen reader announces where it is), then Tab goes on.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  // A step in progress keeps the screen open; 稍後 greys out only past 300 ms.
+  const slow = useDelayedPending(busy);
 
   return (
     <div className="min-h-full pb-[calc(2rem+env(safe-area-inset-bottom))]">
@@ -89,8 +92,9 @@ function Overview({
           <Button
             variant={all ? "default" : "ghost"}
             className="h-10 rounded-full px-5"
-            onClick={closeGettingStarted}
-            disabled={busy}
+            onClick={() => !busy && closeGettingStarted()}
+            disabled={slow}
+            aria-disabled={busy || undefined}
           >
             {all ? "完成" : "稍後"}
           </Button>
@@ -294,6 +298,10 @@ function ItemRow({
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
+  // Presses are refused at once while a step runs (run() checks); the look changes only past
+  // 300 ms, so a quick step never flashes 「新增中…」.
+  const slowWorking = useDelayedPending(working);
+  const slowBusy = useDelayedPending(busy);
   const [note, setNote] = useState("");
   const [totp, setTotp] = useState<TotpSetup | null>(null);
   const [signing, setSigning] = useState(false);
@@ -347,7 +355,7 @@ function ItemRow({
         reason: "登入不用密碼，也用來簽署。",
         doneText: "已有 Passkey",
         action: {
-          label: working ? "新增中…" : "新增",
+          label: slowWorking ? "新增中…" : "新增",
           run: () =>
             run(async () => {
               try {
@@ -377,7 +385,7 @@ function ItemRow({
         action: totp
           ? undefined
           : {
-              label: working ? "準備中…" : "設定",
+              label: slowWorking ? "準備中…" : "設定",
               run: () =>
                 run(async () => {
                   setTotp(await reauth(startTotpSetup));
@@ -411,8 +419,10 @@ function ItemRow({
                 key={provider}
                 variant="outline"
                 className="rounded-full"
-                disabled={working}
+                disabled={slowWorking}
+                aria-disabled={working || undefined}
                 onClick={() => {
+                  if (working) return;
                   setWorking(true);
                   void link(provider);
                 }}
@@ -489,7 +499,7 @@ function ItemRow({
           : device.push === "denied"
             ? { label: "怎麼允許", expand: true }
             : {
-                label: working ? "開啟中…" : "開啟",
+                label: slowWorking ? "開啟中…" : "開啟",
                 run: () =>
                   run(async () => {
                     if (!device.publicKey) return;
@@ -572,9 +582,11 @@ function ItemRow({
                   size="sm"
                   variant={suggested ? "default" : "secondary"}
                   className="h-9 rounded-full px-4"
-                  disabled={working || (busy && !copy.action.expand)}
+                  disabled={slowWorking || (slowBusy && !copy.action.expand)}
+                  aria-disabled={working || (busy && !copy.action.expand) || undefined}
                   aria-expanded={copy.action.expand ? expanded : undefined}
                   onClick={() => {
+                    if (working || (busy && !copy.action?.expand)) return;
                     if (copy.action?.expand) toggle();
                     else void copy.action?.run?.();
                   }}

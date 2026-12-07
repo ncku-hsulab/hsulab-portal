@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { KeyRound, Link2Off, Plus, Power, ShieldCheck, UsersRound } from "lucide-react";
 import { useState } from "react";
 import type { AdminApp } from "@/api/contract";
@@ -54,6 +55,8 @@ export function RouteSso({
   const [choice, setChoice] = useState<string>(NEW);
   const [pickError, setPickError] = useState("");
   const [linking, setLinking] = useState(false);
+  // While a change runs the rows take no press at once; they grey out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const id = linkedId ?? "";
 
   if (!linkedId)
@@ -65,8 +68,9 @@ export function RouteSso({
         <ActionRow
           icon={Plus}
           label="附加單一登入"
-          disabled={busy}
+          disabled={slow}
           onClick={() => {
+            if (busy) return;
             if (candidates.length === 0) return go({ name: "sso-new", id: entryId });
             setChoice(candidates[0]!.id);
             setPickError("");
@@ -148,8 +152,8 @@ export function RouteSso({
             label="允許登入"
             detail={linked.enabled ? undefined : "已停用"}
             checked={linked.enabled}
-            disabled={busy}
-            onChange={(next) => setConfirm(next ? "enable" : "disable")}
+            disabled={slow}
+            onChange={(next) => !busy && setConfirm(next ? "enable" : "disable")}
           />
         </>
       ) : (
@@ -158,8 +162,8 @@ export function RouteSso({
       <ActionRow
         icon={Link2Off}
         label="解除連結"
-        disabled={busy}
-        onClick={() => setConfirm("unlink")}
+        disabled={slow}
+        onClick={() => !busy && setConfirm("unlink")}
       />
       <ConfirmDialog
         open={confirm !== null}

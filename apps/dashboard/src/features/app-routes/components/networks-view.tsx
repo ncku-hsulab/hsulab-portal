@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { Network, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -38,6 +39,9 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
     /** Null while it is being read. */
     preview: NetworkDeletion | null;
   } | null>(null);
+  // While a network is being added or one removal is under way, other 移除 take no press at
+  // once and grey out only past 300 ms.
+  const slow = useDelayedPending(busy || removing !== null);
 
   function openAdd(next: boolean) {
     if (next) {
@@ -65,6 +69,7 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
 
   /** Reads what removing it changes first; the review lists those routes. */
   async function review(network: UpstreamNetwork) {
+    if (busy || removing) return;
     setRemoving({ network, preview: null });
     try {
       const preview = await upstreamNetworkDeletion(network.id);
@@ -116,7 +121,7 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
                 destructive
                 label={`移除 ${network.cidr}`}
                 busy={removing?.network.id === network.id && !removing.preview}
-                disabled={busy || removing !== null}
+                disabled={slow && removing?.network.id !== network.id}
                 onClick={() => void review(network)}
               >
                 移除

@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import {
   CalendarClock,
   Globe,
@@ -58,6 +59,7 @@ export function AppOverview({
   onDisable: () => Promise<boolean>;
 }) {
   const [confirm, setConfirm] = useState<"enable" | "disable" | null>(null);
+  const slow = useDelayedPending(busy);
   const kind = kindOf(app);
   const link = (view: CatalogView) => ({ href: hrefOf(view), onNavigate: () => go(view) });
   const section = (name: SettingPage): CatalogView => ({
@@ -94,8 +96,8 @@ export function AppOverview({
             detail={app.enabled ? undefined : "草稿"}
             checked={app.enabled}
             busy={busy && confirm === null}
-            disabled={busy}
-            onChange={(next) => setConfirm(next ? "enable" : "disable")}
+            disabled={slow}
+            onChange={(next) => !busy && setConfirm(next ? "enable" : "disable")}
           />
         </Section>
       )}

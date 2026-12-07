@@ -18,7 +18,7 @@ import {
 import { recordSave } from "../lib/route-saves";
 import { widening, wideningText } from "../lib/widening";
 import { ingressLabel, policyText, roleNames, routeErrorMessage, upstreamText } from "./shared";
-import { PageState } from "@ncku-hsulab/ui/loading";
+import { PageState, useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 const sourceLabel: Record<RouteRevision["source"], string> = {
@@ -115,6 +115,8 @@ export function RouteHistory({
   const [failed, setFailed] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<number | null>(null);
+  // One restore at a time: other versions take no press at once, greyed only past 300 ms.
+  const slow = useDelayedPending(busy !== null);
   const [confirm, setConfirm] = useState<RouteRevision | null>(null);
   // What the confirm dialog shows; kept while it closes so the text does not blank out.
   const [asked, setAsked] = useState<RouteRevision | null>(null);
@@ -144,6 +146,7 @@ export function RouteHistory({
   }
 
   async function restore(revision: RouteRevision) {
+    if (busy !== null) return;
     setBusy(revision.revision);
     try {
       const saved = await revertAppRoute(route.id, revision.revision, route.revision);
@@ -232,8 +235,9 @@ export function RouteHistory({
                       <RowButton
                         label={`還原成第 ${revision.revision} 版`}
                         busy={busy === revision.revision}
-                        disabled={busy !== null}
+                        disabled={slow && busy !== revision.revision}
                         onClick={() => {
+                          if (busy !== null) return;
                           if (!reasons(revision).length) return void restore(revision);
                           setAsked(revision);
                           setConfirm(revision);

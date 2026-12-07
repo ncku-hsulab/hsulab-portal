@@ -1,3 +1,4 @@
+import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { Mail, MailCheck } from "lucide-react";
 import { useCallback, useId, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -34,6 +35,8 @@ export function UserEmailSection({
   const [pending, reloadPending] = useResource(load, ["admin", "user-email", user.id], true, true);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  // Saving refuses a second request at once; the field greys out only past 300 ms.
+  const slow = useDelayedPending(busy);
   const [error, setError] = useState("");
   const next = value.trim().toLowerCase();
   const waiting = pending.status === "ready" ? pending.value : null;
@@ -101,7 +104,8 @@ export function UserEmailSection({
               spellCheck={false}
               required
               maxLength={254}
-              disabled={busy}
+              disabled={slow}
+              readOnly={busy}
               placeholder="name@example.com"
               value={value}
               onChange={(event) => {
