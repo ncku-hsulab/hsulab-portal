@@ -94,10 +94,6 @@ const loadCliSection = () =>
   import("@/features/cli/cli-section").then((module) => ({ default: module.CliSection }));
 export const CliSection = lazy(timedImport("CliSection", loadCliSection));
 
-const loadDocsSection = () =>
-  import("@/features/docs/docs-section").then((module) => ({ default: module.DocsSection }));
-export const DocsSection = lazy(timedImport("DocsSection", loadDocsSection));
-
 const loadConnectPage = () =>
   import("@/features/connect/connect-page").then((module) => ({ default: module.ConnectPage }));
 export const ConnectPage = lazy(timedImport("ConnectPage", loadConnectPage));
@@ -136,7 +132,8 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/sync": loadSyncPage,
   "/status": loadStatusPage,
   "/admin/audit": loadAuditPage,
-  "/docs": loadDocsSection,
+  // 說明文件 is the docs site (opened in a new tab): no page to load.
+  "/docs": () => Promise.resolve(),
   "/connect": loadConnectPage,
   "/security/devices": loadSecuritySection,
 };

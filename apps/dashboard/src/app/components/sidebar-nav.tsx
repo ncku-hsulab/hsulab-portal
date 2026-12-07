@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
@@ -46,6 +47,24 @@ function NavEntry({
   const active = holds(node, route);
   const children = active && node.children && !node.ownNav ? node.children : [];
   const current = children.length ? activeChild(node, pathname) : undefined;
+  // 說明文件: another site, a plain link to a new tab (never the selected entry).
+  if (node.external)
+    return (
+      <li>
+        <a
+          href={node.external}
+          target="_blank"
+          rel="noreferrer"
+          data-tour={tourAnchor("nav", node.path)}
+          className="relative flex h-9 items-center gap-3 rounded-full px-3 text-[13.5px] text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-foreground"
+        >
+          <Icon className="size-4 shrink-0" aria-hidden />
+          <span className="truncate">{node.label}</span>
+          <ArrowUpRight className="ml-auto size-3.5 shrink-0 opacity-60" aria-hidden />
+          <span className="sr-only">（在新分頁開啟）</span>
+        </a>
+      </li>
+    );
   return (
     <li>
       <AppLink

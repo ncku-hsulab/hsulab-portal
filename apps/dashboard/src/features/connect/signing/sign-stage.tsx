@@ -293,7 +293,7 @@ export function SignStage({
               </p>
             ) : undefined}
             <p>
-              <DocLink topic="connect-signing" section="mechanism" newTab />
+              <DocLink topic="connect-signing" section="mechanism" />
             </p>
           </>
         )

@@ -201,6 +201,7 @@ function PaletteBody({ me, context, onPick, extra }: BodyProps & { extra: Palett
       label: page.label,
       hint: page.parent,
       href: page.href,
+      ...(page.external ? { external: true } : {}),
     }));
     const appItems = (apps.status === "ready" ? apps.value : []).map((app) => ({
       id: `app-${app.id}`,

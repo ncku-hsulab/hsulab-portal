@@ -298,7 +298,7 @@ function ApprovalCeremony({
           technical={
             <p>
               新裝置只有在你點對數字並通過 Passkey 後才會登入；請求 2 分鐘後失效，只能使用一次。{" "}
-              <DocLink topic="account-signin" section="device-approval" newTab />
+              <DocLink topic="account-signin" section="device-approval" />
             </p>
           }
           {...(hasPasskey && step === "pick"

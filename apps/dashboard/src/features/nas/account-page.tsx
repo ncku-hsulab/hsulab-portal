@@ -160,6 +160,11 @@ function Overview({
             </DocLink>
           </>
         }
+        footer={
+          <>
+            存檔前先看哪個資料夾放什麼。<DocLink topic="file-placement">了解更多</DocLink>
+          </>
+        }
       >
         {smbPath && <ServerAddress smbPath={smbPath} />}
         {account.passwordSetAt && account.status === "ACTIVE" && (

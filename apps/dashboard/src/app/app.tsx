@@ -7,6 +7,7 @@ import type { Me } from "@/api/contract";
 import { Button } from "@ncku-hsulab/ui/button";
 import { Toaster } from "@ncku-hsulab/ui/sonner";
 import { TooltipProvider } from "@ncku-hsulab/ui/tooltip";
+import { isExternalHref } from "@/features/docs/links";
 import { finishAuthPopup } from "@/features/auth/lib/auth-popup";
 import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
@@ -104,7 +105,6 @@ import {
   SecuritySection,
   AuthenticatorPage,
   CliSection,
-  DocsSection,
   UsersPage,
   CatalogPage,
   MailboxAdminPage,
@@ -235,7 +235,8 @@ function Screen({
     case "/admin/audit":
       return <AuditPage />;
     case "/docs":
-      return <DocsSection />;
+      // 說明文件 is the docs site; its old addresses leave before the app starts (main.tsx).
+      return null;
     case "/connect":
       return <ConnectPage me={me} />;
     case "/admin/connect":
@@ -245,7 +246,6 @@ function Screen({
 
 /** Pages that draw their own header with breadcrumbs (the rest get the shell's trail). */
 const ownHeader = new Set<RoutePath>([
-  "/docs",
   "/admin",
   "/connect",
   "/admin/connect",
@@ -379,6 +379,8 @@ function Dashboard({
 
   /** Any dashboard path, including a section's own sub-pages and a query. */
   function navigate(href: string, options: NavigateOptions = {}) {
+    // Another site (說明文件 from a tab, the 更多 sheet or the sidebar): a new tab, never here.
+    if (isExternalHref(href)) return void window.open(href, "_blank", "noopener,noreferrer");
     // After a release, the page change itself loads the new build.
     if (hasNewRelease()) return window.location.assign(href);
     const [path = "/", query = ""] = href.split("?");

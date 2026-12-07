@@ -22,6 +22,7 @@ import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import { changeNasPassword, checkNasPassword, getVaultOptions, type NasAccount } from "./client";
 import { randomPassword } from "./password";
+import { DocLink } from "@/features/docs/doc-link";
 import { RisingMark } from "./rising-mark";
 import { sealForChange, storePassword, VaultError, vaultMessages } from "./vault";
 
@@ -62,6 +63,8 @@ export function PasswordView({
   const [error, setError] = useState("");
   const [applied, setApplied] = useState<Applied | null>(null);
   const active = account.status === "ACTIVE";
+  // The first SMB password: the done screen also points to where files go (not on a change).
+  const [firstTime] = useState(!account.passwordSetAt);
 
   // Fetched ahead, so the Passkey request starts inside the click (WebKit). Without a Passkey
   // the fetch fails, and the change falls back to 確認是你本人.
@@ -150,7 +153,10 @@ export function PasswordView({
     }
   }
 
-  if (applied) return <AppliedView applied={applied} onDone={onDone} onRetry={retryVault} />;
+  if (applied)
+    return (
+      <AppliedView applied={applied} firstTime={firstTime} onDone={onDone} onRetry={retryVault} />
+    );
 
   return (
     <div>
@@ -222,10 +228,12 @@ export function PasswordView({
  */
 function AppliedView({
   applied,
+  firstTime,
   onDone,
   onRetry,
 }: {
   applied: Applied;
+  firstTime: boolean;
   onDone: () => void;
   onRetry: () => void;
 }) {
@@ -294,6 +302,18 @@ function AppliedView({
             </span>
           )}
         </p>
+        {firstTime && (
+          // A full-screen step: the docs open in a new tab and never leave it.
+          <Section
+            caption="檔案放哪裡"
+            footer="每個共用資料夾放的東西不一樣，花一分鐘看一下。"
+            className="mt-8 mb-0"
+          >
+            <DocLink topic="file-placement" variant="row">
+              看檔案放哪裡
+            </DocLink>
+          </Section>
+        )}
         <Button
           type="button"
           className="mt-8 h-12 w-full rounded-full sm:w-auto sm:px-10"

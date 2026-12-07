@@ -1,6 +1,6 @@
 import type { TabBar, TabBarUpdate } from "@/api/contract";
 import { pickTabs, type TabItem } from "@ncku-hsulab/ui/tab-model";
-import type { ConsoleContext, NavNode } from "./navigation";
+import { nodeHref, type ConsoleContext, type NavNode } from "./navigation";
 
 export { moveItem, TAB_COUNT } from "@ncku-hsulab/ui/tab-model";
 
@@ -52,7 +52,8 @@ export const isTabId = (context: ConsoleContext, path: string): path is TabId =>
 export function toTabItem(node: NavNode): TabItem {
   return {
     id: node.path,
-    href: node.path,
+    // 說明文件 is the docs site: the shell opens it in a new tab (app.tsx navigate).
+    href: nodeHref(node),
     label: node.short,
     title: node.label,
     icon: node.icon,

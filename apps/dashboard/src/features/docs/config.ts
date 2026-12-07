@@ -1,14 +1,9 @@
 /**
- * What differs between the Portal and the website: where the docs live and who they are written
- * for. Everything else in `features/docs` outside `content/` is the same in both repositories.
+ * Where the docs live: the docs site (hsulab-docs), at one address behind the gateway's 單一登入
+ * (2026-12-07). Portal keeps no docs of its own; ⓘ keeps one line and links there. `env` is
+ * absent where tests bundle the code without Vite.
  */
-export const DOCS_BASE = "/docs";
-export const DOCS_TITLE = "說明";
-
-/** Who a topic is written for; a label and a search filter, never an access rule. */
-export const AUDIENCES = ["member", "owner", "admin"] as const;
-export const audienceLabels: Record<(typeof AUDIENCES)[number], string> = {
-  member: "成員",
-  owner: "應用負責人",
-  admin: "管理員",
-};
+export const DOCS_SITE = (import.meta.env?.VITE_DOCS_ORIGIN || "https://docs.hsulab.net").replace(
+  /\/+$/,
+  "",
+);

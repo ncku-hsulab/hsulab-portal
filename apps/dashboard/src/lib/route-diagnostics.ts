@@ -19,7 +19,8 @@ export function diagnosticCode(error: unknown): RouteReport["code"] {
 /** Report categories and asset names; never serialize the error or page data. */
 export function reportRouteFailure(error: unknown): void {
   const route = window.location.pathname;
-  if (!isRoutePath(route) || reported.size >= 20) return;
+  // 說明文件 is another site: no page of ours fails there.
+  if (!isRoutePath(route) || route === "/docs" || reported.size >= 20) return;
   const errorName =
     error instanceof Error &&
     ["Error", "TypeError", "ReferenceError", "SyntaxError"].includes(error.name)

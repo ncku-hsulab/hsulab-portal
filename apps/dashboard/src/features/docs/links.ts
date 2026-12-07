@@ -1,46 +1,30 @@
-import { DOCS_BASE } from "./config";
-import type { DocTarget, DocTopic } from "./model";
+import { DOCS_SITE } from "./config";
 
-/** `doc:topic#section` in a topic's Markdown. */
-const DOC_SCHEME = "doc:";
+/** Where a DocLink points: a topic id on the docs site, and optionally one of its anchors. */
+export type DocTarget = { topic: string; section?: string | undefined };
 
-export const isDocHref = (href: string) => href.startsWith(DOC_SCHEME);
-
-export function parseDocHref(href: string): DocTarget | null {
-  if (!isDocHref(href)) return null;
-  const [topic = "", section] = href.slice(DOC_SCHEME.length).split("#");
-  return topic ? { topic, section: section || undefined } : null;
-}
-
-/** The app path of a topic (and section). */
+/**
+ * A topic's address on the docs site: `/t/<id>` follows the topic wherever its section is, so
+ * Portal only knows ids (docs.test.ts checks them against topics.json).
+ */
 export function docPath({ topic, section }: DocTarget): string {
-  return `${DOCS_BASE}/${encodeURIComponent(topic)}${section ? `#${section}` : ""}`;
+  return `${DOCS_SITE}/t/${encodeURIComponent(topic)}${section ? `#${encodeURIComponent(section)}` : ""}`;
 }
 
-/** Why a target does not resolve, or null when it does. */
-export function targetProblem(
-  target: DocTarget,
-  topic: (id: string) => DocTopic | undefined,
-): string | null {
-  const found = topic(target.topic);
-  if (!found) return `沒有「${target.topic}」這個說明`;
-  if (
-    target.section &&
-    target.section !== "quick" &&
-    target.section !== "details" &&
-    !found.sections.some((section) => section.id === target.section)
-  )
-    return `「${target.topic}」沒有段落「${target.section}」`;
-  return null;
+/** The old in-app 說明 (/docs, /docs/<topic>), renamed topics included. */
+const RENAMED: Record<string, string> = { gateway: "gateway-identity" };
+
+/**
+ * Where an old 說明 address now lives on the docs site, or null for any other path. The hash
+ * (a section) carries over; the server redirects the same paths (deploy/dashboard.conf).
+ */
+export function legacyDocsUrl(pathname: string, hash = ""): string | null {
+  if (pathname === "/docs" || pathname === "/docs/") return `${DOCS_SITE}/`;
+  if (!pathname.startsWith("/docs/")) return null;
+  const id = decodeURIComponent(pathname.slice("/docs/".length).split("/")[0] ?? "");
+  if (!/^[a-z0-9-]+$/.test(id)) return `${DOCS_SITE}/`;
+  return `${DOCS_SITE}/t/${RENAMED[id] ?? id}${hash.startsWith("#") ? hash : ""}`;
 }
 
-/** The topic id and section of a docs path, e.g. /docs/tokens#compare. */
-export function readDocPath(pathname: string, hash = ""): DocTarget | null {
-  if (pathname !== DOCS_BASE && !pathname.startsWith(`${DOCS_BASE}/`)) return null;
-  const rest = pathname.slice(DOCS_BASE.length + 1);
-  if (!rest) return null;
-  return {
-    topic: decodeURIComponent(rest.split("/")[0] ?? ""),
-    section: hash.slice(1) || undefined,
-  };
-}
+/** An address outside Portal (the docs site): opened in a new tab, never in the app. */
+export const isExternalHref = (href: string) => /^https?:\/\//i.test(href);

@@ -18,6 +18,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { DOCS_SITE } from "@/features/docs/config";
 import { canOpenRoute, isConsoleRoute, routeLabel, type RoutePath } from "./routes";
 
 /**
@@ -71,8 +72,25 @@ export type NavNode = {
    * the sidebar does not repeat the children (2026-12-02: they showed twice at iPad widths).
    */
   ownNav?: true;
+  /**
+   * Opens another site in a new tab instead of a page (說明文件, 2026-12-07). `path` stays its
+   * ID, so a phone tab chosen for it keeps working.
+   */
+  external?: string;
 };
 export type NavGroup = { title?: string; items: NavNode[] };
+
+/** 說明文件: the docs site, in both sidebars and as a phone tab one may choose. */
+const docsNode: NavNode = {
+  path: "/docs",
+  label: "說明文件",
+  short: "說明",
+  icon: BookOpen,
+  external: DOCS_SITE,
+};
+
+/** Where a node leads: its page, or the other site it opens. */
+export const nodeHref = (node: NavNode) => node.external ?? node.path;
 
 const workspaceTree: NavGroup[] = [
   {
@@ -161,7 +179,7 @@ const workspaceTree: NavGroup[] = [
         ],
       },
       { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
-      { path: "/docs", label: "說明", short: "說明", icon: BookOpen },
+      docsNode,
     ],
   },
 ];
@@ -209,7 +227,7 @@ const consoleTree: NavGroup[] = [
       { path: "/admin/audit", label: "稽核紀錄", short: "稽核", icon: ClipboardList },
       { path: "/admin/system", label: "系統設定", short: "系統", icon: Settings2 },
       { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
-      { path: "/docs", label: "說明", short: "說明", icon: BookOpen },
+      docsNode,
     ],
   },
 ];
@@ -282,7 +300,7 @@ export function productOf(context: ConsoleContext, route: RoutePath): NavNode | 
 }
 
 /**
- * Pages everyone uses (the launcher at /, 服務狀態, 說明): in both sidebars, and opening one keeps
+ * Pages everyone uses (the launcher at /, 服務狀態): in both sidebars, and opening one keeps
  * the context one is in rather than switching (2026-12-02).
  */
 const sharedRoutes = new Set<RoutePath>(["/", "/status", "/docs"]);
@@ -319,7 +337,6 @@ const equivalents: [workspace: string, console: string][] = [
   ["/security/tokens", "/admin/tokens"],
   ["/account/nas", "/admin/nas"],
   ["/status", "/status"],
-  ["/docs", "/docs"],
 ];
 
 /** Where switching context leads: the equivalent page when there is one, else the overview. */
@@ -350,10 +367,14 @@ export function rememberContext(context: ConsoleContext): void {
 }
 
 /** Every page a context lists, flattened (children included), for the command palette. */
-export function pagesOf(groups: NavGroup[]): { label: string; href: string; parent?: string }[] {
+export function pagesOf(
+  groups: NavGroup[],
+): { label: string; href: string; parent?: string; external?: boolean }[] {
   return groups.flatMap((group) =>
     group.items.flatMap((node) => [
-      { label: node.label, href: node.path },
+      node.external
+        ? { label: node.label, href: node.external, external: true }
+        : { label: node.label, href: node.path },
       ...(node.children ?? [])
         .filter((child) => child.href !== node.path)
         .map((child) => ({ label: child.label, href: child.href, parent: node.label })),
