@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Moon } from "lucide-react";
 import { FieldRow, Section, ToggleRow } from "@ncku-hsulab/ui/list";
@@ -43,17 +43,24 @@ const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "A
 export function NotificationSettingsPage() {
   const queryClient = useQueryClient();
   const [settings, reload] = useResource(getNotificationSettings, settingsKey, false, true);
-  const [saving, setSaving] = useState(false);
+  // The row being saved (`category:channel`, or "quiet"): only it waits (its switch takes no
+  // second press; a spinner only past 300 ms). Saves run one after another, so the last answer
+  // on screen is the newest.
+  const [saving, setSaving] = useState<string | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
 
-  async function save(input: Parameters<typeof saveNotificationSettings>[0]) {
-    setSaving(true);
-    try {
-      queryClient.setQueryData(settingsKey, await saveNotificationSettings(input));
-    } catch (failure) {
-      toast.error(errorMessage(failure, "暫時無法儲存通知設定。"));
-    } finally {
-      setSaving(false);
-    }
+  function save(key: string, input: Parameters<typeof saveNotificationSettings>[0]) {
+    setSaving(key);
+    queue.current = queue.current.then(async () => {
+      try {
+        queryClient.setQueryData(settingsKey, await saveNotificationSettings(input));
+      } catch (failure) {
+        toast.error(errorMessage(failure, "暫時無法儲存通知設定。"));
+      } finally {
+        setSaving((current) => (current === key ? null : current));
+      }
+    });
+    return queue.current;
   }
 
   return (
@@ -69,13 +76,15 @@ export function NotificationSettingsPage() {
             settings={settings.value}
             saving={saving}
             onChange={(row, channel, enabled) =>
-              void save({ preferences: [{ category: row.category, channel, enabled }] })
+              void save(`${row.category}:${channel}`, {
+                preferences: [{ category: row.category, channel, enabled }],
+              })
             }
           />
           <Quiet
             value={settings.value.quietHours}
             saving={saving}
-            onChange={(quietHours) => void save({ quietHours })}
+            onChange={(quietHours) => void save("quiet", { quietHours })}
           />
           <PushDevices
             settings={settings.value}
@@ -97,7 +106,7 @@ function Matrix({
   onChange,
 }: {
   settings: NotificationSettings;
-  saving: boolean;
+  saving: string | null;
   onChange: (row: CategoryRow, channel: Channel, enabled: boolean) => void;
 }) {
   const required = settings.categories.filter((row) => row.required.includes("email"));
@@ -136,7 +145,8 @@ function Matrix({
               label={row.label}
               detail={locked ? "不能關閉" : undefined}
               checked={row.channels[column.channel]}
-              disabled={locked || saving}
+              disabled={locked}
+              busy={saving === `${row.category}:${column.channel}`}
               onChange={(enabled) => onChange(row, column.channel, enabled)}
             />
           );
@@ -152,7 +162,7 @@ function Quiet({
   onChange,
 }: {
   value: QuietHours | null;
-  saving: boolean;
+  saving: string | null;
   onChange: (value: QuietHours | null) => void;
 }) {
   const zone = value?.timeZone ?? browserZone();
@@ -168,7 +178,7 @@ function Quiet({
         icon={Moon}
         label="勿擾時段"
         checked={value !== null}
-        busy={saving}
+        busy={saving === "quiet"}
         onChange={(on) => (on ? set({}) : onChange(null))}
       />
       {value && (
@@ -177,7 +187,7 @@ function Quiet({
             <TimeSelect
               label="開始"
               value={value.start}
-              disabled={saving}
+              disabled={saving === "quiet"}
               exclude={value.end}
               onChange={(start) => set({ start })}
             />
@@ -186,7 +196,7 @@ function Quiet({
             <TimeSelect
               label="結束"
               value={value.end}
-              disabled={saving}
+              disabled={saving === "quiet"}
               exclude={value.start}
               onChange={(end) => set({ end })}
             />
