@@ -4,7 +4,7 @@
  * 說明 dialog carries only what the picker leaves open. They never repeat each other's sentences.
  */
 import type { NewKind } from "@/features/catalog/views";
-import type { DocTarget } from "@/features/docs/model";
+import type { DocTarget } from "@/features/docs/links";
 
 /**
  * The 新增應用 picker's words: a short line per kind (≤ 14 characters) and two or three short
