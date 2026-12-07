@@ -23,7 +23,8 @@ import type { RouteSection } from "../lib/sub-path";
 import type { MachineScope } from "./machine-picker";
 import { CheckRows, ChoiceRows, InsetSelect } from "@ncku-hsulab/ui/choice-rows";
 import { accessOptions, type Role } from "./shared";
-import { connections, paths } from "@/features/app-kinds/copy";
+import { connections, help, paths } from "@/features/app-kinds/copy";
+import { DocLink } from "@/features/docs/doc-link";
 
 export type { MachineScope } from "./machine-picker";
 import type { Viewer } from "@/features/connect/connect-page";
@@ -195,6 +196,8 @@ const emptyAddress: Address = { scheme: "http", host: "", port: 0, insecure: fal
 const emptyMachine: Machine = { machineId: "", service: "", mode: "AUTO" };
 
 /** The route's target: an IP address, or a service on a HsuLab Connect machine. */
+const reach = help.find((section) => section.id === "reach")!;
+
 export function TargetFields(props: Props) {
   const { draft, set } = props;
   // 直接連線 only reaches approved networks; with none, HsuLab Connect is the way in.
@@ -205,7 +208,17 @@ export function TargetFields(props: Props) {
   const kind = draft.machine ? "machine" : "address";
   return (
     <>
-      <Section label="連線方式">
+      {/* What 直接連線 can reach, the security point (說明 › 開放的範圍 says the same). */}
+      <Section
+        caption="連線方式"
+        info={
+          <>
+            {reach.info}{" "}
+            <DocLink variant="info" topic={reach.doc.topic} section={reach.doc.section} />
+          </>
+        }
+        footer={reach.line}
+      >
         <ChoiceRows
           name="route-target-kind"
           value={kind}

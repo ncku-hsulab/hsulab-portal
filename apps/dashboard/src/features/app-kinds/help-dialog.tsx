@@ -42,19 +42,15 @@ function rubber(overshoot: number, size: number) {
 export function AppKindsHelp({
   open,
   onOpenChange,
-  only,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Just these sections (e.g. the 連線 step's), in their usual order. */
-  only?: HelpSection["id"][];
 }) {
-  const sections = only ? help.filter((section) => only.includes(section.id)) : help;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent surface="adaptive" style={{ maxWidth: "34rem" }} className="gap-0 p-0">
         {/* Remounted on every opening: it starts from the first page. */}
-        <Pages sections={sections} />
+        <Pages sections={help} />
       </DialogContent>
     </Dialog>
   );
@@ -343,13 +339,11 @@ function Page({
   );
 }
 
-/** The 說明 button and its dialog, for a header's actions or a step. */
+/** The 說明 button and its dialog, for 新增應用's header. */
 export function AppKindsHelpButton({
-  only,
   label = "說明",
   compact = false,
 }: {
-  only?: HelpSection["id"][];
   label?: string;
   /** A header action: the icon alone below 1024 px (the phone bar), with its label above. */
   compact?: boolean;
@@ -370,7 +364,7 @@ export function AppKindsHelpButton({
         <CircleHelp className="size-[18px] shrink-0" aria-hidden />
         <span className={compact ? "max-lg:sr-only" : undefined}>{label}</span>
       </button>
-      <AppKindsHelp open={open} onOpenChange={setOpen} only={only} />
+      <AppKindsHelp open={open} onOpenChange={setOpen} />
     </>
   );
 }
