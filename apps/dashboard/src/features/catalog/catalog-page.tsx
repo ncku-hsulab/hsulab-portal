@@ -69,7 +69,8 @@ const newTitles = {
  * approved networks HsuLab Connect still works: only 直接連線 waits for them (in its step).
  */
 function routeBlocked(data: AppRoutesOverview | null): string | null {
-  if (!data) return "正在讀取設定…";
+  // Still loading: 下一步 is pending instead (no loading sentence, DESIGN.md §6.1).
+  if (!data) return null;
   if (!data.suffix) return "伺服器尚未設定 apps 網域";
   return null;
 }
@@ -477,6 +478,7 @@ export function CatalogPage({
           via={via ?? "address"}
           setVia={setVia}
           routeBlocked={blocked}
+          routePending={!routes && routesResource.status === "loading"}
           onNext={() => {
             if (chosen !== "route") setVia(null);
             else setVia(via ?? "address");

@@ -4,6 +4,7 @@ import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { StatusText, type StatusTone } from "@ncku-hsulab/ui/status-text";
 import { Button } from "@ncku-hsulab/ui/button";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { UsageBar } from "@/features/operations/status/charts";
 import {
   bytesText,
@@ -286,13 +287,16 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
 
   // With nothing drawn yet, the state takes the chart's place instead of a line above it.
   const emptyStatus = samples.length === 0 && (showLive || day.status === "error");
-  const empty = showLive
-    ? status
-    : day.status === "loading"
-      ? "正在讀取…"
-      : day.status === "error"
-        ? status
-        : "機器上線後一分鐘內會有資料";
+  const empty = showLive ? (
+    status
+  ) : day.status === "loading" ? (
+    // A small spinner in the chart's place, only past 300 ms (DESIGN.md §6.1).
+    <PendingIndicator pending label="正在讀取用量" />
+  ) : day.status === "error" ? (
+    status
+  ) : (
+    "機器上線後一分鐘內會有資料"
+  );
 
   const frame = { end, step, startLabel };
   const cpu = machine.inventory?.cpu;

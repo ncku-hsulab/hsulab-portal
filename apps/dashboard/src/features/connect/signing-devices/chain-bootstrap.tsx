@@ -227,16 +227,13 @@ export function ChainBootstrap({
         hero={hero()}
         title="開啟簽署"
         lead={failed ? "讀不到你的 Passkey，請再試一次。" : lead}
-        technical={
-          failed ? undefined : <p className="text-[13px] text-muted-foreground">正在讀取…</p>
-        }
         action={
           failed
             ? { label: "再試一次", onClick: reloadPasskeys }
             : {
                 label: actionLabel,
                 icon: <PasskeyIcon aria-hidden />,
-                disabled: true,
+                pending: true,
                 onClick: () => undefined,
               }
         }

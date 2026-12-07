@@ -40,6 +40,8 @@ export type StageAction = {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Not ready yet (still loading, or running): presses wait; a spinner only past 300 ms. */
+  pending?: boolean;
   icon?: ReactNode;
   tone?: "default" | "destructive";
 };
@@ -390,6 +392,7 @@ export function Ceremony({
                     className={primaryClass}
                     variant={action.tone === "destructive" ? "destructive" : "default"}
                     disabled={action.disabled}
+                    pending={action.pending}
                     onClick={action.onClick}
                   >
                     {action.icon}

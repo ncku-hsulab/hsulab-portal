@@ -28,6 +28,7 @@ export function NewItemChooser({
   via,
   setVia,
   routeBlocked,
+  routePending = false,
   onNext,
 }: {
   kind: NewKind;
@@ -36,6 +37,8 @@ export function NewItemChooser({
   setVia: (via: RouteVia) => void;
   /** Why a 自架服務 cannot be added yet (no domain), or null. */
   routeBlocked: string | null;
+  /** 自架服務's settings are still loading: 下一步 waits (a spinner only past 300 ms). */
+  routePending?: boolean;
   onNext: () => void;
 }) {
   const phone = !useMediaQuery("(min-width: 640px)");
@@ -133,6 +136,7 @@ export function NewItemChooser({
             data-tour="app-new-next"
             className="ml-auto h-11 min-w-32 rounded-full max-sm:flex-1"
             disabled={Boolean(blocked)}
+            pending={kind === "route" && routePending}
             onClick={() => !blocked && onNext()}
           >
             下一步

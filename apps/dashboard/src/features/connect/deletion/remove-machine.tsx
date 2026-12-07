@@ -1,4 +1,5 @@
 import { useReducedMotion } from "motion/react";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { HoldButton } from "@ncku-hsulab/ui/hold-button";
@@ -192,13 +193,16 @@ export function RemoveMachine({
         phase="idle"
         eyebrow="移除機器"
         hero={hero()}
-        title={preview.status === "error" ? "暫時無法讀取要移除的內容" : "正在整理要移除的內容…"}
+        // Reading what goes: a small spinner in the title's place, only past 300 ms.
+        title={
+          preview.status === "error" ? (
+            "暫時無法讀取要移除的內容"
+          ) : (
+            <PendingIndicator pending label="正在讀取要移除的內容" />
+          )
+        }
         lead={preview.status === "error" ? preview.message : undefined}
-        action={{
-          label: "再試一次",
-          disabled: preview.status === "loading",
-          onClick: retry,
-        }}
+        action={preview.status === "error" ? { label: "再試一次", onClick: retry } : undefined}
         quiet={[{ label: "取消", onClick: close }]}
       />
     );

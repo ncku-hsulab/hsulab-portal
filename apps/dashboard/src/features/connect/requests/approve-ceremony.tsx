@@ -1,4 +1,5 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -516,7 +517,8 @@ export function DeviceCompare({
     <section aria-label={`${device.label} 的 6 個字`} className="grid justify-items-center gap-3">
       <h2 className="text-[14px] text-muted-foreground">{heading}</h2>
       {checked === null ? (
-        <p className="text-[13px] text-muted-foreground">正在核對裝置…</p>
+        // Checking: a small spinner in the words' place, only past 300 ms (DESIGN.md §6.1).
+        <PendingIndicator pending label="正在核對裝置" />
       ) : checked.ok ? (
         <>
           <p className="-mt-1 text-[13px] text-pretty text-muted-foreground">{hint}</p>

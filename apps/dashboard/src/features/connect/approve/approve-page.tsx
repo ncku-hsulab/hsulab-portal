@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { getDeviceChain, getPolicyDraft } from "../api/client";
 import { Ceremony, CeremonyRoute, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { useConnect } from "../lib/query";
@@ -69,9 +70,17 @@ function ApproveFlow({ id, onDone }: { id: string; onDone: () => void }) {
         phase="idle"
         eyebrow="核准請求"
         hero={hero()}
-        title={request.status === "error" ? "讀不到這個請求" : "正在讀取…"}
+        // Loading: the real frame at once, and a small spinner in the title's place only past
+        // 300 ms (DESIGN.md §6.1); no loading sentence.
+        title={
+          request.status === "error" ? (
+            "讀不到這個請求"
+          ) : (
+            <PendingIndicator pending label="正在讀取請求" />
+          )
+        }
         lead={request.status === "error" ? request.message : undefined}
-        action={{ label: "再試一次", disabled: request.status === "loading", onClick: reload }}
+        action={request.status === "error" ? { label: "再試一次", onClick: reload } : undefined}
         quiet={[{ label: "關閉", onClick: onDone }]}
         exit={onDone}
       />

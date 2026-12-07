@@ -453,17 +453,20 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         eyebrow={eyebrow}
         hero={hero()}
         title={
-          notFound
-            ? "找不到這組代碼"
-            : state === "no-admin-signers"
-              ? "目前沒有可以簽署的管理員"
-              : labOnly
-                ? "只有管理員可以加入實驗室機器"
-                : preview.status === "error"
-                  ? "暫時無法讀取這台機器"
-                  : chain.status === "loading"
-                    ? "正在確認簽署…"
-                    : "正在讀取這台機器…"
+          notFound ? (
+            "找不到這組代碼"
+          ) : state === "no-admin-signers" ? (
+            "目前沒有可以簽署的管理員"
+          ) : labOnly ? (
+            "只有管理員可以加入實驗室機器"
+          ) : preview.status === "error" ? (
+            "暫時無法讀取這台機器" // Reading: a small spinner in the title's place, only past 300 ms.
+          ) : (
+            <PendingIndicator
+              pending
+              label={chain.status === "loading" ? "正在確認簽署" : "正在讀取這台機器"}
+            />
+          )
         }
         lead={
           notFound

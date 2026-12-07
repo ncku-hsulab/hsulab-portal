@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import type { Applied } from "../api/client";
 import { CeremonyOverlay } from "../lib/ceremony";
 import { FlowHero, type HeroNode } from "../lib/ceremony-stage";
@@ -179,9 +180,10 @@ function ChainCheck({
     <Ceremony
       phase="idle"
       eyebrow={title}
-      title={failed ? "暫時無法讀取簽署狀態" : "正在確認簽署…"}
+      // Checking: a small spinner in the title's place, only past 300 ms (DESIGN.md §6.1).
+      title={failed ? "暫時無法讀取簽署狀態" : <PendingIndicator pending label="正在確認簽署" />}
       lead={failed ? "沒有任何變更。再試一次，或稍後再簽署。" : undefined}
-      action={{ label: "再試一次", disabled: !failed, onClick: onRetry }}
+      action={failed ? { label: "再試一次", onClick: onRetry } : undefined}
       quiet={[{ label: "返回", onClick: onBack }]}
     />
   );

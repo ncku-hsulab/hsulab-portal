@@ -171,17 +171,19 @@ export function SignStage({
   const phrases = review?.sentence.map((phrase, index, all) =>
     index === all.length - 1 ? { ...phrase, text: phrase.text.replace(/。$/, "") } : phrase,
   );
-  const sentence = phrases
-    ? phrases.map((phrase, index) =>
-        phrase.strong ? (
-          <strong key={index} className="font-semibold text-warning">
-            {phrase.text}
-          </strong>
-        ) : (
-          <span key={index}>{phrase.text}</span>
-        ),
-      )
-    : "正在準備簽署內容…";
+  const sentence = phrases ? (
+    phrases.map((phrase, index) =>
+      phrase.strong ? (
+        <strong key={index} className="font-semibold text-warning">
+          {phrase.text}
+        </strong>
+      ) : (
+        <span key={index}>{phrase.text}</span>
+      ),
+    ) // Preparing: a small spinner in the sentence's place, only past 300 ms (DESIGN.md §6.1).
+  ) : (
+    <PendingIndicator pending label="正在準備簽署內容" />
+  );
   const plain = review?.sentence.map((phrase) => phrase.text).join("");
   const live = useLiveApplied(state.phase === "done" ? state.applied : undefined);
   const rows = review ? extraRows(review) : [];
@@ -286,7 +288,9 @@ export function SignStage({
               <SignedFingerprint words={prepared.words} notice={prepared.notice} />
             ) : state.phase === "preparing" ? (
               // Holds the row while the document is prepared, so nothing moves when it is ready.
-              <p className="text-[13px] text-muted-foreground">正在準備簽署內容…</p>
+              <p className="text-[13px]">
+                <PendingIndicator pending label="正在準備簽署內容" />
+              </p>
             ) : undefined}
             <p>
               <DocLink topic="connect-signing" section="mechanism" newTab />

@@ -1,4 +1,5 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
+import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
@@ -252,21 +253,29 @@ function ApprovalCeremony({
     </div>
   );
 
+  const hero = (
+    <span className="mx-auto grid size-16 place-items-center rounded-[22px] bg-primary/10 text-primary">
+      <PasskeyIcon className="size-8" />
+    </span>
+  );
   return (
     <CeremonyOverlay open busy={busy} onCancel={onClose}>
       {!request && !ending ? (
-        <Ceremony phase="idle" title="正在讀取登入請求…" />
+        // The real frame at once; a small spinner in the title's place only past 300 ms.
+        <Ceremony
+          phase="idle"
+          stepKey="pick"
+          eyebrow="登入請求"
+          hero={hero}
+          title={<PendingIndicator pending label="正在讀取登入請求" />}
+        />
       ) : (
         <Ceremony
           phase={ending ? "done" : busy && step === "confirm" ? "waiting" : "idle"}
           stepKey={hasPasskey ? step : "create"}
           enterFrom={step === "confirm" ? "right" : undefined}
           eyebrow="登入請求"
-          hero={
-            <span className="mx-auto grid size-16 place-items-center rounded-[22px] bg-primary/10 text-primary">
-              <PasskeyIcon className="size-8" />
-            </span>
-          }
+          hero={hero}
           title={
             !hasPasskey
               ? "先在這台裝置建立 Passkey"
