@@ -11,7 +11,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@ncku-hsulab/ui": "0.1.6",
+    "@ncku-hsulab/ui": "0.1.7",
     "@tanstack/react-query": "5.104.1",
     "@tanstack/react-virtual": "3.14.26",
     "class-variance-authority": "0.7.1",

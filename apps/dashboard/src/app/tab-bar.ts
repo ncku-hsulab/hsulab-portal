@@ -57,6 +57,7 @@ export function toTabItem(node: NavNode): TabItem {
     label: node.short,
     title: node.label,
     icon: node.icon,
+    ...(node.external ? { external: true } : {}),
   };
 }
 
