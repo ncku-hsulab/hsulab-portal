@@ -94,6 +94,7 @@ export function Diagram({
   label,
   className,
   bare = false,
+  active = true,
 }: {
   nodes: DiagramNode[];
   edges: DiagramEdge[];
@@ -104,34 +105,40 @@ export function Diagram({
   className?: string;
   /** The picture alone: the phase notes and dots are for screen readers only. */
   bare?: boolean;
+  /**
+   * false: still on the first phase, without the dot (a page that is passing by). Re-key the
+   * diagram when this changes, so it starts again from the first phase when it turns true.
+   */
+  active?: boolean;
 }) {
   const reduced = useReducedMotion() ?? false;
   const [phase, setPhase] = useState(0);
   const [paused, setPaused] = useState(false);
   const arrow = useId().replace(/:/g, "");
   useEffect(() => {
-    if (reduced || paused || phases.length < 2) return;
+    if (reduced || paused || !active || phases.length < 2) return;
     const timer = window.setInterval(
       () => setPhase((current) => (current + 1) % phases.length),
       STEP_MS,
     );
     return () => window.clearInterval(timer);
-  }, [reduced, paused, phases.length]);
+  }, [reduced, paused, active, phases.length]);
 
   const current = phases[phase] ?? phases[0]!;
   const lit = new Set(reduced ? edges.map((edge) => edge.id) : current.path);
   const litNodes = new Set(reduced ? [] : (current.nodes ?? []));
   // The dot's track: the phase's edges one after another, sampled along each curve.
-  const track = reduced
-    ? []
-    : current.path.flatMap((id, index) => {
-        const edge = edges.find((item) => item.id === id);
-        if (!edge) return [];
-        const { at } = geometry(nodes, edge);
-        const stop = current.blocked === id ? 0.5 : 1;
-        const samples = [0, 0.25, 0.5, 0.75, 1].filter((t) => t <= stop).map((t) => at(t));
-        return index === 0 ? samples : samples.slice(1);
-      });
+  const track =
+    reduced || !active
+      ? []
+      : current.path.flatMap((id, index) => {
+          const edge = edges.find((item) => item.id === id);
+          if (!edge) return [];
+          const { at } = geometry(nodes, edge);
+          const stop = current.blocked === id ? 0.5 : 1;
+          const samples = [0, 0.25, 0.5, 0.75, 1].filter((t) => t <= stop).map((t) => at(t));
+          return index === 0 ? samples : samples.slice(1);
+        });
 
   return (
     <figure

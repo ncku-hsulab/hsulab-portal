@@ -250,10 +250,7 @@ export function NewRouteView({
           <>
             <TargetFields {...props} />
             <div className="-mt-3 mb-6 flex justify-end">
-              <AppKindsHelpButton
-                only={["connections", "paths"]}
-                label="直接連線與 Connect 的差別"
-              />
+              <AppKindsHelpButton only={["reach"]} label="怎麼選" />
             </div>
           </>
         )}
