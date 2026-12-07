@@ -1551,6 +1551,25 @@ createServer(async (req, res) => {
         errorCode: null,
       },
     });
+  // Setting the SMB password (no vault): any password of 16+ characters is accepted.
+  if (path === "/me/nas/password-strength" && req.method === "POST") {
+    const password = String((await body(req)).password ?? "");
+    return send(res, 200, {
+      score: password.length >= 16 ? 4 : 1,
+      entropy: password.length * 4,
+      acceptable: password.length >= 16,
+    });
+  }
+  if (path === "/me/nas/password" && req.method === "PUT")
+    return send(res, 200, {
+      userId: me.id,
+      username: "hsu_a_1",
+      tier: "MEMBER",
+      status: "ACTIVE",
+      version: 3,
+      passwordSetAt: iso(),
+      errorCode: null,
+    });
   if (path === "/me/onboarding")
     return send(res, 200, {
       version: 1,

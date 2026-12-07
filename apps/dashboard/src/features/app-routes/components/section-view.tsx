@@ -146,7 +146,11 @@ export function SectionSheet({
           draft={draft}
           set={set}
           suffixes={routeSuffixes(data)}
-          customHosts={data.customHosts}
+          customHosts={data.customHosts.filter(
+            // Each custom host serves one route; one another route uses is not offered.
+            (host) =>
+              !data.routes.some((other) => other.id !== route.id && other.customHost === host),
+          )}
           roles={data.roles}
           networks={data.networks}
           allowAnyUpstream={data.allowAnyUpstream}
