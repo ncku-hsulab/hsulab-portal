@@ -18,6 +18,7 @@ export type WideningReason =
   | "hostname";
 
 type Settings = Pick<AppRouteInput, "ingress" | "sourceAllowlist" | "hostnameLabel"> & {
+  customHost?: string | null | undefined;
   access: AccessPolicy;
   rules?: { prefix: string; methods: string[]; mode: RuleMode }[] | undefined;
 };
@@ -49,7 +50,11 @@ export function widening(before: Settings, after: Settings): WideningReason[] {
     (after.rules ?? []).some((rule) => rule.mode === "PUBLIC" && !wasPublic.has(ruleKey(rule)))
   )
     reasons.push("public_paths");
-  if (after.hostnameLabel !== before.hostnameLabel) reasons.push("hostname");
+  if (
+    after.hostnameLabel !== before.hostnameLabel ||
+    (after.customHost ?? null) !== (before.customHost ?? null)
+  )
+    reasons.push("hostname");
   return reasons;
 }
 

@@ -55,7 +55,7 @@ HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳
 | Claim                | 型別                        | 說明                                                                                         |
 | -------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
 | `iss`                | string                      | Portal 網址 `https://portal.hsulab.net`                                                      |
-| `aud`                | string                      | 路由網址，例如 `example.apps.hsulab.net`；只對這個應用有效                                   |
+| `aud`                | string                      | 路由網址，例如 `example.apps.hsulab.net`；有自訂網域時是該網域（如 `docs.hsulab.net`） |
 | `kind`               | `"member"` \| `"external"`  | HsuLab 成員，或用 email 登入的外部人員。請先檢查這個值                                       |
 | `sub`                | string                      | 成員：帳號 ID。外部人員：`external:` 加 26 字，每個應用不同（無法跨應用比對）；服務權杖沒有  |
 | `email_verified`     | `true`                      | 只在外部人員：信箱已用驗證碼或登入連結證明                                                   |

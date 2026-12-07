@@ -162,6 +162,7 @@ export async function directoryIn(
     select: {
       id: true,
       hostnameLabel: true,
+      customHost: true,
       ingress: true,
       machineId: true,
       machineService: true,
@@ -214,9 +215,7 @@ export async function directoryIn(
           ? [
               {
                 routeId: route.id,
-                host: suffixes
-                  ? routeHost(suffixes, route.hostnameLabel, route.ingress)
-                  : route.hostnameLabel,
+                host: suffixes ? routeHost(suffixes, route) : route.hostnameLabel,
                 machineId: route.machineId,
                 service: route.machineService,
                 mode: route.machineMode,

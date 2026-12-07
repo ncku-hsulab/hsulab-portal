@@ -112,10 +112,15 @@ const hostRule = (host: string) => `Host(\`${host}\`)`;
  * replaces the cookie, token and identity headers, so the app never sees gateway credentials.
  */
 export function renderTraefik(projection: RoutingProjection, options: RenderOptions) {
-  const tlsFor = (route: RoutingRoute) => ({
-    certResolver: options.certResolver,
-    domains: [{ main: `*.${configSuffix(projection, route.ingress)}` }],
-  });
+  // `<label>.<suffix>` shares the suffix's wildcard; a custom host (outside every suffix) gets
+  // its own certificate from the same resolver (DNS-01, so it needs no open port 80).
+  const tlsFor = (route: RoutingRoute) => {
+    const suffix = configSuffix(projection, route.ingress);
+    return {
+      certResolver: options.certResolver,
+      domains: [{ main: route.host.endsWith(`.${suffix}`) ? `*.${suffix}` : route.host }],
+    };
+  };
   const routers: Record<string, unknown> = {};
   const services: Record<string, unknown> = {
     "gateway-auth": { loadBalancer: { servers: [{ url: options.authUrl }], passHostHeader: true } },

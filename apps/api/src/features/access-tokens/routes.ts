@@ -1,4 +1,4 @@
-import { routeHost, routeSuffixes, type Ingress } from "../app-routes/suffixes.ts";
+import { routeHost, routeSuffixes, type RouteAddress } from "../app-routes/suffixes.ts";
 import { memberAdmitted, memberRule } from "../app-routes/member-access.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
@@ -70,8 +70,8 @@ export function registerAccessTokenRoutes({
     403: json(errorSchema),
     404: json(errorSchema),
   };
-  const hostname = (route: { hostnameLabel: string; ingress: Ingress }) =>
-    suffixes ? routeHost(suffixes, route.hostnameLabel, route.ingress) : route.hostnameLabel;
+  const hostname = (route: RouteAddress) =>
+    suffixes ? routeHost(suffixes, route) : route.hostnameLabel;
   const view = (record: TokenRecord) => tokenView(record, suffixes);
 
   /** Routes that accept tokens on some path and, for a person, that they may open. */

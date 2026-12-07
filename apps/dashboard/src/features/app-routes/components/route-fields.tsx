@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { suffixOf } from "../client";
 import { CategoryField } from "@/components/category-field";
-import { FieldRow, insetControl, Section, ToggleRow } from "@ncku-hsulab/ui/list";
+import { FieldRow, insetControl, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { DelayedFallback } from "@ncku-hsulab/ui/loading";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
@@ -59,6 +59,8 @@ type Props = {
   draft: Draft;
   set: (patch: Partial<Draft>) => void;
   suffixes: { wan: string; internal: string };
+  /** Hosts an administrator may give the route; empty for everyone else. */
+  customHosts?: string[];
   roles: Role[];
   networks: UpstreamNetwork[];
   allowAnyUpstream: boolean;
@@ -128,12 +130,51 @@ function HostRow({ draft, set, suffixes }: Props) {
   );
 }
 
-/** The address alone, edited from a route's 概覽. */
+/**
+ * The address alone, edited from a route's 概覽. Administrators may also pick one of the
+ * operator's custom hosts (docs.hsulab.net); everyone else sees a custom host as it is.
+ */
 export function HostFields(props: Props) {
-  return (
+  const { draft, set, suffixes, customHosts = [] } = props;
+  const custom = draft.customHost ?? null;
+  if (custom && !customHosts.includes(custom))
+    return (
+      <Section label="網址" footer="自訂網域只有管理員可以變更。">
+        <ValueRow label="網址" value={custom} mono />
+      </Section>
+    );
+  const own = (
     <Section label="網址" footer="小寫英數與連字號；舊網址會立即停止運作。">
       <HostRow {...props} />
     </Section>
+  );
+  if (!customHosts.length) return own;
+  const label = draft.hostnameLabel || "名稱";
+  return (
+    <>
+      <Section caption="網域" info="選自訂網域時，只在那個網址提供；舊網址立即停止運作。">
+        <ChoiceRows
+          name="route-domain"
+          value={custom ?? ""}
+          onChange={(value) => set({ customHost: value || null })}
+          options={[
+            {
+              value: "",
+              label: (
+                <span className={mono}>{`${label}.${suffixOf(suffixes, draft.ingress)}`}</span>
+              ),
+              hint: "預設",
+            },
+            ...customHosts.map((host) => ({
+              value: host,
+              label: <span className={mono}>{host}</span>,
+              hint: "自訂網域",
+            })),
+          ]}
+        />
+      </Section>
+      {!custom && own}
+    </>
   );
 }
 
@@ -591,7 +632,7 @@ export const sectionMeta: Record<
     title: "網址",
     info: "改網址後，舊網址會立即停止運作。",
     Fields: HostFields,
-    keys: ["hostnameLabel"],
+    keys: ["hostnameLabel", "customHost"],
   },
   ingress: {
     title: "入口",

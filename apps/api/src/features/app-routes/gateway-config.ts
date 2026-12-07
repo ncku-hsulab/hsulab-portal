@@ -278,6 +278,9 @@ export const RESERVED_LABELS = new Set([
   "_hsulab",
 ]);
 
+/** A custom route host: a full lowercase DNS name (`docs.hsulab.net`). */
+export const CUSTOM_HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
 /** Path prefixes: start with "/", no trailing "/", plain URL path characters only. */
 export const RULE_PREFIX = /^(?:\/[A-Za-z0-9._~@:+-]+)+$/;
 export const RULE_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
@@ -445,6 +448,11 @@ export const gatewayConfigSchema = z
     issuedAt: z.iso.datetime(),
     suffix: z.string().max(200),
     internalSuffix: z.string().max(200).optional(),
+    /**
+     * Exact hosts a route may use instead of `<label>.<suffix>` (the operator's allow-list).
+     * Only sent when there are any, so agents without the field keep accepting the config.
+     */
+    customHosts: z.array(z.string().max(253)).max(50).optional(),
     networks: z.array(z.string().max(49)).max(256),
     allowAnyUpstream: z.boolean(),
     routes: z.array(routeSchema).max(500),
@@ -523,8 +531,8 @@ export function legacyConfig(config: GatewayConfig): GatewayConfigV1 | null {
       !route.access.externals &&
       route.rules.every((rule) => rule.audience === "ANY"),
   );
-  if (!expressible) return null;
-  const { internalSuffix, ...rest } = config;
+  if (!expressible || config.customHosts?.length) return null;
+  const { internalSuffix, customHosts: _customHosts, ...rest } = config;
   return {
     ...rest,
     ...(internalSuffix !== undefined ? { internalSuffix } : {}),
@@ -576,7 +584,10 @@ export type RouteIssue = { routeId: string; code: RouteIssueCode; message: strin
  * configuration with global problems and quarantines routes with issues.
  */
 export function configIssues(
-  config: Pick<GatewayConfig, "suffix" | "internalSuffix" | "networks" | "allowAnyUpstream"> & {
+  config: Pick<
+    GatewayConfig,
+    "suffix" | "internalSuffix" | "customHosts" | "networks" | "allowAnyUpstream"
+  > & {
     routes: Pick<
       GatewayRoute,
       "id" | "host" | "ingress" | "upstream" | "sourceAllowlist" | "rules"
@@ -591,14 +602,22 @@ export function configIssues(
   if (networks.some((network) => !network || networkProblem(network)))
     global.push("networks: invalid or blocked");
   const approved = networks.filter((network): network is Cidr => Boolean(network));
+  const customHosts = new Set(config.customHosts ?? []);
+  const suffixes = [config.suffix, ...(config.internalSuffix ? [config.internalSuffix] : [])];
+  for (const host of customHosts)
+    if (
+      !CUSTOM_HOST.test(host) ||
+      suffixes.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))
+    )
+      global.push("customHosts: invalid or under a route suffix");
   const hosts = new Set<string>();
   for (const route of config.routes) {
     const issue = (code: RouteIssueCode, message: string = code) =>
       routes.push({ routeId: route.id, code, message });
     const suffix = configSuffix(config, route.ingress);
     const label = route.host.endsWith(`.${suffix}`) ? route.host.slice(0, -suffix.length - 1) : "";
-    if (!HOSTNAME_LABEL.test(label) || RESERVED_LABELS.has(label))
-      issue("host_invalid", `host must be one label under ${suffix}`);
+    if (!customHosts.has(route.host) && (!HOSTNAME_LABEL.test(label) || RESERVED_LABELS.has(label)))
+      issue("host_invalid", `host must be one label under ${suffix} or a custom host`);
     if (hosts.has(route.host)) issue("duplicate_host", "duplicate host");
     hosts.add(route.host);
     // A machine's direct candidate never fails the route: without it the relay still serves

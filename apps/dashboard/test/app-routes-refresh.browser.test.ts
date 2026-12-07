@@ -49,6 +49,7 @@ test.skipIf(!chrome)(
       allowAnyUpstream: true,
       suffix: "apps.example.test",
       internalSuffix: null,
+      customHosts: [],
       roles: [],
       networks: [],
       routes: [
@@ -59,6 +60,7 @@ test.skipIf(!chrome)(
           name: "Example",
           hostnameLabel: "example",
           hostname: "example.apps.example.test",
+          customHost: null,
           ingress: "INTERNAL",
           upstream: { scheme: "http", host: "192.0.2.10", port: 8080, insecure: false },
           machine: null,

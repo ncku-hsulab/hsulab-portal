@@ -206,6 +206,8 @@ export async function deleteUpstreamNetwork(id: string): Promise<void> {
 export const routeErrors: Record<string, string> = {
   invalid_hostname: "網址名稱只能用小寫英數與連字號，且不能以連字號開頭或結尾。",
   reserved_hostname: "這個名稱保留給登入或管理用途，請換一個。",
+  custom_host_not_allowed: "這個網域不在允許清單中。",
+  custom_host_admin_only: "只有管理員可以設定自訂網域。",
   not_ip: "目的地請填 IP 位址，或叢集內服務的名稱（服務.命名空間.svc）。其他主機名稱不接受。",
   blocked_target:
     "這個目的地屬於禁止轉送的範圍（本機、metadata、政策限制的叢集位址、控制節點、入口 VIP、本代理或管理員封鎖的位址）。叢集內服務須解析到 Service 位址，不接受 ExternalName 與系統命名空間。",
@@ -250,3 +252,13 @@ export const suffixOf = (
   suffixes: { wan: string; internal: string },
   ingress: "INTERNAL" | "WAN" | undefined,
 ) => (ingress === "WAN" ? suffixes.wan : suffixes.internal);
+
+/** Where a route is served: its custom host, or `<label>.<suffix>` (as the server says). */
+export const hostOf = (
+  data: { suffix: string | null; internalSuffix: string | null },
+  route: {
+    hostnameLabel: string;
+    ingress?: "INTERNAL" | "WAN" | undefined;
+    customHost?: string | null | undefined;
+  },
+) => route.customHost ?? `${route.hostnameLabel}.${suffixOf(routeSuffixes(data), route.ingress)}`;

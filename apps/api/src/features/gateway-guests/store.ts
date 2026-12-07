@@ -76,7 +76,7 @@ export async function guestRoute(
     appId: route.application.id,
     name: route.application.name,
     iconId: route.application.iconId,
-    host: routeHost(suffixes, route.hostnameLabel, route.ingress),
+    host: routeHost(suffixes, route),
     enabled: route.enabled,
     accessMode: route.accessMode,
     membersEnabled: route.membersEnabled,

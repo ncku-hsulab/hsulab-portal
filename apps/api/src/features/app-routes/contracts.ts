@@ -83,6 +83,8 @@ export const routeSnapshotSchema = z
     name: z.string(),
     hostnameLabel: z.string(),
     ingress: z.enum(["INTERNAL", "WAN"]),
+    /** Added with custom hosts; older revisions read as null. */
+    customHost: z.string().nullable().default(null),
     /** Null when the route points at a machine. */
     upstream: upstreamSchema.nullable(),
     /** Added with machine routes; older revisions read as null. */
@@ -105,6 +107,12 @@ export const appRouteInputSchema = z
     hostnameLabel: z.string().trim().toLowerCase().min(1).max(63),
     /** New routes are public (WAN) unless asked otherwise; existing routes keep theirs. */
     ingress: z.enum(["INTERNAL", "WAN"]).default("WAN"),
+    /**
+     * Serve the route at this exact host instead of `<label>.<suffix>`; null for none. Only
+     * administrators may set or change it, and only to a host the operator allows
+     * (`customHosts` in the overview).
+     */
+    customHost: z.string().trim().toLowerCase().min(1).max(253).nullable().optional(),
     /** The IP upstream; null when `machine` is set (exactly one of the two). */
     upstream: upstreamSchema.nullable(),
     /** A HsuLab Connect machine service instead of an IP upstream. */
@@ -174,7 +182,9 @@ export const appRouteSchema = z
     applicationId: z.uuid(),
     name: z.string(),
     hostnameLabel: z.string(),
+    /** Where it is served: `customHost` when set, otherwise `<hostnameLabel>.<suffix>`. */
     hostname: z.string(),
+    customHost: z.string().nullable(),
     ingress: z.enum(["INTERNAL", "WAN"]),
     /** Null when the route points at a machine. */
     upstream: upstreamSchema.nullable(),
@@ -353,6 +363,8 @@ export const appRoutesOverviewSchema = z
     suffix: z.string().nullable(),
     /** Suffix for INTERNAL routes; equals `suffix` when no separate one is configured. */
     internalSuffix: z.string().nullable(),
+    /** Hosts an administrator may give a route (APP_ROUTE_CUSTOM_HOSTS); empty for members. */
+    customHosts: z.array(z.string()),
     roles: z.array(z.object({ key: z.string(), label: z.string() })),
     networks: z.array(upstreamNetworkSchema),
     routes: z.array(appRouteSchema),

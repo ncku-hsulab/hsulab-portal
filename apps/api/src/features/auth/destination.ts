@@ -62,7 +62,13 @@ export async function resolveDestination(
   if (portal && target.pathname === "/api/v1/gateway/authorize") {
     const route = await db.appRoute.findUnique({
       where: { id: target.searchParams.get("route") ?? "" },
-      select: { enabled: true, hostnameLabel: true, ingress: true, application: { select: shown } },
+      select: {
+        enabled: true,
+        hostnameLabel: true,
+        ingress: true,
+        customHost: true,
+        application: { select: shown },
+      },
     });
     if (!route?.enabled || !route.application.enabled) return null;
     // The same check the gateway makes: the page to return to is on this route's host.

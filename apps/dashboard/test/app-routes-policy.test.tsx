@@ -6,6 +6,7 @@ import {
   type AppRoutesOverview,
 } from "../src/features/app-routes/client";
 import {
+  HostFields,
   IngressFields,
   TargetFields,
   type Draft,
@@ -32,6 +33,7 @@ const data: AppRoutesOverview = {
   allowAnyUpstream: true,
   suffix: "apps.hsulab.test",
   internalSuffix: null,
+  customHosts: [],
   roles: [],
   networks: [],
   routes: [],
@@ -166,4 +168,30 @@ test("a refused probe carries Portal's hint into the warning", async () => {
     insecure: false,
   } as Parameters<typeof probeUpstream>[0]);
   expect(result).toEqual({ status: "failed", reason: "連線被拒絕", hint });
+});
+
+test("only administrators get the custom-host choice; others see a custom host as it is", () => {
+  const host = (customHost: string | null, customHosts: string[]) =>
+    renderToStaticMarkup(
+      <HostFields
+        draft={{ ...draft, customHost }}
+        set={() => {}}
+        suffixes={{ wan: "apps.hsulab.test", internal: "apps.hsulab.test" }}
+        customHosts={customHosts}
+        roles={[]}
+        networks={[]}
+        allowAnyUpstream
+      />,
+    );
+  const admin = host(null, ["docs.hsulab.test"]);
+  expect(admin).toContain('value="docs.hsulab.test"');
+  expect(admin).toContain("example.apps.hsulab.test");
+  expect(admin).toContain('id="route-host"');
+  // On the custom host the label is not the address, so it is not offered.
+  expect(host("docs.hsulab.test", ["docs.hsulab.test"])).not.toContain('id="route-host"');
+  const member = host("docs.hsulab.test", []);
+  expect(member).toContain("docs.hsulab.test");
+  expect(member).toContain("只有管理員可以變更");
+  expect(member).not.toContain('id="route-host"');
+  expect(host(null, [])).not.toContain("docs.hsulab.test");
 });

@@ -1,5 +1,6 @@
 import { BlockList } from "node:net";
 import { z } from "zod";
+import { customHostProblem } from "../features/app-routes/suffixes.ts";
 
 const nonPublicWan = new BlockList();
 for (const [address, prefix] of [
@@ -107,6 +108,17 @@ const envSchema = z.object({
     .string()
     .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
     .optional(),
+  // Exact host names an administrator may give a route instead of `<label>.<suffix>`, comma
+  // separated (e.g. `docs.hsulab.net`). Never under a route suffix or one of Portal's hosts.
+  APP_ROUTE_CUSTOM_HOSTS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((host) => host.trim().toLowerCase())
+        .filter(Boolean),
+    ),
   GATEWAY_CONFIG_SIGNING_KEY: z.string().min(40).optional(),
   GATEWAY_AGENT_TOKEN: z.string().min(32).optional(),
   GATEWAY_WAN_ADDRESS: z
@@ -230,6 +242,7 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
     config.NAS_API_CA_PEM,
   ];
   if (nas.some(Boolean) && !nas.every(Boolean)) throw new Error("Configure all NAS API settings");
+  validateCustomHosts(config);
   if (config.NAS_API_ORIGIN) {
     const url = new URL(config.NAS_API_ORIGIN);
     if (
@@ -341,4 +354,28 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
       throw new Error("SSO issuer and dashboard must use the same host for host-only sessions");
   }
   return config;
+}
+
+/** The custom route hosts: valid, distinct, outside the route suffixes and Portal's own hosts. */
+function validateCustomHosts(config: Config): void {
+  const hosts = config.APP_ROUTE_CUSTOM_HOSTS;
+  if (!hosts.length) return;
+  if (!config.APP_ROUTE_SUFFIX) throw new Error("APP_ROUTE_CUSTOM_HOSTS requires APP_ROUTE_SUFFIX");
+  if (new Set(hosts).size !== hosts.length)
+    throw new Error("APP_ROUTE_CUSTOM_HOSTS lists a host twice");
+  const suffixes = [config.APP_ROUTE_SUFFIX, config.APP_ROUTE_INTERNAL_SUFFIX].filter(
+    (suffix): suffix is string => Boolean(suffix),
+  );
+  const reserved = [
+    config.PUBLIC_ORIGIN,
+    config.OIDC_ISSUER,
+    config.SAML_ISSUER,
+    config.CONNECT_AUDIENCE,
+  ]
+    .filter((origin): origin is string => Boolean(origin))
+    .map((origin) => new URL(origin).hostname);
+  for (const host of hosts) {
+    const problem = customHostProblem(host, { suffixes, reserved });
+    if (problem) throw new Error(`APP_ROUTE_CUSTOM_HOSTS: ${host} is ${problem.replace("_", " ")}`);
+  }
 }

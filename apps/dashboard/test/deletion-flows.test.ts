@@ -78,10 +78,10 @@ test("app deletion: a bookmark is one confirmation; first-party apps take the ho
   const linked = appDeletionLines({
     ...bookmark,
     signInFor: { id: routeId, hostname: "grafana.apps.hsulab.net" },
-    route: { id: routeId, hostname: "docs.apps.hsulab.net", served: true },
+    route: { id: routeId, hostname: "docs.hsulab.net", served: true },
   });
   expect(linked.kept[0]).toContain("grafana.apps.hsulab.net");
-  expect(linked.removed).toContain("路由 docs.apps.hsulab.net，立即從閘道移除");
+  expect(linked.removed).toContain("路由 docs.hsulab.net，立即從閘道移除");
   expect(linked.hold).toBe(true);
 });
 

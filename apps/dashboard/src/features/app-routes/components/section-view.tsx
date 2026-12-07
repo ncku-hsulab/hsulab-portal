@@ -4,7 +4,7 @@ import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import {
   probeUpstream,
   routeSuffixes,
-  suffixOf,
+  hostOf,
   updateAppRoute,
   type AppRoute,
   type AppRouteInput,
@@ -19,6 +19,7 @@ import { routeErrorMessage } from "./shared";
 export const draftOf = (route: AppRoute): Draft => ({
   name: route.name,
   hostnameLabel: route.hostnameLabel,
+  customHost: route.customHost,
   ingress: route.ingress,
   upstream: route.upstream,
   machine: route.machine && {
@@ -75,17 +76,20 @@ export function SectionSheet({
     setError("");
   };
   const input = toInput(draft);
-  const patch = Object.fromEntries(
-    meta.keys.map((key) => [key, input[key]]),
-  ) as Partial<AppRouteInput>;
   const original = toInput(draftOf(route));
   const changed = meta.keys.filter(
     (key) => JSON.stringify(input[key]) !== JSON.stringify(original[key]),
   );
+  // The custom host goes only when it changes (only administrators may change it).
+  const patch = Object.fromEntries(
+    meta.keys
+      .filter((key) => key !== "customHost" || changed.includes(key))
+      .map((key) => [key, input[key]]),
+  ) as Partial<AppRouteInput>;
   // The policy changes on the 存取 pages, never in these sheets.
   const unchanged = { access: route.accessPolicy, rules: route.rules };
   const reasons = widening({ ...original, ...unchanged }, { ...input, ...unchanged });
-  const newHost = `${input.hostnameLabel}.${suffixOf(routeSuffixes(data), input.ingress)}`;
+  const newHost = hostOf(data, input);
 
   async function save() {
     if (busy) return;
@@ -142,6 +146,7 @@ export function SectionSheet({
           draft={draft}
           set={set}
           suffixes={routeSuffixes(data)}
+          customHosts={data.customHosts}
           roles={data.roles}
           networks={data.networks}
           allowAnyUpstream={data.allowAnyUpstream}

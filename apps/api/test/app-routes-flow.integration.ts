@@ -32,6 +32,7 @@ const config = readConfig({
   ...process.env,
   DATABASE_URL: databaseUrl.href,
   APP_ROUTE_SUFFIX: "apps.hsulab.test",
+  APP_ROUTE_CUSTOM_HOSTS: "docs.hsulab.test",
   GATEWAY_CONFIG_SIGNING_KEY: keys.privateKey
     .export({ format: "der", type: "pkcs8" })
     .toString("base64"),
@@ -191,6 +192,34 @@ try {
     [lab.key],
   );
   assert.equal((await call("/admin/app-routes", base)).status, 409, "hostname is unique");
+
+  // A custom host: administrators only, from the operator's list, one route per host.
+  const docs = { ...base, hostnameLabel: `docs-${suffix}`, customHost: "docs.hsulab.test" };
+  assert.equal(
+    await error(await call("/admin/app-routes", docs, memberCookie)),
+    "custom_host_admin_only",
+  );
+  assert.equal(
+    await error(await call("/admin/app-routes", { ...docs, customHost: "wiki.hsulab.test" })),
+    "custom_host_not_allowed",
+  );
+  const docsRoute = (await (await call("/admin/app-routes", docs)).json()) as {
+    id: string;
+    hostname: string;
+    applicationId: string;
+  };
+  assert.equal(docsRoute.hostname, "docs.hsulab.test");
+  assert.equal(
+    (await db.application.findUniqueOrThrow({ where: { id: docsRoute.applicationId } })).url,
+    "https://docs.hsulab.test/",
+  );
+  const docsAgain = await call("/admin/app-routes", { ...docs, hostnameLabel: `docs2-${suffix}` });
+  assert.equal(docsAgain.status, 409);
+  assert.equal(await error(docsAgain), "hostname_exists", "a custom host serves one route");
+  assert.equal(
+    (await call(`/admin/app-routes/${docsRoute.id}/delete`, { deleteSso: false })).status,
+    200,
+  );
 
   // New routes are listed under 未分類 unless another category is chosen; editing follows.
   assert.equal(application.category, "未分類");

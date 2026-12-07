@@ -130,9 +130,7 @@ export function registerAppDirectoryRoutes(
           app: {
             id: route.id,
             name: route.name,
-            host: suffixes
-              ? routeHost(suffixes, route.hostnameLabel, route.ingress)
-              : route.hostnameLabel,
+            host: suffixes ? routeHost(suffixes, route) : route.hostnameLabel,
           },
           audiences: { members: route.membersEnabled, externals: route.externalsEnabled },
           scopes: token.scopes,

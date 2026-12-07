@@ -164,8 +164,7 @@ export function registerExternalOwnerRoutes(
         detail,
       },
     });
-  const appUrl = (route: RouteRecord) =>
-    suffixes ? `https://${routeHost(suffixes, route.hostnameLabel, route.ingress)}/` : "";
+  const appUrl = (route: RouteRecord) => (suffixes ? `https://${routeHost(suffixes, route)}/` : "");
   const dateText = (date: Date | null) =>
     date
       ? new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium", timeZone: "Asia/Taipei" }).format(

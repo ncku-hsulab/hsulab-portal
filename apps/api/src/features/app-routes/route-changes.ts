@@ -40,7 +40,7 @@ import {
   type RouteInput,
   type RouteRecord,
 } from "./store.ts";
-import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
+import { inputAddress, routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
 
 /**
  * RouteChangeService: every change to a route (create, patch, revert, delete, lease expiry) is
@@ -54,7 +54,8 @@ import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
 export const KEPT_REVISIONS = 50;
 
 export type Source = "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MACHINE" | "API";
-export type Actor = { id: string | null; source: Source };
+/** `admin`: a Portal administrator, the only one who may set or change a custom host. */
+export type Actor = { id: string | null; source: Source; admin?: boolean };
 export type Receipt = {
   revision: number;
   /** The configuration version that contains the change (null: not configured or still compiling). */
@@ -288,6 +289,8 @@ export function createRouteChanges(
   ): Promise<{ record: RouteRecord; revision: number }> {
     if (!suffixes) throw new Refused({ kind: "invalid", problem: "invalid_hostname" });
     const input = snapshotInput(next);
+    if (changed.includes("customHost") && !actor.admin)
+      throw new Refused({ kind: "invalid", problem: "custom_host_admin_only" });
     const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
     if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
     const revision = route.revision + 1;
@@ -297,6 +300,7 @@ export function createRouteChanges(
       data: {
         hostnameLabel: input.hostnameLabel,
         ingress: input.ingress,
+        customHost: input.customHost ?? null,
         ...targetColumns(input),
         ...attached,
         enabled: input.enabled,
@@ -354,6 +358,8 @@ export function createRouteChanges(
     ): Promise<ChangeResult> {
       return run(actor, async (tx) => {
         if (!suffixes) throw new Refused({ kind: "invalid", problem: "invalid_hostname" });
+        if (input.customHost != null && !actor.admin)
+          throw new Refused({ kind: "invalid", problem: "custom_host_admin_only" });
         const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
         if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
         const application = await tx.application.create({
@@ -370,6 +376,7 @@ export function createRouteChanges(
           data: {
             hostnameLabel: input.hostnameLabel,
             ingress: input.ingress,
+            customHost: input.customHost ?? null,
             ...targetColumns(input),
             ...attached,
             enabled: input.enabled,
@@ -385,7 +392,7 @@ export function createRouteChanges(
         await recordRevision(tx, route.id, 1, snapshotOf(route), [], actor);
         const change = await compileLater(tx, [route.id]);
         await audit(tx, actor, "app_route.create", route.id, {
-          hostname: routeHost(suffixes, input.hostnameLabel, input.ingress),
+          hostname: routeHost(suffixes, inputAddress(input)),
           revision: 1,
           source: actor.source,
           change,
@@ -460,6 +467,9 @@ export function createRouteChanges(
         await audit(tx, actor, "app_route.update", id, {
           revision: written.revision,
           changed,
+          ...(changed.includes("customHost")
+            ? { customHost: written.record.customHost, previousCustomHost: route.customHost }
+            : {}),
           source: actor.source,
           change,
         });

@@ -8,8 +8,7 @@ import { ActionRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import {
   loadRouteHistory,
   revertAppRoute,
-  routeSuffixes,
-  suffixOf,
+  hostOf,
   type AppRoute,
   type AppRoutesOverview,
   type RouteRevision,
@@ -35,6 +34,7 @@ const sourceLabel: Record<RouteRevision["source"], string> = {
 export const snapshotFieldLabel: Record<string, string> = {
   name: "名稱",
   hostnameLabel: "網址",
+  customHost: "自訂網域",
   ingress: "入口方式",
   upstream: "目的服務",
   machine: "目的服務（機器）",
@@ -57,7 +57,8 @@ function fieldText(
 ): string {
   switch (field) {
     case "hostnameLabel":
-      return `${snapshot.hostnameLabel}.${suffixOf(routeSuffixes(data), snapshot.ingress)}`;
+    case "customHost":
+      return hostOf(data, snapshot);
     case "ingress":
       return ingressLabel[snapshot.ingress];
     case "upstream":
@@ -175,8 +176,7 @@ export function RouteHistory({
     }
   }
 
-  const host = (snapshot: RouteSnapshot) =>
-    `${snapshot.hostnameLabel}.${suffixOf(routeSuffixes(data), snapshot.ingress)}`;
+  const host = (snapshot: RouteSnapshot) => hostOf(data, snapshot);
   const reasons = (revision: RouteRevision) =>
     revision.snapshot
       ? widening(

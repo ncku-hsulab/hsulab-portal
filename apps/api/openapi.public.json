@@ -622,6 +622,12 @@
               "null"
             ]
           },
+          "customHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -669,6 +675,7 @@
           "allowAnyUpstream",
           "suffix",
           "internalSuffix",
+          "customHosts",
           "roles",
           "networks",
           "routes",
@@ -723,6 +730,12 @@
           },
           "hostname": {
             "type": "string"
+          },
+          "customHost": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ingress": {
             "type": "string",
@@ -844,6 +857,7 @@
           "name",
           "hostnameLabel",
           "hostname",
+          "customHost",
           "ingress",
           "upstream",
           "machine",
@@ -1361,6 +1375,14 @@
             ],
             "default": "WAN"
           },
+          "customHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 253
+          },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
           },
@@ -1525,6 +1547,14 @@
               "INTERNAL",
               "WAN"
             ]
+          },
+          "customHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 253
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
@@ -2133,6 +2163,13 @@
               "INTERNAL",
               "WAN"
             ]
+          },
+          "customHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"

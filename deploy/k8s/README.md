@@ -237,6 +237,43 @@ Ordered rollout:
 A saved address, published signed version or ready Pod is not proof that campus
 inbound connectivity works. Keep WAN disabled until that path is accepted.
 
+### Custom hosts (`docs.hsulab.net`)
+
+A route can be served at one exact host outside the route suffixes instead of
+`<label>.<suffix>` (2026-12-07, for the docs site). Rules, enforced by Portal and the agent:
+
+- The operator lists the allowed hosts in `APP_ROUTE_CUSTOM_HOSTS` (comma separated, e.g.
+  `docs.hsulab.net`) on the Portal API. Portal refuses to start when a host is malformed,
+  listed twice, under `APP_ROUTE_SUFFIX`/`APP_ROUTE_INTERNAL_SUFFIX`, or one of its own
+  hosts (`PUBLIC_ORIGIN`, the OIDC/SAML issuers, `CONNECT_AUDIENCE`).
+- Only Portal administrators set or change a route's custom host (route 概覽 › 網址; API
+  `customHost`, 403 `custom_host_admin_only` otherwise, also for a revert that would change it).
+  A host serves one route (unique column). Members keep editing their route's other fields.
+- The signed configuration carries `customHosts` (only the allowed hosts routes use) and the
+  route's `host` is the custom host, so the Traefik router, the `X-HsuLab-Identity` `aud`,
+  sign-in callbacks and cookies all use it. A host that leaves the env list makes the route
+  `host_invalid` (left out) at the next compile.
+- TLS: the router asks the same `letsencrypt` resolver for a certificate for that exact name
+  (DNS-01 through Cloudflare, as for the `*.apps.hsulab.net` wildcard), so no port 80 is needed.
+  The certificate expiry the agent reports still covers the suffix wildcard only.
+
+Ordered rollout (infra/DNS steps are manual and not done by Portal):
+
+1. Upgrade the infra-owned agent digest to a release with this change **before** any route
+   uses a custom host. Older agents reject a signed configuration with `customHosts` and keep
+   their last valid one (no further route changes apply). `gateway-agent-minimum.json` is not
+   raised, because nothing is sent until a route uses a custom host.
+2. Confirm the Traefik ACME DNS token (`CF_DNS_API_TOKEN`, Zone:DNS:Edit) covers the
+   `hsulab.net` zone and that no CAA record blocks Let's Encrypt for the name.
+3. Set `APP_ROUTE_CUSTOM_HOSTS=docs.hsulab.net` on the Portal API and roll it out.
+4. Create the docs route (WAN ingress, 單一登入) and set its 網址 to `docs.hsulab.net`.
+5. DNS cutover in Cloudflare: replace the existing `docs.hsulab.net` record with a
+   **DNS-only** A record to the WAN address (`140.116.167.101`, the same as
+   `*.apps.hsulab.net`). Proxied (orange cloud) is not supported: the gateway would see
+   Cloudflare's addresses instead of the visitor's. Check what the old record serves first.
+6. Verify from outside: the certificate for `docs.hsulab.net`, the sign-in redirect and
+   return, and `X-HsuLab-Identity` with `aud: docs.hsulab.net` at the docs app.
+
 ## Service status (Prometheus)
 
 系統 › 服務狀態 reads the cluster's kube-prometheus-stack Prometheus (`monitoring` namespace, 30-day retention). Portal never probes services itself; Prometheus does, through the blackbox exporter (`http_2xx`), using the targets Portal lists.

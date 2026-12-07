@@ -4,7 +4,7 @@ import { json, type RouteContext } from "../../http/context.ts";
 import { commitRemoval } from "../app-routes/route-changes.ts";
 import { latestPublished } from "../app-routes/store.ts";
 import { deleteApplicationRecord } from "../app-routes/sso-link.ts";
-import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
+import { routeHost, routeSuffixes, type RouteAddress } from "../app-routes/suffixes.ts";
 import { deploymentClient } from "../application-sso/settings.ts";
 import type { Config } from "../../lib/config.ts";
 import { canUseLabServices, requireAppAccess } from "./app-access.ts";
@@ -108,8 +108,8 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
     return { auth, record } as const;
   }
 
-  const hostOf = (route: { hostnameLabel: string; ingress: "INTERNAL" | "WAN" }) =>
-    suffixes ? routeHost(suffixes, route.hostnameLabel, route.ingress) : route.hostnameLabel;
+  const hostOf = (route: RouteAddress) =>
+    suffixes ? routeHost(suffixes, route) : route.hostnameLabel;
 
   app.openapi(
     createRoute({

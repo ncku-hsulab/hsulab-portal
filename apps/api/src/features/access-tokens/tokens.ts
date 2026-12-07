@@ -3,7 +3,7 @@ import { z } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { digestHex, TOKEN_PREFIX } from "../app-routes/gateway-access.ts";
-import { routeHost, type Ingress, type RouteSuffixes } from "../app-routes/suffixes.ts";
+import { routeHost, type RouteAddress, type RouteSuffixes } from "../app-routes/suffixes.ts";
 
 /**
  * Access tokens: what they look like in the API, and creating, rotating and revoking them. The
@@ -67,6 +67,7 @@ export const tokenInclude = {
         select: {
           id: true,
           hostnameLabel: true,
+          customHost: true,
           ingress: true,
           application: { select: { name: true, ownerId: true } },
         },
@@ -77,8 +78,8 @@ export const tokenInclude = {
 export type TokenRecord = Prisma.AccessTokenGetPayload<{ include: typeof tokenInclude }>;
 
 export function tokenView(record: TokenRecord, suffixes: RouteSuffixes | null) {
-  const hostname = (route: { hostnameLabel: string; ingress: Ingress }) =>
-    suffixes ? routeHost(suffixes, route.hostnameLabel, route.ingress) : route.hostnameLabel;
+  const hostname = (route: RouteAddress) =>
+    suffixes ? routeHost(suffixes, route) : route.hostnameLabel;
   return {
     id: record.id,
     name: record.name,

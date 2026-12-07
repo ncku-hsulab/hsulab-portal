@@ -138,9 +138,14 @@ export function registerAppRouteRoutes(
     });
 
   /** Who saved a change: the CLI (bearer token), a script (API token) or the web. */
-  const actorOf = (auth: { user: { id: string }; via: Authenticated["via"] }): Actor => ({
+  const actorOf = (auth: {
+    user: { id: string };
+    via: Authenticated["via"];
+    roles: readonly string[];
+  }): Actor => ({
     id: auth.user.id,
     source: auth.via === "bearer" ? "CLI" : auth.via === "api_token" ? "API" : "WEB",
+    admin: hasAdminRole(auth),
   });
 
   const changeResponse = (c: Context, result: ChangeResult) => answerChange(c, result, suffixes);
@@ -185,6 +190,7 @@ export function registerAppRouteRoutes(
           allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
           suffix: suffixes?.wan ?? null,
           internalSuffix: suffixes?.internal ?? null,
+          customHosts: hasAdminRole(auth) ? [...(suffixes?.custom ?? [])] : [],
           roles,
           networks: networks.map((network) => ({
             id: network.id,
@@ -500,6 +506,7 @@ export function registerAppRouteRoutes(
         select: {
           id: true,
           hostnameLabel: true,
+          customHost: true,
           ingress: true,
           upstreamHost: true,
           machineDirectCandidate: true,
@@ -519,9 +526,7 @@ export function registerAppRouteRoutes(
     const loses = (host: string | null | undefined) => reaches(host).some(losesAddress);
     const view = (route: (typeof routes)[number]) => ({
       id: route.id,
-      hostname: suffixes
-        ? routeHost(suffixes, route.hostnameLabel, route.ingress)
-        : route.hostnameLabel,
+      hostname: suffixes ? routeHost(suffixes, route) : route.hostnameLabel,
     });
     return {
       unserved: routes.filter((route) => loses(route.upstreamHost)).map(view),

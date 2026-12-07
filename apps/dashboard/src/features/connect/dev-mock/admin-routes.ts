@@ -34,6 +34,7 @@ type Route = {
   name: string;
   hostnameLabel: string;
   ingress: "INTERNAL" | "WAN";
+  customHost?: string | null;
   upstream: { scheme: string; host: string; port: number; insecure: boolean } | null;
   machine: {
     machineId: string;
@@ -71,7 +72,10 @@ type Revision = {
 
 const SUFFIX = "apps.example.test";
 const INTERNAL_SUFFIX = "lab.example.test";
-const hostOf = (route: Pick<Route, "hostnameLabel" | "ingress">) =>
+/** APP_ROUTE_CUSTOM_HOSTS: administrators may put a route on one of these. */
+const CUSTOM_HOSTS = ["docs.example.test"];
+const hostOf = (route: Pick<Route, "hostnameLabel" | "ingress" | "customHost">) =>
+  route.customHost ??
   `${route.hostnameLabel}.${route.ingress === "WAN" ? SUFFIX : INTERNAL_SUFFIX}`;
 
 /** Fixed app IDs, so a route's entry page has a stable URL (/admin/routes/a/<applicationId>). */
@@ -181,6 +185,7 @@ const snapshotOf = (route: Route) => ({
   name: route.name,
   hostnameLabel: route.hostnameLabel,
   ingress: route.ingress,
+  customHost: route.customHost ?? null,
   upstream: route.upstream,
   machine: route.machine && {
     machineId: route.machine.machineId,
@@ -276,6 +281,7 @@ const routeJson = (route: Route) => ({
   ...route,
   access: legacyOf(route.accessPolicy),
   rules: route.rules.map((rule) => ({ ...rule, audience: rule.audience ?? "ANY" })),
+  customHost: route.customHost ?? null,
   hostname: hostOf(route),
 });
 const saved = (route: Route) => ({
@@ -362,6 +368,7 @@ export async function adminRoutesMock(
       allowAnyUpstream: false,
       suffix: SUFFIX,
       internalSuffix: INTERNAL_SUFFIX,
+      customHosts: context.me.roles.includes("admin") ? CUSTOM_HOSTS : [],
       roles: [
         { key: "member", label: "成員" },
         { key: "admin", label: "管理員" },

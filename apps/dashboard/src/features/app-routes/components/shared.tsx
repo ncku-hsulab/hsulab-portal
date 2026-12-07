@@ -79,6 +79,7 @@ export const roleNames = (keys: string[], roles: Role[]) =>
 const conflictFieldLabel: Record<string, string> = {
   name: "名稱",
   hostnameLabel: "網址",
+  customHost: "自訂網域",
   ingress: "入口方式",
   upstream: "目的服務",
   machine: "目的服務",

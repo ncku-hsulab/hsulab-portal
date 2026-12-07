@@ -1,5 +1,5 @@
 import type { z } from "@hono/zod-openapi";
-import { routeHost, type RouteSuffixes } from "./suffixes.ts";
+import { inputAddress, routeHost, type RouteSuffixes } from "./suffixes.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import type { accessPolicySchema, appRouteInputSchema, legacyAccessSchema } from "./contracts.ts";
@@ -145,9 +145,8 @@ export function routeView(
     name: record.application.name,
     hostnameLabel: record.hostnameLabel,
     ingress: record.ingress,
-    hostname: suffixes
-      ? routeHost(suffixes, record.hostnameLabel, record.ingress)
-      : record.hostnameLabel,
+    hostname: suffixes ? routeHost(suffixes, record) : (record.customHost ?? record.hostnameLabel),
+    customHost: record.customHost,
     upstream: storedUpstream(record),
     machine:
       record.machineId && record.machineService && record.machineMode
@@ -191,6 +190,8 @@ export function routeView(
 export type InputProblem =
   | "invalid_hostname"
   | "reserved_hostname"
+  | "custom_host_not_allowed"
+  | "custom_host_admin_only"
   | "invalid_target"
   | "service_not_public"
   | "machine_owner_required"
@@ -223,11 +224,14 @@ export async function checkRouteInput(
     resolver?: ServiceResolver;
   },
 ): Promise<{ sourceAllowlist: string[] } | { problem: InputProblem }> {
-  const host = routeHost(options.suffixes, input.hostnameLabel, input.ingress);
+  const host = routeHost(options.suffixes, inputAddress(input));
   if (!HOSTNAME_LABEL.test(input.hostnameLabel) || host.length > 253)
     return { problem: "invalid_hostname" };
   if (RESERVED_LABELS.has(input.hostnameLabel) || host === options.portalHost)
     return { problem: "reserved_hostname" };
+  // Only a host on the operator's list; whether this person may set it is the caller's check.
+  if (input.customHost != null && !(options.suffixes.custom ?? []).includes(input.customHost))
+    return { problem: "custom_host_not_allowed" };
   // Exactly one target: an IP upstream or a machine service.
   if ((input.upstream === null) === ((input.machine ?? null) === null))
     return { problem: "invalid_target" };
@@ -299,7 +303,7 @@ export function applicationData(input: RouteInput, suffixes: RouteSuffixes) {
   return {
     name: input.name,
     category: input.category,
-    url: `https://${routeHost(suffixes, input.hostnameLabel, input.ingress)}/`,
+    url: `https://${routeHost(suffixes, inputAddress(input))}/`,
     type: input.access.mode === "PUBLIC" ? ("BOOKMARK" as const) : ("FORWARD_AUTH" as const),
     enabled: input.enabled,
     listed: input.listed,

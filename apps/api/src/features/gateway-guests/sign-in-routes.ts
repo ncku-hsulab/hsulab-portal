@@ -484,7 +484,7 @@ export function registerGuestSignInRoutes(
           persistent: session.persistent,
           apps: grants.map((grant) => ({
             name: grant.route.application.name,
-            url: `https://${routeHost(guests.suffixes, grant.route.hostnameLabel, grant.route.ingress)}/`,
+            url: `https://${routeHost(guests.suffixes, grant.route)}/`,
             expiresAt: grant.expiresAt?.toISOString() ?? null,
           })),
         },

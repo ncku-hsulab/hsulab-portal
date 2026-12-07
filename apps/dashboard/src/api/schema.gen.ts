@@ -19177,6 +19177,7 @@ export interface components {
             allowAnyUpstream: boolean;
             suffix: string | null;
             internalSuffix: string | null;
+            customHosts: string[];
             roles: {
                 key: string;
                 label: string;
@@ -19202,6 +19203,7 @@ export interface components {
             name: string;
             hostnameLabel: string;
             hostname: string;
+            customHost: string | null;
             /** @enum {string} */
             ingress: "INTERNAL" | "WAN";
             upstream: components["schemas"]["AppRouteUpstream"];
@@ -19340,6 +19342,7 @@ export interface components {
              * @enum {string}
              */
             ingress: "INTERNAL" | "WAN";
+            customHost?: string | null;
             upstream: components["schemas"]["AppRouteUpstream"];
             machine?: components["schemas"]["AppRouteMachineTarget"] | null;
             enabled: boolean;
@@ -19373,6 +19376,7 @@ export interface components {
             hostnameLabel?: string;
             /** @enum {string} */
             ingress?: "INTERNAL" | "WAN";
+            customHost?: string | null;
             upstream?: components["schemas"]["AppRouteUpstream"];
             machine?: components["schemas"]["AppRouteMachineTarget"] | null;
             enabled?: boolean;
@@ -19531,6 +19535,8 @@ export interface components {
             hostnameLabel: string;
             /** @enum {string} */
             ingress: "INTERNAL" | "WAN";
+            /** @default null */
+            customHost: string | null;
             upstream: components["schemas"]["AppRouteUpstream"];
             /** @default null */
             machine: components["schemas"]["AppRouteMachineTarget"] | null;

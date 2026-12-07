@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { recordTokenUsage } from "../access-tokens/usage.ts";
 import { escapeHtml, messagePage } from "../../lib/html-page.ts";
-import { routeHost, routeSuffixes, type Ingress } from "../app-routes/suffixes.ts";
+import { routeHost, routeSuffixes, type RouteAddress } from "../app-routes/suffixes.ts";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Context } from "hono";
@@ -68,13 +68,13 @@ const usageSchema = z
 /** Where a route lives and whether `returnTo` is on it; null when it is not. */
 export function routeReturnTarget(
   config: Pick<Config, "APP_ROUTE_SUFFIX" | "APP_ROUTE_INTERNAL_SUFFIX" | "PUBLIC_ORIGIN">,
-  route: { hostnameLabel: string; ingress: Ingress },
+  route: RouteAddress,
   returnTo: string,
 ): { host: string; target: URL } | null {
   const suffixes = routeSuffixes(config);
   if (!suffixes) return null;
   const devHttp = new URL(config.PUBLIC_ORIGIN).protocol === "http:";
-  const host = routeHost(suffixes, route.hostnameLabel, route.ingress);
+  const host = routeHost(suffixes, route);
   try {
     const target = new URL(returnTo);
     const scheme = target.protocol === "https:" || (devHttp && target.protocol === "http:");
@@ -125,7 +125,7 @@ export function registerGateway(
     );
   }
 
-  const onRoute = (route: { hostnameLabel: string; ingress: Ingress }, returnTo: string) =>
+  const onRoute = (route: RouteAddress, returnTo: string) =>
     routeReturnTarget(config, route, returnTo);
 
   app.get("/api/v1/gateway/authorize", async (c) => {
@@ -314,7 +314,7 @@ export function registerGateway(
       route.id !== input.routeId ||
       !route.enabled ||
       !suffixes ||
-      routeHost(suffixes, route.hostnameLabel, route.ingress) !== input.host ||
+      routeHost(suffixes, route) !== input.host ||
       record.consumedAt ||
       record.expiresAt <= now ||
       digest(input.state) !== record.stateHash ||

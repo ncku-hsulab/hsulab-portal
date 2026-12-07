@@ -84,6 +84,7 @@ try {
         name: app.name,
         hostnameLabel: route.hostnameLabel,
         ingress: route.ingress,
+        customHost: route.customHost,
         membersEnabled: route.membersEnabled,
         memberRolesOnly: route.memberRolesOnly,
         externalsEnabled: route.externalsEnabled,

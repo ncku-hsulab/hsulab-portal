@@ -37,6 +37,7 @@ export type DirectoryRoute = {
   id: string;
   name: string;
   hostnameLabel: string;
+  customHost: string | null;
   ingress: "INTERNAL" | "WAN";
   membersEnabled: boolean;
   memberRolesOnly: boolean;
@@ -51,6 +52,7 @@ export async function directoryRoute(db: Db, id: string): Promise<DirectoryRoute
     select: {
       id: true,
       hostnameLabel: true,
+      customHost: true,
       ingress: true,
       membersEnabled: true,
       memberRolesOnly: true,
@@ -65,6 +67,7 @@ export async function directoryRoute(db: Db, id: string): Promise<DirectoryRoute
     id: route.id,
     name: route.application.name,
     hostnameLabel: route.hostnameLabel,
+    customHost: route.customHost,
     ingress: route.ingress,
     membersEnabled: route.membersEnabled,
     memberRolesOnly: route.memberRolesOnly,
