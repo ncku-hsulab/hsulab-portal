@@ -1,5 +1,4 @@
 import type { NewKind } from "@/features/catalog/views";
-import type { HelpSection } from "./copy";
 import { Diagram, type DiagramEdge, type DiagramNode, type DiagramPhase } from "./diagram";
 
 type Spec = {
@@ -196,7 +195,72 @@ const signing: Spec = {
   ],
 };
 
-const specs: Record<HelpSection["id"], Spec> = { kinds, connections, paths, enroll, signing };
+/** 說明 › 選哪一種: what the service already does decides the kind, lane by lane. */
+const choose: Spec = {
+  label: "依服務選擇應用種類",
+  height: 170,
+  nodes: [
+    { id: "c1", x: 72, y: 28, width: 120, label: "別人的網站", sub: "不歸你管" },
+    { id: "k1", x: 258, y: 28, width: 104, label: "書籤" },
+    { id: "c2", x: 72, y: 85, width: 120, label: "支援 OIDC・SAML", sub: "服務自己登入" },
+    { id: "k2", x: 258, y: 85, width: 104, label: "單一登入應用" },
+    { id: "c3", x: 72, y: 142, width: 120, label: "其他服務", sub: "或要限角色" },
+    { id: "k3", x: 258, y: 142, width: 104, label: "自架服務" },
+  ],
+  edges: [
+    { id: "e1", from: "c1", to: "k1" },
+    { id: "e2", from: "c2", to: "k2" },
+    { id: "e3", from: "c3", to: "k3" },
+  ],
+  phases: [
+    { path: ["e1"], nodes: ["k1"], note: "別人的網站：用書籤。" },
+    { path: ["e2"], nodes: ["k2"], note: "服務支援 OIDC 或 SAML：用單一登入應用。" },
+    { path: ["e3"], nodes: ["k3"], note: "其他服務，或要限角色、開放外部人員：用自架服務。" },
+  ],
+};
+
+/** 說明 › 開放的範圍: 直接連線 reaches any port in an approved network; Connect only what the
+ * machine opens. */
+const reach: Spec = {
+  label: "直接連線與 Connect 連得到的範圍",
+  height: 170,
+  nodes: [
+    { id: "g", x: 44, y: 85, width: 72, label: "入口", tone: "accent" },
+    { id: "lab", x: 256, y: 28, width: 120, label: "網段裡的機器", sub: "任何連接埠" },
+    { id: "svc", x: 256, y: 85, width: 120, label: "開放的服務", sub: "Connect 機器" },
+    { id: "adm", x: 256, y: 142, width: 120, label: "管理介面", sub: "沒有開放", tone: "muted" },
+  ],
+  edges: [
+    { id: "direct", from: "g", to: "lab", label: "直接連線" },
+    { id: "open", from: "g", to: "svc", label: "Connect" },
+    { id: "closed", from: "g", to: "adm" },
+  ],
+  phases: [
+    { path: ["direct"], nodes: ["lab"], note: "直接連線：核准網段裡任何機器的任何連接埠。" },
+    { path: ["open"], nodes: ["svc"], note: "Connect：只有機器開放的服務。" },
+    { path: ["closed"], blocked: "closed", note: "機器沒開放的，例如管理介面，連不到。" },
+  ],
+};
+
+/** Every explanatory diagram by id: the 說明 dialog's and the docs' (`::app-kinds` …). */
+export type HelpDiagramId =
+  | "choose"
+  | "reach"
+  | "kinds"
+  | "connections"
+  | "paths"
+  | "enroll"
+  | "signing";
+
+const specs: Record<HelpDiagramId, Spec> = {
+  choose,
+  reach,
+  kinds,
+  connections,
+  paths,
+  enroll,
+  signing,
+};
 
 /** One kind's own lane, for the 新增應用 picker (the help dialog compares all three). */
 const kindLanes: Record<NewKind, Spec> = {
@@ -265,11 +329,14 @@ export function HelpDiagram({
   id,
   className,
   bare = false,
+  active = true,
 }: {
-  id: HelpSection["id"];
+  id: HelpDiagramId;
   className?: string;
-  /** The picture alone (the 說明 dialog's paragraphs say the rest). */
+  /** The picture alone (the 說明 dialog's line says the rest). */
   bare?: boolean;
+  /** false: still, on its first phase (a 說明 page that is not the settled one). */
+  active?: boolean;
 }) {
   const spec = specs[id];
   return (
@@ -281,6 +348,7 @@ export function HelpDiagram({
       edges={spec.edges}
       phases={spec.phases}
       className={className}
+      active={active}
     />
   );
 }

@@ -17,7 +17,6 @@ import {
   neighbours,
   type Position,
 } from "@/features/app-kinds/directory-fields";
-import { AppKindsHelpButton } from "@/features/app-kinds/help-dialog";
 import type { Viewer } from "@/features/connect/connect-page";
 import { recordSave } from "../lib/route-saves";
 import {
@@ -246,17 +245,7 @@ export function NewRouteView({
             <IngressFields {...props} />
           </>
         )}
-        {current.key === "connect" && (
-          <>
-            <TargetFields {...props} />
-            <div className="-mt-3 mb-6 flex justify-end">
-              <AppKindsHelpButton
-                only={["connections", "paths"]}
-                label="直接連線與 Connect 的差別"
-              />
-            </div>
-          </>
-        )}
+        {current.key === "connect" && <TargetFields {...props} />}
         {current.key === "access" && (
           <>
             <AccessFields {...props} />
