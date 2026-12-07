@@ -10,8 +10,7 @@ import type { Answer } from "./client";
 import { guestApi, type Next, type SignInInfo } from "./client";
 import { useLang, words } from "./i18n";
 import { GuestShell, StayPicker, StepHeading, TextAction } from "./guest-shell";
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
-import { PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, PendingIndicator } from "@ncku-hsulab/ui/loading";
 
 type Step =
   | "loading"
@@ -260,7 +259,7 @@ export function GuestSignInScreen() {
             disabled={busy || !email.includes("@")}
             className={`${primary} mt-4`}
           >
-            <DelayedSpinner busy={busy} />
+            <DelayedSpinner pending={busy} />
             {t.send}
           </Button>
           <div className="mt-6 flex justify-between gap-4">
@@ -303,7 +302,7 @@ export function GuestSignInScreen() {
           {errorLine}
           {info && <StayPicker t={t} choices={info.stay.choices} value={stay} onChange={setStay} />}
           <Button type="submit" disabled={busy || code.length < 6} className={`${primary} mt-5`}>
-            <DelayedSpinner busy={busy} />
+            <DelayedSpinner pending={busy} />
             {t.continue}
             {!busy && (
               <ArrowRight className="-ml-1 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />

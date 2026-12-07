@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import type { ProviderKey } from "@/api/contract";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
+import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
 
 /**
  * The identity field's own submit button, inside the field's pill: 「下一步」 with an arrow
@@ -36,7 +36,7 @@ export function SendCodeButton({
         <m.span key={state} className="inline-flex items-center gap-1.5" {...swap}>
           {state === "sending" ? (
             <>
-              <DelayedSpinner busy className="size-4" />
+              <DelayedSpinner pending className="size-4" />
               下一步
             </>
           ) : state === "sent" ? (
@@ -94,7 +94,7 @@ export function ProviderButtons({
         >
           {leaving === provider ? (
             <DelayedSpinner
-              busy
+              pending
               className="size-[18px]"
               fallback={
                 <ProviderIcon provider={provider} className="size-[18px] text-foreground/70" />

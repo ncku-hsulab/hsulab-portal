@@ -1,6 +1,6 @@
 import { Check, Folder, Loader2, Server, UserPlus, UserRound, UsersRound } from "lucide-react";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { Button } from "@ncku-hsulab/ui/button";
 import { errorMessage } from "@/lib/errors";
@@ -10,7 +10,7 @@ import { inTime } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { Terminal } from "../lib/ui";
 import { MachineHeader, type MachineProps } from "./machine-screen";
-import { PageState } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, PageState } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 /**
@@ -52,6 +52,7 @@ const failures: Record<string, string> = {
  */
 export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps & { cid: string }) {
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [polling, setPolling] = useState(true);
@@ -94,6 +95,9 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
   const operations = accountOperations(value.account, viewer.username, groups);
 
   async function approve() {
+    // Blocked from the first press; the spinner itself waits 300 ms (DESIGN.md §6.1).
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError("");
     try {
@@ -102,6 +106,7 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
     } catch (failure) {
       setError(errorMessage(failure, "暫時無法核准，沒有建立任何帳號。"));
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -142,19 +147,20 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
               <Button
                 variant="ghost"
                 className="h-11 rounded-full"
-                disabled={busy}
+                aria-disabled={busy || undefined}
                 onClick={() =>
-                  nav.back({ name: "machine", machine: machine.name, page: "accounts" })
+                  !busy && nav.back({ name: "machine", machine: machine.name, page: "accounts" })
                 }
               >
                 不要建立
               </Button>
               <Button
                 className="h-11 min-w-36 rounded-full"
-                disabled={busy}
+                aria-busy={busy || undefined}
+                aria-disabled={busy || undefined}
                 onClick={() => void approve()}
               >
-                {busy ? <Loader2 className="animate-spin" aria-hidden /> : <UserPlus aria-hidden />}
+                <DelayedSpinner pending={busy} fallback={<UserPlus aria-hidden />} />
                 建立 {value.account}
               </Button>
             </div>

@@ -32,8 +32,7 @@ import {
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
-import { PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, PendingIndicator } from "@ncku-hsulab/ui/loading";
 
 type CodeMethod = Exclude<ReauthMethod, "passkey">;
 type Step =
@@ -262,7 +261,7 @@ export function ReauthDialog({
               disabled={busy || !codeReady(method, value)}
               className="h-11 flex-1 rounded-full sm:flex-none sm:px-6"
             >
-              <DelayedSpinner busy={pending === method} />
+              <DelayedSpinner pending={pending === method} />
               驗證並繼續
             </Button>
             {method === "email" && (
@@ -333,7 +332,7 @@ export function ReauthDialog({
                 onClick={() => choose(methods.primary)}
               >
                 <DelayedSpinner
-                  busy={pending === methods.primary}
+                  pending={pending === methods.primary}
                   fallback={<MethodIcon method={methods.primary} />}
                 />
                 <span className="truncate">{label(methods.primary)}</span>
@@ -373,7 +372,7 @@ export function ReauthDialog({
                       >
                         <span className="grid size-5 place-items-center text-muted-foreground">
                           <DelayedSpinner
-                            busy={pending === method}
+                            pending={pending === method}
                             fallback={<MethodIcon method={method} />}
                             className="size-4"
                           />

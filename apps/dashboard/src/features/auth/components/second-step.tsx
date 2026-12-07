@@ -8,7 +8,7 @@ import { Input } from "@ncku-hsulab/ui/input";
 import { Label } from "@ncku-hsulab/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { OtpInput } from "./otp-input";
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
+import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
 
 /**
  * After email or GitHub / Discord: the authenticator's 6-digit code, or a recovery code when
@@ -116,7 +116,7 @@ export function SecondStep({
             disabled={busy || (mode === "totp" ? code.length < 6 : recovery.trim().length < 8)}
             className="mt-5 h-12 w-full rounded-full text-[15px]"
           >
-            <DelayedSpinner busy={busy} />
+            <DelayedSpinner pending={busy} />
             登入
           </Button>
           <button

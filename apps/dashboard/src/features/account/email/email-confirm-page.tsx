@@ -5,8 +5,7 @@ import { BackToPortal } from "@/components/back-to-portal";
 import { Button } from "@ncku-hsulab/ui/button";
 import { errorMessage } from "@/lib/errors";
 import { confirmEmailLink, previewEmailLink, type LinkPreview } from "./client";
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
-import { PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, PendingIndicator } from "@ncku-hsulab/ui/loading";
 
 type State =
   | { name: "loading" }
@@ -88,7 +87,7 @@ export function EmailChangeConfirmPage() {
               disabled={busy}
               onClick={() => void confirm()}
             >
-              <DelayedSpinner busy={busy} />
+              <DelayedSpinner pending={busy} />
               確認變更
             </Button>
             <p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">

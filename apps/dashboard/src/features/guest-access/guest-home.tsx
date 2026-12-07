@@ -5,7 +5,7 @@ import { Button } from "@ncku-hsulab/ui/button";
 import { guestApi, type GuestMe } from "./client";
 import { GuestShell, StepHeading, TextAction } from "./guest-shell";
 import { dateIn, useLang, words } from "./i18n";
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
+import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
 
 /**
  * What an external person sees on Portal: who they are, the apps they may open, and 登出 (which
@@ -57,7 +57,7 @@ export function GuestHome({ me, onSignedOut }: { me: GuestMe; onSignedOut: () =>
         }}
         className="mt-8 h-12 w-full rounded-2xl text-[15px]"
       >
-        <DelayedSpinner busy={busy} fallback={<LogOut />} />
+        <DelayedSpinner pending={busy} fallback={<LogOut />} />
         {t.signOut}
       </Button>
       <p className="mt-2 text-xs text-muted-foreground">{t.signOutHint}</p>

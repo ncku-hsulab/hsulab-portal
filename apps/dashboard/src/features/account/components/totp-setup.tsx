@@ -11,7 +11,7 @@ import { OtpInput } from "@/features/auth/components/otp-input";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
 import { RecoveryCodes } from "./recovery-codes";
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
+import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
 
 /** The key in groups of four, easier to type into an authenticator by hand. */
 const grouped = (secret: string) => secret.match(/.{1,4}/g)?.join(" ") ?? secret;
@@ -179,7 +179,7 @@ export function TotpSetupFlow({
             {qr ? (
               <img src={qr} alt="驗證器設定 QR code" className="size-full" />
             ) : (
-              <DelayedSpinner busy className="size-5 text-muted-foreground" />
+              <DelayedSpinner pending className="size-5 text-muted-foreground" />
             )}
           </div>
           <div className="w-full min-w-0 text-sm">
@@ -246,7 +246,7 @@ export function TotpSetupFlow({
             上一步
           </Button>
           <Button type="submit" className="ml-auto rounded-full" disabled={busy || code.length < 6}>
-            <DelayedSpinner busy={busy} />
+            <DelayedSpinner pending={busy} />
             確認
           </Button>
         </div>

@@ -44,7 +44,7 @@ import {
   PRESS_AGAIN,
   refusedWithoutSheet,
 } from "../lib/passkeys";
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
+import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -554,7 +554,7 @@ export function LoginPage({
                         disabled={busy !== null || code.length < 8}
                         className="group h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
                       >
-                        <DelayedSpinner busy={busy === "submit"} />
+                        <DelayedSpinner pending={busy === "submit"} />
                         登入
                         {busy !== "submit" && (
                           <ArrowRight className="-ml-1 transition-transform duration-300 group-hover:translate-x-0.5 motion-reduce:transition-none" />

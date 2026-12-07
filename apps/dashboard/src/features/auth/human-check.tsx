@@ -1,4 +1,4 @@
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
+import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@ncku-hsulab/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@ncku-hsulab/ui/dialog";
@@ -312,7 +312,7 @@ export function HumanCheckDialog({
         ) : (
           // Turnstile's frame is 300×65; the spinner holds the place until it appears.
           <div className="relative grid min-h-[65px] w-[300px] max-w-full place-items-center">
-            <DelayedSpinner busy className="absolute size-5 text-muted-foreground" />
+            <DelayedSpinner pending className="absolute size-5 text-muted-foreground" />
             <div ref={slot} className="relative" />
           </div>
         )}

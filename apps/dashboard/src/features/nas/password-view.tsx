@@ -1,4 +1,4 @@
-import { Check, Circle, Eye, EyeOff, Loader2, PenLine, Sparkles, X } from "lucide-react";
+import { Check, Circle, Eye, EyeOff, PenLine, Sparkles, X } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
@@ -14,6 +14,7 @@ import {
   insetControl,
 } from "@ncku-hsulab/ui/list";
 import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
 import { Button } from "@ncku-hsulab/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
@@ -264,7 +265,7 @@ function AppliedView({
         >
           {applied.vault === "saving" ? (
             <>
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              <DelayedSpinner pending className="size-3.5" />
               用 Passkey 加密保存，之後可以再查看…
             </>
           ) : applied.vault === "saved" ? (
@@ -431,7 +432,14 @@ function ManualPassword({
 
 function CheckIcon({ state }: { state: Check }) {
   if (state === "wait")
-    return <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="檢查中" />;
+    return (
+      <DelayedSpinner
+        pending
+        label="檢查中"
+        className="size-4 text-muted-foreground"
+        fallback={<Circle className="size-4 text-muted-foreground/50" aria-label="檢查中" />}
+      />
+    );
   if (state === "ok") return <Check className="size-4 text-success" aria-label="符合" />;
   if (state === "bad") return <X className="size-4 text-destructive" aria-label="不符合" />;
   return <Circle className="size-4 text-muted-foreground/50" aria-hidden />;

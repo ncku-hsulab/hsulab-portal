@@ -4,8 +4,7 @@ import { guestApi, type LinkInfo } from "./client";
 import { GuestShell, StayPicker, StepHeading } from "./guest-shell";
 import { stepOfNext } from "./guest-sign-in-screen";
 import { useLang, words } from "./i18n";
-import { DelayedSpinner } from "@/features/auth/components/delayed-spinner";
-import { PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { DelayedSpinner, PendingIndicator } from "@ncku-hsulab/ui/loading";
 
 /**
  * The emailed link (/g/l/<token>). Opening it changes nothing (mail scanners open links); 繼續
@@ -69,7 +68,7 @@ export function GuestLinkScreen({ token }: { token: string }) {
             disabled={busy}
             className="mt-6 h-12 w-full rounded-2xl text-[15px] active:scale-[0.985]"
           >
-            <DelayedSpinner busy={busy} />
+            <DelayedSpinner pending={busy} />
             {t.continue}
           </Button>
         </>
