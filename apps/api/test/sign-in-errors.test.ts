@@ -10,7 +10,11 @@ import {
 import { statusPage } from "../src/idp/pages.ts";
 
 /** What oidc-provider hands renderError for one of its own errors. */
-const out = (error: { error: string; error_description?: string; message: string }) => ({
+const out = (error: {
+  error: string;
+  error_description?: string | undefined;
+  message: string;
+}) => ({
   error: error.error,
   error_description: error.error_description ?? error.message,
 });
