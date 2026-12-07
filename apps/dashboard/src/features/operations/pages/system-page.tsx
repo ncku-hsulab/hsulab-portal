@@ -14,7 +14,7 @@ import { useCallback, useState } from "react";
 import type { RoutePath } from "@/app/routes";
 import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
-import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { ListSkeleton, RowSkeleton, rowSkeletonShapes } from "@ncku-hsulab/ui/skeleton";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { NetworksPage } from "@/features/app-routes/components/networks-view";
 import { loadAppRoutes } from "@/features/app-routes/client";
@@ -29,8 +29,9 @@ const crumbs = [
   { label: "管理主控台", href: "/admin" },
   { label: "系統設定", href: "/admin/system" },
 ];
+/** A working component says nothing (DESIGN.md §6, level 0); the others say what is wrong. */
 const dependencyState = {
-  operational: ["正常", "good"],
+  operational: null,
   unavailable: ["無法連線", "bad"],
   disabled: ["未啟用", "quiet"],
 } as const;
@@ -253,69 +254,74 @@ function Role({
 /** Portal's own database, storage and mail, checked directly. */
 function Dependencies() {
   const [resource] = useResource(loadServiceStatus, ["admin", "status"], true);
-  if (resource.status === "loading")
-    return (
-      <PageState
-        status="loading"
-        skeleton={<ListSkeleton variant="value" caption="Portal 元件" rows={3} />}
-      />
-    );
   return (
     <Section caption="Portal 元件">
-      {resource.status !== "ready" ? (
-        <ValueRow label="暫時無法檢查元件。" disabled />
-      ) : (
-        resource.value.services.map((service) => {
-          const [label, tone] = dependencyState[service.status];
-          return (
-            <ValueRow
-              key={service.key}
-              label={service.label}
-              trailing={<StatusText label={label} tone={tone} />}
-            />
-          );
-        })
-      )}
+      <PageState
+        status={resource.status === "loading" ? "loading" : "ready"}
+        skeleton={<GroupSkeleton rows={3} />}
+      >
+        {resource.status !== "ready" ? (
+          <ValueRow label="暫時無法檢查元件。" disabled />
+        ) : (
+          resource.value.services.map((service) => {
+            const state = dependencyState[service.status];
+            return (
+              <ValueRow
+                key={service.key}
+                label={service.label}
+                trailing={state && <StatusText label={state[0]} tone={state[1]} />}
+              />
+            );
+          })
+        )}
+      </PageState>
     </Section>
   );
 }
 
-/** When each backup schedule last succeeded; overdue ones in red. */
+/** Value-row placeholders inside a group whose caption is already on screen. */
+function GroupSkeleton({ rows }: { rows: number }) {
+  return Array.from({ length: rows }, (_, index) => (
+    <RowSkeleton key={index} index={index} {...rowSkeletonShapes.value} />
+  ));
+}
+
+/** When each backup schedule last succeeded: quiet when on time, red when overdue. */
 export function Backups() {
   const [resource] = useResource(loadBackups, ["admin", "status", "backups"], true);
-  if (resource.status === "loading")
-    return (
-      <PageState
-        status="loading"
-        skeleton={<ListSkeleton variant="value" caption="備份" rows={3} />}
-      />
-    );
   const message =
-    resource.status === "error"
-      ? "暫時無法讀取備份狀態。"
-      : !resource.value.configured
-        ? "尚未設定監控，無法顯示備份時間（需要 PROMETHEUS_URL）。"
-        : resource.value.schedules.length === 0
-          ? "監控中找不到備份排程。"
-          : null;
+    resource.status === "loading"
+      ? null
+      : resource.status === "error"
+        ? "暫時無法讀取備份狀態。"
+        : !resource.value.configured
+          ? "尚未設定監控，無法顯示備份時間（需要 PROMETHEUS_URL）。"
+          : resource.value.schedules.length === 0
+            ? "監控中找不到備份排程。"
+            : null;
   return (
     <Section caption="備份">
-      {message !== null || resource.status !== "ready" || !resource.value.configured ? (
-        <ValueRow label={message} disabled />
-      ) : (
-        resource.value.schedules.map((schedule) => {
-          const age = backupAge(schedule);
-          return (
-            <ValueRow
-              key={schedule.name}
-              label={backupScheduleLabel(schedule.name)}
-              trailing={
-                <StatusText label={`上次成功 ${age.text}`} tone={age.overdue ? "bad" : "good"} />
-              }
-            />
-          );
-        })
-      )}
+      <PageState
+        status={resource.status === "loading" ? "loading" : "ready"}
+        skeleton={<GroupSkeleton rows={3} />}
+      >
+        {message !== null || resource.status !== "ready" || !resource.value.configured ? (
+          <ValueRow label={message} disabled />
+        ) : (
+          resource.value.schedules.map((schedule) => {
+            const age = backupAge(schedule);
+            return (
+              <ValueRow
+                key={schedule.name}
+                label={backupScheduleLabel(schedule.name)}
+                trailing={
+                  <StatusText label={`上次成功 ${age.text}`} tone={age.overdue ? "bad" : "quiet"} />
+                }
+              />
+            );
+          })
+        )}
+      </PageState>
     </Section>
   );
 }

@@ -50,7 +50,7 @@ import {
   type CatalogBase,
   type CatalogView,
 } from "./views";
-import { PageState, useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { PageState, useContentSwap, useRememberedCount } from "@ncku-hsulab/ui/loading";
 import { DetailHeaderSkeleton, ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 const titles: Record<CatalogBase, string> = {
@@ -306,7 +306,13 @@ export function CatalogPage({
     loaded ? Math.ceil(apps.length / 3) : undefined,
     4,
   );
-  if (!loaded) {
+  // The list's loading and ready states are one PageState, so a placeholder that appeared keeps
+  // its minimum and the list fades in over it.
+  const listSkeleton = <ListSkeleton variant="navigation" caption groups={3} rows={groupRows} />;
+  // An item's loading frame and its screen are different components: the shared timing holds a
+  // placeholder that appeared its minimum and fades the screen in over it.
+  const entrySwap = useContentSwap(!listLevel && !inFlow && appsResource.status === "loading");
+  if (!loaded || (!listLevel && !inFlow && entrySwap.hold)) {
     const failed =
       appsResource.status === "error"
         ? appsResource.message
@@ -320,7 +326,7 @@ export function CatalogPage({
         onRetry={reload}
         skeleton={
           listLevel || inFlow ? (
-            <ListSkeleton variant="navigation" caption groups={3} rows={groupRows} />
+            listSkeleton
           ) : (
             <>
               <DetailHeaderSkeleton leading="icon" />
@@ -341,13 +347,15 @@ export function CatalogPage({
       );
   } else if (view.name === "list" || inFlow)
     content = section(
-      <DirectoryList
-        apps={apps}
-        viewer={viewer}
-        hrefOf={(id) => hrefOf(entryView(id))}
-        open={(id) => go(entryView(id))}
-        create={openNew}
-      />,
+      <PageState status="ready" skeleton={listSkeleton}>
+        <DirectoryList
+          apps={apps}
+          viewer={viewer}
+          hrefOf={(id) => hrefOf(entryView(id))}
+          open={(id) => go(entryView(id))}
+          create={openNew}
+        />
+      </PageState>,
     );
   else if (!app)
     content = (
@@ -389,61 +397,67 @@ export function CatalogPage({
           };
     const nav: EntryNav = { hrefOf, go, replace, back, crumbs, navigate };
     content = (
-      <EntryScreen
-        app={app}
-        view={view}
-        nav={nav}
-        console={viewer.isAdmin}
-        machineScope={viewer.isAdmin ? "all" : "mine"}
-        route={routeState}
-        linkedSso={linkedSso}
-        ssoCandidates={apps.filter((item) => item.linkable)}
-        categories={mergeCategories(
-          categoriesResource.status === "ready" ? categoriesResource.value : [],
-          apps,
-        )}
-        busy={busy || ssoBusy}
-        refreshing={refreshing}
-        newRouteHref={newRoute}
-        run={run}
-        reload={reload}
-        onSave={(target, changes: AppChanges) =>
-          run(() => updateApplication(target.id, changes), "已儲存", "暫時無法儲存。")
-        }
-        onIconUpload={(file) =>
-          run(() => uploadApplicationIcon(app.id, file, app.iconId), "圖示已更新", "圖示上傳失敗。")
-        }
-        onIconRemove={() =>
-          app.iconId
-            ? run(
-                () => removeApplicationIcon(app.id, app.iconId!),
-                "圖示已移除",
-                "暫時無法移除圖示。",
-              )
-            : Promise.resolve(false)
-        }
-        onEnable={() =>
-          run(
-            () => enableApplication(app.id),
-            `已啟用「${app.name}」`,
-            "暫時無法啟用，請確認設定。",
-          )
-        }
-        onDisable={() =>
-          run(() => disableApplication(app.id), `已停用「${app.name}」`, "暫時無法停用。")
-        }
-        onDeleted={() => {
-          replace({ name: "list" });
-          reload();
-        }}
-        onSsoBusyChange={setSsoBusy}
-        createSso={(input) =>
-          route
-            ? create(input, undefined, { entryId: app.id, routeId: route.id })
-            : Promise.resolve(false)
-        }
-        createError={createError}
-      />
+      <div className={entrySwap.fade}>
+        <EntryScreen
+          app={app}
+          view={view}
+          nav={nav}
+          console={viewer.isAdmin}
+          machineScope={viewer.isAdmin ? "all" : "mine"}
+          route={routeState}
+          linkedSso={linkedSso}
+          ssoCandidates={apps.filter((item) => item.linkable)}
+          categories={mergeCategories(
+            categoriesResource.status === "ready" ? categoriesResource.value : [],
+            apps,
+          )}
+          busy={busy || ssoBusy}
+          refreshing={refreshing}
+          newRouteHref={newRoute}
+          run={run}
+          reload={reload}
+          onSave={(target, changes: AppChanges) =>
+            run(() => updateApplication(target.id, changes), "已儲存", "暫時無法儲存。")
+          }
+          onIconUpload={(file) =>
+            run(
+              () => uploadApplicationIcon(app.id, file, app.iconId),
+              "圖示已更新",
+              "圖示上傳失敗。",
+            )
+          }
+          onIconRemove={() =>
+            app.iconId
+              ? run(
+                  () => removeApplicationIcon(app.id, app.iconId!),
+                  "圖示已移除",
+                  "暫時無法移除圖示。",
+                )
+              : Promise.resolve(false)
+          }
+          onEnable={() =>
+            run(
+              () => enableApplication(app.id),
+              `已啟用「${app.name}」`,
+              "暫時無法啟用，請確認設定。",
+            )
+          }
+          onDisable={() =>
+            run(() => disableApplication(app.id), `已停用「${app.name}」`, "暫時無法停用。")
+          }
+          onDeleted={() => {
+            replace({ name: "list" });
+            reload();
+          }}
+          onSsoBusyChange={setSsoBusy}
+          createSso={(input) =>
+            route
+              ? create(input, undefined, { entryId: app.id, routeId: route.id })
+              : Promise.resolve(false)
+          }
+          createError={createError}
+        />
+      </div>
     );
   }
 

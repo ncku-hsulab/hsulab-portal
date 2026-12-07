@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import type { Me } from "@/api/contract";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
-import { useRememberedCount } from "@ncku-hsulab/ui/loading";
-import { DetailHeaderSkeleton, ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { useContentSwap, useRememberedCount } from "@ncku-hsulab/ui/loading";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Pane, PaneEmpty, SplitPanes, paneBar } from "@ncku-hsulab/ui/split-panes";
 import { Button } from "@ncku-hsulab/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@ncku-hsulab/ui/dropdown-menu";
@@ -144,6 +144,13 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
     }
   }
 
+  // Compose's loading frame and the editor are different components: the shared timing holds a
+  // placeholder that appeared its minimum and fades the editor in over it.
+  const composing = view.name === "new" || view.name === "edit";
+  const composeReady = Boolean(options.data && (view.name === "new" || detail.data));
+  const composeFailed = !canPost || options.isError || (view.name === "edit" && detail.isError);
+  const composeSwap = useContentSwap(composing && !composeReady && !composeFailed);
+
   // ── Compose and edit: their own pages at every width ──
   if (view.name === "new" || view.name === "edit") {
     const editing = view.name === "edit" ? detail.data : undefined;
@@ -176,24 +183,26 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         // 編輯 is below its post; 新增 below the list.
         depth={view.name === "edit" ? 2 : 1}
       >
-        {options.data && (view.name === "new" || editing) ? (
-          <ComposeView
-            options={options.data}
-            editing={editing}
-            crumbs={here}
-            onPost={async (input) => {
-              const created = await createAnnouncement(input);
-              toast.success(created.recipients ? `已發佈給 ${created.recipients} 人` : "已發佈");
-              await refresh();
-              replace({ name: "item", id: created.id });
-            }}
-            onSave={async (patch) => {
-              await updateAnnouncement(view.name === "edit" ? view.id : "", patch);
-              toast.success("已儲存");
-              await refresh();
-              back({ name: "item", id: view.name === "edit" ? view.id : "" });
-            }}
-          />
+        {options.data && (view.name === "new" || editing) && !composeSwap.hold ? (
+          <div className={composeSwap.fade}>
+            <ComposeView
+              options={options.data}
+              editing={editing}
+              crumbs={here}
+              onPost={async (input) => {
+                const created = await createAnnouncement(input);
+                toast.success(created.recipients ? `已發佈給 ${created.recipients} 人` : "已發佈");
+                await refresh();
+                replace({ name: "item", id: created.id });
+              }}
+              onSave={async (patch) => {
+                await updateAnnouncement(view.name === "edit" ? view.id : "", patch);
+                toast.success("已儲存");
+                await refresh();
+                back({ name: "item", id: view.name === "edit" ? view.id : "" });
+              }}
+            />
+          </div>
         ) : (
           loading
         )}
@@ -217,58 +226,49 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
   const unread = list.status === "ready" ? list.value.unread : 0;
   const narrowed = words.length > 0 || query.category !== "all";
 
-  const reader: ReactNode = detail.data ? (
-    <AnnouncementDetail
-      item={detail.data}
-      now={now}
-      layout={desktop ? "pane" : "page"}
-      crumbs={[
-        ...crumbs.slice(0, 1),
-        { ...crumbs[1]!, onNavigate: () => back({ name: "list" }) },
-        { label: detail.data.title, href: viewPath({ name: "item", id: detail.data.id }) },
-      ]}
-      onEdit={() => go({ name: "edit", id: detail.data.id })}
-      onDeleted={() => {
-        void refresh();
-        replace({ name: "list" });
-      }}
-    />
-  ) : detail.isError ? (
-    <>
-      {desktop ? (
-        <div className={paneBar} aria-hidden />
-      ) : (
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
-      )}
-      <EmptyState
-        icon={<Megaphone />}
-        title="找不到這則公告"
-        info="可能已刪除，或不是給你的。"
-        action={
-          <Button variant="ghost" className="rounded-full" onClick={() => back({ name: "list" })}>
-            回到公告
-          </Button>
+  const shown = detail.data;
+  // Loading and ready are one AnnouncementDetail: its bar stays, and the body is one PageState,
+  // so a placeholder that appeared keeps its minimum and the post fades in over it.
+  const reader: ReactNode =
+    detail.isError && !shown ? (
+      <>
+        {desktop ? (
+          <div className={paneBar} aria-hidden />
+        ) : (
+          <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
+        )}
+        <EmptyState
+          icon={<Megaphone />}
+          title="找不到這則公告"
+          info="可能已刪除，或不是給你的。"
+          action={
+            <Button variant="ghost" className="rounded-full" onClick={() => back({ name: "list" })}>
+              回到公告
+            </Button>
+          }
+        />
+      </>
+    ) : (
+      <AnnouncementDetail
+        item={shown}
+        now={now}
+        layout={desktop ? "pane" : "page"}
+        crumbs={
+          shown
+            ? [
+                ...crumbs.slice(0, 1),
+                { ...crumbs[1]!, onNavigate: () => back({ name: "list" }) },
+                { label: shown.title, href: viewPath({ name: "item", id: shown.id }) },
+              ]
+            : crumbs
         }
+        onEdit={() => shown && go({ name: "edit", id: shown.id })}
+        onDeleted={() => {
+          void refresh();
+          replace({ name: "list" });
+        }}
       />
-    </>
-  ) : (
-    <>
-      {desktop ? (
-        <div className={paneBar} aria-hidden />
-      ) : (
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
-      )}
-      <PageState
-        status="loading"
-        skeleton={
-          <>
-            <DetailHeaderSkeleton leading="none" />
-            <ListSkeleton variant="value" rows={3} />
-          </>
-        }
-      />
-    </>
-  );
+    );
 
   // ── Phones and tablets: the reader is its own page ──
   if (view.name === "item" && !desktop)

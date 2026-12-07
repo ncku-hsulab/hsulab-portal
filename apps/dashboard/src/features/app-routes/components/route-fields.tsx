@@ -15,7 +15,8 @@ import {
 import { suffixOf } from "../client";
 import { CategoryField } from "@/components/category-field";
 import { FieldRow, insetControl, Section, ToggleRow } from "@ncku-hsulab/ui/list";
-import { Skeleton } from "@ncku-hsulab/ui/skeleton";
+import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { DelayedFallback } from "@ncku-hsulab/ui/loading";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { AppRouteInput, RouteAccess, UpstreamNetwork } from "../client";
 import type { RouteSection } from "../lib/sub-path";
@@ -281,7 +282,13 @@ function MachineFields({
   const update = (patch: Partial<Machine>) => set({ machine: { ...machine, ...patch } });
   return (
     <>
-      <Suspense fallback={<Skeleton className="mb-7 h-24 rounded-2xl" />}>
+      <Suspense
+        fallback={
+          <DelayedFallback>
+            <ListSkeleton variant="navigation" caption rows={2} />
+          </DelayedFallback>
+        }
+      >
         <MachinePicker
           target={machine}
           scope={scope}

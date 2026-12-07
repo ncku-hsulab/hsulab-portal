@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
 import { EmptyState, Notice, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useContentSwap } from "@ncku-hsulab/ui/loading";
 import { Pane, PaneEmpty, SplitPanes, paneBar } from "@ncku-hsulab/ui/split-panes";
 import { type } from "@ncku-hsulab/ui/tokens";
 import { Button } from "@ncku-hsulab/ui/button";
@@ -443,6 +444,10 @@ export function MailboxPage({
     />
   );
 
+  // A linked message's placeholder and its reader are different components: the shared timing
+  // holds a placeholder that appeared its minimum and fades the reader in over it.
+  const readerSwap = useContentSwap(!desktop && selectedId !== null && !reader);
+
   // Where the page sits and its name; compact, so the panes keep the height.
   const unreadTotal = unread("all");
   const currentBox = mailboxes.find((box) => box.id === mailboxId);
@@ -503,7 +508,9 @@ export function MailboxPage({
           }
         >
           {/* A linked message not in the list yet shows while it loads. */}
-          {reader ?? (
+          {reader && !readerSwap.hold ? (
+            <div className={readerSwap.fade}>{reader}</div>
+          ) : (
             <PageState status="loading" skeleton={<DetailHeaderSkeleton leading="avatar" />} />
           )}
         </NavLevel>

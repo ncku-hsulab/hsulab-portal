@@ -10,7 +10,6 @@ import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { loadServiceStatus } from "../client";
-import { StateDot } from "../status/charts";
 import { loadMonitoring, type Monitoring } from "../status/client";
 import { ClusterView } from "../status/cluster-view";
 import { IncidentsView } from "../status/incidents-view";
@@ -180,8 +179,9 @@ function Services({
   );
 }
 
+/** A working component says nothing (DESIGN.md §6, level 0); the others say what is wrong. */
 const dependencyState = {
-  operational: ["正常", "good"],
+  operational: null,
   unavailable: ["無法連線", "bad"],
   disabled: ["未啟用", "none"],
 } as const;
@@ -196,14 +196,13 @@ function Dependencies() {
       info="Portal 自己的資料庫、儲存與寄信，直接檢查，不經 Prometheus。"
     >
       {resource.value.services.map((service) => {
-        const [label, tone] = dependencyState[service.status];
+        const state = dependencyState[service.status];
         return (
           <ValueRow
             key={service.key}
-            leading={<StateDot tone={tone} className="mx-[3px]" />}
             label={service.label}
-            value={label}
-            tone={tone === "bad" ? "bad" : "default"}
+            value={state?.[0]}
+            tone={state?.[1] === "bad" ? "bad" : "default"}
           />
         );
       })}

@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { useDelayedPending } from "@ncku-hsulab/ui/loading";
+import { PageState } from "@ncku-hsulab/ui/loading";
 import { RowSkeleton, rowSkeletonShapes } from "@ncku-hsulab/ui/skeleton";
 import { statusDot, type StatusTone } from "@ncku-hsulab/ui/status-text";
 import { AppLink } from "@ncku-hsulab/ui/navigation/link";
@@ -93,43 +93,53 @@ export function AttentionList({
   loading: boolean;
   empty: string;
 }) {
-  if (!items.length)
-    return loading ? (
-      <SectionState status="loading" error="" />
-    ) : (
-      <OverviewNote>{empty}</OverviewNote>
-    );
-  return items.map((item) => (
-    <OverviewRow
-      key={item.id}
-      href={item.href}
-      tone={toneOf[item.tone]}
-      title={item.title}
-      detail={item.detail}
-      trailing={<span className="hidden sm:inline">{item.action}</span>}
-    />
-  ));
+  // Items can arrive before every read has answered: they show as soon as there are any.
+  return (
+    <SectionState status={loading && !items.length ? "loading" : "ready"} error="">
+      {items.length === 0 ? (
+        <OverviewNote>{empty}</OverviewNote>
+      ) : (
+        items.map((item) => (
+          <OverviewRow
+            key={item.id}
+            href={item.href}
+            tone={toneOf[item.tone]}
+            title={item.title}
+            detail={item.detail}
+            trailing={<span className="hidden sm:inline">{item.action}</span>}
+          />
+        ))
+      )}
+    </SectionState>
+  );
 }
 
 /**
- * A section's own state: inside the real group, value-row placeholders once the read has taken
- * longer than LOADING_DELAY_MS (nothing before, so a fast read never flashes); one quiet line
- * when it failed.
+ * A section's own state, through the shared PageState inside the group: value-row placeholders
+ * once the read has taken longer than LOADING_DELAY_MS (nothing before, so a fast read never
+ * flashes), held at least LOADING_MIN_MS, then the rows fade in; one quiet line when it failed.
+ * Keep it the group's only child in every state, so loading and ready are one PageState.
  */
 export function SectionState({
   status,
   error,
   rows = 2,
+  children,
 }: {
-  status: "loading" | "error";
+  status: "loading" | "error" | "ready";
   error: string;
   rows?: number;
+  /** The rows, once `status` is "ready". */
+  children?: ReactNode;
 }) {
-  const shown = useDelayedPending(status === "loading");
-  if (status === "error") return <OverviewNote>{error}</OverviewNote>;
-  return shown
-    ? Array.from({ length: rows }, (_, index) => (
+  return (
+    <PageState
+      status={status === "loading" ? "loading" : "ready"}
+      skeleton={Array.from({ length: rows }, (_, index) => (
         <RowSkeleton key={index} index={index} {...rowSkeletonShapes.value} />
-      ))
-    : null;
+      ))}
+    >
+      {status === "error" ? <OverviewNote>{error}</OverviewNote> : children}
+    </PageState>
+  );
 }

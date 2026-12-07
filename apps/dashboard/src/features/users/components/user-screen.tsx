@@ -6,6 +6,7 @@ import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { NavigationRow, Section, ValueRow, type RowTone } from "@ncku-hsulab/ui/list";
 import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
+import { useContentSwap } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
 import { Chip } from "@ncku-hsulab/ui/resource-list";
@@ -97,7 +98,10 @@ export function UserScreen({
         : []),
   ]);
 
-  if (!user)
+  // The loading frame and the ready layout are different components: the shared timing holds a
+  // placeholder that appeared its minimum and fades the layout in over it.
+  const swap = useContentSwap(resource.status === "loading");
+  if (!user || swap.hold)
     return (
       <>
         <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={name} />
@@ -233,63 +237,67 @@ export function UserScreen({
     nas: nasLabel(user.nasTier),
   };
   return (
-    <SectionLayout
-      label={`${user.displayName} 的頁面`}
-      value={tab}
-      onSelect={(value) => nav.replace(at(value))}
-      pages={withIcons(
-        tabs.map((value) => ({
-          value,
-          label: userTabLabel[value],
-          href: viewPath(at(value)),
-          summary: summaries[value],
-          tone:
-            value === "security" && passkeys === 0 && user.status === "ACTIVE" && !automation
-              ? "warn"
-              : undefined,
-        })),
-        {
-          overview: LayoutList,
-          roles: ShieldCheck,
-          security: KeyRound,
-          mailboxes: Inbox,
-          nas: HardDrive,
-          activity: Activity,
-        },
-        LayoutList,
-      )}
-      title={user.displayName}
-      crumbs={tab === "overview" ? crumbs : crumbs.slice(0, -1)}
-      root="overview"
-      phoneRoot="list+content"
-      header={
-        <PageHeader
-          phoneTitle="bar"
-          breadcrumbs={crumbs}
-          title={
-            <span className="inline-flex items-center gap-3">
-              <InitialAvatar name={user.displayName} className="size-9 text-sm" />
-              {user.displayName}
-            </span>
-          }
-          navTitle={user.displayName}
-          status={
-            <span className="inline-flex items-center gap-1.5">
-              <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
-              {automation && <Chip label="自動化" tone="warn" />}
-            </span>
-          }
-          subtitle={
-            automation ? `@${user.username} · 自動化測試帳號` : `@${user.username} · ${user.email}`
-          }
-          copyId={{ value: user.id, label: "帳號 ID" }}
-          refreshing={resource.status === "ready" && resource.refreshing}
-          className="lg:mb-6"
-        />
-      }
-    >
-      {content}
-    </SectionLayout>
+    <div className={swap.fade}>
+      <SectionLayout
+        label={`${user.displayName} 的頁面`}
+        value={tab}
+        onSelect={(value) => nav.replace(at(value))}
+        pages={withIcons(
+          tabs.map((value) => ({
+            value,
+            label: userTabLabel[value],
+            href: viewPath(at(value)),
+            summary: summaries[value],
+            tone:
+              value === "security" && passkeys === 0 && user.status === "ACTIVE" && !automation
+                ? "warn"
+                : undefined,
+          })),
+          {
+            overview: LayoutList,
+            roles: ShieldCheck,
+            security: KeyRound,
+            mailboxes: Inbox,
+            nas: HardDrive,
+            activity: Activity,
+          },
+          LayoutList,
+        )}
+        title={user.displayName}
+        crumbs={tab === "overview" ? crumbs : crumbs.slice(0, -1)}
+        root="overview"
+        phoneRoot="list+content"
+        header={
+          <PageHeader
+            phoneTitle="bar"
+            breadcrumbs={crumbs}
+            title={
+              <span className="inline-flex items-center gap-3">
+                <InitialAvatar name={user.displayName} className="size-9 text-sm" />
+                {user.displayName}
+              </span>
+            }
+            navTitle={user.displayName}
+            status={
+              <span className="inline-flex items-center gap-1.5">
+                <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
+                {automation && <Chip label="自動化" tone="warn" />}
+              </span>
+            }
+            subtitle={
+              automation
+                ? `@${user.username} · 自動化測試帳號`
+                : `@${user.username} · ${user.email}`
+            }
+            copyId={{ value: user.id, label: "帳號 ID" }}
+            refreshing={resource.status === "ready" && resource.refreshing}
+            className="lg:mb-6"
+          />
+        }
+      >
+        {content}
+      </SectionLayout>
+    </div>
   );
 }
 

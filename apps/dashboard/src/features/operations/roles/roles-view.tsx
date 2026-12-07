@@ -15,7 +15,7 @@ import {
   Section,
   ValueRow,
 } from "@ncku-hsulab/ui/list";
-import { PageState, useDelayedPending } from "@ncku-hsulab/ui/loading";
+import { PageState } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton, RowSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -373,7 +373,6 @@ function MemberSheet({
     enabled: open,
     placeholderData: (previous) => previous,
   });
-  const reading = useDelayedPending(people.isPending);
   const inRole = new Set(role.people.map((person) => person.id));
   const found = (people.data?.items ?? []).filter((person) => !inRole.has(person.id));
   const picked = found.find((person) => person.id === choice);
@@ -413,27 +412,30 @@ function MemberSheet({
         </FieldRow>
       </Section>
       <Section caption="成員">
-        {people.isPending ? (
-          reading && <RowSkeleton leading="avatar" />
-        ) : people.isError ? (
-          <ValueRow label={errorMessage(people.error, "目前無法讀取成員。")} />
-        ) : found.length === 0 ? (
-          <ValueRow label={search ? `找不到「${search}」` : "沒有可以加入的人"} muted />
-        ) : (
-          <ChoiceRows
-            name="role-member"
-            value={choice}
-            onChange={(next) => {
-              setChoice(next);
-              setError("");
-            }}
-            options={found.slice(0, 20).map((person) => ({
-              value: person.id,
-              label: person.displayName,
-              hint: person.username,
-            }))}
-          />
-        )}
+        <PageState
+          status={people.isPending ? "loading" : "ready"}
+          skeleton={<RowSkeleton leading="avatar" />}
+        >
+          {people.isError ? (
+            <ValueRow label={errorMessage(people.error, "目前無法讀取成員。")} />
+          ) : found.length === 0 ? (
+            <ValueRow label={search ? `找不到「${search}」` : "沒有可以加入的人"} muted />
+          ) : (
+            <ChoiceRows
+              name="role-member"
+              value={choice}
+              onChange={(next) => {
+                setChoice(next);
+                setError("");
+              }}
+              options={found.slice(0, 20).map((person) => ({
+                value: person.id,
+                label: person.displayName,
+                hint: person.username,
+              }))}
+            />
+          )}
+        </PageState>
       </Section>
     </EditSheet>
   );

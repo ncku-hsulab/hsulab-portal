@@ -4,7 +4,7 @@ import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
 import { ActionRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
 import { Button } from "@ncku-hsulab/ui/button";
-import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { RowSkeleton, rowSkeletonShapes } from "@ncku-hsulab/ui/skeleton";
 import { getMachine, listMachines } from "@/features/connect/api/client";
 import type { Machine, MachineDetail } from "@/features/connect/api/types";
 import type { ConnectNav, Viewer } from "@/features/connect/connect-page";
@@ -111,15 +111,7 @@ export function MachinePicker({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [ids, joined, adding, baseline]);
 
-  if (machines.status === "loading")
-    return (
-      <PageState
-        status="loading"
-        label="正在讀取機器"
-        className="mb-7"
-        skeleton={<ListSkeleton variant="navigation" rows={2} />}
-      />
-    );
+  const loading = machines.status === "loading";
   if (machines.status === "error")
     return (
       <>
@@ -182,7 +174,7 @@ export function MachinePicker({
     );
 
   const chosen = candidates.find((machine) => machine.id === target.machineId);
-  if (candidates.length === 0)
+  if (!loading && candidates.length === 0)
     return (
       <EmptyState
         icon={<Laptop />}
@@ -214,26 +206,37 @@ export function MachinePicker({
         info={scope === "all" ? "所有機器。" : "你擁有的機器。管理員在管理主控台可選所有機器。"}
         footer={offline ? `${chosen.name} 目前離線；上線後就會開始運作。` : undefined}
       >
-        <ChoiceRows
-          name="route-machine"
-          value={target.machineId}
-          onChange={(machineId) => onChange({ machineId, service: "" })}
-          options={candidates.map((machine) => ({
-            value: machine.id,
-            label: machine.name,
-            hint: [
-              machine.online ? "線上" : "離線",
-              machine.kind === "LAB" ? "實驗室" : "個人",
-              !machine.mine && machine.ownerName ? machine.ownerName : null,
-            ]
-              .filter(Boolean)
-              .join(" · "),
-            icon: machine.kind === "LAB" ? Server : Laptop,
-          }))}
-        />
-        {viewer && <ActionRow icon={Plus} label="加入另一台機器" onClick={startAdding} />}
+        {/* Loading and ready are one PageState inside the group: the caption stays. */}
+        <PageState
+          status={loading ? "loading" : "ready"}
+          label="正在讀取機器"
+          skeleton={[0, 1].map((index) => (
+            <RowSkeleton key={index} index={index} leading="icon" detail />
+          ))}
+        >
+          <ChoiceRows
+            name="route-machine"
+            value={target.machineId}
+            onChange={(machineId) => onChange({ machineId, service: "" })}
+            options={candidates.map((machine) => ({
+              value: machine.id,
+              label: machine.name,
+              hint: [
+                machine.online ? "線上" : "離線",
+                machine.kind === "LAB" ? "實驗室" : "個人",
+                !machine.mine && machine.ownerName ? machine.ownerName : null,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+              icon: machine.kind === "LAB" ? Server : Laptop,
+            }))}
+          />
+        </PageState>
+        {viewer && !loading && (
+          <ActionRow icon={Plus} label="加入另一台機器" onClick={startAdding} />
+        )}
       </Section>
-      {target.machineId !== "" && (
+      {!loading && target.machineId !== "" && (
         <ServiceRows
           target={target}
           onChange={onChange}
@@ -279,25 +282,40 @@ function ServiceRows({
   servicesHref: string | null;
   reload: () => void;
 }) {
-  if (detail.status !== "ready")
-    return (
-      <Section caption="服務">
-        {detail.status === "loading" ? (
-          <ValueRow label="正在讀取服務…" busy />
-        ) : (
+  // Loading and ready are one PageState: a placeholder that appeared keeps its minimum and the
+  // service rows fade in over it.
+  return (
+    <PageState
+      status={detail.status === "loading" ? "loading" : "ready"}
+      label="正在讀取服務"
+      skeleton={
+        <Section caption="服務">
+          {[0, 1].map((index) => (
+            <RowSkeleton key={index} index={index} {...rowSkeletonShapes.value} />
+          ))}
+        </Section>
+      }
+    >
+      {detail.status === "error" ? (
+        <Section caption="服務">
           <ValueRow icon={TriangleAlert} label={detail.message} />
-        )}
-      </Section>
-    );
-  return inFlow ? (
-    <FlowServiceRows target={target} onChange={onChange} machine={detail.value} reload={reload} />
-  ) : (
-    <LinkedServiceRows
-      target={target}
-      onChange={onChange}
-      machine={detail.value}
-      servicesHref={servicesHref}
-    />
+        </Section>
+      ) : detail.status !== "ready" ? null : inFlow ? (
+        <FlowServiceRows
+          target={target}
+          onChange={onChange}
+          machine={detail.value}
+          reload={reload}
+        />
+      ) : (
+        <LinkedServiceRows
+          target={target}
+          onChange={onChange}
+          machine={detail.value}
+          servicesHref={servicesHref}
+        />
+      )}
+    </PageState>
   );
 }
 

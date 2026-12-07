@@ -1,4 +1,6 @@
 import { Globe, Laptop, PenLine, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { RowSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Passkey } from "@/api/contract";
@@ -747,27 +749,30 @@ export function RemoveSignerSheet({
           </Section>
         )}
         <Section caption="它簽署或綁定、仍有效的存取" className="mb-0">
-          {grants.status === "error" ? (
-            <ValueRow label="暫時無法讀取" muted />
-          ) : grants.status !== "ready" ? (
-            <ValueRow label="正在讀取…" busy muted />
-          ) : grants.value.length === 0 ? (
-            <ValueRow label="沒有" muted />
-          ) : (
-            grants.value.map((grant) => (
-              <ValueRow
-                key={grant.grantId}
-                label={`${grant.machineName} · ${grant.granteeName}`}
-                detail={[
-                  grantWordsFor(grant.permissions),
-                  grant.expiresAt ? left(grant.expiresAt) : "永久",
-                  grant.relation === "bound" ? "綁定這台裝置，一定會結束" : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              />
-            ))
-          )}
+          <PageState
+            status={grants.status === "ready" || grants.status === "error" ? "ready" : "loading"}
+            skeleton={<RowSkeleton detail />}
+          >
+            {grants.status === "error" ? (
+              <ValueRow label="暫時無法讀取" muted />
+            ) : grants.status !== "ready" ? null : grants.value.length === 0 ? (
+              <ValueRow label="沒有" muted />
+            ) : (
+              grants.value.map((grant) => (
+                <ValueRow
+                  key={grant.grantId}
+                  label={`${grant.machineName} · ${grant.granteeName}`}
+                  detail={[
+                    grantWordsFor(grant.permissions),
+                    grant.expiresAt ? left(grant.expiresAt) : "永久",
+                    grant.relation === "bound" ? "綁定這台裝置，一定會結束" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                />
+              ))
+            )}
+          </PageState>
           {grants.status === "ready" &&
             grants.value.some((grant) => grant.relation === "signed") && (
               <ToggleRow

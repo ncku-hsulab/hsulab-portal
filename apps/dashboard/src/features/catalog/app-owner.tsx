@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { RowSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { UserRound, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -214,34 +216,42 @@ function OwnerSheet({
         </FieldRow>
       </Section>
       <Section caption={kind === "person" ? "成員" : "角色"}>
-        {candidates.isPending ? (
-          <ValueRow label="正在讀取…" busy />
-        ) : candidates.isError ? (
-          <ValueRow label={errorMessage(candidates.error, "目前無法讀取名單。")} />
-        ) : found.length === 0 && kept.length === 0 ? (
-          <>
-            {role === "admin" && (
-              <ChoiceRows name="app-owner" value={choice} onChange={setChoice} options={options} />
-            )}
-            <ValueRow label={empty} muted />
-          </>
-        ) : (
-          <ChoiceRows
-            name="app-owner"
-            value={choice}
-            onChange={(next) => {
-              setChoice(next);
-              const option = found.find((item) => item.value === next);
-              if (option)
-                setNames((known) => ({
-                  ...known,
-                  [next]: { name: option.label, ...(option.hint ? { hint: option.hint } : {}) },
-                }));
-              setError("");
-            }}
-            options={options}
-          />
-        )}
+        <PageState
+          status={candidates.isPending ? "loading" : "ready"}
+          skeleton={<RowSkeleton leading={kind === "person" ? "avatar" : "none"} />}
+        >
+          {candidates.isError ? (
+            <ValueRow label={errorMessage(candidates.error, "目前無法讀取名單。")} />
+          ) : found.length === 0 && kept.length === 0 ? (
+            <>
+              {role === "admin" && (
+                <ChoiceRows
+                  name="app-owner"
+                  value={choice}
+                  onChange={setChoice}
+                  options={options}
+                />
+              )}
+              <ValueRow label={empty} muted />
+            </>
+          ) : (
+            <ChoiceRows
+              name="app-owner"
+              value={choice}
+              onChange={(next) => {
+                setChoice(next);
+                const option = found.find((item) => item.value === next);
+                if (option)
+                  setNames((known) => ({
+                    ...known,
+                    [next]: { name: option.label, ...(option.hint ? { hint: option.hint } : {}) },
+                  }));
+                setError("");
+              }}
+              options={options}
+            />
+          )}
+        </PageState>
       </Section>
     </EditSheet>
   );

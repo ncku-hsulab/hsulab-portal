@@ -147,13 +147,12 @@ export function AuthenticatorPage({
           <ValueRow
             icon={Smartphone}
             label="驗證器"
+            // On is the normal state: said once, quietly, in the row's second line.
             detail={
               status.value.confirmedAt
                 ? `${formatShortDate(status.value.confirmedAt)} 開啟`
-                : undefined
+                : "已開啟"
             }
-            value="已開啟"
-            tone="good"
           />
         </Section>
         <Section

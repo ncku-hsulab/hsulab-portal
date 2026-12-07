@@ -74,39 +74,40 @@ export function ConsoleOverview() {
           <AttentionList items={attention} loading={waiting} empty="目前沒有告警或待處理的事。" />
         </OverviewSection>
         <OverviewSection title="服務狀態" more={{ href: "/status", label: "服務狀態" }}>
-          {monitoring.status !== "ready" ? (
-            <SectionState status={monitoring.status} error="服務狀態暫時無法載入。" />
-          ) : !services ? (
-            <OverviewNote>尚未設定服務監控。</OverviewNote>
-          ) : (
-            <ServiceSummaryRows services={services} />
-          )}
+          <SectionState status={monitoring.status} error="服務狀態暫時無法載入。">
+            {!services ? (
+              <OverviewNote>尚未設定服務監控。</OverviewNote>
+            ) : (
+              <ServiceSummaryRows services={services} />
+            )}
+          </SectionState>
         </OverviewSection>
         <LabCounts
           pending={pending.status === "ready" ? pending.value : undefined}
           passkeyless={passkeyless.status === "ready" ? passkeyless.value : undefined}
         />
         <OverviewSection title="備份" more={{ href: "/admin/system", label: "系統設定" }}>
-          {backups.status !== "ready" ? (
-            <SectionState status={backups.status} error="備份狀態暫時無法載入。" />
-          ) : !backups.value.configured || !backups.value.schedules.length ? (
-            <OverviewNote>
-              {backups.value.configured ? "監控中找不到備份排程。" : "尚未設定監控。"}
-            </OverviewNote>
-          ) : (
-            backups.value.schedules.map((schedule) => {
-              const age = backupAge(schedule);
-              return (
-                <OverviewRow
-                  key={schedule.name}
-                  href="/admin/system"
-                  tone={age.overdue ? "bad" : "good"}
-                  title={backupScheduleLabel(schedule.name)}
-                  trailing={`上次成功 ${age.text}`}
-                />
-              );
-            })
-          )}
+          <SectionState status={backups.status} error="備份狀態暫時無法載入。">
+            {backups.status !== "ready" ? null : !backups.value.configured ||
+              !backups.value.schedules.length ? (
+              <OverviewNote>
+                {backups.value.configured ? "監控中找不到備份排程。" : "尚未設定監控。"}
+              </OverviewNote>
+            ) : (
+              backups.value.schedules.map((schedule) => {
+                const age = backupAge(schedule);
+                return (
+                  <OverviewRow
+                    key={schedule.name}
+                    href="/admin/system"
+                    tone={age.overdue ? "bad" : "quiet"}
+                    title={backupScheduleLabel(schedule.name)}
+                    trailing={`上次成功 ${age.text}`}
+                  />
+                );
+              })
+            )}
+          </SectionState>
         </OverviewSection>
         <OverviewSection
           title="最新稽核紀錄"
@@ -148,7 +149,7 @@ function LabCounts({ pending, passkeyless }: { pending?: number; passkeyless?: n
             ? undefined
             : [pending && `${pending} 個待啟用`, passkeyless && `${passkeyless} 位沒有 Passkey`]
                 .filter(Boolean)
-                .join(" · ") || "全部已啟用並設定 Passkey"
+                .join(" · ") || undefined
         }
         trailing={total === undefined ? "…" : `${total}`}
       />
@@ -182,24 +183,30 @@ function LabCounts({ pending, passkeyless }: { pending?: number; passkeyless?: n
 
 function LatestAudit() {
   const audit = useCursorList(auditList);
-  if (audit.status !== "ready")
-    return <SectionState status={audit.status} error="稽核紀錄暫時無法載入。" rows={5} />;
-  if (!audit.items.length) return <OverviewNote>還沒有稽核紀錄。</OverviewNote>;
-  return audit.items
-    .slice(0, 6)
-    .map((event) => (
-      <OverviewRow
-        key={event.id}
-        href="/admin/audit"
-        tone={event.outcome === "failure" ? "bad" : undefined}
-        title={auditActionLabel(event.action)}
-        detail={[actorText(event), auditTargetLabel(event.targetType)].join(" · ")}
-        trailing={formatShortDate(event.createdAt)}
-      />
-    ));
+  return (
+    <SectionState status={audit.status} error="稽核紀錄暫時無法載入。" rows={5}>
+      {audit.status !== "ready" ? null : !audit.items.length ? (
+        <OverviewNote>還沒有稽核紀錄。</OverviewNote>
+      ) : (
+        audit.items
+          .slice(0, 6)
+          .map((event) => (
+            <OverviewRow
+              key={event.id}
+              href="/admin/audit"
+              tone={event.outcome === "failure" ? "bad" : undefined}
+              title={auditActionLabel(event.action)}
+              detail={[actorText(event), auditTargetLabel(event.targetType)].join(" · ")}
+              trailing={formatShortDate(event.createdAt)}
+            />
+          ))
+      )}
+    </SectionState>
+  );
 }
 
-const toneOf = { good: "good", bad: "bad", none: "quiet", warn: "warn" } as const;
+// All well is quiet (DESIGN.md §6, level 0): no colour until something is wrong.
+const toneOf = { good: "quiet", bad: "bad", none: "quiet", warn: "warn" } as const;
 
 function ServiceSummaryRows({
   services,

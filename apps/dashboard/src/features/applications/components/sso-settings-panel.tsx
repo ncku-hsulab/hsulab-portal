@@ -8,7 +8,7 @@ import {
   RefreshCw,
   ShieldOff,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
@@ -196,11 +196,15 @@ export function SsoPage({
       {error}
     </Notice>
   );
-  const loading = !view && !error && (
+  // Loading and ready are one PageState in each layout, so a placeholder that appeared keeps
+  // its minimum and the settings fade in over it.
+  const withState = (children: ReactNode) => (
     <PageState
-      status="loading"
+      status={!view && !error ? "loading" : "ready"}
       skeleton={<ListSkeleton variant="value" caption groups={2} rows={4} />}
-    />
+    >
+      {children}
+    </PageState>
   );
 
   if (editing)
@@ -219,16 +223,19 @@ export function SsoPage({
         }}
       >
         {errorBox}
-        {loading}
-        {view && !view.available && (
-          <Notice tone="warning" className="mb-6">
-            伺服器還沒設定這個協定，暫時不能儲存。
-          </Notice>
+        {withState(
+          <>
+            {view && !view.available && (
+              <Notice tone="warning" className="mb-6">
+                伺服器還沒設定這個協定，暫時不能儲存。
+              </Notice>
+            )}
+            {view?.source === "deployment" && (
+              <Notice className="mb-6">目前沿用部署設定；儲存後改由這裡管理。</Notice>
+            )}
+            {draft && <SsoSettingsForm value={draft} onChange={setDraft} disabled={busy} />}
+          </>,
         )}
-        {view?.source === "deployment" && (
-          <Notice className="mb-6">目前沿用部署設定；儲存後改由這裡管理。</Notice>
-        )}
-        {draft && <SsoSettingsForm value={draft} onChange={setDraft} disabled={busy} />}
         <SaveBar
           label="儲存"
           busy={busy}
@@ -248,215 +255,216 @@ export function SsoPage({
   return (
     <>
       {errorBox}
-      {loading}
-      {view && (
-        <>
-          {view.revoked && (
-            <Notice tone="warning" className="mb-6">
-              憑證已撤銷，應用已停用。重新產生並更新應用後再啟用。
-            </Notice>
-          )}
-          {!view.available && (
-            <Notice tone="warning" className="mb-6">
-              伺服器還沒設定這個協定，暫時不能變更。
-            </Notice>
-          )}
+      {withState(
+        view && (
+          <>
+            {view.revoked && (
+              <Notice tone="warning" className="mb-6">
+                憑證已撤銷，應用已停用。重新產生並更新應用後再啟用。
+              </Notice>
+            )}
+            {!view.available && (
+              <Notice tone="warning" className="mb-6">
+                伺服器還沒設定這個協定，暫時不能變更。
+              </Notice>
+            )}
 
-          {!settings ? (
-            <EmptyState
-              icon={<PencilLine />}
-              title={app.type === "OIDC" ? "還沒填回呼網址" : "還沒匯入 SP metadata"}
-              action={
-                <Button className="rounded-full" disabled={!view.available} onClick={goEdit}>
-                  開始設定
-                </Button>
-              }
-            />
-          ) : settings.type === "OIDC" ? (
-            <>
-              <Section
-                caption="填入目的應用"
-                info={
-                  <>
-                    把這些值填進服務的 OIDC 設定；多數服務只要 Discovery URL
-                    就能讀到其他端點。回呼網址必須完全相同。{" "}
-                    <DocLink topic="sso-apps" section="settings" variant="info" />
-                  </>
+            {!settings ? (
+              <EmptyState
+                icon={<PencilLine />}
+                title={app.type === "OIDC" ? "還沒填回呼網址" : "還沒匯入 SP metadata"}
+                action={
+                  <Button className="rounded-full" disabled={!view.available} onClick={goEdit}>
+                    開始設定
+                  </Button>
                 }
-              >
-                <CopyRow label="Issuer" value={view.issuer} />
-                <CopyRow label="Discovery URL" value={view.discoveryUrl} />
-                <CopyRow label="Client ID" value={view.clientId} />
-                <CopyRow label="Redirect URI" value={settings.redirectUris.join("\n")} />
-              </Section>
-              <Section
-                caption="Client secret"
-                info="查看要重新驗證並留下稽核紀錄；60 秒或離開視窗後自動隱藏。"
-              >
-                {view.hasSecret ? (
-                  <>
-                    {secret !== null && <CopyRow label="Client secret" value={secret} />}
-                    <ActionRow
-                      icon={secret === null ? Eye : EyeOff}
-                      label={secret === null ? "驗證並查看" : "隱藏"}
-                      busy={busy}
-                      onClick={secret === null ? () => void showSecret() : () => setSecret(null)}
+              />
+            ) : settings.type === "OIDC" ? (
+              <>
+                <Section
+                  caption="填入目的應用"
+                  info={
+                    <>
+                      把這些值填進服務的 OIDC 設定；多數服務只要 Discovery URL
+                      就能讀到其他端點。回呼網址必須完全相同。{" "}
+                      <DocLink topic="sso-apps" section="settings" variant="info" />
+                    </>
+                  }
+                >
+                  <CopyRow label="Issuer" value={view.issuer} />
+                  <CopyRow label="Discovery URL" value={view.discoveryUrl} />
+                  <CopyRow label="Client ID" value={view.clientId} />
+                  <CopyRow label="Redirect URI" value={settings.redirectUris.join("\n")} />
+                </Section>
+                <Section
+                  caption="Client secret"
+                  info="查看要重新驗證並留下稽核紀錄；60 秒或離開視窗後自動隱藏。"
+                >
+                  {view.hasSecret ? (
+                    <>
+                      {secret !== null && <CopyRow label="Client secret" value={secret} />}
+                      <ActionRow
+                        icon={secret === null ? Eye : EyeOff}
+                        label={secret === null ? "驗證並查看" : "隱藏"}
+                        busy={busy}
+                        onClick={secret === null ? () => void showSecret() : () => setSecret(null)}
+                      />
+                    </>
+                  ) : (
+                    <ValueRow
+                      icon={KeyRound}
+                      label="Client secret"
+                      value={view.revoked ? "已撤銷" : "公開 client 不用"}
                     />
-                  </>
-                ) : (
-                  <ValueRow
-                    icon={KeyRound}
-                    label="Client secret"
-                    value={view.revoked ? "已撤銷" : "公開 client 不用"}
-                  />
-                )}
-              </Section>
-              <Section
-                caption="其他參數"
-                info={
-                  <>
-                    一律使用 Authorization Code 流程，預設要求 PKCE（S256）。{" "}
-                    <DocLink topic="sso-apps" section="oidc" variant="info" />
-                  </>
-                }
-              >
-                <CopyRow label="JWKS URL" value={view.jwksUrl} />
-                <CopyRow label="Client 驗證方式" value={settings.authMethod} />
-                <CopyRow label="Scopes" value={settings.scopes.join(" ")} />
-                <CopyRow label="ID token 簽章" value={settings.signingAlgorithm} />
-                <CopyRow label="帳號欄位" value="preferred_username" />
-                {!!settings.postLogoutRedirectUris.length && (
-                  <CopyRow
-                    label="登出回呼網址"
-                    value={settings.postLogoutRedirectUris.join("\n")}
-                  />
-                )}
-              </Section>
-            </>
-          ) : (
-            <>
-              <Section
-                caption="填入目的應用"
-                info={
-                  <>
-                    把 Entity ID 與 SSO 網址填進服務，或讓服務讀取 IdP Metadata URL。{" "}
-                    <DocLink topic="sso-apps" section="saml" variant="info" />
-                  </>
-                }
-              >
-                <CopyRow label="IdP Entity ID" value={view.entityId} />
-                <CopyRow label="SSO URL（HTTP-Redirect）" value={view.ssoUrl} />
-                <CopyRow label="IdP Metadata URL" value={view.metadataUrl} />
-                <CopyRow label="NameID" value={settings.nameId} />
-              </Section>
-              <Section
-                caption="簽章憑證"
-                info="SAML 用公開憑證建立信任，不用 client secret；IdP 私鑰留在伺服器，無法下載。"
-              >
-                <CopyRow label="SHA-256 指紋" value={view.certificateFingerprint} />
-                {view.certificateExpiresAt && (
-                  <ValueRow
-                    icon={CalendarClock}
-                    label="到期"
-                    value={formatShortDate(view.certificateExpiresAt)}
-                  />
-                )}
-                {view.certificatePem && (
-                  <ActionRow
-                    icon={Download}
-                    label="下載公開憑證"
-                    onClick={() =>
-                      download(
-                        view.certificatePem!,
-                        `${app.slug}-idp.pem`,
-                        "application/x-pem-file",
-                      )
-                    }
-                  />
-                )}
-                {view.metadataXml && (
-                  <ActionRow
-                    icon={Download}
-                    label="下載 IdP metadata"
-                    onClick={() =>
-                      download(
-                        view.metadataXml!,
-                        `${app.slug}-idp-metadata.xml`,
-                        "application/samlmetadata+xml",
-                      )
-                    }
-                  />
-                )}
-              </Section>
-            </>
-          )}
+                  )}
+                </Section>
+                <Section
+                  caption="其他參數"
+                  info={
+                    <>
+                      一律使用 Authorization Code 流程，預設要求 PKCE（S256）。{" "}
+                      <DocLink topic="sso-apps" section="oidc" variant="info" />
+                    </>
+                  }
+                >
+                  <CopyRow label="JWKS URL" value={view.jwksUrl} />
+                  <CopyRow label="Client 驗證方式" value={settings.authMethod} />
+                  <CopyRow label="Scopes" value={settings.scopes.join(" ")} />
+                  <CopyRow label="ID token 簽章" value={settings.signingAlgorithm} />
+                  <CopyRow label="帳號欄位" value="preferred_username" />
+                  {!!settings.postLogoutRedirectUris.length && (
+                    <CopyRow
+                      label="登出回呼網址"
+                      value={settings.postLogoutRedirectUris.join("\n")}
+                    />
+                  )}
+                </Section>
+              </>
+            ) : (
+              <>
+                <Section
+                  caption="填入目的應用"
+                  info={
+                    <>
+                      把 Entity ID 與 SSO 網址填進服務，或讓服務讀取 IdP Metadata URL。{" "}
+                      <DocLink topic="sso-apps" section="saml" variant="info" />
+                    </>
+                  }
+                >
+                  <CopyRow label="IdP Entity ID" value={view.entityId} />
+                  <CopyRow label="SSO URL（HTTP-Redirect）" value={view.ssoUrl} />
+                  <CopyRow label="IdP Metadata URL" value={view.metadataUrl} />
+                  <CopyRow label="NameID" value={settings.nameId} />
+                </Section>
+                <Section
+                  caption="簽章憑證"
+                  info="SAML 用公開憑證建立信任，不用 client secret；IdP 私鑰留在伺服器，無法下載。"
+                >
+                  <CopyRow label="SHA-256 指紋" value={view.certificateFingerprint} />
+                  {view.certificateExpiresAt && (
+                    <ValueRow
+                      icon={CalendarClock}
+                      label="到期"
+                      value={formatShortDate(view.certificateExpiresAt)}
+                    />
+                  )}
+                  {view.certificatePem && (
+                    <ActionRow
+                      icon={Download}
+                      label="下載公開憑證"
+                      onClick={() =>
+                        download(
+                          view.certificatePem!,
+                          `${app.slug}-idp.pem`,
+                          "application/x-pem-file",
+                        )
+                      }
+                    />
+                  )}
+                  {view.metadataXml && (
+                    <ActionRow
+                      icon={Download}
+                      label="下載 IdP metadata"
+                      onClick={() =>
+                        download(
+                          view.metadataXml!,
+                          `${app.slug}-idp-metadata.xml`,
+                          "application/samlmetadata+xml",
+                        )
+                      }
+                    />
+                  )}
+                </Section>
+              </>
+            )}
 
-          {settings && (
-            <>
-              <Section label="設定">
-                <Row
-                  icon={PencilLine}
-                  label="接入設定"
-                  value={settings.type}
-                  chevron
-                  disabled={busy}
-                  onClick={() => {
-                    setSecret(null);
-                    goEdit();
-                  }}
-                />
-              </Section>
-              <Section
-                caption="憑證"
-                info={
-                  <>
-                    重新產生立即生效、沒有重疊期；撤銷會停用應用並停止新的登入，帳號與資料不會刪除。{" "}
-                    <DocLink topic="sso-apps" section="rotation" variant="info" />
-                  </>
-                }
-              >
-                {(settings.type === "SAML" || settings.authMethod !== "none") && (
-                  <ActionRow
-                    icon={RefreshCw}
-                    label={app.type === "OIDC" ? "重新產生 secret" : "重新產生簽章憑證"}
-                    disabled={busy || !view.available}
-                    onClick={() => setConfirm("rotate")}
+            {settings && (
+              <>
+                <Section label="設定">
+                  <Row
+                    icon={PencilLine}
+                    label="接入設定"
+                    value={settings.type}
+                    chevron
+                    disabled={busy}
+                    onClick={() => {
+                      setSecret(null);
+                      goEdit();
+                    }}
                   />
-                )}
-                <ActionRow
-                  icon={ShieldOff}
-                  label="撤銷登入憑證"
-                  destructive
-                  disabled={busy || view.revoked || !view.available}
-                  onClick={() => setConfirm("revoke")}
-                />
-              </Section>
-            </>
-          )}
+                </Section>
+                <Section
+                  caption="憑證"
+                  info={
+                    <>
+                      重新產生立即生效、沒有重疊期；撤銷會停用應用並停止新的登入，帳號與資料不會刪除。{" "}
+                      <DocLink topic="sso-apps" section="rotation" variant="info" />
+                    </>
+                  }
+                >
+                  {(settings.type === "SAML" || settings.authMethod !== "none") && (
+                    <ActionRow
+                      icon={RefreshCw}
+                      label={app.type === "OIDC" ? "重新產生 secret" : "重新產生簽章憑證"}
+                      disabled={busy || !view.available}
+                      onClick={() => setConfirm("rotate")}
+                    />
+                  )}
+                  <ActionRow
+                    icon={ShieldOff}
+                    label="撤銷登入憑證"
+                    destructive
+                    disabled={busy || view.revoked || !view.available}
+                    onClick={() => setConfirm("revoke")}
+                  />
+                </Section>
+              </>
+            )}
 
-          <ConfirmDialog
-            open={confirm !== null}
-            onOpenChange={(open) => !open && setConfirm(null)}
-            busy={busy}
-            destructive
-            title={confirm === "revoke" ? "撤銷這個應用的登入憑證？" : "重新產生憑證？"}
-            description={
-              confirm === "revoke"
-                ? "新的登入立即停止，應用也會停用。帳號與資料不會刪除。"
-                : app.type === "OIDC"
-                  ? "舊 secret 立即失效，記得把新的填入目的應用。"
-                  : "舊憑證立即停用，記得把新的公開憑證填入目的應用。"
-            }
-            confirmLabel={confirm === "revoke" ? "撤銷" : "重新產生"}
-            onConfirm={() => {
-              if (confirm)
-                void run(
-                  () => changeCredential(app.id, view.version, confirm),
-                  confirm === "revoke" ? "已撤銷" : "已重新產生",
-                );
-            }}
-          />
-        </>
+            <ConfirmDialog
+              open={confirm !== null}
+              onOpenChange={(open) => !open && setConfirm(null)}
+              busy={busy}
+              destructive
+              title={confirm === "revoke" ? "撤銷這個應用的登入憑證？" : "重新產生憑證？"}
+              description={
+                confirm === "revoke"
+                  ? "新的登入立即停止，應用也會停用。帳號與資料不會刪除。"
+                  : app.type === "OIDC"
+                    ? "舊 secret 立即失效，記得把新的填入目的應用。"
+                    : "舊憑證立即停用，記得把新的公開憑證填入目的應用。"
+              }
+              confirmLabel={confirm === "revoke" ? "撤銷" : "重新產生"}
+              onConfirm={() => {
+                if (confirm)
+                  void run(
+                    () => changeCredential(app.id, view.version, confirm),
+                    confirm === "revoke" ? "已撤銷" : "已重新產生",
+                  );
+              }}
+            />
+          </>
+        ),
       )}
     </>
   );

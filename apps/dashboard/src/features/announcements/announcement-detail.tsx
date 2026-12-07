@@ -7,6 +7,8 @@ import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { DetailHeaderSkeleton, ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { paneBar } from "@ncku-hsulab/ui/split-panes";
 import { DropdownMenuItem } from "@ncku-hsulab/ui/dropdown-menu";
 import { formatDate } from "@ncku-hsulab/ui/lib/format";
@@ -53,7 +55,8 @@ export function AnnouncementDetail({
   onDeleted,
   layout = "page",
 }: {
-  item: Announcement;
+  /** Undefined while it loads: the bar stays, the body is one PageState with the content. */
+  item: Announcement | undefined;
   crumbs: Crumb[];
   now: number;
   /** `pane`: the reader beside the list (from 1024 px): a bar with the menu, no page title. */
@@ -65,6 +68,7 @@ export function AnnouncementDetail({
   const [asking, setAsking] = useState(false);
 
   async function askDelete() {
+    if (!item) return;
     try {
       setImpact(await getDeletion(item.id));
       setAsking(true);
@@ -74,7 +78,7 @@ export function AnnouncementDetail({
   }
 
   const menu =
-    item.can.edit || item.can.delete ? (
+    item && (item.can.edit || item.can.delete) ? (
       <NavMoreMenu label="這則公告的選項" contentClassName="w-44">
         {item.can.edit && (
           <DropdownMenuItem onSelect={onEdit}>
@@ -116,93 +120,107 @@ export function AnnouncementDetail({
       ) : (
         <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" actions={menu} />
       )}
-      <div className={layout === "pane" ? "mx-auto max-w-3xl px-8 py-6" : undefined}>
-        <article aria-labelledby={`announcement-${item.id}`}>
-          <h2
-            id={`announcement-${item.id}`}
-            className="text-[24px] leading-tight font-semibold tracking-tight sm:text-[28px]"
-          >
-            {item.pinned && (
-              <Pin
-                className="mr-2 inline size-[0.7em] -translate-y-[0.08em] fill-current text-link"
-                aria-label="置頂"
-              />
-            )}
-            {item.title}
-          </h2>
-          <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[14px] text-muted-foreground">
-            <span>{authorName(item)}</span>
-            <span aria-hidden>·</span>
-            <time dateTime={item.createdAt} title={formatDate(item.createdAt)}>
-              {postedWhen(item.createdAt, now)}
-            </time>
-            <span aria-hidden>·</span>
-            <span className="inline-flex items-center gap-1">
-              {createElement(categoryIcon(item.category), {
-                className: "size-3.5",
-                "aria-hidden": true,
-              })}
-              {categoryLabel(item.category)}
-            </span>
-            {item.editedAt && (
-              <>
-                <span aria-hidden>·</span>
-                <span>已編輯</span>
-              </>
-            )}
-            {item.expired && (
-              <>
-                <span aria-hidden>·</span>
-                <span>已下架</span>
-              </>
-            )}
-          </p>
-          {item.maintenance && (
-            <MaintenanceStrip window={item.maintenance} now={now} className="mt-4" />
-          )}
-          <AnnouncementBody body={item.body} className="mt-5" />
-        </article>
-        <div className="mt-8">
-          <Section caption="對象">
-            <ValueRow label="給" detail={audienceText(item.audience)} detailLines={2} />
-            {item.expiresAt && (
-              <ValueRow
-                label={item.expired ? "已於" : "下架時間"}
-                value={formatDate(item.expiresAt)}
-                stack
-              />
-            )}
-          </Section>
-          {(item.mine || item.can.delete) && (
-            <Section caption="發送" footer="發佈後對象與發送方式不能更改。">
-              <ValueRow label="收到的人" value={`${item.delivery.recipients} 人`} />
-              <ValueRow label="推播" value={item.delivery.push ? "已傳送" : "未傳送"} />
-              <ValueRow label="Email" value={emailText[item.delivery.email]} />
-            </Section>
-          )}
-        </div>
-      </div>
-      <DeletionReview
-        open={asking}
-        onOpenChange={setAsking}
-        title={`刪除「${item.title}」？`}
-        removed={removed}
-        kept={kept}
-        hold={Boolean(impact && impact.recipients > 10)}
-        summary={impact ? `公告與 ${impact.notifications} 則通知會一起刪除。` : undefined}
-        confirmLabel="刪除公告"
-        onDelete={async () => {
-          try {
-            await deleteAnnouncement(item.id);
-            toast.success("已刪除公告");
-            onDeleted();
-            return true;
-          } catch (failure) {
-            toast.error(announcementError(failure, "暫時無法刪除，請稍後再試。"));
-            return false;
-          }
-        }}
-      />
+      <PageState
+        status={item ? "ready" : "loading"}
+        skeleton={
+          <div className={layout === "pane" ? "mx-auto max-w-3xl px-8 py-6" : undefined}>
+            <DetailHeaderSkeleton leading="none" />
+            <ListSkeleton variant="value" rows={3} />
+          </div>
+        }
+      >
+        {item && (
+          <>
+            <div className={layout === "pane" ? "mx-auto max-w-3xl px-8 py-6" : undefined}>
+              <article aria-labelledby={`announcement-${item.id}`}>
+                <h2
+                  id={`announcement-${item.id}`}
+                  className="text-[24px] leading-tight font-semibold tracking-tight sm:text-[28px]"
+                >
+                  {item.pinned && (
+                    <Pin
+                      className="mr-2 inline size-[0.7em] -translate-y-[0.08em] fill-current text-link"
+                      aria-label="置頂"
+                    />
+                  )}
+                  {item.title}
+                </h2>
+                <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[14px] text-muted-foreground">
+                  <span>{authorName(item)}</span>
+                  <span aria-hidden>·</span>
+                  <time dateTime={item.createdAt} title={formatDate(item.createdAt)}>
+                    {postedWhen(item.createdAt, now)}
+                  </time>
+                  <span aria-hidden>·</span>
+                  <span className="inline-flex items-center gap-1">
+                    {createElement(categoryIcon(item.category), {
+                      className: "size-3.5",
+                      "aria-hidden": true,
+                    })}
+                    {categoryLabel(item.category)}
+                  </span>
+                  {item.editedAt && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span>已編輯</span>
+                    </>
+                  )}
+                  {item.expired && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span>已下架</span>
+                    </>
+                  )}
+                </p>
+                {item.maintenance && (
+                  <MaintenanceStrip window={item.maintenance} now={now} className="mt-4" />
+                )}
+                <AnnouncementBody body={item.body} className="mt-5" />
+              </article>
+              <div className="mt-8">
+                <Section caption="對象">
+                  <ValueRow label="給" detail={audienceText(item.audience)} detailLines={2} />
+                  {item.expiresAt && (
+                    <ValueRow
+                      label={item.expired ? "已於" : "下架時間"}
+                      value={formatDate(item.expiresAt)}
+                      stack
+                    />
+                  )}
+                </Section>
+                {(item.mine || item.can.delete) && (
+                  <Section caption="發送" footer="發佈後對象與發送方式不能更改。">
+                    <ValueRow label="收到的人" value={`${item.delivery.recipients} 人`} />
+                    <ValueRow label="推播" value={item.delivery.push ? "已傳送" : "未傳送"} />
+                    <ValueRow label="Email" value={emailText[item.delivery.email]} />
+                  </Section>
+                )}
+              </div>
+            </div>
+            <DeletionReview
+              open={asking}
+              onOpenChange={setAsking}
+              title={`刪除「${item.title}」？`}
+              removed={removed}
+              kept={kept}
+              hold={Boolean(impact && impact.recipients > 10)}
+              summary={impact ? `公告與 ${impact.notifications} 則通知會一起刪除。` : undefined}
+              confirmLabel="刪除公告"
+              onDelete={async () => {
+                try {
+                  await deleteAnnouncement(item.id);
+                  toast.success("已刪除公告");
+                  onDeleted();
+                  return true;
+                } catch (failure) {
+                  toast.error(announcementError(failure, "暫時無法刪除，請稍後再試。"));
+                  return false;
+                }
+              }}
+            />
+          </>
+        )}
+      </PageState>
     </>
   );
 }

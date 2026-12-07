@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
@@ -15,6 +15,8 @@ import {
   ValueRow,
 } from "@ncku-hsulab/ui/list";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
+import { PageState } from "@ncku-hsulab/ui/loading";
+import { RowSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { formatDate } from "@ncku-hsulab/ui/lib/format";
 import { errorMessage } from "@/lib/errors";
@@ -60,17 +62,13 @@ export function ServiceTokensPage({ route }: { route: AppRoute }) {
         caption="服務權杖"
         info="給應用自己的伺服器用：經由閘道呼叫這個應用，或用目錄 API 讀取誰能使用它。只綁定這條路由。"
       >
-        {query.isPending ? (
-          <ValueRow label="正在讀取…" busy />
-        ) : query.isError ? (
-          <ActionRow
-            icon={RefreshCw}
-            label="再試一次"
-            detail={errorMessage(query.error, "目前無法讀取權杖。")}
-            onClick={() => void query.refetch()}
-          />
-        ) : (
-          active.map((token) => (
+        <PageState
+          status={query.isPending ? "loading" : query.isError ? "error" : "ready"}
+          message={query.isError ? errorMessage(query.error, "目前無法讀取權杖。") : undefined}
+          onRetry={() => void query.refetch()}
+          skeleton={<RowSkeleton leading="icon" detail />}
+        >
+          {active.map((token) => (
             <NavigationRow
               key={token.id}
               icon={KeyRound}
@@ -84,8 +82,8 @@ export function ServiceTokensPage({ route }: { route: AppRoute }) {
                 .join(" · ")}
               onClick={() => setOpen(token)}
             />
-          ))
-        )}
+          ))}
+        </PageState>
         <ActionRow icon={Plus} label="新增服務權杖" onClick={() => setCreating(true)} />
       </Section>
       {secret && (

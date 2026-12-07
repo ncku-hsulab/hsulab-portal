@@ -13,7 +13,7 @@ import {
   UserRoundPlus,
   UsersRound,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
@@ -59,7 +59,7 @@ import { usePolicySave } from "./access-pages";
 import { SaveFeedback } from "./save-feedback";
 import { DocLink } from "@/features/docs/doc-link";
 import { PageState } from "@ncku-hsulab/ui/loading";
-import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { ListSkeleton, RowSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { ValueText } from "@ncku-hsulab/ui/value-text";
 
 type PageProps = { data: AppRoutesOverview; route: AppRoute; reload: () => void };
@@ -99,12 +99,25 @@ type Lifetime = (typeof lifetimes)[number]["value"];
 const expiryOf = (lifetime: Lifetime) =>
   lifetime === "never" ? null : new Date(Date.now() + Number(lifetime) * DAY * 1000).toISOString();
 
-/** A list still loading inside its section, or a failed read with a retry. */
-function PendingRow({ failed, retry }: { failed: boolean; retry: () => void }) {
-  return failed ? (
-    <ActionRow icon={RotateCcw} label="再試一次" detail="目前無法讀取" onClick={retry} />
-  ) : (
-    <ValueRow label="正在讀取…" busy />
+/** A list's state inside its group: placeholder rows, the rows, or a failed read with a retry. */
+function GroupState<T>({
+  query,
+  children,
+}: {
+  query: { data: T | undefined; isError: boolean; refetch: () => unknown };
+  children: (data: T) => ReactNode;
+}) {
+  return (
+    <PageState
+      status={query.data !== undefined ? "ready" : query.isError ? "error" : "loading"}
+      message="目前無法讀取。"
+      onRetry={() => void query.refetch()}
+      skeleton={[0, 1].map((index) => (
+        <RowSkeleton key={index} index={index} leading="avatar" detail />
+      ))}
+    >
+      {query.data !== undefined && children(query.data)}
+    </PageState>
   );
 }
 
@@ -215,12 +228,14 @@ export function PatternsPage({ route }: PageProps) {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const set = (next: RouteExternals) => client.setQueryData(["route-externals", route.id], next);
+  // Both returns are one PageState, so a placeholder that appeared keeps its minimum and fades.
+  const patternsSkeleton = <ListSkeleton variant="plain" caption groups={2} rows={2} />;
   if (!externals.data)
     return (
       <PageState
         status={externals.isError ? "error" : "loading"}
         onRetry={() => void externals.refetch()}
-        skeleton={<ListSkeleton variant="plain" caption groups={2} rows={2} />}
+        skeleton={patternsSkeleton}
       />
     );
   const group = (effect: "ALLOW" | "DENY") =>
@@ -258,7 +273,7 @@ export function PatternsPage({ route }: PageProps) {
       />
     ));
   return (
-    <>
+    <PageState status="ready" skeleton={patternsSkeleton}>
       <Section
         caption="允許"
         info="符合的人登入後自動加入訪客名單，之後可以個別撤銷。"
@@ -286,7 +301,7 @@ export function PatternsPage({ route }: PageProps) {
           }}
         />
       )}
-    </>
+    </PageState>
   );
 }
 
@@ -424,37 +439,39 @@ export function GuestsPage({
           tour="externals-add"
           onClick={() => setAdding(true)}
         />
-        {guests.data ? (
-          guests.data.map((guest) => (
-            <ProfileRow
-              key={guest.id}
-              avatar={<InitialAvatar name={guest.name ?? guest.email} className="size-8 text-xs" />}
-              name={
-                guest.name ?? (
-                  <ValueText truncate="middle" reveal={false}>
-                    {guest.email}
-                  </ValueText>
-                )
-              }
-              subtitle={[
-                guest.name ? guest.email : sourceText[guest.source],
-                guest.status !== "active"
-                  ? statusText[guest.status]
-                  : guest.expiresAt
-                    ? `到 ${dayText(guest.expiresAt)}`
-                    : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              muted={guest.status === "revoked"}
-              chevron
-              href={hrefOf(guest.id)}
-              onNavigate={() => go(guest.id)}
-            />
-          ))
-        ) : (
-          <PendingRow failed={guests.isError} retry={() => void guests.refetch()} />
-        )}
+        <GroupState query={guests}>
+          {(list) =>
+            list.map((guest) => (
+              <ProfileRow
+                key={guest.id}
+                avatar={
+                  <InitialAvatar name={guest.name ?? guest.email} className="size-8 text-xs" />
+                }
+                name={
+                  guest.name ?? (
+                    <ValueText truncate="middle" reveal={false}>
+                      {guest.email}
+                    </ValueText>
+                  )
+                }
+                subtitle={[
+                  guest.name ? guest.email : sourceText[guest.source],
+                  guest.status !== "active"
+                    ? statusText[guest.status]
+                    : guest.expiresAt
+                      ? `到 ${dayText(guest.expiresAt)}`
+                      : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                muted={guest.status === "revoked"}
+                chevron
+                href={hrefOf(guest.id)}
+                onNavigate={() => go(guest.id)}
+              />
+            ))
+          }
+        </GroupState>
       </Section>
       {adding && (
         <AddGuestsSheet
@@ -562,6 +579,7 @@ export function GuestPage({
   const [confirm, setConfirm] = useState<"revoke" | "delete" | null>(null);
   const [expiry, setExpiry] = useState(false);
   const guest = guests.data?.find((item) => item.id === grantId);
+  const guestSkeleton = <ListSkeleton variant="value" groups={2} rows={3} />;
   if (!guest)
     return guests.data ? (
       <Section label="訪客">
@@ -571,7 +589,7 @@ export function GuestPage({
       <PageState
         status={guests.isError ? "error" : "loading"}
         onRetry={() => void guests.refetch()}
-        skeleton={<ListSkeleton variant="value" groups={2} rows={3} />}
+        skeleton={guestSkeleton}
       />
     );
   async function act(action: "revoke" | "restore" | "sessions/revoke" | "delete", done: string) {
@@ -589,7 +607,7 @@ export function GuestPage({
     }
   }
   return (
-    <>
+    <PageState status="ready" skeleton={guestSkeleton}>
       <Section label="訪客">
         <ProfileRow
           avatar={<InitialAvatar name={guest.name ?? guest.email} />}
@@ -673,7 +691,7 @@ export function GuestPage({
           }}
         />
       )}
-    </>
+    </PageState>
   );
 }
 
@@ -763,53 +781,55 @@ export function RequestsPage({ route }: PageProps) {
         />
       </Section>
       <Section caption="待審">
-        {requests.data ? (
-          requests.data.length ? (
-            requests.data.map((item) => (
-              <ProfileRow
-                key={item.id}
-                avatar={<InitialAvatar name={item.name ?? item.email} className="size-8 text-xs" />}
-                name={
-                  item.name ?? (
-                    <ValueText truncate="middle" reveal={false}>
-                      {item.email}
-                    </ValueText>
-                  )
-                }
-                subtitle={[
-                  item.name ? item.email : null,
-                  item.message,
-                  formatShortDate(item.createdAt),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                trailing={
-                  <span className="flex gap-1">
-                    <RowButton
-                      destructive
-                      busy={busy === `${item.id}:decline`}
-                      onClick={() => void decide(item.id, "decline")}
-                      label={`拒絕 ${item.email}`}
-                    >
-                      拒絕
-                    </RowButton>
-                    <RowButton
-                      busy={busy === `${item.id}:approve`}
-                      onClick={() => void decide(item.id, "approve")}
-                      label={`核准 ${item.email}`}
-                    >
-                      核准
-                    </RowButton>
-                  </span>
-                }
-              />
-            ))
-          ) : (
-            <ValueRow label="沒有待審的申請" muted />
-          )
-        ) : (
-          <PendingRow failed={requests.isError} retry={() => void requests.refetch()} />
-        )}
+        <GroupState query={requests}>
+          {(list) =>
+            list.length ? (
+              list.map((item) => (
+                <ProfileRow
+                  key={item.id}
+                  avatar={
+                    <InitialAvatar name={item.name ?? item.email} className="size-8 text-xs" />
+                  }
+                  name={
+                    item.name ?? (
+                      <ValueText truncate="middle" reveal={false}>
+                        {item.email}
+                      </ValueText>
+                    )
+                  }
+                  subtitle={[
+                    item.name ? item.email : null,
+                    item.message,
+                    formatShortDate(item.createdAt),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  trailing={
+                    <span className="flex gap-1">
+                      <RowButton
+                        destructive
+                        busy={busy === `${item.id}:decline`}
+                        onClick={() => void decide(item.id, "decline")}
+                        label={`拒絕 ${item.email}`}
+                      >
+                        拒絕
+                      </RowButton>
+                      <RowButton
+                        busy={busy === `${item.id}:approve`}
+                        onClick={() => void decide(item.id, "approve")}
+                        label={`核准 ${item.email}`}
+                      >
+                        核准
+                      </RowButton>
+                    </span>
+                  }
+                />
+              ))
+            ) : (
+              <ValueRow label="沒有待審的申請" muted />
+            )
+          }
+        </GroupState>
       </Section>
     </>
   );
@@ -825,12 +845,13 @@ export function SignInSettingsPage({ route }: PageProps) {
   const [texts, setTexts] = useState<{ welcomeText: string; contactEmail: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const settings = externals.data?.settings;
+  const settingsSkeleton = <ListSkeleton variant="value" caption groups={2} rows={3} />;
   if (!settings)
     return (
       <PageState
         status={externals.isError ? "error" : "loading"}
         onRetry={() => void externals.refetch()}
-        skeleton={<ListSkeleton variant="value" caption groups={2} rows={3} />}
+        skeleton={settingsSkeleton}
       />
     );
   const current = texts ?? {
@@ -857,7 +878,7 @@ export function SignInSettingsPage({ route }: PageProps) {
   }
   const grantDays = settings.defaultGrantDays;
   return (
-    <>
+    <PageState status="ready" skeleton={settingsSkeleton}>
       <Section caption="最長保持登入" info="訪客登入時自己選，最長不超過這裡；全站上限 30 天。">
         <ChoiceRows
           name="max-stay"
@@ -931,6 +952,6 @@ export function SignInSettingsPage({ route }: PageProps) {
           }
         />
       </Section>
-    </>
+    </PageState>
   );
 }
