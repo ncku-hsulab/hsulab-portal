@@ -12,7 +12,6 @@ import { reportRouteFailure } from "@/lib/route-diagnostics";
 import { watchSlowAssets } from "@/lib/slow-requests";
 import { installNavigation } from "@ncku-hsulab/ui/navigation/history";
 import { captureInstallPrompt } from "@/features/device-setup/store";
-import { legacyDocsUrl } from "@/features/docs/links";
 import "@/styles/globals.css";
 
 // DEV ONLY: `?skipMotion=1` (kept for the tab) finishes every animation at once, for checking
@@ -22,11 +21,6 @@ if (import.meta.env.DEV) {
   if (skip !== null) sessionStorage.setItem("skipMotion", skip);
   if (sessionStorage.getItem("skipMotion") === "1") MotionGlobalConfig.skipAnimations = true;
 }
-
-// The old in-app 說明 moved to the docs site (2026-12-07): leave before anything starts. The
-// server redirects the same paths; this covers the dev server and an installed app's cache.
-const docs = legacyDocsUrl(window.location.pathname, window.location.hash);
-if (docs) window.location.replace(docs);
 
 // First: it names history entries and hears popstate before the app does.
 installNavigation();

@@ -483,7 +483,7 @@ function Dashboard({
               <Breadcrumbs items={trail} className="hidden sm:block" />
             )}
             <RouteBoundary key={sectionOf(route)}>
-              <Suspense fallback={<RoutePending route={route} />}>
+              <Suspense fallback={<RoutePending />}>
                 <Screen
                   route={route}
                   me={me}

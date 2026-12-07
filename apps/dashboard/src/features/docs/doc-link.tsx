@@ -36,7 +36,7 @@ export function DocLink({
         "underline-offset-4",
         variant === "info"
           ? "font-medium text-inherit underline decoration-current/40 hover:decoration-current"
-          : "text-link hover:underline",
+          : "text-link underline decoration-current/30 hover:decoration-current",
         className,
       )}
     >

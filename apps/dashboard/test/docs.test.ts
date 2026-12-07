@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { checkDocs, docLinkUses, loadDocsSite } from "../docs-check";
-import { docPath, isExternalHref, legacyDocsUrl } from "../src/features/docs/links";
+import { docPath, isExternalHref } from "../src/features/docs/links";
 import { tourHref, TOUR_IDS } from "../src/features/docs/tours";
 import { tours } from "../src/features/tours/catalog";
 import { docLinkProblems, findDocLinks, topicOf } from "../src/features/docs/validate";
@@ -39,36 +39,6 @@ test("links go to the docs site's stable /t/<id> address", () => {
   expect(docPath({ topic: "file-placement" })).not.toContain("docs.apps.");
   expect(isExternalHref(docPath({ topic: "cli" }))).toBe(true);
   expect(isExternalHref("/docs")).toBe(false);
-});
-
-test("old 說明 addresses redirect to the docs site, sections kept", () => {
-  expect(legacyDocsUrl("/docs")).toBe(`${DOCS}/`);
-  expect(legacyDocsUrl("/docs/")).toBe(`${DOCS}/`);
-  expect(legacyDocsUrl("/docs/tokens", "#compare")).toBe(`${DOCS}/t/tokens#compare`);
-  expect(legacyDocsUrl("/docs/gateway")).toBe(`${DOCS}/t/gateway-identity`);
-  expect(legacyDocsUrl("/docs/cli/extra")).toBe(`${DOCS}/t/cli`);
-  expect(legacyDocsUrl("/docs/%3Cx%3E")).toBe(`${DOCS}/`);
-  expect(legacyDocsUrl("/documents")).toBeNull();
-  expect(legacyDocsUrl("/security")).toBeNull();
-  // Every topic the old in-app 說明 had is on the docs site.
-  const site = loadDocsSite();
-  for (const id of [
-    "access-protection",
-    "account-signin",
-    "app-kinds",
-    "cli",
-    "connect-machines",
-    "connect-paths",
-    "connect-signing",
-    "gateway-identity",
-    "nas-mount",
-    "notifications",
-    "sign-in-protection",
-    "sso-apps",
-    "tokens",
-    "file-placement",
-  ])
-    expect(site.topics[id]).toBeDefined();
 });
 
 test("「帶我做一次」 on the docs site starts Portal's own tours on their first page", () => {
