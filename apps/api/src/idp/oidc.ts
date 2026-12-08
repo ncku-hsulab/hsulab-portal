@@ -4,7 +4,13 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import Provider, { errors, interactionPolicy } from "oidc-provider";
-import type { ClientMetadata, Configuration, InteractionResults, JWKS } from "oidc-provider";
+import type {
+  ClientMetadata,
+  Configuration,
+  InteractionResults,
+  JWKS,
+  KoaContextWithOIDC,
+} from "oidc-provider";
 import { z } from "zod";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
@@ -22,6 +28,7 @@ import { serveMemberDirectory } from "./member-directory.ts";
 import { escapeHtml } from "../lib/html-page.ts";
 import { loggedOutPage, logoutPage, returnApp, statusPage } from "./pages.ts";
 import { oidcFailureReason } from "./sign-in-errors.ts";
+import { logoutRecovery, type LogoutTarget } from "./logout-recovery.ts";
 import { oidcClientVersions } from "../features/application-sso/settings.ts";
 import {
   CLI_CLIENT_ID,
@@ -168,6 +175,40 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       },
     ),
   );
+  /** Whether this browser still holds a Portal sign-in (the one `/auth/logout` ends). */
+  async function portalSignInActive(req: IncomingMessage): Promise<boolean> {
+    const token = readSessionCookie(req, sessionCookieName(config.PUBLIC_ORIGIN));
+    if (!token) return false;
+    const session = await db.session.findUnique({
+      where: { tokenHash: sessionDigest(token) },
+      select: {
+        revokedAt: true,
+        expiresAt: true,
+        recoveryOnly: true,
+        user: { select: { status: true, mfaRecoveryRequired: true } },
+      },
+    });
+    return isActiveSession(session, true);
+  }
+
+  /** The return address an end-session request named, if its client registered it. */
+  async function requestedReturn(ctx: KoaContextWithOIDC): Promise<LogoutTarget | undefined> {
+    if (ctx.oidc.route !== "end_session") return undefined;
+    const params = ctx.oidc.params as Record<string, unknown> | undefined;
+    const uri = params?.post_logout_redirect_uri;
+    if (typeof uri !== "string") return undefined;
+    const clientId =
+      ctx.oidc.client?.clientId ??
+      (typeof params?.client_id === "string"
+        ? params.client_id
+        : hintAudience(params?.id_token_hint));
+    const client = clientId
+      ? await ctx.oidc.provider.Client.find(clientId).catch(() => undefined)
+      : undefined;
+    const state = typeof params?.state === "string" ? params.state : undefined;
+    return { uri, state, registered: Boolean(client?.postLogoutRedirectUriAllowed(uri)) };
+  }
+
   const configuration: Configuration = {
     adapter,
     // Configured clients also go through the adapter, allowing app-specific DB overrides. The
@@ -279,6 +320,29 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       );
+      // A logout that cannot finish never shows the sign-in error (see logout-recovery.ts).
+      if (ctx.oidc?.route === "end_session" || ctx.oidc?.route === "end_session_confirm") {
+        const recovery = logoutRecovery({
+          signInActive: await portalSignInActive(ctx.req),
+          target: await requestedReturn(ctx),
+        });
+        if (recovery.kind === "continue") {
+          ctx.redirect(recovery.location);
+          ctx.status = 303;
+          return;
+        }
+        if (recovery.kind === "signed-out") {
+          ctx.status = 200;
+          ctx.body = loggedOutPage(config.PUBLIC_ORIGIN);
+          return;
+        }
+        ctx.body = statusPage(
+          "登出沒有完成",
+          "這個登出頁已過期，請回到單一入口再登出一次。",
+          config.PUBLIC_ORIGIN,
+        );
+        return;
+      }
       // The app the request named: its own way back (the CLI has no page to return to), and
       // for a client oidc-provider refused, whether it is disabled or not registered at all.
       const params = ctx.oidc?.params as
@@ -448,6 +512,24 @@ const CLI_REQUEST_SECONDS = 600;
 
 /** Records which central session approved an OIDC grant (stored beside provider artifacts). */
 export const CENTRAL_BINDING_SECONDS = 60 * 60 * 24 * 30;
+
+/**
+ * The audience of an id_token_hint, read without verifying it: it only chooses which client's
+ * registered return addresses are checked, and a redirect needs one of those anyway.
+ */
+function hintAudience(hint: unknown): string | undefined {
+  if (typeof hint !== "string") return undefined;
+  try {
+    const payload = JSON.parse(
+      Buffer.from(hint.split(".")[1] ?? "", "base64url").toString("utf8"),
+    ) as {
+      aud?: unknown;
+    };
+    return typeof payload.aud === "string" ? payload.aud : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function readSessionCookie(req: IncomingMessage, name: string): string | undefined {
   return cookieFromHeader(req.headers.cookie, name);

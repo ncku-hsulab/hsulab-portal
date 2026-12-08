@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { returnApp, statusPage } from "../src/idp/pages.ts";
+import { loggedOutPage, returnApp, statusPage } from "../src/idp/pages.ts";
 
 const portal = "https://portal.hsulab.net";
 
@@ -33,4 +33,11 @@ test("only http(s) app addresses become links", () => {
     name: "NAS",
     url: "https://nas.hsulab.net/",
   });
+});
+
+test("a finished logout offers 重新登入 at the portal and no error", () => {
+  const html = loggedOutPage(portal);
+  assert.match(html, /已登出/);
+  assert.match(html, /<a class="primary" href="https:\/\/portal.hsulab.net\/">重新登入/);
+  assert.doesNotMatch(html, /登入無法完成|登入要求無效/);
 });

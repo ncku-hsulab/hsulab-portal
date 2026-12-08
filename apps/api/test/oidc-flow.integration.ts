@@ -385,6 +385,17 @@ try {
   );
   const ended = await db.session.findUnique({ where: { tokenHash: sessionDigest(reloginToken) } });
   assert.ok(ended?.revokedAt, "logout from an app ends the central session");
+  // A repeated confirmation (a resubmitted form, the back button) finds the logout already done:
+  // it reads as signed out, not as the sign-in error, and changes nothing again.
+  const repeated = await request(new URL(action, issuer).href, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: issuer },
+    body: new URLSearchParams({ xsrf, logout: "yes" }),
+  });
+  assert.equal(repeated.status, 200);
+  const repeatedHtml = await repeated.text();
+  assert.match(repeatedHtml, /已登出/);
+  assert.doesNotMatch(repeatedHtml, /登入無法完成/);
   assert.equal(
     (await userInfo(reloginTokens.access_token!)).status,
     401,
