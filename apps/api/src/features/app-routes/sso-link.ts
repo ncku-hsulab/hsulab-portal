@@ -206,8 +206,8 @@ export function registerRouteSsoRoutes({
 }
 
 /**
- * Removes an app with what only it uses: protocol settings, pending SAML requests and its icon
- * (expired, so the icon cleanup deletes the stored object). Roles, links, preferences and
+ * Removes an app with what only it uses: protocol settings, pending SAML requests, its icon and
+ * its links' icons (expired, so the icon cleanup deletes the stored objects). Roles, links, preferences and
  * sign-in codes cascade. Its OIDC tokens stop working because the client no longer exists.
  */
 export async function deleteApplicationRecord(
@@ -216,6 +216,10 @@ export async function deleteApplicationRecord(
 ): Promise<void> {
   await tx.applicationSso.deleteMany({ where: { applicationId: app.id } });
   await tx.samlRequest.deleteMany({ where: { spSlug: app.slug } });
+  await tx.applicationIconObject.updateMany({
+    where: { link: { applicationId: app.id } },
+    data: { expiresAt: new Date() },
+  });
   await tx.application.delete({ where: { id: app.id } });
   if (app.iconId)
     await tx.applicationIconObject.updateMany({

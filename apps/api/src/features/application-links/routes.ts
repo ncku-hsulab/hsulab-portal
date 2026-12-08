@@ -17,17 +17,26 @@ type Tx = Prisma.TransactionClient;
 
 export const linkInclude = {
   orderBy: { position: "asc" },
-  include: { roles: { include: { role: { select: { key: true } } } } },
+  include: {
+    roles: { include: { role: { select: { key: true } } } },
+    icon: { select: { presetIcon: true, presetColor: true } },
+  },
 } as const;
-type LinkRecord = Prisma.ApplicationLinkGetPayload<{
-  include: { roles: { include: { role: { select: { key: true } } } } };
-}>;
+type LinkRecord = Prisma.ApplicationLinkGetPayload<{ include: (typeof linkInclude)["include"] }>;
+
+/** The 圖示庫 choice an icon was made from, so the picker can show it; null for an image. */
+export const iconPresetView = (
+  icon: { presetIcon: string | null; presetColor: string | null } | null,
+) =>
+  icon?.presetIcon && icon.presetColor ? { icon: icon.presetIcon, color: icon.presetColor } : null;
 
 export const linkView = (link: LinkRecord) => ({
   id: link.id,
   label: link.label,
   url: link.url,
   roles: link.roles.map((row) => row.role.key),
+  iconId: link.iconId,
+  iconPreset: iconPresetView(link.icon),
 });
 
 const appParam = z.object({ id: z.uuid() });
@@ -199,10 +208,20 @@ export function registerApplicationLinkRoutes({
       if (!("auth" in access)) return c.json({ error: access.error }, access.status);
       const actorId = access.auth.user.id;
       const removed = await db.$transaction(async (tx) => {
+        const found = await tx.applicationLink.findFirst({
+          where: { id: linkId, applicationId: id },
+          select: { iconId: true },
+        });
         const result = await tx.applicationLink.deleteMany({
           where: { id: linkId, applicationId: id },
         });
         if (result.count !== 1) return false;
+        // Its icon object expires; the icon cleanup removes the stored image.
+        if (found?.iconId)
+          await tx.applicationIconObject.updateMany({
+            where: { id: found.iconId },
+            data: { expiresAt: new Date() },
+          });
         await audit(tx, actorId, "application.link.delete", id, { linkId });
         return true;
       });

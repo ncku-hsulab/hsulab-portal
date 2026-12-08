@@ -9,6 +9,7 @@ import {
   createIconStorage,
   processIcon,
 } from "../src/features/application-icons/storage.ts";
+import { deleteApplicationRecord } from "../src/features/app-routes/sso-link.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { LIMITS } from "../src/lib/api-policy.ts";
 import { forgetKnownLimits } from "../src/lib/rate-limit.ts";
@@ -377,8 +378,156 @@ try {
   await cleanIconObjects(db, controlled);
   assert.equal(await storage.read({ id: last, applicationId: appId }), null);
   assert.equal(await db.applicationIconObject.count({ where: { applicationId: appId } }), 0);
+
+  // 圖示庫 presets: a Hugeicons glyph rendered to the same stored image, sharing the budget.
+  await resetBudget();
+  const cookieOf = (user: number) => `${sessionCookieName(config.PUBLIC_ORIGIN)}=${tokens[user]}`;
+  const call = (user: number | null, path: string, init: RequestInit = {}) =>
+    api.request(`/api/v1${path}`, {
+      ...init,
+      headers: {
+        origin: config.PUBLIC_ORIGIN,
+        "x-requested-with": "XMLHttpRequest",
+        ...(user === null ? {} : { cookie: cookieOf(user) }),
+        ...init.headers,
+      },
+    });
+  const preset = (user: number, path: string, version: string | null, body: unknown) =>
+    call(user, path, {
+      method: "POST",
+      headers: { "content-type": "application/json", "if-match": version ?? "none" },
+      body: JSON.stringify(body),
+    });
+  const appPreset = `/admin/apps/${appId}/icon/preset`;
+  const home = { icon: "Home01Icon", color: "#1d5fd1" };
+  assert.equal((await preset(1, appPreset, null, home)).status, 404, "managers only");
+  for (const color of ["blue", "#FFF", "#12345G", "1D5FD1"])
+    assert.equal((await preset(0, appPreset, null, { ...home, color })).status, 400, color);
+  const unknown = await preset(0, appPreset, null, { ...home, icon: "NoSuchThingIcon" });
+  assert.equal(unknown.status, 400);
+  assert.equal(((await unknown.json()) as { error: string }).error, "unknown_icon");
+  assert.equal((await preset(0, appPreset, null, { ...home, extra: 1 })).status, 400);
+  assert.equal((await preset(0, appPreset, "none", home)).status, 200);
+  const presetIcon = (await current())!;
+  const presetObject = await db.applicationIconObject.findUniqueOrThrow({
+    where: { id: presetIcon },
+  });
+  assert.deepEqual([presetObject.presetIcon, presetObject.presetColor], ["Home01Icon", "#1D5FD1"]);
+  const tile = await request(1);
+  assert.equal(tile.status, 200);
+  {
+    const { data } = await sharp(Buffer.from(await tile.arrayBuffer()))
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    assert.equal(data[3], 255, "A preset fills the tile, opaque to the corner");
+  }
+  const adminApps = (await (await call(0, "/admin/apps")).json()) as {
+    id: string;
+    iconPreset: unknown;
+  }[];
+  assert.deepEqual(adminApps.find((entry) => entry.id === appId)?.iconPreset, {
+    icon: "Home01Icon",
+    color: "#1D5FD1",
+  });
+  // Uploading an image replaces the preset; the choice is no longer remembered.
+  assert.equal((await request(0, "POST", presetIcon, png)).status, 200);
+  const replaced = (await (await call(0, "/admin/apps")).json()) as typeof adminApps;
+  assert.equal(replaced.find((entry) => entry.id === appId)?.iconPreset, null);
+
+  // Link icons: same object model, managers write, and a link's icon follows its visibility.
+  await resetBudget();
+  const otherRole = await db.role.create({ data: { key: `${prefix}-x`, label: prefix } });
+  const shared = await db.applicationLink.create({
+    data: { applicationId: appId, label: "區網", url: "http://10.70.1.20/", position: 0 },
+  });
+  const limited = await db.applicationLink.create({
+    data: {
+      applicationId: appId,
+      label: "內部",
+      url: "https://internal.example/",
+      position: 1,
+      roles: { create: { roleId: otherRole.id } },
+    },
+  });
+  const linkPath = (link: string, suffix = "") =>
+    `/admin/apps/${appId}/links/${link}/icon${suffix}`;
+  const readLink = (user: number | null, link: string) =>
+    call(user, `/apps/${appId}/links/${link}/icon`);
+  const upload = (user: number, link: string, version: string | null, bytes: Buffer) =>
+    call(user, linkPath(link), {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream", "if-match": version ?? "none" },
+      body: new Uint8Array(bytes),
+    });
+  const linkIcon = async (link: string) =>
+    (await db.applicationLink.findUniqueOrThrow({ where: { id: link } })).iconId;
+  assert.equal((await upload(1, shared.id, null, png)).status, 404, "members cannot write");
+  assert.equal(
+    (await upload(0, randomUUID(), null, png)).status,
+    404,
+    "a link of another app or none",
+  );
+  assert.equal((await upload(0, shared.id, null, Buffer.from("<svg/>"))).status, 400);
+  assert.equal((await upload(0, shared.id, null, png)).status, 200);
+  const sharedIcon = (await linkIcon(shared.id))!;
+  assert.equal((await upload(0, shared.id, null, png)).status, 409, "compare-and-swap");
+  assert.equal((await preset(0, linkPath(limited.id, "/preset"), null, home)).status, 200);
+  const limitedIcon = (await linkIcon(limited.id))!;
+  assert.equal(
+    (await db.applicationIconObject.findUniqueOrThrow({ where: { id: limitedIcon } })).presetIcon,
+    "Home01Icon",
+  );
+  assert.equal((await readLink(null, shared.id)).status, 401);
+  assert.equal((await readLink(1, shared.id)).status, 200, "the app's people see a shared link");
+  assert.equal((await readLink(2, shared.id)).status, 404, "not to those who cannot see the app");
+  const deniedReads = reads;
+  assert.equal((await readLink(1, limited.id)).status, 404, "a role-limited link stays hidden");
+  assert.equal(reads, deniedReads, "Denied link reads must not access S3");
+  assert.equal((await readLink(0, limited.id)).status, 200, "managers see every link");
+  const directory = (await (await call(1, "/apps")).json()) as {
+    id: string;
+    links: { id: string; iconId: string | null }[];
+  }[];
+  assert.deepEqual(directory.find((entry) => entry.id === appId)?.links, [
+    { id: shared.id, label: "區網", url: "http://10.70.1.20/", iconId: sharedIcon },
+  ]);
+  const removeLinkIcon = (link: string, version: string) =>
+    call(0, linkPath(link, "/remove"), { method: "POST", headers: { "if-match": version } });
+  assert.equal((await removeLinkIcon(shared.id, randomUUID())).status, 409);
+  assert.equal((await removeLinkIcon(shared.id, sharedIcon)).status, 200);
+  assert.equal(await linkIcon(shared.id), null);
+  assert.equal((await readLink(1, shared.id)).status, 404);
+  // Deleting a link expires its icon; cleanup then removes the stored object.
+  assert.equal(
+    (await call(0, `/admin/apps/${appId}/links/${limited.id}/delete`, { method: "POST" })).status,
+    200,
+  );
+  assert.ok(
+    (await db.applicationIconObject.findUniqueOrThrow({ where: { id: limitedIcon } })).expiresAt,
+  );
+  await cleanIconObjects(db, controlled);
+  assert.equal(
+    await db.applicationIconObject.count({ where: { id: { in: [sharedIcon, limitedIcon] } } }),
+    0,
+  );
+  assert.equal(await storage.read({ id: limitedIcon, applicationId: appId }), null);
+  await db.role.delete({ where: { id: otherRole.id } });
+
+  // Deleting the app expires its links' icons too.
+  const doomed = await db.applicationLink.create({
+    data: { applicationId: appId, label: "暫時", url: "https://later.example/", position: 2 },
+  });
+  assert.equal((await preset(0, linkPath(doomed.id, "/preset"), null, home)).status, 200);
+  const doomedIcon = (await linkIcon(doomed.id))!;
+  const appRecord = await db.application.findUniqueOrThrow({ where: { id: appId } });
+  await db.$transaction((tx) => deleteApplicationRecord(tx, appRecord));
+  await cleanIconObjects(db, controlled);
+  assert.equal(await db.applicationIconObject.count({ where: { applicationId: appId } }), 0);
+  assert.equal(await storage.read({ id: doomedIcon, applicationId: appId }), null);
+
   console.log(
-    "Icons: real private S3, bounded raster conversion, authorization, CAS, atomic quotas and durable cleanup passed.",
+    "Icons: real private S3, bounded raster conversion, presets, link icons, authorization, CAS, atomic quotas and durable cleanup passed.",
   );
 } finally {
   holdPut = null;
@@ -389,7 +538,7 @@ try {
   await db.applicationIconObject.deleteMany({ where: { applicationId: appId } });
   await db.auditEvent.deleteMany({ where: { actorId: { in: users } } });
   await db.user.deleteMany({ where: { id: { in: users } } });
-  await db.role.deleteMany({ where: { id: roleId } });
+  await db.role.deleteMany({ where: { OR: [{ id: roleId }, { key: `${prefix}-x` }] } });
   await db.$disconnect();
   if (bucketCreated) await s3.send(new DeleteBucketCommand({ Bucket: prefix }));
   s3.destroy();

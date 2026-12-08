@@ -345,6 +345,17 @@ export const POLICIES: Record<string, Policy> = {
     limits: ["iconUpload", "iconUploadAll"],
   }),
   "POST /api/v1/admin/apps/{id}/icon/remove": scoped("應用", "apps:write"),
+  "POST /api/v1/admin/apps/{id}/icon/preset": scoped("應用", "apps:write", {
+    limits: ["iconUpload", "iconUploadAll"],
+  }),
+  "GET /api/v1/apps/{id}/links/{linkId}/icon": p("應用", ["anyone"]),
+  "POST /api/v1/admin/apps/{id}/links/{linkId}/icon": scoped("應用", "apps:write", {
+    limits: ["iconUpload", "iconUploadAll"],
+  }),
+  "POST /api/v1/admin/apps/{id}/links/{linkId}/icon/preset": scoped("應用", "apps:write", {
+    limits: ["iconUpload", "iconUploadAll"],
+  }),
+  "POST /api/v1/admin/apps/{id}/links/{linkId}/icon/remove": scoped("應用", "apps:write"),
   // Single sign-on holds client secrets: browser and CLI only.
   "GET /api/v1/admin/apps/{id}/sso": p("應用", S),
   "PUT /api/v1/admin/apps/{id}/sso": p("應用", S, { limits: ["ssoRequest"] }),

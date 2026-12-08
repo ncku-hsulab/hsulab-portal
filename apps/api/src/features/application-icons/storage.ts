@@ -131,14 +131,16 @@ export function createIconStorage(config: Config) {
 }
 export type IconStorage = NonNullable<ReturnType<typeof createIconStorage>>;
 
-/** Durable bounded cleanup: retry failures, and never delete an object still referenced by an app. */
+/** Durable bounded cleanup: retry failures, and never delete an object an app or link still uses. */
 export async function cleanIconObjects(db: Db, storage: IconStorage, limit = 20) {
   for (let index = 0; index < limit; index++) {
     const [object] = await db.$queryRaw<{ id: string; applicationId: string }[]>`
       UPDATE "ApplicationIconObject" SET "expiresAt" = NOW() + INTERVAL '5 minutes'
       WHERE "id" = (
         SELECT o."id" FROM "ApplicationIconObject" o
-        WHERE o."expiresAt" <= NOW() AND NOT EXISTS (SELECT 1 FROM "Application" a WHERE a."iconId" = o."id")
+        WHERE o."expiresAt" <= NOW()
+          AND NOT EXISTS (SELECT 1 FROM "Application" a WHERE a."iconId" = o."id")
+          AND NOT EXISTS (SELECT 1 FROM "ApplicationLink" l WHERE l."iconId" = o."id")
         ORDER BY o."expiresAt", o."id" LIMIT 1 FOR UPDATE SKIP LOCKED
       ) RETURNING "id", "applicationId"`;
     if (!object) break;

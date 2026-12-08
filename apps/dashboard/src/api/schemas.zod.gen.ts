@@ -13,9 +13,10 @@ const AccessTokenList = z.looseObject({ "routes": z.array(AccessTokenRoute), "it
 const AddRouteGuests = z.looseObject({ "emails": z.array(z.string()), "expiresAt": z.nullable(z.string()), "notify": z.boolean(), "note": z.optional(z.nullable(z.string())) });
 const AppOwner = z.union([z.looseObject({ "kind": z.enum(["person"]), "id": z.string(), "name": z.string() }), z.looseObject({ "kind": z.enum(["role"]), "id": z.string(), "key": z.string(), "name": z.string() }), z.null()]);
 const Application = z.looseObject({ "id": z.string(), "slug": z.string(), "name": z.string(), "description": z.string(), "category": z.string(), "type": z.enum(["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]), "url": z.string() });
-const ApplicationLink = z.looseObject({ "id": z.string(), "label": z.string(), "url": z.string(), "roles": z.array(z.string()) });
+const IconPreset = z.nullable(z.looseObject({ "icon": z.string(), "color": z.string() }));
+const ApplicationLink = z.looseObject({ "id": z.string(), "label": z.string(), "url": z.string(), "roles": z.array(z.string()), "iconId": z.nullable(z.string()), "iconPreset": IconPreset });
 const ApplicationMaintenance = z.nullable(z.looseObject({ "reason": z.string(), "alternativeUrl": z.nullable(z.string()) }));
-const AdminApplication = z.intersection(Application, z.looseObject({ "managedBy": z.nullable(z.enum(["nas", "app-route"])), "enabled": z.boolean(), "listed": z.boolean(), "requiresNasAccount": z.boolean(), "oidcClientId": z.nullable(z.string()), "roles": z.array(z.string()), "directoryRoles": z.array(z.string()), "sortOrder": z.int(), "iconId": z.nullable(z.string()), "owner": AppOwner, "section": z.enum(["category", "member", "uncategorized"]), "maintenance": ApplicationMaintenance, "links": z.array(ApplicationLink), "ssoApplicationId": z.nullable(z.string()), "routeApplicationId": z.nullable(z.string()), "linkable": z.boolean(), "updatedAt": z.string() }));
+const AdminApplication = z.intersection(Application, z.looseObject({ "managedBy": z.nullable(z.enum(["nas", "app-route"])), "enabled": z.boolean(), "listed": z.boolean(), "requiresNasAccount": z.boolean(), "oidcClientId": z.nullable(z.string()), "roles": z.array(z.string()), "directoryRoles": z.array(z.string()), "sortOrder": z.int(), "iconId": z.nullable(z.string()), "iconPreset": IconPreset, "owner": AppOwner, "section": z.enum(["category", "member", "uncategorized"]), "maintenance": ApplicationMaintenance, "links": z.array(ApplicationLink), "ssoApplicationId": z.nullable(z.string()), "routeApplicationId": z.nullable(z.string()), "linkable": z.boolean(), "updatedAt": z.string() }));
 const AdminMailbox = z.looseObject({ "id": z.string(), "label": z.string(), "address": z.nullable(z.string()), "kind": z.enum(["personal", "shared", "quarantine"]), "enabled": z.boolean(), "ownerId": z.nullable(z.string()), "members": z.array(z.looseObject({ "userId": z.string(), "canManage": z.boolean() })), "roles": z.array(z.looseObject({ "key": z.string(), "canManage": z.boolean() })), "messages": z.int(), "revision": z.int() });
 const AlertWebhookResult = z.looseObject({ "received": z.int(), "ignored": z.int(), "notified": z.int() });
 const AnnouncementSummary = z.looseObject({ "id": z.string(), "title": z.string(), "excerpt": z.string(), "category": z.nullable(z.enum(["UPDATE", "FEATURE", "NEW_APP", "MAINTENANCE", "REQUEST"])), "pinned": z.boolean(), "maintenance": z.nullable(z.looseObject({ "start": z.string(), "end": z.string() })), "expiresAt": z.nullable(z.string()), "createdAt": z.string(), "editedAt": z.nullable(z.string()), "author": z.nullable(z.looseObject({ "id": z.string(), "username": z.string(), "displayName": z.string() })), "mine": z.boolean(), "read": z.boolean() });
@@ -62,6 +63,7 @@ const GatewaySync = z.looseObject({ "cursor": z.string(), "configVersion": z.nul
 const UpstreamNetwork = z.looseObject({ "id": z.string(), "cidr": z.string(), "label": z.string(), "routes": z.int() });
 const AppRoutesOverview = z.looseObject({ "configured": z.boolean(), "wanAddress": z.nullable(z.string()), "wanConfigured": z.boolean(), "allowAnyUpstream": z.boolean(), "suffix": z.nullable(z.string()), "internalSuffix": z.nullable(z.string()), "labDomains": z.array(z.string()), "labDomainsAllowed": z.boolean(), "roles": z.array(z.looseObject({ "key": z.string(), "label": z.string() })), "networks": z.array(UpstreamNetwork), "routes": z.array(AppRoute), "gateways": z.array(GatewayAgent), "sync": GatewaySync });
 const ApplicationCategories = z.looseObject({ "categories": z.array(z.string()) });
+const ApplicationIconPreset = z.looseObject({ "icon": z.string(), "color": z.string() });
 const ApplicationIconSaved = z.looseObject({ "ok": z.literal(true), "iconId": z.string() });
 const ApplicationLinkInput = z.looseObject({ "label": z.string(), "url": z.string(), "roles": z.array(z.string()) });
 const ApplicationLinkOrder = z.looseObject({ "ids": z.array(z.string()) });
@@ -115,7 +117,7 @@ const CustomHostCheckInput = z.looseObject({ "host": z.string(), "routeId": z.op
 const CustomHostDnsProblem = z.looseObject({ "error": z.enum(["custom_host_dns"]), "host": z.string(), "expected": z.string(), "found": z.array(z.string()), "reason": z.enum(["missing", "mismatch", "unreachable"]), "proxied": z.boolean() });
 const DeleteAppRoute = z.looseObject({ "deleteSso": z._default(z.boolean(), false) });
 const DeviceApprovalSetting = z.looseObject({ "enabled": z.boolean(), "thisDevice": z.boolean() });
-const DirectoryLink = z.looseObject({ "id": z.string(), "label": z.string(), "url": z.string() });
+const DirectoryLink = z.looseObject({ "id": z.string(), "label": z.string(), "url": z.string(), "iconId": z.nullable(z.string()) });
 const DirectoryApplication = z.intersection(Application, z.looseObject({ "favorite": z.boolean(), "lastOpenedAt": z.nullable(z.string()), "maintenance": ApplicationMaintenance, "iconId": z.nullable(z.string()), "links": z.array(DirectoryLink), "section": z.enum(["category", "member", "uncategorized"]), "owner": AppOwner, "sortOrder": z.int() }));
 const DirectorySettings = z.looseObject({ "showRecent": z.boolean() });
 const EmailChangeLink = z.looseObject({ "token": z.string() });
@@ -321,6 +323,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   AppUser,
   Application,
   ApplicationCategories,
+  ApplicationIconPreset,
   ApplicationIconSaved,
   ApplicationLink,
   ApplicationLinkInput,
@@ -403,6 +406,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   GuestNext,
   GuestSignInInfo,
   GuestsAdded,
+  IconPreset,
   IncidentLog,
   InventorySnapshot,
   LinkedIdentity,

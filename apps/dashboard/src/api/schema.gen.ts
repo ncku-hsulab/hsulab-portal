@@ -14016,7 +14016,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：不需登入　**限流**：不限 */
+        /**
+         * @description The app's icon, to whoever sees the app in 我的應用 or manages it. Never cached by shared caches.
+         *
+         *     **呼叫方式**：不需登入　**限流**：不限
+         */
         get: {
             parameters: {
                 query?: never;
@@ -14028,7 +14032,77 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Private processed icon */
+                /** @description Private processed icon (128 × 128 WebP) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/webp": string;
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/{id}/links/{linkId}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description An extra link's icon, to whoever sees that link in 我的應用 (a link limited to some roles only to them) or manages the app.
+         *
+         *     **呼叫方式**：不需登入　**限流**：不限
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    linkId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Private processed icon (128 × 128 WebP) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -14083,11 +14157,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站） */
+        /**
+         * @description Upload the app's icon: PNG, JPEG or WebP up to 2 MiB, stored as a 128 × 128 WebP. An opaque, roughly square image fills the tile; others keep a margin.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）
+         */
         post: {
             parameters: {
                 query?: never;
                 header: {
+                    /** @description The current icon id, or `none` when there is no icon yet (compare-and-swap). */
                     "if-match": string | "none";
                 };
                 path: {
@@ -14205,6 +14284,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/apps/{id}/icon/preset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Set the app's icon from 圖示庫: a Hugeicons free glyph centred on a full tile of the chosen colour. Unknown icon names give `unknown_icon`. Shares the upload budget.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description The current icon id, or `none` when there is no icon yet (compare-and-swap). */
+                    "if-match": string | "none";
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ApplicationIconPreset"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApplicationIconSaved"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/apps/{id}/icon/remove": {
         parameters: {
             query?: never;
@@ -14214,15 +14430,386 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
+        /**
+         * @description Remove the app's icon; 我的應用 shows its monogram again.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;
                 header: {
+                    /** @description The current icon id, or `none` when there is no icon yet (compare-and-swap). */
                     "if-match": string | "none";
                 };
                 path: {
                     id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/apps/{id}/links/{linkId}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Upload an extra link's icon, with the same formats and limits as an app icon. It shows before the link's label in 我的應用.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description The current icon id, or `none` when there is no icon yet (compare-and-swap). */
+                    "if-match": string | "none";
+                };
+                path: {
+                    id: string;
+                    linkId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApplicationIconSaved"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/apps/{id}/links/{linkId}/icon/preset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Set an extra link's icon from 圖示庫, as for an app icon.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description The current icon id, or `none` when there is no icon yet (compare-and-swap). */
+                    "if-match": string | "none";
+                };
+                path: {
+                    id: string;
+                    linkId: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ApplicationIconPreset"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApplicationIconSaved"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/apps/{id}/links/{linkId}/icon/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Remove an extra link's icon.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description The current icon id, or `none` when there is no icon yet (compare-and-swap). */
+                    "if-match": string | "none";
+                };
+                path: {
+                    id: string;
+                    linkId: string;
                 };
                 cookie?: never;
             };
@@ -19949,6 +20536,11 @@ export interface components {
             label: string;
             /** Format: uri */
             url: string;
+            /**
+             * Format: uuid
+             * @description The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon).
+             */
+            iconId: string | null;
         };
         /** @description Who manages the app besides administrators; null means administrators only. */
         AppOwner: {
@@ -20513,6 +21105,7 @@ export interface components {
             sortOrder: number;
             /** Format: uuid */
             iconId: string | null;
+            iconPreset: components["schemas"]["IconPreset"];
             owner: components["schemas"]["AppOwner"];
             /**
              * @description category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
@@ -20536,6 +21129,12 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        IconPreset: {
+            /** @description Hugeicons export name. */
+            icon: string;
+            /** @description The tile's #RRGGBB background; the glyph colour derives from it. */
+            color: string;
+        } | null;
         ApplicationLink: {
             /** Format: uuid */
             id: string;
@@ -20543,6 +21142,12 @@ export interface components {
             /** Format: uri */
             url: string;
             roles: string[];
+            /**
+             * Format: uuid
+             * @description The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon).
+             */
+            iconId: string | null;
+            iconPreset: components["schemas"]["IconPreset"];
         };
         AppOwnerCandidates: {
             people: {
@@ -21001,6 +21606,12 @@ export interface components {
             ok: true;
             /** Format: uuid */
             iconId: string;
+        };
+        ApplicationIconPreset: {
+            /** @description A Hugeicons free icon by its export name, e.g. `Home01Icon`. */
+            icon: string;
+            /** @description The tile's background as #RRGGBB. The glyph colour is derived from it: a dark shade of the same hue on light colours, a light tint otherwise, at least 4.5:1. */
+            color: string;
         };
         SignInDestination: {
             name: string | null;

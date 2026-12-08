@@ -3,6 +3,7 @@ import { ssoSettingsSchema } from "../features/application-sso/contracts.ts";
 import {
   applicationLinkSchema,
   directoryLinkSchema,
+  iconPresetSchema,
 } from "../features/application-links/contracts.ts";
 
 const roleKeys = ["member", "admin", "website:member", "website:editor", "website:admin"] as const;
@@ -299,6 +300,7 @@ export const adminAppSchema = appSchema
       .describe("Directory visibility roles; do not grant SSO access."),
     sortOrder: z.number().int(),
     iconId: z.uuid().nullable(),
+    iconPreset: iconPresetSchema,
     owner: listOwnerSchema,
     section: appSectionSchema,
     maintenance: maintenanceSchema.nullable(),

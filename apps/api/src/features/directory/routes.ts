@@ -103,7 +103,12 @@ export function registerDirectoryRoutes({ app, db, authenticateRequest }: RouteC
             links: links
               .map(linkView)
               .filter((link) => linkVisible(link.roles, directoryRoleKeys(auth.roles)))
-              .map((link) => ({ id: link.id, label: link.label, url: link.url })),
+              .map((link) => ({
+                id: link.id,
+                label: link.label,
+                url: link.url,
+                iconId: link.iconId,
+              })),
             section: appSection({ category, owner, ownerRole }),
             sortOrder,
             owner: listOwner({ owner, ownerRole }),

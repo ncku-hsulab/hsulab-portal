@@ -177,7 +177,8 @@ export function createApp({
   app.use("/api/v1/*", (c, next) =>
     (c.req.method === "POST" && c.req.path === "/api/v1/internal/mail/ingest"
       ? mailLimit
-      : c.req.method === "POST" && /^\/api\/v1\/admin\/apps\/[^/]+\/icon$/.test(c.req.path)
+      : c.req.method === "POST" &&
+          /^\/api\/v1\/admin\/apps\/[^/]+(?:\/links\/[^/]+)?\/icon$/.test(c.req.path)
         ? iconLimit
         : c.req.method === "POST" && BRIDGE_PATH.test(c.req.path)
           ? bridgeLimit

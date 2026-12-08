@@ -142,7 +142,7 @@ try {
     return apps.find((app) => app.id === ownApp)?.links;
   };
   assert.deepEqual(await directory(stranger.cookie), [
-    { id: lan.id, label: "區網", url: "http://10.70.1.20:5000/" },
+    { id: lan.id, label: "區網", url: "http://10.70.1.20:5000/", iconId: null },
   ]);
   assert.deepEqual(
     (await directory(labmate.cookie))?.map((link) => link.id),

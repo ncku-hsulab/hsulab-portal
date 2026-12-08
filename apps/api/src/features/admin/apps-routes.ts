@@ -30,7 +30,7 @@ import {
   requireAppAccess,
 } from "./app-access.ts";
 import { sharedCategories } from "./app-categories.ts";
-import { linkInclude, linkView } from "../application-links/routes.ts";
+import { iconPresetView, linkInclude, linkView } from "../application-links/routes.ts";
 import { prepareSettings, SsoError } from "../application-sso/settings.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -60,6 +60,7 @@ type AppRecord = Prisma.ApplicationGetPayload<{
     owner: typeof ownerWithRoles;
     ownerRole: typeof ownerRoleView;
     links: typeof linkInclude;
+    icon: { select: { presetIcon: true; presetColor: true } };
   };
 }>;
 const appRelations = {
@@ -70,6 +71,7 @@ const appRelations = {
   owner: ownerWithRoles,
   ownerRole: ownerRoleView,
   links: linkInclude,
+  icon: { select: { presetIcon: true, presetColor: true } },
 } as const;
 /**
  * The listed apps sharing `id`'s 應用目錄 section (appSection), in their current order: the
@@ -126,6 +128,7 @@ const adminView = (record: AppRecord, config: Config) => ({
   directoryRoles: record.directoryRoles.map((row) => row.role.key),
   sortOrder: record.sortOrder,
   iconId: record.iconId,
+  iconPreset: iconPresetView(record.icon),
   owner: listOwner(record),
   section: appSection(record),
   maintenance:

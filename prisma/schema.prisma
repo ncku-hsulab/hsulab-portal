@@ -573,10 +573,16 @@ model ApplicationSso {
 /// Private objects are recorded before upload, so interrupted/replaced uploads can be cleaned up.
 model ApplicationIconObject {
   id            String       @id @default(uuid()) @db.Uuid
-  applicationId String       @db.Uuid
+  applicationId String           @db.Uuid
   application   Application?
+  /// Set when the object is the icon of one of the app's extra links instead of the app's own.
+  link          ApplicationLink?
+  /// A preset from 圖示庫: the Hugeicons export name and the tile's #RRGGBB background. The glyph
+  /// colour is derived from the background (packages/icon-colors.ts). Null for uploaded images.
+  presetIcon    String?          @db.VarChar(100)
+  presetColor   String?          @db.VarChar(7)
   expiresAt     DateTime?
-  createdAt     DateTime     @default(now())
+  createdAt     DateTime         @default(now())
 
   @@index([expiresAt])
 }
@@ -609,6 +615,9 @@ model ApplicationLink {
   label         String                @db.VarChar(40)
   /// Normalized http(s) URL; plain HTTP only for LAN addresses.
   url           String                @db.VarChar(2048)
+  /// The link's own icon (uploaded or a preset), stored like app icons; none shows no icon.
+  iconId        String?                @unique @db.Uuid
+  icon          ApplicationIconObject? @relation(fields: [iconId], references: [id], onDelete: Restrict)
   /// Who sees the link; none means the same people who see the app.
   roles         ApplicationLinkRole[]
   position      Int
