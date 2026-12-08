@@ -109,6 +109,8 @@ try {
         sourceAllowlist: [],
         listed: true,
         directoryRoles: ["member"],
+        // The administrator's routes here are lab apps (route-<label>); a member's is their own.
+        ...(cookie === adminCookie ? { zone: "LAB" } : {}),
       },
       cookie,
     );

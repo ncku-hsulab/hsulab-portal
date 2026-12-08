@@ -155,6 +155,8 @@ try {
     sourceAllowlist: ["140.116.0.0/16", "203.0.113.7"],
     listed: true,
     directoryRoles: [lab.key],
+    // A lab app: everyone's route is their own (MEMBER) unless an administrator picks LAB.
+    zone: "LAB",
   };
   for (const [patch, expected] of [
     [{ upstream: { ...base.upstream, host: "8.8.8.8" } }, "network_not_approved"],
@@ -203,7 +205,7 @@ try {
   // A custom domain: lab domains for administrators only, one route per host (any case).
   const docs = { ...base, hostnameLabel: `docs-${suffix}`, customHost: "docs.hsulab.test" };
   assert.equal(
-    await error(await call("/admin/app-routes", docs, memberCookie)),
+    await error(await call("/admin/app-routes", { ...docs, zone: "MEMBER" }, memberCookie)),
     "custom_host_admin_only",
   );
   assert.equal(
@@ -526,6 +528,7 @@ try {
     "/admin/app-routes",
     {
       ...base,
+      zone: "MEMBER",
       name: "Member notebook",
       hostnameLabel: `mb-${suffix}`,
       ingress: "INTERNAL",

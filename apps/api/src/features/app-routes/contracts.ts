@@ -124,9 +124,8 @@ export const appRouteInputSchema = z
     ingress: z.enum(["INTERNAL", "WAN"]).default("WAN"),
     /**
      * Where the name lives: MEMBER `<label>.<username>.<suffix>` (a person's own service, the
-     * default for members and for `hsulab expose`), LAB `<label>.<suffix>` (official lab apps,
-     * the default for administrators by hand) or INFRA `<label>.<infraSuffix>` (infrastructure:
-     * always WAN and signed in). Only administrators choose LAB or INFRA (403
+     * default for everyone, administrators included), LAB `<label>.<suffix>` (official lab apps)
+     * or INFRA `<label>.<infraSuffix>` (infrastructure: always WAN and signed in). Only administrators choose LAB or INFRA (403
      * `zone_admin_only`). A MEMBER route lives under its app owner's username, fixed when it
      * enters the zone.
      */

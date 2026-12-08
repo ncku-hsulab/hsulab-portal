@@ -441,9 +441,9 @@ export function createRouteChanges(
     ): Promise<ChangeResult> {
       return run(actor, async (tx) => {
         if (!suffixes) throw new Refused({ kind: "invalid", problem: "invalid_hostname" });
-        // Members' routes, and what `hsulab expose` publishes, are the owner's own (MEMBER);
-        // an administrator's route by hand is the lab's unless they say otherwise.
-        const zone: Zone = sent.zone ?? (actor.admin && !sent.lease ? "LAB" : "MEMBER");
+        // Everyone's route starts as their own (MEMBER), administrators' too; an administrator
+        // picks LAB or INFRA explicitly (2026-12-08).
+        const zone: Zone = sent.zone ?? "MEMBER";
         // A MEMBER route is its creator's own; an administrator's LAB or INFRA route is the lab's.
         const owner = newAppOwner(
           { id: actor.id, admin: Boolean(actor.admin) },

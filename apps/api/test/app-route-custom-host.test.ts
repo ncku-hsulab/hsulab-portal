@@ -152,6 +152,7 @@ test("an administrator gives a route a lab domain; it is signed and routed with 
     ...input,
     hostnameLabel: "docs",
     customHost: "Docs.HsuLab.test.",
+    zone: "LAB",
   });
   assert.equal(created.status, 200);
   const route = await created.json();
@@ -473,9 +474,13 @@ test("zones: members' routes live under their username; only administrators choo
   assert.equal(lab.status, 403);
   assert.equal((await lab.json()).error, "zone_admin_only");
 
-  // An administrator's route by hand is the lab's; INFRA needs its suffix and a sign-in.
-  const admin = await harness(wan).call("", input);
-  assert.equal((await admin.json()).hostname, "example.apps.hsulab.test");
+  // An administrator's route is their own too unless they pick LAB or INFRA; INFRA needs its
+  // suffix and a sign-in.
+  const admin = await (await harness(wan).call("", input)).json();
+  assert.equal(admin.zone, "MEMBER");
+  assert.match(admin.hostname, /^example\.[a-z0-9-]+\.apps\.hsulab\.test$/);
+  const official = await harness(wan).call("", { ...input, zone: "LAB" });
+  assert.equal((await official.json()).hostname, "example.apps.hsulab.test");
   const noInfra = await harness(wan).call("", { ...input, zone: "INFRA" });
   assert.equal((await noInfra.json()).error, "zone_unavailable");
   const infra = harness({ ...wan, APP_ROUTE_INFRA_SUFFIX: "infra.hsulab.test" });

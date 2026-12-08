@@ -270,9 +270,11 @@ test("an internal suffix moves only INTERNAL routes; the overview names both", a
     GATEWAY_WAN_ADDRESS: "140.116.1.2",
   });
   const internal = await (
-    await h.call("", { ...input, hostnameLabel: "lab", ingress: "INTERNAL" })
+    await h.call("", { ...input, hostnameLabel: "lab", ingress: "INTERNAL", zone: "LAB" })
   ).json();
   assert.equal(internal.hostname, "lab.int.hsulab.test");
-  const wan = await (await h.call("", { ...input, hostnameLabel: "site", ingress: "WAN" })).json();
+  const wan = await (
+    await h.call("", { ...input, hostnameLabel: "site", ingress: "WAN", zone: "LAB" })
+  ).json();
   assert.equal(wan.hostname, "site.apps.hsulab.test");
 });

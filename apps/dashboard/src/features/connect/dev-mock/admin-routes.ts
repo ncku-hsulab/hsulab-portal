@@ -483,7 +483,7 @@ export async function adminRoutesMock(
     );
     if (refused) return refused;
     const admin = context.me.roles.includes("admin");
-    const zone = input.zone ?? (admin ? "LAB" : "MEMBER");
+    const zone = input.zone ?? "MEMBER";
     if (zone !== "MEMBER" && !admin) return ok({ error: "zone_admin_only" }, 403);
     const route: Route = {
       ...(input as Route),
