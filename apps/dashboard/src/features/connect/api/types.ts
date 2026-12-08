@@ -171,6 +171,12 @@ export type SshdStatus = {
   hostKeys: boolean;
   /** Mapped accounts: all of them for the owner and admins, else only the caller's. */
   accounts: { username: string; exists: boolean; system: boolean }[];
+  /**
+   * The machine's ordinary login accounts (usernames, sorted). Null when hsulabd did not list them (an
+   * older daemon) or the caller does not manage the machine: only the owner, a signer and a lab administrator
+   * see it. A convenience for choosing an account, never an authorization.
+   */
+  loginAccounts: string[] | null;
   reportedAt: string | null;
 };
 

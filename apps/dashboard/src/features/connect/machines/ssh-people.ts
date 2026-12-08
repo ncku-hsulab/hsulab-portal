@@ -41,6 +41,22 @@ export function accountPresence(
 }
 
 /**
+ * Whether a local account exists on the machine, or null when nothing says. hsulabd's answer for a name it
+ * checked (`sshd.accounts`) is authoritative: a mapped system account such as root is checked there, not in the
+ * login list. Otherwise the login list (ordinary accounts only) answers for a name it could have listed.
+ */
+export function localAccountExists(
+  machine: Pick<MachineDetail, "sshd">,
+  account: string,
+): boolean | null {
+  const sshd = machine.sshd;
+  const entry = sshd?.accounts.find((item) => item.username === account);
+  if (entry) return entry.exists;
+  if (sshd?.loginAccounts) return sshd.loginAccounts.includes(account);
+  return null;
+}
+
+/**
  * Names never used as the same-name default, beyond what the machine marks `system`. Connect and
  * hsulabd decide; this only keeps the page from promising a default they refuse.
  */
@@ -134,6 +150,26 @@ export function sshPeople(
     person.presence = person.accounts[0] ? accountPresence(machine, person.accounts[0]) : null;
   }
   return [...people.values()].sort((a, b) => Number(b.owner) - Number(a.owner));
+}
+
+/**
+ * The local accounts the sheet offers for one person, same-name account first even when the machine does not
+ * have it (missing). With hsulabd's login list the offer is that list; an older daemon (no list) keeps the earlier
+ * choices: the same-name account, the mapped accounts and the ones HsuLab created (`known`).
+ */
+export function accountChoices(
+  machine: Pick<MachineDetail, "sshd">,
+  person: Pick<SshPerson, "accounts" | "system" | "missing"> | null,
+  same: string,
+  known: readonly string[],
+): { name: string; missing: boolean }[] {
+  const logins = machine.sshd?.loginAccounts ?? null;
+  const missing = (name: string) =>
+    logins ? localAccountExists(machine, name) === false : Boolean(person?.missing.includes(name));
+  const names = [
+    ...new Set([same, ...(person?.accounts ?? []), ...(logins ?? []), ...known].filter(Boolean)),
+  ].filter((name) => name !== person?.system);
+  return names.map((name) => ({ name, missing: missing(name) }));
 }
 
 /** Something on the machine that keeps SSH from working: what happened, and where to fix it. */

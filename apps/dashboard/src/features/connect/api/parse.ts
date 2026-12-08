@@ -277,6 +277,7 @@ export function parseMachineDetail(value: unknown): MachineDetail {
             system: optional(account.system, bool) ?? false,
           };
         }),
+        loginAccounts: nullable(sshd.loginAccounts, (raw) => list(raw, str)),
         reportedAt: nullable(sshd.reportedAt, str),
       };
     }),

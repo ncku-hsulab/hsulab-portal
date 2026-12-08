@@ -11,7 +11,7 @@ import { useConnect } from "../lib/query";
 import { personName, type MachineProps } from "./machine-screen";
 import type { usePolicySigner } from "./policy-signer";
 import { granteeAccount, type Effective, type useReductions } from "./reductions";
-import { sshPeople, type AccountPresence, type SshPerson } from "./ssh-people";
+import { accountChoices, sshPeople, type AccountPresence, type SshPerson } from "./ssh-people";
 
 /** Not a POSIX account name, so it never collides with one. */
 const OTHER = "*other";
@@ -176,9 +176,10 @@ function AccountSheet({
     person?.username && isAccountName(person.username) && person.username !== person.system
       ? person.username
       : "";
-  const options = [
-    ...new Set([same, ...(person?.accounts ?? []), ...known].filter(Boolean)),
-  ].filter((name) => name !== person?.system);
+  // The same-name HsuLab account always comes first, even when the machine does not have it.
+  const choices = accountChoices(machine, person, same, known);
+  const options = choices.map((choice) => choice.name);
+  const missingNames = new Set(choices.filter((choice) => choice.missing).map((c) => c.name));
   const [choice, setChoice] = useState(current || same || OTHER);
   const [typed, setTyped] = useState("");
   const account = choice === OTHER ? typed.trim() : choice;
@@ -234,15 +235,18 @@ function AccountSheet({
               ...options.map((name) => ({
                 value: name,
                 label: name,
-                hint: person?.missing.includes(name)
-                  ? presenceWord.missing
-                  : name === "root"
-                    ? "可以完全控制這台機器"
-                    : name === same
-                      ? "與 HsuLab 帳號同名"
-                      : known.includes(name)
-                        ? "HsuLab 建立的帳號"
-                        : undefined,
+                hint:
+                  name === same
+                    ? missingNames.has(name)
+                      ? `與 HsuLab 帳號同名 · ${presenceWord.missing}`
+                      : "與 HsuLab 帳號同名"
+                    : missingNames.has(name)
+                      ? presenceWord.missing
+                      : name === "root"
+                        ? "可以完全控制這台機器"
+                        : known.includes(name)
+                          ? "HsuLab 建立的帳號"
+                          : undefined,
               })),
               { value: OTHER, label: "其他帳號" },
             ]}
@@ -276,7 +280,7 @@ function AccountSheet({
               <ActionRow
                 key={name}
                 destructive
-                label={person.accounts.length > 1 ? `移除 ${name}` : "不能用 HsuLab 帳號登入"}
+                label={person.accounts.length > 1 ? `移除 ${name}` : "停用此人的 SSH 登入"}
                 busy={reducer.busy("remove_grantee_account", target)}
                 onClick={() =>
                   void reducer
