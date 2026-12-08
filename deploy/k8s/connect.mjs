@@ -129,6 +129,8 @@ export function connectResources({ ns, image, acmeEmail }) {
           env("CONNECT_LOG_LEVEL", "info"),
           env("CONNECT_LISTEN_ADDR", ":8080"),
           env("CONNECT_INTERNAL_LISTEN_ADDR", ":8081"),
+          // Name info metrics (machine names, usernames) for Grafana; Prometheus only, no Service.
+          env("CONNECT_METRICS_ADDR", ":9101"),
           env("CONNECT_INTERNAL_TLS_CERT", "/tls/internal/tls.crt"),
           env("CONNECT_INTERNAL_TLS_KEY", "/tls/internal/tls.key"),
           env("CONNECT_INTERNAL_CLIENT_CA", "/tls/ca/ca.crt"),
@@ -161,6 +163,7 @@ export function connectResources({ ns, image, acmeEmail }) {
         ports: [
           { name: "http", containerPort: 8080 },
           { name: "internal", containerPort: 8081 },
+          { name: "metrics", containerPort: 9101 },
         ],
         resources: {
           requests: { cpu: "50m", memory: "128Mi" },
@@ -439,6 +442,8 @@ export function connectResources({ ns, image, acmeEmail }) {
     ingress: [
       { from: [traefikSource], ports: [{ protocol: "TCP", port: 8080 }] },
       { from: [{ podSelector: { matchLabels: { app: "connect-relay" } } }], ports: [{ protocol: "TCP", port: 8081 }] },
+      // Prometheus scrapes the info metrics listener (CONNECT_METRICS_ADDR).
+      { from: [prometheusSource], ports: [{ protocol: "TCP", port: 9101 }] },
     ],
   });
   policy("connect-api-egress", { app: "connect-api" }, ["Egress"], {
