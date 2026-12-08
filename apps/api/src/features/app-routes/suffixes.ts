@@ -59,24 +59,45 @@ export const inputAddress = (input: {
   namespace: input.namespace ?? "",
 });
 
-/** The name a route's label sits under: `<suffix>`, `<infra>` or `<namespace>.<suffix>`. */
+/**
+ * The name a route's label sits under: `<suffix>`, `<namespace>.<suffix>` (MEMBER) or the INFRA
+ * suffix. Null when the route has no name: an INFRA route while APP_ROUTE_INFRA_SUFFIX is unset.
+ * INFRA never falls back to the LAB suffix (2026-12-08): it is left out of the gateway instead.
+ */
 export function zoneParent(
   suffixes: RouteSuffixes,
   route: Pick<RouteAddress, "ingress" | "zone" | "namespace">,
-): string {
-  if (route.zone === "INFRA" && suffixes.infra) return suffixes.infra;
+): string | null {
+  if (route.zone === "INFRA") return suffixes.infra ?? null;
   const suffix = suffixFor(suffixes, route.ingress);
   return route.zone === "MEMBER" && route.namespace ? `${route.namespace}.${suffix}` : suffix;
 }
 
-/** Where a route is served: its custom host when it has one, else `<label>.<zoneParent>`. */
-export const routeHost = (suffixes: RouteSuffixes, route: RouteAddress) =>
-  route.customHost ?? `${route.hostnameLabel}.${zoneParent(suffixes, route)}`;
+/**
+ * Where a route is served: its custom host when it has one, else `<label>.<zoneParent>`; null
+ * when it has no address at all (an INFRA route with no INFRA suffix, custom host or not).
+ */
+export function routeAddress(suffixes: RouteSuffixes, route: RouteAddress): string | null {
+  const parent = zoneParent(suffixes, route);
+  if (parent === null) return null;
+  return route.customHost ?? `${route.hostnameLabel}.${parent}`;
+}
 
-/** The Portal app slug of a route: unique across zones and namespaces. */
-export const routeSlug = (route: Pick<RouteAddress, "hostnameLabel" | "zone" | "namespace">) =>
-  route.zone === "INFRA"
-    ? `route-infra-${route.hostnameLabel}`
-    : route.zone === "MEMBER" && route.namespace
-      ? `route-${route.namespace}-${route.hostnameLabel}`
-      : `route-${route.hostnameLabel}`;
+/**
+ * The host as text for display and links: "" when the route has no address (see routeAddress,
+ * which the gateway and the input checks use).
+ */
+export const routeHost = (suffixes: RouteSuffixes, route: RouteAddress): string =>
+  routeAddress(suffixes, route) ?? "";
+
+/**
+ * The Portal app slug of a route. LAB keeps `route-<label>` (the official apps' slugs, unchanged).
+ * Every other zone uses `route--<id>`: the first 12 hex digits of the route's id. A LAB label
+ * never starts with `-`, so `route--…` cannot be a LAB slug; and the id, unlike a join of the
+ * namespace and the label (both may contain `-`, so `a-b`+`c` and `a`+`b-c` would clash), is
+ * unique and never changes with a rename. Slugs change only when a route changes zone.
+ */
+export const routeSlug = (route: { id: string; hostnameLabel: string; zone: Zone }): string =>
+  route.zone === "LAB"
+    ? `route-${route.hostnameLabel}`
+    : `route--${route.id.replace(/-/g, "").slice(0, 12)}`;

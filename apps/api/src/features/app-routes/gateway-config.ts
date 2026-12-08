@@ -629,6 +629,17 @@ export function configIssues(
   if (networks.some((network) => !network || networkProblem(network)))
     global.push("networks: invalid or blocked");
   const approved = networks.filter((network): network is Cidr => Boolean(network));
+  // The INFRA suffix may not equal or overlap a route suffix (the agent refuses the whole
+  // configuration: its wildcards would be ambiguous). Portal refuses to sign it too (config.ts).
+  if (config.infraSuffix)
+    for (const suffix of [config.suffix, config.internalSuffix])
+      if (
+        suffix &&
+        (config.infraSuffix === suffix ||
+          config.infraSuffix.endsWith(`.${suffix}`) ||
+          suffix.endsWith(`.${config.infraSuffix}`))
+      )
+        global.push("infraSuffix: equal to or overlapping a route suffix");
   const customHosts = new Set(config.customHosts ?? []);
   const suffixes = [
     config.suffix,

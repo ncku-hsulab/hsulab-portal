@@ -183,9 +183,17 @@ try {
   assert.equal(bySlug("grafana").linkable, false);
   assert.equal(bySlug("proxmox-sso").linkable, true);
   assert.equal(bySlug("portal").linkable, false, "first-party clients are never offered");
+  // A MEMBER route's app slug is `route--<id>` (2026-12-08); the id is the route's own.
+  const memberSlug = (
+    await db.application.findUniqueOrThrow({
+      where: { id: memberRoute.applicationId },
+      select: { slug: true },
+    })
+  ).slug;
+  assert.match(memberSlug, /^route--[0-9a-f]{12}$/);
   assert.deepEqual(
     (await adminList(memberCookie)).map((entry) => entry.slug).sort(),
-    ["notes-sso", "route-link-member-notes"],
+    ["notes-sso", memberSlug].sort(),
     "members still see only their own apps (a member's route lives under their username)",
   );
   const memberDirectory = await directory(memberCookie);

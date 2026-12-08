@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
@@ -91,6 +92,8 @@ export type ChangeFailure =
   | { kind: "not_found" }
   | { kind: "invalid"; problem: InputProblem }
   | { kind: "hostname_exists" }
+  /** The app's Portal slug is taken (another app or route); the route's hostname is not. */
+  | { kind: "slug_exists" }
   /** The custom domain's DNS does not point at the public address (yet). */
   | { kind: "custom_host_dns"; check: Extract<HostDnsCheck, { ok: false }> }
   | {
@@ -128,6 +131,45 @@ class Refused extends Error {
     super(failure.kind);
     this.failure = failure;
   }
+}
+
+/**
+ * The name a route's unique clash names, from the P2002's `meta.target` (the field names, or the
+ * index name such as `Application_slug_key`): the app's slug, else the route's own hostname.
+ */
+export function uniqueViolationKind(
+  error: Prisma.PrismaClientKnownRequestError,
+): "slug_exists" | "hostname_exists" {
+  const target = error.meta?.target;
+  const names = Array.isArray(target)
+    ? target.map(String)
+    : typeof target === "string"
+      ? [target]
+      : [];
+  return names.some((name) => name === "slug" || /(^|_)slug(_|$)/.test(name))
+    ? "slug_exists"
+    : "hostname_exists";
+}
+
+/** Fields an administrator alone changes on a LAB or INFRA route: its name and its address. */
+const SHARED_NAME_FIELDS: readonly SnapshotField[] = ["hostnameLabel", "ingress", "customHost"];
+
+/**
+ * Whether an app's owner may hold an INFRA route: an active person who holds the `admin` role, or
+ * the `admin` role (the lab's own apps).
+ * TODO: use infraOwnerAllowed from app-access.ts (another worker owns it; this is the local equivalent)
+ */
+export async function infraOwnerAllowed(
+  tx: Tx,
+  owner: { personId: string | null; roleKey: string | null },
+): Promise<boolean> {
+  if (owner.roleKey !== null) return owner.roleKey === "admin";
+  if (owner.personId === null) return false;
+  const person = await tx.user.findUnique({
+    where: { id: owner.personId },
+    select: { status: true, roles: { select: { role: { select: { key: true } } } } },
+  });
+  return person?.status === "ACTIVE" && person.roles.some((row) => row.role.key === "admin");
 }
 
 export function createRouteChanges(
@@ -185,7 +227,7 @@ export function createRouteChanges(
           routeId: error.routeId,
         };
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-        return { ok: false, kind: "hostname_exists" };
+        return { ok: false, kind: uniqueViolationKind(error) };
       throw error;
     }
   }
@@ -370,12 +412,38 @@ export function createRouteChanges(
       return app?.owner?.username ?? null;
     };
     const input = await placeInZone(snapshotInput(next), route.zone, ownerName, actor);
+    // A LAB or INFRA route's name and address are the lab's: only an administrator changes them.
+    if (
+      !actor.admin &&
+      route.zone !== "MEMBER" &&
+      changed.some((field) => SHARED_NAME_FIELDS.includes(field))
+    )
+      throw new Refused({ kind: "invalid", problem: "zone_admin_only" });
     const hostChanged = changed.includes("customHost");
     if (hostChanged) requireAdminFor(input.customHost ?? null, route.customHost, actor);
     const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
     if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
+    if (input.zone === "INFRA" && route.zone !== "INFRA") {
+      const app = await tx.application.findUnique({
+        where: { id: route.applicationId },
+        select: { ownerId: true, ownerRole: { select: { key: true } } },
+      });
+      if (
+        !(await infraOwnerAllowed(tx, {
+          personId: app?.ownerId ?? null,
+          roleKey: app?.ownerRole?.key ?? null,
+        }))
+      )
+        throw new Refused({ kind: "invalid", problem: "infra_owner_admin_only" });
+    }
     if (hostChanged) await admitCustomHost(tx, input.customHost ?? null, route.id);
     const revision = route.revision + 1;
+    const zone = input.zone ?? "LAB";
+    // The slug changes only with the zone (it is the app's identity, e.g. a SAML SP's).
+    const slugChange =
+      zone !== route.zone
+        ? { slug: routeSlug({ id: route.id, hostnameLabel: input.hostnameLabel, zone }) }
+        : {};
     const attached = await candidateFor(tx, input.machine ?? null, route, actor);
     await tx.appRoute.update({
       where: { id: route.id },
@@ -399,7 +467,7 @@ export function createRouteChanges(
       where: { id: route.applicationId },
       data: {
         ...applicationData(input, suffixes),
-        slug: routeSlug(inputAddress(input)),
+        ...slugChange,
         ...(changed.includes("accessRoles") ? { roles: replaceRoleLinks(input.accessRoles) } : {}),
         ...(changed.includes("directoryRoles")
           ? { directoryRoles: replaceRoleLinks(input.directoryRoles) }
@@ -444,6 +512,8 @@ export function createRouteChanges(
         // Everyone's route starts as their own (MEMBER), administrators' too; an administrator
         // picks LAB or INFRA explicitly (2026-12-08).
         const zone: Zone = sent.zone ?? "MEMBER";
+        // The route's id is chosen here: the app's slug is derived from it (routeSlug).
+        const routeId = randomUUID();
         // Whoever creates it owns it, in any zone; an administrator may hand it on later.
         const owner = newAppOwner(actor.id);
         const ownerName = async () =>
@@ -456,10 +526,15 @@ export function createRouteChanges(
         const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
         if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
         await admitCustomHost(tx, input.customHost ?? null, null);
+        if (
+          zone === "INFRA" &&
+          !(await infraOwnerAllowed(tx, { personId: actor.id, roleKey: null }))
+        )
+          throw new Refused({ kind: "invalid", problem: "infra_owner_admin_only" });
         const application = await tx.application.create({
           data: {
             ...applicationData(input, suffixes),
-            slug: routeSlug(inputAddress(input)),
+            slug: routeSlug({ id: routeId, hostnameLabel: input.hostnameLabel, zone }),
             ...owner,
             roles: roleLinks(input.accessRoles),
             directoryRoles: roleLinks(input.directoryRoles),
@@ -468,6 +543,7 @@ export function createRouteChanges(
         const attached = await candidateFor(tx, input.machine ?? null, null, actor);
         const route = await tx.appRoute.create({
           data: {
+            id: routeId,
             hostnameLabel: input.hostnameLabel,
             ingress: input.ingress,
             customHost: input.customHost ?? null,

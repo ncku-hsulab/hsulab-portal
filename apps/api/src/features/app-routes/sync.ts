@@ -71,6 +71,8 @@ const NOT_IN_CONFIG = "invalid_config";
 const OUTSIDE_NETWORKS = "network_not_approved";
 /** Left out because its Service name does not resolve (yet). */
 const NO_SERVICE = "service_not_found";
+/** An INFRA route while APP_ROUTE_INFRA_SUFFIX is unset: it has no name, so it is not served. */
+const INFRA_SUFFIX_UNSET = "infra_suffix_unset";
 
 /**
  * Routes missing from the newest configuration, with why: D12 for machine routes, the approved
@@ -79,12 +81,12 @@ const NO_SERVICE = "service_not_found";
 async function notServed(
   db: Db,
   visibleRouteIds: readonly string[],
-  latest: Pick<GatewayConfig, "routes" | "networks" | "allowAnyUpstream">,
+  latest: Pick<GatewayConfig, "routes" | "networks" | "allowAnyUpstream" | "infraSuffix">,
 ) {
   const served = new Set(latest.routes.map((route) => route.id));
   const missing = visibleRouteIds.filter((id) => !served.has(id));
   if (!missing.length) return [];
-  const [machines, addresses] = await Promise.all([
+  const [machines, addresses, infra] = await Promise.all([
     db.appRoute.findMany({
       where: { id: { in: missing }, machineId: { not: null } },
       select: { id: true, machineId: true, machineService: true, machineClaimedBy: true },
@@ -93,7 +95,12 @@ async function notServed(
       where: { id: { in: missing }, upstreamHost: { not: null } },
       select: { id: true, upstreamHost: true },
     }),
+    db.appRoute.findMany({
+      where: { id: { in: missing }, zone: "INFRA" },
+      select: { id: true },
+    }),
   ]);
+  const infraIds = new Set(infra.map((route) => route.id));
   const approved = latest.networks
     .map(parseCidr)
     .filter((network): network is Cidr => network !== null);
@@ -126,6 +133,7 @@ async function notServed(
   return missing.map((routeId) => ({
     routeId,
     code:
+      (infraIds.has(routeId) && !latest.infraSuffix ? INFRA_SUFFIX_UNSET : null) ??
       waiting.get(routeId) ??
       (unresolved.has(routeId)
         ? NO_SERVICE

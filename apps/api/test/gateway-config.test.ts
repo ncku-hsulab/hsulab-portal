@@ -236,6 +236,23 @@ test("zone names: a member's two labels under a suffix, one label under the infr
   assert.equal(at("a.pve.infra.hsulab.net", "WAN", "infra.hsulab.net").length, 1);
 });
 
+test("an INFRA suffix that equals or overlaps a route suffix makes the agent refuse the configuration", () => {
+  assert.deepEqual(configProblems({ ...config, infraSuffix: "infra.hsulab.net" }), []);
+  for (const infraSuffix of ["apps.hsulab.net", "x.apps.hsulab.net", "hsulab.net"]) {
+    assert.ok(
+      configProblems({ ...config, infraSuffix }).some((item) => item.startsWith("infraSuffix:")),
+      infraSuffix,
+    );
+  }
+  assert.ok(
+    configProblems({
+      ...config,
+      internalSuffix: "int.hsulab.net",
+      infraSuffix: "int.hsulab.net",
+    }).some((item) => item.startsWith("infraSuffix:")),
+  );
+});
+
 test("signed any-upstream policy permits direct global/private IPv4/IPv6, while legacy configs default to approved networks", () => {
   const { allowAnyUpstream: _mode, ...legacy } = legacyConfig(config)!;
   assert.equal(gatewayConfigV1Schema.parse(legacy).allowAnyUpstream, false);

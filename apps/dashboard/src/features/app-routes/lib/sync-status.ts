@@ -83,12 +83,14 @@ const unservedCodes: Record<string, string> = {
   network_not_approved:
     "目的 IP 不在任何可轉送網段，閘道暫停提供；加入涵蓋它的網段或改目的地後自動恢復。",
   service_not_found: "找不到這個叢集內服務，閘道暫停提供；服務建立後自動恢復。",
+  infra_suffix_unset: "基礎建設的網域還沒設定，閘道暫停提供；設定後自動恢復。",
 };
 
 /** Reasons specific enough to be the label itself, not just "not served". */
 const unservedLabels: Record<string, string> = {
   network_not_approved: "目的地不在核准網段",
   service_not_found: "找不到叢集內服務",
+  infra_suffix_unset: "基礎建設網域未設定",
 };
 
 /** Served, but not the way it was set: the gateway uses the tunnel instead of the direct path. */

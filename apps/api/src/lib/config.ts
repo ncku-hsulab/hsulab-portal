@@ -360,6 +360,20 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
     (connect.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(connect.hostname))
   )
     throw new Error("CONNECT_AUDIENCE must be an HTTPS origin without a path");
+  // The INFRA name may not equal, or sit under, a route suffix (nor the other way round): one
+  // wildcard would then take the other zone's names (2026-12-08).
+  if (config.APP_ROUTE_INFRA_SUFFIX) {
+    const infra = config.APP_ROUTE_INFRA_SUFFIX;
+    for (const suffix of [config.APP_ROUTE_SUFFIX, config.APP_ROUTE_INTERNAL_SUFFIX]) {
+      if (
+        suffix &&
+        (infra === suffix || infra.endsWith(`.${suffix}`) || suffix.endsWith(`.${infra}`))
+      )
+        throw new Error(
+          "APP_ROUTE_INFRA_SUFFIX must not equal or overlap APP_ROUTE_SUFFIX or APP_ROUTE_INTERNAL_SUFFIX",
+        );
+    }
+  }
   const publicUrl = new URL(config.PUBLIC_ORIGIN);
   if (config.PUBLIC_ORIGIN !== publicUrl.origin)
     throw new Error("PUBLIC_ORIGIN must be an origin without a path");

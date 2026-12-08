@@ -25,6 +25,8 @@ export function answerChange(c: Context, result: ChangeResult, suffixes: RouteSu
       );
     case "hostname_exists":
       return c.json({ error: "hostname_exists" }, 409);
+    case "slug_exists":
+      return c.json({ error: "slug_exists" }, 409);
     case "custom_host_dns": {
       const { ok: _ok, ...check } = result.check;
       return c.json({ error: "custom_host_dns" as const, ...check }, 422);

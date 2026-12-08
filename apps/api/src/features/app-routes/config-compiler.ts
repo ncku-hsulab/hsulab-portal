@@ -22,7 +22,7 @@ import {
 } from "./gateway-config.ts";
 import { machineConfirmations, machineWait, type MachineConfirmations } from "./machine-target.ts";
 import { serviceResolver, type ServiceResolver } from "./cluster-dns.ts";
-import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
+import { routeAddress, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
 
 /**
  * The gateway configuration follows the database: a change commits its rows (and a
@@ -151,9 +151,14 @@ export async function desiredConfig(
     db,
     stored.flatMap((route) => (route.machineId ? [route.machineId] : [])),
   );
-  const routes = stored.filter((route) => servable(route, confirmed));
+  // A route without an address (an INFRA route while APP_ROUTE_INFRA_SUFFIX is unset) is kept in
+  // the database and reported as not served (sync.ts), never served under another suffix.
+  const routes = stored.flatMap((route) => {
+    const host = routeAddress(suffixes, route);
+    return host !== null && servable(route, confirmed) ? [{ route, host }] : [];
+  });
   const inUse = [
-    ...new Set(routes.flatMap((route) => (route.customHost ? [route.customHost] : []))),
+    ...new Set(routes.flatMap(({ route }) => (route.customHost ? [route.customHost] : []))),
   ].sort();
   return {
     suffix: suffixes.wan,
@@ -166,9 +171,9 @@ export async function desiredConfig(
     ...(inUse.length ? { customHosts: inUse } : {}),
     allowAnyUpstream,
     networks: networks.map((network) => network.cidr),
-    routes: routes.map((route): GatewayRoute => ({
+    routes: routes.map(({ route, host }): GatewayRoute => ({
       id: route.id,
-      host: routeHost(suffixes, route),
+      host,
       enabled: route.enabled,
       ingress: route.ingress,
       upstream: routeUpstream(route),

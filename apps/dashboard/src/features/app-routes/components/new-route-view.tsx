@@ -40,6 +40,7 @@ const stepOf: Record<string, number> = {
   invalid_hostname: 0,
   reserved_hostname: 0,
   hostname_exists: 0,
+  slug_exists: 0,
   not_ip: 1,
   blocked_target: 1,
   network_not_approved: 1,

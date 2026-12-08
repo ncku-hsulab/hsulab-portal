@@ -72,6 +72,18 @@ export function harness(
   let inTransaction = false;
   let ownerId: string | null = null;
   const userId = randomUUID();
+  /** Every Application slug the change service wrote, in order. */
+  const applicationSlugs: string[] = [];
+  /** The next write (application or route) throws this, once (a unique clash, say). */
+  let fault: unknown = null;
+  const failNextWrite = (error: unknown) => {
+    fault = error;
+  };
+  const takeFault = () => {
+    const error = fault;
+    fault = null;
+    if (error) throw error;
+  };
   const latest = () => versions.at(-1) ?? null;
   const appRoute = {
     async findMany() {
@@ -93,9 +105,10 @@ export function harness(
       return record;
     },
     async create({ data }: { data: Record<string, unknown> }) {
+      takeFault();
       record = {
         ...data,
-        id: randomUUID(),
+        id: typeof data.id === "string" ? data.id : randomUUID(),
         revision: 1,
         updatedAt: new Date(),
         rules: [],
@@ -103,7 +116,7 @@ export function harness(
           id: data.applicationId,
           name: input.name,
           ownerId,
-          slug: `route-${String(data.hostnameLabel)}`,
+          slug: String(data.slug ?? `route-${String(data.hostnameLabel)}`),
           oidcClientId: null,
           listed: false,
           category: "未分類",
@@ -115,6 +128,7 @@ export function harness(
     },
     async update({ data }: { data: Record<string, unknown> }) {
       assert.ok(record);
+      takeFault();
       const { rules: _rules, ...fields } = data;
       record = { ...record, ...fields } as RouteRecord;
     },
@@ -131,14 +145,22 @@ export function harness(
       async findMany() {
         return [];
       },
-      async create({ data }: { data: { owner?: { connect: { id: string } } } }) {
+      async create({ data }: { data: { owner?: { connect: { id: string } }; slug?: string } }) {
+        takeFault();
         // A person-owned app (a member's, or an administrator's MEMBER route); else the lab's.
         ownerId = data.owner?.connect.id ?? null;
+        if (data.slug) applicationSlugs.push(data.slug);
         return { id: randomUUID() };
       },
-      async update({ data }: { data: { name: string } }) {
+      async findUnique() {
+        // The owner of the route's app: the signed-in person (the harness has one person).
+        return { ownerId, ownerRole: null, owner: { username: "admin" } };
+      },
+      async update({ data }: { data: { name?: string; slug?: string } }) {
         assert.ok(record);
-        record.application.name = data.name;
+        takeFault();
+        if (data.name !== undefined) record.application.name = data.name;
+        if (data.slug !== undefined) applicationSlugs.push(data.slug);
       },
     },
     appRouteRevision: {
@@ -177,8 +199,15 @@ export function harness(
       },
     },
     user: {
-      async findUnique() {
-        return null;
+      // The one person the harness signs in as, with the roles the harness gives them.
+      async findUnique({ where }: { where: { id: string } }) {
+        if (where.id !== userId) return null;
+        return {
+          username: "admin",
+          displayName: "Admin",
+          status: "ACTIVE",
+          roles: actor ? [{ role: { key: actor } }] : [],
+        };
       },
     },
     gatewayAgentReport: {
@@ -280,5 +309,14 @@ export function harness(
   const actAs = (next: string | null) => {
     actor = next;
   };
-  return { call, published: latest, versions, revisions, actAs, record: () => record };
+  return {
+    call,
+    published: latest,
+    versions,
+    revisions,
+    actAs,
+    record: () => record,
+    applicationSlugs,
+    failNextWrite,
+  };
 }

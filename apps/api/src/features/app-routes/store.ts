@@ -1,5 +1,5 @@
 import type { z } from "@hono/zod-openapi";
-import { inputAddress, routeHost, type RouteSuffixes } from "./suffixes.ts";
+import { inputAddress, routeAddress, routeHost, type RouteSuffixes } from "./suffixes.ts";
 import { customHostProblem, type CustomHostProblem } from "./custom-hosts.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
@@ -200,6 +200,8 @@ export type InputProblem =
   | "zone_unavailable"
   | "zone_admin_only"
   | "zone_needs_owner"
+  /** Moving a route into INFRA: its app's owner is not an administrator (a person or the role). */
+  | "infra_owner_admin_only"
   | "infra_needs_sign_in"
   | CustomHostProblem
   | "custom_host_admin_only"
@@ -271,7 +273,8 @@ export async function checkRouteInput(
     return { problem: "zone_unavailable" };
   // Infrastructure is never open to anyone: every visitor signs in.
   if (zone === "INFRA" && input.access.mode === "PUBLIC") return { problem: "infra_needs_sign_in" };
-  const host = routeHost(options.suffixes, inputAddress(input));
+  const host = routeAddress(options.suffixes, inputAddress(input));
+  if (host === null) return { problem: "zone_unavailable" };
   if (!HOSTNAME_LABEL.test(input.hostnameLabel) || host.length > 253)
     return { problem: "invalid_hostname" };
   if (RESERVED_LABELS.has(input.hostnameLabel) || host === options.portalHost)

@@ -283,6 +283,8 @@ export const routeErrors: Record<string, string> = {
   zone_needs_owner: "個人服務需要一位負責人（人員），先在設定指定負責人。",
   zone_unavailable: "伺服器尚未設定這個網域。",
   infra_needs_sign_in: "基礎建設必須登入才能開啟，不能設為免登入。",
+  infra_owner_admin_only: "基礎建設只能由管理員負責。",
+  slug_exists: "這個應用程式代號已被使用，請換一個名稱或稍後再試。",
   invalid_token_header:
     "自訂標頭需以 X- 開頭，例如 X-Api-Key（不能用 X-Forwarded-、X-Auth-Request-、X-HsuLab-）。",
 };
