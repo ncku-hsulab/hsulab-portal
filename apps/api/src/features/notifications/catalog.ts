@@ -764,6 +764,69 @@ export const connectMachineOffline = defineTopic({
   }),
 });
 
+/**
+ * Change of authority (handover, PROTOCOL.md 12.1b). Connect sends these only while
+ * CONNECT_AUTHORITY_NOTIFY is on; Portal must accept them first. Each carries the machine and
+ * the change, so the link goes to the page that acts on it.
+ */
+const authorityStatus = z.enum(["ACCEPTED", "DECLINED"]);
+
+export const connectAuthorityOffered = defineTopic({
+  key: "connect.authority_offered",
+  category: "connect",
+  data: z.object({
+    changeId: z.uuid(),
+    machineId: z.uuid(),
+    machineName,
+    proposerUserId: z.uuid(),
+    previousOwner: z.enum(["keep", "remove"]),
+  }),
+  // The offer waits in the requests inbox, under 待我核准.
+  url: () => "/connect/requests",
+  tag: (_subject, data) => `connect.authority:${data.changeId}`,
+  render: (data) => ({
+    title: `${data.machineName} 要轉交給你`,
+    body: "請到 Connect 檢視，接受或拒絕。",
+  }),
+});
+
+export const connectAuthorityDecided = defineTopic({
+  key: "connect.authority_decided",
+  category: "connect",
+  data: z.object({
+    changeId: z.uuid(),
+    machineId: z.uuid(),
+    machineName,
+    status: authorityStatus,
+    targetUserId: z.uuid(),
+  }),
+  url: (_subject, data) => machinePage(data.machineName),
+  tag: (_subject, data) => `connect.authority:${data.changeId}`,
+  render: (data) =>
+    data.status === "ACCEPTED"
+      ? { title: `${data.machineName} 的轉交已被接受`, body: "請由目前的簽署者完成簽署。" }
+      : {
+          title: `${data.machineName} 的轉交已被拒絕`,
+          body: "機器的擁有者沒有變更。",
+        },
+});
+
+export const connectMachineBecameLab = defineTopic({
+  key: "connect.machine_became_lab",
+  category: "connect",
+  data: z.object({
+    machineId: z.uuid(),
+    machineName,
+  }),
+  // Administrators manage a lab machine from the console.
+  url: (_subject, data) => `/admin/connect/m/${data.machineName}`,
+  tag: (_subject, data) => `connect.machine_became_lab:${data.machineId}`,
+  render: (data) => ({
+    title: `${data.machineName} 已成為實驗室機器`,
+    body: "現在由管理員共同管理。",
+  }),
+});
+
 // Signing with a session key and approval on another device (PROTOCOL §12.3). Both reach the
 // bell and the person's devices whatever the switches say, and never email.
 
@@ -938,6 +1001,27 @@ export const connectTopics = new Map<
     },
   ],
   [
+    connectAuthorityOffered.key,
+    {
+      topic: connectAuthorityOffered,
+      subject: (data) => ({ type: "connect_machine", id: String(data.machineId) }),
+    },
+  ],
+  [
+    connectAuthorityDecided.key,
+    {
+      topic: connectAuthorityDecided,
+      subject: (data) => ({ type: "connect_machine", id: String(data.machineId) }),
+    },
+  ],
+  [
+    connectMachineBecameLab.key,
+    {
+      topic: connectMachineBecameLab,
+      subject: (data) => ({ type: "connect_machine", id: String(data.machineId) }),
+    },
+  ],
+  [
     connectSessionSigned.key,
     {
       topic: connectSessionSigned,
@@ -985,6 +1069,9 @@ const all: readonly Topic<unknown>[] = [
   connectChainCreated,
   connectChainReset,
   connectMachineOffline,
+  connectAuthorityOffered,
+  connectAuthorityDecided,
+  connectMachineBecameLab,
   connectSessionSigned,
   connectSigningRequest,
   cliLoginRequest,

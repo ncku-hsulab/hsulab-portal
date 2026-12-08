@@ -154,6 +154,9 @@ export function connectResources({ ns, image, acmeEmail }) {
           env("CONNECT_SSH_CA_CREATE", "false"),
           // Portal handles connect.chain_reset since v0.1.71 (clears connectChainCreatedAt).
           env("CONNECT_CHAIN_RESET_NOTIFY", "true"),
+          // Change of authority (PROTOCOL.md 12.1b): Portal accepts connect.authority_offered, connect.authority_decided
+          // and connect.machine_became_lab since the release that adds them; switch on only after that release is live.
+          env("CONNECT_AUTHORITY_NOTIFY", "true"),
           secretEnv("CONNECT_DATABASE_URL", "connect-runtime", "CONNECT_DATABASE_URL"),
           // Created by Portal's operator path; this release only references it.
           secretEnv("HSULAB_PORTAL_BRIDGE_TOKEN", "connect-portal-bridge", "HSULAB_PORTAL_BRIDGE_TOKEN"),
