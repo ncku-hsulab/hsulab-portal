@@ -136,7 +136,7 @@ export function GeneralFields(props: Props) {
  */
 export function ZoneRows({ draft, set, suffixes }: Props) {
   if (!suffixes.zonesAllowed) return null;
-  const zone: RouteZone = draft.zone ?? "MEMBER";
+  const zone: RouteZone = draft.zone ?? "LAB";
   const label = draft.hostnameLabel || "名稱";
   const at = (next: RouteZone) =>
     `${label}.${parentOf(suffixes, { ...draft, zone: next, namespace: draft.namespace })}`;

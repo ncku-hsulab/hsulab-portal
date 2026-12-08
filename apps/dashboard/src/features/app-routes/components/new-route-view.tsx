@@ -125,8 +125,8 @@ export function NewRouteView({
     hostnameLabel: "",
     // New routes are public by default (the CLI's `--ingress wan` too).
     ingress: "WAN",
-    // One's own service under one's username; administrators may pick the lab or infrastructure.
-    zone: "MEMBER",
+    // Administrators start from an official lab app; everyone else from their own service.
+    zone: data.zonesAllowed ? "LAB" : "MEMBER",
     // Without approved networks only HsuLab Connect can reach a service.
     ...(via !== "machine" && (data.allowAnyUpstream || data.networks.length > 0)
       ? { upstream: { scheme: "http", host: "", port: 0, insecure: false }, machine: null }
