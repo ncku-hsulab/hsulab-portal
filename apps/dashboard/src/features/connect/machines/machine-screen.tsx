@@ -290,12 +290,8 @@ export function MachineScreen({
           )}
           <NavButton
             disabled={terminal !== "ready"}
-            onClick={() =>
-              openTerminalHere(
-                machine.name,
-                nav.href({ name: "machine", machine: machine.name, page: "ssh" }),
-              )
-            }
+            // Back from the terminal returns to the page the person is on (its path, validated there).
+            onClick={() => openTerminalHere(machine.name, window.location.pathname)}
           >
             終端機
           </NavButton>

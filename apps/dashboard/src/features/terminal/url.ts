@@ -8,8 +8,13 @@ export const TERMINAL_PATH = "/terminal.html";
 const label = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
 /** A POSIX login name, as hsulabd accepts it. */
 const account = /^[a-z_][a-z0-9_.-]{0,31}\$?$/i;
-/** Only a machine's SSH page in either context can be the way back. */
-const backPath = /^\/(admin\/)?connect\/m\/[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?\/ssh$/;
+/**
+ * Any page of a machine in either context can be the way back (its path only: no dots, queries or
+ * other origins, so it is never an open redirect). The machine name is checked against the
+ * terminal's machine in `parseTerminalParams`.
+ */
+const backPath =
+  /^\/(admin\/)?connect\/m\/[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?(\/[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?)+$/;
 
 export type TerminalParams = {
   machine: string;
