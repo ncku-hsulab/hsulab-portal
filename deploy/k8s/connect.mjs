@@ -6,6 +6,8 @@
 // Topology (docs/PROTOCOL.md sections 7-9):
 //   public HTTPS  connect.hsulab.net -> apps-wan Traefik (HTTP router) -> connect-api:8080
 //   public TLS    relay.hsulab.net   -> apps-wan Traefik (SNI passthrough) -> connect-relay-tcp:443
+//   public WSS    connect.hsulab.net/v1/browser -> apps-wan Traefik -> connect-relay-browser:8090
+//                 (web terminal, PROTOCOL.md 12.8: Noise end to end, Traefik sees ciphertext only)
 //   QUIC          UDP 443 on VIP 10.70.50.102 (kube-vip-public, watching all namespaces; only
 //                 connect-relay-udp may be written) -> connect-relay-udp -> connect-relay:443
 //   gateway       X-HsuLab-Route HTTP -> connect-relay-traefik:8080 (kube-system Traefik only)
@@ -200,6 +202,10 @@ export function connectResources({ ns, image, acmeEmail }) {
             env("HSULAB_RELAY_TLS_ADDR", ":443"),
             // Plain HTTP for gateway routes (X-HsuLab-Route); reached only via connect-relay-traefik.
             env("HSULAB_RELAY_TRAEFIK_ADDR", ":8080"),
+            // Web terminal (PROTOCOL.md 12.8): plain WebSocket behind apps-wan Traefik, which ends TLS for
+            // connect.hsulab.net. Only Portal's terminal page may open it.
+            env("HSULAB_RELAY_BROWSER_ADDR", ":8090"),
+            env("HSULAB_RELAY_BROWSER_ORIGINS", "https://portal.hsulab.net"),
             env("HSULAB_RELAY_INTERNAL_ADDR", ":8443"),
             env("HSULAB_RELAY_METRICS_ADDR", ":9100"),
             env("HSULAB_RELAY_CERT_FILE", "/tls/public/tls.crt"),
@@ -217,6 +223,7 @@ export function connectResources({ ns, image, acmeEmail }) {
             { name: "tls", containerPort: 443, protocol: "TCP" },
             { name: "internal", containerPort: 8443, protocol: "TCP" },
             { name: "traefik", containerPort: 8080, protocol: "TCP" },
+            { name: "browser", containerPort: 8090, protocol: "TCP" },
           ],
           resources: {
             requests: { cpu: "100m", memory: "128Mi" },
@@ -281,6 +288,15 @@ export function connectResources({ ns, image, acmeEmail }) {
     },
   });
 
+  // Web terminal WebSocket: ClusterIP, reached only by apps-wan Traefik (see NetworkPolicy).
+  service("connect-relay-browser", {
+    app: "connect-relay",
+    body: {
+      type: "ClusterIP",
+      ports: [{ name: "browser", port: 8090, targetPort: 8090, protocol: "TCP" }],
+    },
+  });
+
   // ---- Traefik (apps-wan) ------------------------------------------------------------------
   add("traefik.io/v1alpha1", "Middleware", "connect-security", {
     spec: {
@@ -305,6 +321,13 @@ export function connectResources({ ns, image, acmeEmail }) {
           kind: "Rule",
           match: `Host(\`${apiHost}\`)`,
           services: [{ name: "connect-api", port: 8080 }],
+          middlewares: [{ name: "connect-security" }],
+        },
+        {
+          // The longer rule wins over the Host rule above (Traefik orders routes by rule length).
+          kind: "Rule",
+          match: `Host(\`${apiHost}\`) && Path(\`/v1/browser\`)`,
+          services: [{ name: "connect-relay-browser", port: 8090 }],
           middlewares: [{ name: "connect-security" }],
         },
       ],
@@ -424,7 +447,14 @@ export function connectResources({ ns, image, acmeEmail }) {
         from: [{ ipBlock: { cidr: "0.0.0.0/0" } }, { ipBlock: { cidr: "::/0" } }],
         ports: [{ protocol: "UDP", port: 443 }],
       },
-      { from: [traefikSource], ports: [{ protocol: "TCP", port: 443 }, { protocol: "TCP", port: 8080 }] },
+      {
+        from: [traefikSource],
+        ports: [
+          { protocol: "TCP", port: 443 },
+          { protocol: "TCP", port: 8080 },
+          { protocol: "TCP", port: 8090 },
+        ],
+      },
       { from: [{ podSelector: { matchLabels: { app: "connect-api" } } }], ports: [{ protocol: "TCP", port: 8443 }] },
     ],
   });

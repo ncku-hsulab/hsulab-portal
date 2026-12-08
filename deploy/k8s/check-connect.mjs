@@ -71,7 +71,7 @@ const knownRelay = new Set([
   "HSULAB_RELAY_INTERNAL_ADDR", "HSULAB_RELAY_METRICS_ADDR", "HSULAB_RELAY_CERT_FILE", "HSULAB_RELAY_KEY_FILE",
   "HSULAB_RELAY_INTERNAL_CERT_FILE", "HSULAB_RELAY_INTERNAL_KEY_FILE", "HSULAB_RELAY_INTERNAL_CLIENT_CA_FILE",
   "HSULAB_RELAY_FEED_URL", "HSULAB_RELAY_FEED_CA_FILE", "HSULAB_RELAY_FEED_CERT_FILE", "HSULAB_RELAY_FEED_KEY_FILE",
-  "HSULAB_RELAY_PROXY_TRUSTED_CIDRS",
+  "HSULAB_RELAY_PROXY_TRUSTED_CIDRS", "HSULAB_RELAY_BROWSER_ADDR", "HSULAB_RELAY_BROWSER_ORIGINS",
 ]);
 for (const env of byKind("Deployment", "connect-api").spec.template.spec.containers[0].env)
   assert.ok(knownApi.has(env.name), `unknown api env ${env.name}`);
@@ -94,6 +94,18 @@ const relayIngress = byKind("NetworkPolicy", "connect-relay-ingress").spec.ingre
 const to8080 = relayIngress.filter((r) => r.ports.some((p) => p.port === 8080));
 assert.equal(to8080.length, 1);
 assert.equal(to8080[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], "kube-system");
+
+// Web terminal WebSocket (PROTOCOL.md 12.8): ClusterIP, apps-wan Traefik only, Portal origin only.
+const browserSvc = byKind("Service", "connect-relay-browser");
+assert.equal(browserSvc.spec.type, "ClusterIP");
+assert.deepEqual(browserSvc.spec.ports.map((p) => p.port), [8090]);
+const to8090 = relayIngress.filter((r) => r.ports.some((p) => p.port === 8090));
+assert.equal(to8090.length, 1);
+assert.equal(to8090[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], "kube-system");
+assert.equal(relayEnv.find((e) => e.name === "HSULAB_RELAY_BROWSER_ORIGINS").value, "https://portal.hsulab.net");
+const browserRoute = byKind("IngressRoute", "connect-api").spec.routes.find((r) => r.match.includes("/v1/browser"));
+assert.equal(browserRoute.match, "Host(`connect.hsulab.net`) && Path(`/v1/browser`)");
+assert.deepEqual(browserRoute.services, [{ name: "connect-relay-browser", port: 8090 }]);
 
 // Public routes: HTTP API and SNI passthrough both enter only through apps-wan.
 const api = byKind("IngressRoute", "connect-api");
