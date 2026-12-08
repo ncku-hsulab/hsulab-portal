@@ -251,28 +251,40 @@ function Role({
   );
 }
 
-/** Portal's own database, storage and mail, checked directly. */
+/**
+ * Portal's own database, storage and mail, checked directly. All working: one quiet line, since
+ * rows with nothing beside them read as broken. Otherwise only the ones in trouble, each saying what.
+ */
 function Dependencies() {
   const [resource, reload] = useResource(loadServiceStatus, ["admin", "status"], true);
+  const services = resource.status === "ready" ? resource.value.services : [];
+  const troubled = services.filter((service) => dependencyState[service.status]);
   return (
     <Section caption="Portal 元件">
       <PageState
         status={resource.status}
         message="暫時無法檢查元件。"
         onRetry={reload}
-        skeleton={<GroupSkeleton rows={3} />}
+        skeleton={<GroupSkeleton rows={1} />}
       >
         {resource.status === "ready" &&
-          resource.value.services.map((service) => {
-            const state = dependencyState[service.status];
-            return (
-              <ValueRow
-                key={service.key}
-                label={service.label}
-                trailing={state && <StatusText label={state[0]} tone={state[1]} />}
-              />
-            );
-          })}
+          (troubled.length === 0 ? (
+            <ValueRow
+              label="資料庫、圖示儲存與郵件"
+              trailing={<StatusText label="正常" tone="quiet" />}
+            />
+          ) : (
+            troubled.map((service) => {
+              const [label, tone] = dependencyState[service.status]!;
+              return (
+                <ValueRow
+                  key={service.key}
+                  label={service.label}
+                  trailing={<StatusText label={label} tone={tone} />}
+                />
+              );
+            })
+          ))}
       </PageState>
     </Section>
   );
