@@ -213,6 +213,8 @@ try {
     call("/admin/app-routes", {
       name: label,
       hostnameLabel: label,
+      // Shared lab addresses (<label>.apps…); a route without a zone is its creator's own.
+      zone: "LAB",
       ingress: "INTERNAL",
       upstream: { scheme: "http", host: upstreamIp, port: 8080, insecure: false },
       enabled: true,
