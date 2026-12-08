@@ -36,6 +36,8 @@ import { SettingsPage } from "./settings";
 import { SshPage } from "./ssh";
 import { machineRelation } from "./relation";
 import { machineSummaries } from "./summaries";
+import { effectivePolicy } from "./reductions";
+import { openTerminalHere, terminalAvailability } from "@/features/terminal/launch";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
@@ -263,6 +265,12 @@ export function MachineScreen({
     default:
       content = <OverviewPage {...props} />;
   }
+  // 終端機 is one tap from any page of the machine (the SSH tab has the same action, with more).
+  const terminal = terminalAvailability({
+    online: machine.online,
+    sshEnabled: effectivePolicy(machine).sshEnabled,
+    accounts: machine.sshLogin?.accounts.length ?? 0,
+  });
   const header = (
     <PageHeader
       phoneTitle="bar"
@@ -274,11 +282,24 @@ export function MachineScreen({
       // Kind and owner; the host, system and hsulabd version are rows in 概覽 › 資訊.
       subtitle={machine.kind === "LAB" ? "實驗室機器 · 由管理員管理" : `個人機器 · 擁有者 ${owner}`}
       actions={
-        role.grantee && page !== "ssh" ? (
-          <NavButton strong={false} onClick={() => nav.go(at("ssh"))}>
-            連線方式
+        <>
+          {role.grantee && page !== "ssh" && (
+            <NavButton strong={false} onClick={() => nav.go(at("ssh"))}>
+              連線方式
+            </NavButton>
+          )}
+          <NavButton
+            disabled={terminal !== "ready"}
+            onClick={() =>
+              openTerminalHere(
+                machine.name,
+                nav.href({ name: "machine", machine: machine.name, page: "ssh" }),
+              )
+            }
+          >
+            終端機
           </NavButton>
-        ) : undefined
+        </>
       }
     />
   );

@@ -17,7 +17,7 @@ import { effectivePolicy, useReductions } from "./reductions";
 import { presenceWord, SshAccounts } from "./ssh-accounts";
 import { accountPresence, sshdProblems } from "./ssh-people";
 import { DocLink } from "@/features/docs/doc-link";
-import { popupFeatures, RETURN_KEY, terminalUrl } from "@/features/terminal/url";
+import { openTerminalHere, openTerminalWindow, terminalHref } from "@/features/terminal/launch";
 
 /** SSH (proposal §2.5): how to connect, and (owner) how logins work. */
 export function SshPage({ machine, role, nav }: MachineProps) {
@@ -167,7 +167,8 @@ export function SshPage({ machine, role, nav }: MachineProps) {
  */
 function OpenTerminal({ machine, back }: { machine: MachineDetail; back: string }) {
   const desktop = useMediaQuery("(pointer: fine) and (min-width: 1024px)");
-  const href = terminalUrl({ machine: machine.name, back });
+  const href = terminalHref(machine.name, back);
+  const offline = !machine.online;
   return (
     <Section label="終端機">
       <Row
@@ -175,30 +176,16 @@ function OpenTerminal({ machine, back }: { machine: MachineDetail; back: string 
         label="開啟終端機"
         action
         href={href}
-        disabled={!machine.online}
-        value={machine.online ? undefined : "離線"}
-        onNavigate={() => {
-          // So the terminal's ‹ goes back to this entry instead of opening the page again.
-          try {
-            sessionStorage.setItem(RETURN_KEY, back);
-          } catch {
-            // Storage blocked: the terminal opens this page again instead.
-          }
-          window.location.assign(href);
-        }}
+        disabled={offline}
+        value={offline ? "離線" : undefined}
+        onNavigate={() => openTerminalHere(machine.name, back)}
       />
       {desktop && (
         <ActionRow
           icon={AppWindow}
           label="在新視窗開啟"
-          disabled={!machine.online}
-          onClick={() =>
-            void window.open(
-              terminalUrl({ machine: machine.name, back, popup: true }),
-              "_blank",
-              popupFeatures(window.screen),
-            )
-          }
+          disabled={offline}
+          onClick={() => openTerminalWindow(machine.name, back)}
         />
       )}
     </Section>
