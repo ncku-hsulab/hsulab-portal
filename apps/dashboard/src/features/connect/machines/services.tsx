@@ -33,7 +33,7 @@ import { effectivePolicy, useReductions } from "./reductions";
 import { ValueText } from "@ncku-hsulab/ui/value-text";
 
 /** 服務 (proposal §2.3): which ports are reachable through Connect; each opens its own page. */
-export function ServicesPage({ machine, role, nav }: MachineProps) {
+export function ServicesPage({ machine, access, nav }: MachineProps) {
   const [adding, setAdding] = useState(false);
   const services = effectivePolicy(machine).services;
   const open = (name: string) =>
@@ -43,7 +43,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
       <MachineHeader
         title="服務"
         actions={
-          role.sign ? (
+          access.can("sign") ? (
             <NavAddButton label="新增公開服務" onClick={() => setAdding(true)} />
           ) : undefined
         }
@@ -51,7 +51,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
       <Section
         caption="已公開"
         info={
-          role.grantee
+          access.grantee
             ? `開著「掛載到我的電腦」時，用 名稱.${machine.name}.hsulab.internal 就能連到，連線經 HsuLab Connect 加密轉送。`
             : `公開只對有存取權的人，不會開到網際網路；他們用 名稱.${machine.name}.hsulab.internal 連到這台機器上的連接埠。`
         }
@@ -66,8 +66,10 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
               title={service.name}
               subtitle={[
                 `${service.protocol} ${service.port}`,
-                role.manage && `${service.users} 人可使用`,
-                role.manage && service.routes.length > 0 && `${service.routes.length} 個自架服務`,
+                access.can("reduce") && `${service.users} 人可使用`,
+                access.can("reduce") &&
+                  service.routes.length > 0 &&
+                  `${service.routes.length} 個自架服務`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -98,7 +100,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
 /** One service (…/services/<name>): its address, who may route to it, mount, remove. */
 export function ServicePage({
   machine,
-  role,
+  access,
   nav,
   service: name,
 }: MachineProps & { service: string }) {
@@ -126,24 +128,24 @@ export function ServicePage({
       <Section label="位址">
         <CopyRow icon={Boxes} label="位址" value={address} />
         <ValueRow label="協定" value={service.protocol} />
-        {role.manage && <ValueRow label="可使用" value={`${service.users} 人`} />}
+        {access.can("reduce") && <ValueRow label="可使用" value={`${service.users} 人`} />}
       </Section>
       {/* Public addresses are a manager's detail: a member sees the service, not where it is routed. */}
-      {role.manage && (service.routes.length > 0 || service.protocol === "HTTP") && (
+      {access.can("reduce") && (service.routes.length > 0 || service.protocol === "HTTP") && (
         <Section
           caption="自架服務"
           info={
-            role.manage && service.protocol === "HTTP"
+            access.can("reduce") && service.protocol === "HTTP"
               ? "自架服務把一個 HTTPS 網址經入口接到這個服務，網址能否免登入由自架服務決定。開啟需要簽署，關閉立即生效，已接上的網址會停止。"
               : undefined
           }
         >
-          {role.manage && service.protocol === "HTTP" && (
+          {access.can("reduce") && service.protocol === "HTTP" && (
             <ToggleRow
               icon={Route}
               label="允許自架服務指向它"
               detail={
-                !service.publicRoute && !role.sign
+                !service.publicRoute && !access.can("sign")
                   ? "只有擁有者或簽署者可以開啟"
                   : service.publicRoute
                     ? "可以用網址連到這個服務"
@@ -151,7 +153,7 @@ export function ServicePage({
               }
               checked={service.publicRoute}
               busy={reducer.busy("unpublish_route", service.name)}
-              disabled={!service.publicRoute && !role.sign}
+              disabled={!service.publicRoute && !access.can("sign")}
               onChange={(value) =>
                 value
                   ? signer.sign(`允許自架服務指向 ${service.name}`, {
@@ -167,7 +169,7 @@ export function ServicePage({
               }
             />
           )}
-          {role.manage &&
+          {access.can("reduce") &&
             service.routes.map((route) => (
               <ValueRow
                 key={route.host}
@@ -181,7 +183,7 @@ export function ServicePage({
             ))}
         </Section>
       )}
-      {role.grantee && (
+      {access.grantee && (
         <Section
           caption="我的電腦"
           info="套用到你所有已登入的電腦；hsulab connect off 可以單獨關閉一台。"
@@ -189,7 +191,7 @@ export function ServicePage({
           <MountSwitch machineId={machine.id} service={service} onChanged={() => void refresh()} />
         </Section>
       )}
-      {role.manage && (
+      {access.can("reduce") && (
         <Section label="移除">
           <ActionRow icon={Trash2} label="移除服務" destructive onClick={() => setRemoving(true)} />
         </Section>

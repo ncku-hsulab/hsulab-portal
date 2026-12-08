@@ -370,6 +370,9 @@ describe("Connect URLs", () => {
 
 const detail = {
   ...machine,
+  capabilities: ["view_all", "reduce", "sign", "approve", "handover"],
+  authority: { type: "user", userId: "u" },
+  pendingAuthorityChange: null,
   addresses: [],
   services: [],
   grants: [],

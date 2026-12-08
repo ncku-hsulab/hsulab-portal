@@ -88,6 +88,7 @@ test("the inventory parses the contract's groups; an old machine's lists are emp
       policyVersion: 1,
       mine: true,
       permissions: [],
+      capabilities: ["view_all", "reduce", "sign", "approve", "handover"],
       services: [],
       grants: [],
       addresses: [],

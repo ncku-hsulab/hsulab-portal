@@ -26,13 +26,13 @@ export const presenceWord: Record<AccountPresence, string> = {
  */
 export function PersonRows({
   machine,
-  role,
+  access,
   effective,
   created,
   orphans = [],
   onOpen,
   onRemoveOrphan,
-}: Pick<MachineProps, "machine" | "role"> & {
+}: Pick<MachineProps, "machine" | "access"> & {
   effective: Effective;
   created: readonly LocalAccount[];
   orphans?: readonly LocalAccount[];
@@ -43,7 +43,7 @@ export function PersonRows({
   const people = [...sshPeople(machine, effective)].sort(
     (a, b) => Number(b.accounts.length > 0) - Number(a.accounts.length > 0),
   );
-  const removable = Boolean(role.sign && onRemoveOrphan);
+  const removable = Boolean(access.can("sign") && onRemoveOrphan);
 
   return (
     <>
@@ -75,8 +75,8 @@ export function PersonRows({
               />
             }
             trailing={state.pill ? <StatusBadge label={state.pill} tone={state.tone} /> : undefined}
-            onClick={role.sign || account ? () => onOpen(person) : undefined}
-            chevron={Boolean(role.sign || account)}
+            onClick={access.can("sign") || account ? () => onOpen(person) : undefined}
+            chevron={Boolean(access.can("sign") || account)}
           />
         );
       })}

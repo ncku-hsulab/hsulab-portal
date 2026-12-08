@@ -23,7 +23,7 @@ const ROOT_GROUPS = ["sudo", "wheel", "admin"];
  * one. The UI reflects the rules the server enforces (reserved names, which accounts exist); it
  * never removes anything silently. Changing the account widens access, so it is signed.
  */
-export function PersonPage({ machine, role, nav, userId }: MachineProps & { userId: string }) {
+export function PersonPage({ machine, access, nav, userId }: MachineProps & { userId: string }) {
   const effective = effectivePolicy(machine);
   const signer = usePolicySigner(machine);
   const reducer = useReductions(machine);
@@ -33,7 +33,7 @@ export function PersonPage({ machine, role, nav, userId }: MachineProps & { user
   const person = sshPeople(machine, effective).find((item) => item.userId === userId);
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
-  const canSign = Boolean(role.sign);
+  const canSign = Boolean(access.can("sign"));
 
   if (!person)
     return (

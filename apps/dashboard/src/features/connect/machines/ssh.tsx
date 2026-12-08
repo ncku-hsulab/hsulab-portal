@@ -33,7 +33,7 @@ import { sshdProblems, sshPeople } from "./ssh-people";
  * for people who no longer have access); and how to connect. Everything that depends on SSH is
  * greyed out with the reason while it is off.
  */
-export function SshPage({ machine, role, nav, viewer }: MachineProps) {
+export function SshPage({ machine, access, nav, viewer }: MachineProps) {
   const signer = usePolicySigner(machine);
   const reducer = useReductions(machine);
   const effective = effectivePolicy(machine);
@@ -63,7 +63,7 @@ export function SshPage({ machine, role, nav, viewer }: MachineProps) {
       <MachineHeader title="SSH 與終端機" />
       {/* 1. The master switch: a setting, so it is the first row, not a title-row action. */}
       <Section label="SSH" footer="讓有權限的人用 HsuLab 帳號登入這台機器。">
-        {role.manage && ssh ? (
+        {access.can("reduce") && ssh ? (
           <ToggleRow
             icon={SquareTerminal}
             label="SSH 登入"
@@ -75,7 +75,7 @@ export function SshPage({ machine, role, nav, viewer }: MachineProps) {
               </>
             }
             detail={
-              !on && !role.sign
+              !on && !access.can("sign")
                 ? "只有擁有者或簽署者可以開啟"
                 : on
                   ? "經由 HsuLab Connect，不需公開 IP"
@@ -83,7 +83,7 @@ export function SshPage({ machine, role, nav, viewer }: MachineProps) {
             }
             checked={on}
             busy={reducer.busy("disable_ssh")}
-            disabled={!on && !role.sign}
+            disabled={!on && !access.can("sign")}
             onChange={(value) =>
               value
                 ? signer.sign("開啟 SSH", { kind: "set-ssh", enabled: true })
@@ -95,7 +95,7 @@ export function SshPage({ machine, role, nav, viewer }: MachineProps) {
         )}
       </Section>
 
-      {role.manage && on && problems.length > 0 && (
+      {access.can("reduce") && on && problems.length > 0 && (
         <Section label="需要處理">
           {problems.map((problem) => (
             <Row
@@ -112,7 +112,7 @@ export function SshPage({ machine, role, nav, viewer }: MachineProps) {
       <OpenTerminal machine={machine} back={back} blocked={blocked} />
 
       {/* 3. 登入帳號: one section. */}
-      {role.manage && ssh && on && (
+      {access.can("reduce") && ssh && on && (
         <div id="local-accounts">
           <Section
             caption="登入帳號"
@@ -120,13 +120,13 @@ export function SshPage({ machine, role, nav, viewer }: MachineProps) {
           >
             <PortalCertRow
               machine={machine}
-              role={role}
+              access={access}
               effective={effective}
               signer={signer}
               reducer={reducer}
               remoteWindows={remoteWindows}
             />
-            <AutoCreateRow machine={machine} role={role} signer={signer} reducer={reducer} />
+            <AutoCreateRow machine={machine} access={access} signer={signer} reducer={reducer} />
             {effective.portalCert && (
               <Row
                 icon={UsersRound}
@@ -153,7 +153,7 @@ export function SshPage({ machine, role, nav, viewer }: MachineProps) {
       )}
 
       {/* A member sees only their own login, never the people list (managers see every person above). */}
-      {!role.manage && on && (
+      {!access.can("reduce") && on && (
         <Section
           caption="你的登入"
           footer={`要更改請找擁有者（${machine.ownerName ?? "擁有者"}）。`}
@@ -228,12 +228,12 @@ function OpenTerminal({
 /** 用 HsuLab 帳號登入: whether the certificate logins are on (a signed setting). */
 function PortalCertRow({
   machine,
-  role,
+  access,
   effective,
   signer,
   reducer,
   remoteWindows,
-}: Pick<MachineProps, "machine" | "role"> & {
+}: Pick<MachineProps, "machine" | "access"> & {
   effective: ReturnType<typeof effectivePolicy>;
   signer: ReturnType<typeof usePolicySigner>;
   reducer: ReturnType<typeof useReductions>;
@@ -249,7 +249,7 @@ function PortalCertRow({
       label="用 HsuLab 帳號登入"
       info="hsulab ssh 向入口取得 8 小時有效的 SSH 憑證並自動更新；這台機器信任入口簽發的憑證，所以不用密碼或金鑰。你自己的金鑰和密碼照常可用。開啟要簽署，關閉立即生效。"
       detail={
-        !effective.portalCert && !role.sign
+        !effective.portalCert && !access.can("sign")
           ? "只有擁有者或簽署者可以開啟"
           : effective.portalCert
             ? "有權限的人用 hsulab ssh 免密碼登入"
@@ -257,7 +257,7 @@ function PortalCertRow({
       }
       checked={effective.portalCert}
       busy={reducer.busy("disable_portal_cert")}
-      disabled={!effective.portalCert && !role.sign}
+      disabled={!effective.portalCert && !access.can("sign")}
       onChange={(value) =>
         value
           ? signer.sign("開啟 HsuLab 帳號登入", { kind: "set-portal-cert", enabled: true })

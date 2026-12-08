@@ -5,6 +5,7 @@ import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { EmptyState } from "@ncku-hsulab/ui/page-layout";
 import type { StatusTone } from "@ncku-hsulab/ui/status-text";
 import { listRequests } from "../api/client";
+import { AuthorityOffers } from "../handover/offers";
 import type { AccessRequest } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { durationLabel, grantEnd, grantWordsFor, inTime, permissionLabel } from "../lib/format";
@@ -72,6 +73,7 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
           ],
         }}
       />
+      {incoming && <AuthorityOffers />}
       <PageState
         status={requests.status}
         message={requests.status === "error" ? requests.message : undefined}

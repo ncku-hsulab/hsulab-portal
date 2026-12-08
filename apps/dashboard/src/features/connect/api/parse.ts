@@ -1,6 +1,11 @@
 import { UserFacingError } from "@/lib/errors";
 import type {
   AccessRequest,
+  Authority,
+  AuthorityChange,
+  AuthorityChangeStatus,
+  AuthorityTarget,
+  Capability,
   AccountConfirmation,
   AccountRemovalStatus,
   ActivityEvent,
@@ -251,6 +256,56 @@ const policySettings = (value: unknown): PolicySettings => {
   };
 };
 
+const capability = oneOf<Capability>(["view_all", "reduce", "sign", "approve", "handover"]);
+
+const authority = (value: unknown): Authority => {
+  const data = obj(value);
+  return { type: oneOf(["user", "lab"] as const)(data.type), userId: str(data.userId) };
+};
+
+const authorityTarget = (value: unknown): AuthorityTarget => {
+  const data = obj(value);
+  return {
+    type: oneOf(["user", "lab"] as const)(data.type),
+    userId: optional(data.userId, str),
+    username: optional(data.username, str),
+  };
+};
+
+/** An authority change; `payload` and `challenge` are present in the detail and offer views only. */
+export function parseAuthorityChange(value: unknown): AuthorityChange {
+  const data = obj(value);
+  const proposer = obj(data.proposedBy);
+  return {
+    id: str(data.id),
+    machineId: str(data.machineId),
+    status: oneOf<AuthorityChangeStatus>([
+      "PENDING_ACCEPTANCE",
+      "PENDING_SIGNATURE",
+      "APPLIED",
+      "DECLINED",
+      "CANCELED",
+    ])(data.status),
+    previousOwner: oneOf(["keep", "remove"] as const)(data.previousOwner),
+    target: authorityTarget(data.target),
+    proposedBy: {
+      userId: str(proposer.userId),
+      name: optional(proposer.name, str),
+      username: optional(proposer.username, str),
+    },
+    version: num(data.version),
+    prevHash: str(data.prevHash),
+    offerHash: str(data.offerHash),
+    stale: bool(data.stale),
+    payload: nullable(data.payload, str),
+    challenge: optional(data.challenge, str),
+    createdAt: str(data.createdAt),
+    updatedAt: str(data.updatedAt),
+    appliedVersion: nullable(data.appliedVersion, num),
+    machineName: optional(data.machineName, str),
+  };
+}
+
 export function parseMachineDetail(value: unknown): MachineDetail {
   const data = obj(value);
   const pending = optional(data.pendingCommand, obj);
@@ -318,6 +373,9 @@ export function parseMachineDetail(value: unknown): MachineDetail {
     reductions: optional(data.reductions, (items) => list(items, parseReduction)) ?? [],
     portalCertSupported: optional(data.portalCertSupported, bool),
     connectedAt: optional(data.connectedAt, str),
+    capabilities: list(data.capabilities, capability),
+    authority: nullable(data.authority, authority),
+    pendingAuthorityChange: nullable(data.pendingAuthorityChange, parseAuthorityChange),
   };
 }
 

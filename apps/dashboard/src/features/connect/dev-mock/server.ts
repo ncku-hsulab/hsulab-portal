@@ -205,6 +205,7 @@ type MockMachine = {
   reductions: { id: string; kind: string; target: string; serverTime: string; seq: number }[];
   /** The daemon's latest directory_status says it does not trust Portal's kid. */
   needsPortalKeyRepin: boolean;
+  authorityChange?: MockChange | null;
   localAccounts: {
     username: string;
     createdFor: string;
@@ -673,6 +674,7 @@ const machines: MockMachine[] = [
     id: "c4f7a2d1-8b3e-4d6a-9f10-2e5b7c9a1d43",
     name: "xiaoming-pc",
     owner: people.wang as typeof people.me,
+    authorityChange: offerSeed("c4f7a2d1-8b3e-4d6a-9f10-2e5b7c9a1d43", "seed", "keep"),
     os: "Ubuntu 22.04",
     permissions: ["VIEW", "SSH"],
     ssh: {
@@ -700,6 +702,48 @@ const machines: MockMachine[] = [
   }),
 ];
 const aliases: Record<string, string> = { "old-gpu": "gpu1" };
+
+/**
+ * The CLI sign-ins of the caller (Portal /me/cli-sessions). `machineId` tags the machine a sign-in
+ * was made for: a label, not authority. The current one is the browser's own CLI, if any.
+ */
+const mockCliSessions: {
+  id: string;
+  deviceLabel: string | null;
+  scope: "full" | "connect";
+  machineId: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  current: boolean;
+}[] = [
+  {
+    id: "2f6e1c0a-7b1d-4c3e-9a8f-1d2c3b4a5e61",
+    deviceLabel: "HsuLab CLI (lab-gpu-01)",
+    scope: "full",
+    machineId: machines.find((m) => m.name === "gpu1")?.id ?? null,
+    createdAt: iso(-3 * 24 * HOUR),
+    lastUsedAt: iso(-HOUR),
+    current: false,
+  },
+  {
+    id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c72",
+    deviceLabel: "HsuLab CLI (lin-mbp)",
+    scope: "full",
+    machineId: null,
+    createdAt: iso(-10 * 24 * HOUR),
+    lastUsedAt: iso(-5 * 60_000),
+    current: true,
+  },
+  {
+    id: "b8c9d0e1-f2a3-4b4c-8d5e-6f7a8b9c0d83",
+    deviceLabel: "HsuLab CLI (xiaoming-pc)",
+    scope: "connect",
+    machineId: machines.find((m) => m.name === "xiaoming-pc")?.id ?? null,
+    createdAt: iso(-2 * 24 * HOUR),
+    lastUsedAt: null,
+    current: false,
+  },
+];
 
 function relation(m: MockMachine) {
   const mine = m.owner.id === me.id;
@@ -794,10 +838,212 @@ const grantJson = (g: Grant) => ({
   requestId: null,
 });
 
+/**
+ * Handover (PROTOCOL.md 12.1b): one open change per machine, as Connect keeps it. The mock does
+ * not check signatures; it moves the states the way Connect does.
+ */
+type MockChange = {
+  id: string;
+  status: "PENDING_ACCEPTANCE" | "PENDING_SIGNATURE" | "APPLIED" | "DECLINED" | "CANCELED";
+  previousOwner: "keep" | "remove";
+  target: { type: "user" | "lab"; userId?: string; username?: string };
+  version: number;
+  prevHash: string;
+  offerHash: string;
+  createdAt: string;
+  updatedAt: string;
+  doc: JsonObject;
+};
+
+/** Connect's capability names (PROTOCOL.md 12.1b) for the caller of this mock. */
+function capabilitiesOf(m: MockMachine): string[] {
+  const { mine, canSign } = relation(m);
+  const admin = me.roles.includes("admin");
+  const granted = m.grants.some((grant) => grant.grantee.id === me.id && !grant.revokedAt);
+  const lab = m.kind === "LAB";
+  const caps: string[] = [];
+  if (mine || canSign || granted || admin) caps.push("view_all");
+  if (mine || canSign || admin) caps.push("reduce");
+  if (canSign) caps.push("sign");
+  if (mine || (lab && admin)) caps.push("approve", "handover");
+  return caps;
+}
+
+function authorityOf(m: MockMachine) {
+  return { type: m.kind === "LAB" ? "lab" : "user", userId: m.owner.id };
+}
+
+/** The offer or the final version (with its payload) only where the caller may see it. */
+function changeJson(m: MockMachine, change: MockChange, withPayload: boolean) {
+  const open = change.status === "PENDING_ACCEPTANCE" || change.status === "PENDING_SIGNATURE";
+  return {
+    id: change.id,
+    machineId: m.id,
+    status: change.status,
+    previousOwner: change.previousOwner,
+    target: change.target,
+    proposedBy: { userId: me.id, name: me.displayName, username: me.username },
+    version: change.version,
+    prevHash: change.prevHash,
+    offerHash: change.offerHash,
+    signers: [],
+    stale: false,
+    payload: withPayload && open ? signable(change.doc).payload : null,
+    challenge: withPayload && open ? signable(change.doc).challenge : undefined,
+    createdAt: change.createdAt,
+    updatedAt: change.updatedAt,
+    decidedAt: null,
+    appliedVersion: change.status === "APPLIED" ? change.version : null,
+  };
+}
+
+/** The open change, when the caller may see it: its proposer or current signers, or its target. */
+function pendingFor(m: MockMachine) {
+  const change = m.authorityChange;
+  if (!change || change.status === "APPLIED") return null;
+  const seen = capabilitiesOf(m).includes("handover") || change.target.userId === me.id;
+  return seen ? changeJson(m, change, false) : null;
+}
+
+/** An offer another member made to me, waiting for my acceptance. */
+function offerSeed(machineId: string, from: string, previous: "keep" | "remove") {
+  const doc: JsonObject = {
+    type: "hsulab.machine-policy/1",
+    machineId,
+    version: 9,
+    kind: "PERSONAL",
+    ownerUserId: me.id,
+    authorityChange: { to: { type: "user", userId: me.id } },
+  };
+  return {
+    id: randomUUID(),
+    status: "PENDING_ACCEPTANCE" as const,
+    previousOwner: previous,
+    target: { type: "user" as const, userId: me.id, username: me.username },
+    version: 9,
+    prevHash: `sha256:${from}`,
+    offerHash: `sha256:${createHash("sha256").update(canonicalize(doc)).digest("hex")}`,
+    createdAt: iso(-HOUR),
+    updatedAt: iso(-HOUR),
+    doc,
+  };
+}
+
+/** The machine's authority routes: propose, read, accept, decline, cancel, submit. */
+async function authorityRoute(
+  m: MockMachine,
+  cid: string | undefined,
+  action: string | undefined,
+  req: IncomingMessage,
+  res: ServerResponse,
+) {
+  const current = m.authorityChange ?? null;
+  if (!cid) {
+    if (req.method === "GET")
+      return send(res, 200, { items: current ? [changeJson(m, current, false)] : [] });
+    if (!capabilitiesOf(m).includes("handover")) return problem(res, 403, "not_a_signer");
+    if (
+      current &&
+      current.status !== "APPLIED" &&
+      current.status !== "DECLINED" &&
+      current.status !== "CANCELED"
+    )
+      return problem(res, 409, "authority_change_pending");
+    const input = await body(req);
+    const target = input.target as { type: "user" | "lab"; userId?: string; username?: string };
+    const lab = target.type === "lab";
+    const to = lab ? undefined : Object.values(people).find((p) => p.id === target.userId);
+    if (!lab && !to) return problem(res, 422, "authority_invalid");
+    const version = m.policyVersion + 1;
+    const doc: JsonObject = {
+      type: "hsulab.machine-policy/1",
+      machineId: m.id,
+      version,
+      kind: lab ? "LAB" : "PERSONAL",
+      ownerUserId: lab ? me.id : (to?.id ?? me.id),
+      authorityChange: {
+        to: lab ? { type: "lab", userId: me.id } : { type: "user", userId: to?.id ?? me.id },
+      },
+    };
+    const next: MockChange = {
+      id: randomUUID(),
+      status: lab ? "PENDING_SIGNATURE" : "PENDING_ACCEPTANCE",
+      previousOwner: input.previousOwner === "remove" ? "remove" : "keep",
+      target: lab ? { type: "lab" } : { type: "user", userId: to!.id, username: to!.username },
+      version,
+      prevHash: m.headHash,
+      offerHash: `sha256:${createHash("sha256").update(canonicalize(doc)).digest("hex")}`,
+      createdAt: iso(),
+      updatedAt: iso(),
+      doc,
+    };
+    m.authorityChange = next;
+    return send(res, 201, changeJson(m, next, true));
+  }
+  if (!current || current.id !== cid) return problem(res, 404, "not_found");
+  if (!action) return send(res, 200, changeJson(m, current, true));
+  await body(req);
+  const at = iso();
+  if (action === "accept") {
+    if (current.status !== "PENDING_ACCEPTANCE") return problem(res, 409, "authority_change_stale");
+    current.status = "PENDING_SIGNATURE";
+    current.updatedAt = at;
+    return send(res, 200, changeJson(m, current, true));
+  }
+  if (action === "decline" || action === "cancel") {
+    if (current.status !== "PENDING_ACCEPTANCE" && action === "decline")
+      return problem(res, 409, "authority_change_stale");
+    current.status = action === "decline" ? "DECLINED" : "CANCELED";
+    current.updatedAt = at;
+    return send(res, 200, changeJson(m, current, false));
+  }
+  if (action === "submit") {
+    if (current.status !== "PENDING_SIGNATURE") return problem(res, 409, "authority_change_stale");
+    const previous = m.owner;
+    if (current.target.type === "lab") m.kind = "LAB";
+    else {
+      const to = Object.values(people).find((p) => p.id === current.target.userId);
+      if (to) m.owner = to as typeof people.me;
+      m.kind = "PERSONAL";
+    }
+    if (current.previousOwner === "remove") {
+      m.grants = m.grants.filter((grant) => grant.grantee.id !== previous.id);
+    } else if (previous.id === me.id && current.target.type !== "lab") {
+      m.grants.push({
+        id: randomUUID(),
+        grantee: { type: "user", id: me.id },
+        granteeName: me.displayName,
+        permissions: ["VIEW", "FORWARD"],
+        sshAccounts: [],
+        deviceLabel: undefined,
+        expiresAt: null,
+        createdAt: at,
+        revokedAt: null,
+        policyVersion: current.version,
+      });
+    }
+    m.policyVersion = current.version;
+    m.headHash = `sha256:${randomUUID().replaceAll("-", "")}`;
+    m.appliedPolicyVersion = current.version;
+    current.status = "APPLIED";
+    current.updatedAt = at;
+    return send(res, 201, {
+      machineId: m.id,
+      version: current.version,
+      headHash: m.headHash,
+      status: "APPLIED",
+    });
+  }
+  return problem(res, 404, "not_found");
+}
+
 function detailJson(m: MockMachine) {
   const last = sample(m, Date.now());
   return {
     ...machineJson(m),
+    capabilities: capabilitiesOf(m),
+    authority: authorityOf(m),
+    pendingAuthorityChange: pendingFor(m),
     machineKey: b64(sha(`${m.name} machine`)),
     machineKeyId: keyIdOf(b64(sha(`${m.name} machine`))),
     noiseKey: b64(sha(`${m.name} noise`)),
@@ -1675,6 +1921,23 @@ createServer(async (req, res) => {
       { provider: "github", configured: true },
       { provider: "discord", configured: true },
     ]);
+  if (path === "/me/cli-sessions" && req.method === "GET")
+    return send(res, 200, { items: mockCliSessions });
+  const cliSession = /^\/me\/cli-sessions\/([^/]+)\/(revoke|scope)$/.exec(path);
+  if (cliSession && req.method === "POST" && cliSession[2] === "revoke") {
+    const index = mockCliSessions.findIndex((session) => session.id === cliSession[1]);
+    if (index < 0) return problem(res, 404, "not_found");
+    mockCliSessions.splice(index, 1);
+    return send(res, 200, { ok: true });
+  }
+  if (cliSession && req.method === "PUT" && cliSession[2] === "scope") {
+    const input = await body(req);
+    const session = mockCliSessions.find((item) => item.id === cliSession[1]);
+    if (!session) return problem(res, 404, "not_found");
+    if (input.scope !== "connect") return problem(res, 422, "validation_failed");
+    session.scope = "connect";
+    return send(res, 200, { scope: "connect" });
+  }
   if (path === "/me/sessions") return send(res, 200, mockSessions);
   if (path === "/me/sessions/revoke-all" && req.method === "POST") {
     mockSessions.length = 0;
@@ -2187,6 +2450,15 @@ createServer(async (req, res) => {
   const byId = (id: string | undefined) => machines.find((m) => m.id === id);
   const post = req.method === "POST";
 
+  if (path === "/me/authority-changes")
+    return send(res, 200, {
+      items: machines.flatMap((m) =>
+        m.authorityChange?.status === "PENDING_ACCEPTANCE" &&
+        m.authorityChange.target.userId === me.id
+          ? [{ ...changeJson(m, m.authorityChange, true), machineName: m.name }]
+          : [],
+      ),
+    });
   if (path === "/machines") return send(res, 200, { items: machines.map(machineJson) });
   if (path === "/machines/by-name") {
     const asked = url.searchParams.get("name") ?? "";
@@ -2201,6 +2473,8 @@ createServer(async (req, res) => {
     if (!m) return problem(res, 404, "not_found");
     const rest = parts.slice(2).join("/");
     if (rest === "") return send(res, 200, detailJson(m));
+    const authority = /^authority-changes(?:\/([^/]+)(?:\/([a-z]+))?)?$/.exec(rest);
+    if (authority) return authorityRoute(m, authority[1], authority[2], req, res);
     if (rest === "live") {
       if (liveMode === "forbidden") return problem(res, 403, "forbidden");
       if (liveMode === "offline") return problem(res, 503, "machine_unreachable");

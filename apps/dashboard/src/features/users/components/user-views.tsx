@@ -37,7 +37,7 @@ import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { DRILL_IN_QUERY } from "@ncku-hsulab/ui/section-layout";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { roleChoices, roleText } from "@/lib/roles";
+import { roleChangeMessage, roleChoices, roleText } from "@/lib/roles";
 import { UserPrefixRow } from "./user-prefix";
 import { viewPath, type UserSection, type UserTab, type View } from "../lib/views";
 
@@ -327,7 +327,7 @@ export function UserChangeForm({
       onDone();
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled))
-        setError(errorMessage(failure, "暫時無法變更，請稍後再試。"));
+        setError(roleChangeMessage(failure, "暫時無法變更，請稍後再試。"));
     } finally {
       setBusy(false);
       setConfirming(false);

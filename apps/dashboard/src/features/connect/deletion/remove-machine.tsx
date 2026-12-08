@@ -12,7 +12,7 @@ import type { DeleteOptions, DeletionPreview, MachineDetail } from "../api/types
 import { ago, grantWordsFor, left } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { afterRelease } from "../lib/release";
-import type { Role } from "../machines/machine-screen";
+import type { Access } from "../machines/machine-screen";
 import { CeremonyOverlay } from "../lib/ceremony";
 import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
@@ -94,13 +94,13 @@ export function removedMessage(name: string, outcome: RemovalOutcome | null) {
  */
 export function RemoveMachine({
   machine,
-  role,
+  access,
   open,
   onOpenChange,
   onRemoved,
 }: {
   machine: MachineDetail;
-  role: Role;
+  access: Access;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onRemoved: () => void;
@@ -133,7 +133,7 @@ export function RemoveMachine({
   const ready = preview.status === "ready" ? preview.value : null;
   const accounts = ready?.localAccounts ?? [];
   const online = ready?.online ?? false;
-  const lines = ready ? removalLines(machine, ready, withAccounts, role.sign) : null;
+  const lines = ready ? removalLines(machine, ready, withAccounts, access.can("sign")) : null;
   const busy = phase === "working" || signBusy;
   const exit = result
     ? finish
@@ -298,7 +298,7 @@ export function RemoveMachine({
             preview={ready}
             lines={lines}
             accountNames={accountNames}
-            canSign={role.sign}
+            canSign={access.can("sign")}
             withAccounts={withAccounts}
             onAccounts={setWithAccounts}
           />

@@ -29,6 +29,7 @@ import { ActivityPage } from "./activity";
 import { HistoryPage } from "./history";
 import { OverviewPage } from "./overview";
 import { ServicePage, ServicesPage } from "./services";
+import { HandoverPage } from "../handover/handover-page";
 import { SettingsPage } from "./settings";
 import { SshPage } from "./ssh";
 import { machineSummaries } from "./summaries";
@@ -39,8 +40,9 @@ import { PersonPage } from "./person-page";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
-export { roleOf, type Role } from "./role";
-import { memberFallback, roleOf, type Role } from "./role";
+export { type Access } from "./capabilities";
+import { accessOf, redirectOf, visibleTabs, type Access } from "./capabilities";
+import { useOwnerDisabled } from "./owner-status";
 
 export function namesFor(machine: MachineDetail): Names {
   return {
@@ -66,7 +68,7 @@ export function personName(machine: MachineDetail, grantee: Grantee): string {
 
 export type MachineProps = {
   machine: MachineDetail;
-  role: Role;
+  access: Access;
   viewer: Viewer;
   nav: ConnectNav;
   reload: () => void;
@@ -84,6 +86,7 @@ const pageLabels: Record<MachinePage, string> = {
   person: "登入設定",
   activity: "活動",
   settings: "設定",
+  handover: "移交",
 };
 const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
   overview: LayoutList,
@@ -99,9 +102,11 @@ const tabOf = (page: MachinePage): MachinePage =>
     ? "access"
     : page === "confirm" || page === "people" || page === "person"
       ? "ssh"
-      : page === "service"
-        ? "services"
-        : page;
+      : page === "handover"
+        ? "settings"
+        : page === "service"
+          ? "services"
+          : page;
 
 /**
  * /connect/m/<name>/… (and /admin/connect/m/<name>/…): resolves the name (following a
@@ -143,11 +148,14 @@ export function MachineScreen({
   }, [current, name, page, cid, service, nav]);
 
   const machine = detail.status === "ready" ? detail.value : null;
-  // A member's view has no management pages; their addresses open the page the member has.
-  const memberPage = machine ? memberFallback(page, roleOf(machine, viewer, nav.scope)) : null;
+  // A page the viewer may not see opens the page they have instead (capabilities.ts).
+  const memberPage = machine ? redirectOf(page, accessOf(machine, viewer, nav.scope)) : null;
   useEffect(() => {
     if (memberPage) nav.replace({ name: "machine", machine: current, page: memberPage });
   }, [memberPage, current, nav]);
+  // 管理主控台: a personal machine whose owner is no longer an active account says so on every page.
+  const ownerOffOf = useOwnerDisabled(machine ? [machine] : [], nav.scope === "console");
+  const ownerOff = machine ? ownerOffOf(machine) : false;
   const list: ConnectView = {
     name: "machines",
     scope: machine && !machine.mine ? "shared" : "mine",
@@ -171,7 +179,8 @@ export function MachineScreen({
     page === "confirm" ||
     page === "service" ||
     page === "people" ||
-    page === "person";
+    page === "person" ||
+    page === "handover";
   const deepTitle = page === "service" && service ? service : pageLabels[page];
   const crumbs = deep
     ? [
@@ -207,8 +216,8 @@ export function MachineScreen({
       </>
     );
   }
-  const role = roleOf(machine, viewer, nav.scope);
-  const props: MachineProps = { machine, role, viewer, nav, reload };
+  const access = accessOf(machine, viewer, nav.scope);
+  const props: MachineProps = { machine, access, viewer, nav, reload };
   const state = presence(machine);
   // 「個人機器」 or 「實驗室機器」; 「<username> 分享」 when someone else's machine is shared with you.
   const subtitle =
@@ -217,12 +226,7 @@ export function MachineScreen({
       : machine.mine
         ? "個人機器"
         : `${machine.ownerUsername ?? machine.ownerName ?? "其他成員"} 分享`;
-  const limited = !role.manage && !role.grantee;
-  const tabs: MachinePage[] = limited
-    ? []
-    : role.manage
-      ? ["overview", "services", "access", "ssh", "activity", "settings"]
-      : ["overview", "services", "ssh"];
+  const tabs = visibleTabs(access);
   let content;
   switch (page) {
     case "services":
@@ -255,6 +259,9 @@ export function MachineScreen({
     case "settings":
       content = <SettingsPage {...props} />;
       break;
+    case "handover":
+      content = <HandoverPage {...props} />;
+      break;
     default:
       content = <OverviewPage {...props} />;
   }
@@ -274,7 +281,7 @@ export function MachineScreen({
       subtitle={subtitle}
       actions={
         <>
-          {role.grantee && page !== "ssh" && (
+          {access.grantee && page !== "ssh" && (
             <NavButton strong={false} onClick={() => nav.go(at("ssh"))}>
               連線方式
             </NavButton>
@@ -294,10 +301,15 @@ export function MachineScreen({
       }
     />
   );
-  // Shown under the header on every tab and sub-page of an administrator's view (see roleOf).
+  // Shown under the header on every tab and sub-page of an administrator's view (see accessOf).
   const shown = (
     <>
-      {role.administering && (
+      {ownerOff && (
+        <Notice className="mb-4" tone="warning">
+          擁有者已停用。把它移交給其他人，或由機器本身重設，才能繼續管理。
+        </Notice>
+      )}
+      {access.administering && (
         <Notice className="mb-4" tone="info">
           以管理員身分檢視
         </Notice>
@@ -306,7 +318,7 @@ export function MachineScreen({
     </>
   );
   const pending = machine.pendingRequestCount ?? 0;
-  const summaries = machineSummaries(machine, role.manage, viewer.id);
+  const summaries = machineSummaries(machine, access.can("reduce"), viewer.id);
   const tabbed =
     tabs.length === 0 ? (
       <>
@@ -324,7 +336,7 @@ export function MachineScreen({
         // Phones: 概覽 is the root list (usage and facts, then 管理); wide screens: the split
         // view's list says each sub-page's state, and 概覽 does not repeat it (2026-12-06).
         phoneRoot="content+list"
-        listCaption={role.manage ? "管理" : "你可以使用"}
+        listCaption={access.can("reduce") ? "管理" : "你可以使用"}
         onSelect={(value) => nav.replace(at(value))}
         pages={tabs.map((value) => ({
           value,

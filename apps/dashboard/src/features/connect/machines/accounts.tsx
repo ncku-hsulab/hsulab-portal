@@ -54,10 +54,10 @@ export function orphanAccounts(
  */
 export function AutoCreateRow({
   machine,
-  role,
+  access,
   signer,
   reducer,
-}: Pick<MachineProps, "machine" | "role"> & {
+}: Pick<MachineProps, "machine" | "access"> & {
   signer: ReturnType<typeof usePolicySigner>;
   reducer: ReturnType<typeof useReductions>;
 }) {
@@ -74,7 +74,7 @@ export function AutoCreateRow({
   const shared = machine.policy?.ssh.sharedServer;
   const on = effectivePolicy(machine).sharedServer;
   const groups = shared?.groups ?? [];
-  if (!role.manage)
+  if (!access.can("reduce"))
     return <ValueRow icon={UsersRound} label="自動建立帳號" value={on ? "已開啟" : "已關閉"} />;
   return (
     <ToggleRow
@@ -84,13 +84,13 @@ export function AutoCreateRow({
       detail={
         on
           ? "第一次登入時，同名帳號不存在才請他確認建立"
-          : !role.sign
+          : !access.can("sign")
             ? "只有擁有者或簽署者可以開啟"
             : "關閉時，沒有帳號的人無法登入"
       }
       checked={on}
       busy={reducer.busy("disable_shared_server")}
-      disabled={!on && !role.sign}
+      disabled={!on && !access.can("sign")}
       onChange={(value) =>
         value
           ? signer.sign("開啟自動建立帳號", {
@@ -114,7 +114,7 @@ export function AutoCreateRow({
  * the accounts hsulabd created for someone who no longer has access (greyed; removing one deletes
  * its home directory, so it is signed). The old 本機帳號 and 自動建立的帳號 addresses land here.
  */
-export function PeoplePage({ machine, role, nav }: MachineProps) {
+export function PeoplePage({ machine, access, nav }: MachineProps) {
   const [created] = useLocalAccounts(machine);
   const [removing, setRemoving] = useState<LocalAccount | null>(null);
   const [signing, setSigning] = useState<LocalAccount | null>(null);
@@ -147,7 +147,7 @@ export function PeoplePage({ machine, role, nav }: MachineProps) {
       >
         <PersonRows
           machine={machine}
-          role={role}
+          access={access}
           effective={effective}
           created={createdList}
           orphans={orphans}

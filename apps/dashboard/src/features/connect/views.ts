@@ -15,7 +15,8 @@ export type MachinePage =
   | "people"
   | "person"
   | "activity"
-  | "settings";
+  | "settings"
+  | "handover";
 
 export type ConnectView =
   | { name: "machines"; scope: MachineScope }
@@ -71,6 +72,8 @@ export function parseConnectView(
         return { name: "machine", machine, page: "person", cid: parts[4] };
       return { name: "machine", machine, page: "people" };
     }
+    if (parts[2] === "settings" && parts[3] === "handover")
+      return { name: "machine", machine, page: "handover" };
     const page = pages.find((value) => value === parts[2]);
     return { name: "machine", machine, page: page ?? "overview" };
   }
@@ -96,6 +99,7 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
       const root = `${base}/m/${view.machine}`;
       if (view.page === "overview") return root;
       if (view.page === "history") return `${root}/access/history`;
+      if (view.page === "handover") return `${root}/settings/handover`;
       if (view.page === "service") return `${root}/services/${view.service ?? ""}`;
       if (view.page === "confirm") return `${root}/accounts/confirm/${view.cid ?? ""}`;
       if (view.page === "people") return `${root}/ssh/people`;

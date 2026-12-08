@@ -18,6 +18,8 @@ import { RequestSheet } from "../requests/request-sheet";
 import type { MachineScope } from "../views";
 import { filterMachines, isNarrowed, machineQueryDefaults, type MachineQuery } from "./filter";
 import { machineRelation } from "./relation";
+import { useOwnerDisabled } from "./owner-status";
+import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import { needsPin, PortalKeyPinBanner } from "./portal-key-pin";
 
 /** The query key of a scope's list; 我的 and 分享給我 are one read (the person's view). */
@@ -58,6 +60,10 @@ export function MachinesPage({
   const [raw, setQuery] = useListQuery(machineQueryDefaults);
   const query = normalize(raw);
   const [requesting, setRequesting] = useState<Machine | null>(null);
+  const ownerDisabled = useOwnerDisabled(
+    machines.status === "ready" ? machines.value.items : [],
+    all,
+  );
 
   const count = useRememberedCount(
     `connect/machines/${all ? "all" : scope}`,
@@ -126,7 +132,13 @@ export function MachinesPage({
     const rows = (list: Machine[], label: string, detail?: (machine: Machine) => string) => (
       <Section label={label}>
         {list.map((machine) => (
-          <MachineRow key={machine.id} machine={machine} nav={nav} detail={detail?.(machine)} />
+          <MachineRow
+            key={machine.id}
+            machine={machine}
+            nav={nav}
+            detail={detail?.(machine)}
+            ownerOff={all && ownerDisabled(machine)}
+          />
         ))}
       </Section>
     );
@@ -225,11 +237,14 @@ function MachineRow({
   machine,
   nav,
   detail,
+  ownerOff = false,
 }: {
   machine: Machine;
   nav: ConnectNav;
   /** Replaces the meta line (who owns it, what you may do). */
   detail?: string;
+  /** 管理主控台: the personal machine's owner is no longer an active account. */
+  ownerOff?: boolean;
 }) {
   const state = presence(machine);
   const view = { name: "machine", machine: machine.name, page: "overview" } as const;
@@ -247,6 +262,7 @@ function MachineRow({
       title={machine.name}
       subtitle={meta || undefined}
       value={machine.online ? "線上" : "離線"}
+      badges={ownerOff ? <StatusBadge label="擁有者已停用" tone="warn" /> : undefined}
       tone={state.tone === "good" ? "default" : "muted"}
       href={nav.href(view)}
       onNavigate={() => nav.go(view)}

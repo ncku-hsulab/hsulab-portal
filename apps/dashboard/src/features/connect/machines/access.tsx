@@ -25,7 +25,7 @@ import { ShareSheet } from "./share-sheet";
 import { DocLink } from "@/features/docs/doc-link";
 
 /** 分享 (proposal §2.4): who can do what here, until when, and who can sign. */
-export function AccessPage({ machine, role, nav }: MachineProps) {
+export function AccessPage({ machine, access, nav }: MachineProps) {
   const [sharing, setSharing] = useState(false);
   const [ending, setEnding] = useState<Grant | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,7 +66,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
       <MachineHeader
         title="分享"
         actions={
-          role.sign ? (
+          access.can("sign") ? (
             <NavIconButton
               icon={Share2}
               label="分享給…"
@@ -101,7 +101,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
 
       <Section caption="分享對象">
         {grants.length === 0 ? (
-          <ValueRow label={role.sign ? "還沒有分享給任何人" : "沒有分享"} disabled />
+          <ValueRow label={access.can("sign") ? "還沒有分享給任何人" : "沒有分享"} disabled />
         ) : (
           grants.map((grant) => {
             const name = grant.granteeName ?? personName(machine, grant.grantee);
@@ -122,7 +122,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
                   .filter(Boolean)
                   .join(" · ")}
                 trailing={
-                  role.manage ? (
+                  access.can("reduce") ? (
                     <RowButton
                       destructive
                       label={`結束 ${name} 的存取`}
@@ -144,12 +144,12 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
             caption="管理員"
             info="管理員一律看得到這台機器的狀態；這裡決定他們能否轉發連接埠或 SSH 連入。開啟需要簽署，關閉立即生效。"
           >
-            {role.manage ? (
+            {access.can("reduce") ? (
               <ToggleRow
                 icon={ShieldCheck}
                 label="允許管理員連線"
                 detail={
-                  !effective.adminsTunnel && !role.sign
+                  !effective.adminsTunnel && !access.can("sign")
                     ? "只有擁有者或簽署者可以開啟"
                     : effective.adminsTunnel
                       ? "實驗室管理員可以連線協助"
@@ -157,7 +157,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
                 }
                 checked={effective.adminsTunnel}
                 busy={reducer.busy("disable_admins")}
-                disabled={!effective.adminsTunnel && !role.sign}
+                disabled={!effective.adminsTunnel && !access.can("sign")}
                 onChange={(value) =>
                   value
                     ? signer.sign("允許管理員連線", {

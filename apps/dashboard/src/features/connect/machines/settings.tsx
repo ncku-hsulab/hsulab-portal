@@ -5,6 +5,7 @@ import {
   Cpu,
   Download,
   Loader,
+  ArrowRightLeft,
   Radio,
   RefreshCcw,
   RotateCw,
@@ -49,7 +50,7 @@ const commandWords: Record<CommandKind, string> = {
 };
 
 /** 設定 (proposal §2.8): update, restart, auto-update, name, remove. */
-export function SettingsPage({ machine, role, nav }: MachineProps) {
+export function SettingsPage({ machine, access, nav }: MachineProps) {
   const refresh = useConnectRefresh();
   const [confirm, setConfirm] = useState<CommandKind | null>(null);
   const [busy, setBusy] = useState(false);
@@ -105,7 +106,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
               label={commandWords[pending.kind]}
               value={machine.online ? "執行中" : "上線後執行"}
               trailing={
-                role.manage ? (
+                access.can("reduce") ? (
                   <RowButton
                     onClick={() =>
                       void cancelCommand(machine.id, pending.id).then(
@@ -120,7 +121,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
               }
             />
           )}
-          {update && role.manage && (
+          {update && access.can("reduce") && (
             <ActionRow
               icon={Download}
               label="更新 hsulabd"
@@ -128,7 +129,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
               onClick={() => !busy && setConfirm("update")}
             />
           )}
-          {role.manage && (
+          {access.can("reduce") && (
             <ToggleRow
               icon={RefreshCcw}
               label="自動更新"
@@ -145,7 +146,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
               }}
             />
           )}
-          {role.manage && (
+          {access.can("reduce") && (
             <ActionRow
               icon={RotateCw}
               label="重新啟動 hsulabd"
@@ -196,8 +197,8 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
           label="名稱"
           value={machine.name}
           mono
-          onClick={role.manage ? () => setRenaming(true) : undefined}
-          chevron={role.manage}
+          onClick={access.can("reduce") ? () => setRenaming(true) : undefined}
+          chevron={access.can("reduce")}
         />
         <ValueRow
           icon={Server}
@@ -206,11 +207,23 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
         />
       </Section>
 
+      {access.can("handover") && (
+        <Section caption="移交" footer="移交後由新的擁有者管理這台機器，目前的擁有者失去管理權。">
+          <Row
+            icon={ArrowRightLeft}
+            label="移交這台機器"
+            chevron
+            href={nav.href({ name: "machine", machine: machine.name, page: "handover" })}
+            onNavigate={() => nav.go({ name: "machine", machine: machine.name, page: "handover" })}
+          />
+        </Section>
+      )}
+
       <Section caption="資訊">
         <CopyRow label="機器 ID" value={machine.id} />
       </Section>
 
-      {role.manage && (
+      {access.can("reduce") && (
         <Section
           caption="移除機器"
           info="hsulabd 會停止並解除安裝，分享出去的存取與自架服務一起結束。"
@@ -253,7 +266,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
       />
       <RemoveMachine
         machine={machine}
-        role={role}
+        access={access}
         open={removing}
         onOpenChange={setRemoving}
         onRemoved={() => {

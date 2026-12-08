@@ -211,6 +211,50 @@ export type MachineDetail = Machine & {
   portalCertSupported?: boolean;
   /** GAP: when the relay last saw the control connection come up. */
   connectedAt?: string | null;
+  /** What the caller may do here (PROTOCOL.md 12.1b). Empty when the caller has no access. */
+  capabilities: Capability[];
+  /** Who controls the machine now; null in limited views. */
+  authority: Authority | null;
+  /** The open change of authority, without its document; null in limited views. */
+  pendingAuthorityChange: AuthorityChange | null;
+};
+
+/** `view_all` full view; `reduce` reduce access, commands, delete; `sign` a current signer; `approve` decide requests; `handover` change authority. */
+export type Capability = "view_all" | "reduce" | "sign" | "approve" | "handover";
+
+/** A personal machine's owner (`user`) or the laboratory (`lab`). */
+export type Authority = { type: "user" | "lab"; userId: string };
+
+export type AuthorityTarget = { type: "user" | "lab"; userId?: string; username?: string };
+
+export type AuthorityChangeStatus =
+  | "PENDING_ACCEPTANCE"
+  | "PENDING_SIGNATURE"
+  | "APPLIED"
+  | "DECLINED"
+  | "CANCELED";
+
+/** `AuthorityChange` (openapi): an offer or a handover on its way; `payload` is set in the detail views. */
+export type AuthorityChange = {
+  id: string;
+  machineId: string;
+  status: AuthorityChangeStatus;
+  previousOwner: "keep" | "remove";
+  target: AuthorityTarget;
+  proposedBy: { userId: string; name?: string; username?: string };
+  version: number;
+  prevHash: string;
+  offerHash: string;
+  stale: boolean;
+  /** base64url of the document: the offer before acceptance, the final version after it. */
+  payload: string | null;
+  /** SHA-256 of `payload`: what a current signer signs over. */
+  challenge?: string;
+  createdAt: string;
+  updatedAt: string;
+  appliedVersion?: number | null;
+  /** Only in GET /me/authority-changes. */
+  machineName?: string;
 };
 
 export type MetricsSample = {

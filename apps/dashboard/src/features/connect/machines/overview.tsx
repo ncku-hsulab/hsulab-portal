@@ -3,6 +3,8 @@ import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { Button } from "@ncku-hsulab/ui/button";
 import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
 import { listMachines } from "../api/client";
+import { CliLeftovers } from "../handover/cli-leftovers";
+import { HandoverStatus } from "../handover/handover-status";
 import { useConnect } from "../lib/query";
 import { RequestSheet } from "../requests/request-sheet";
 import { MachineHeader, type MachineProps } from "./machine-screen";
@@ -18,12 +20,12 @@ import { SpecSection } from "./hardware";
  * 概覽 (proposal §2.2): how the machine is doing and what it is. The sub-pages' states are in the
  * split view's list (wide) or the 管理 group under this page (phones), never repeated here.
  */
-export function OverviewPage({ machine, role, viewer }: MachineProps) {
+export function OverviewPage({ machine, access, viewer, reload }: MachineProps) {
   const [requesting, setRequesting] = useState(false);
   // The range and the live stream belong to the page: the title row holds the control, the panel
   // draws. Gated like the panel itself, so a viewer with no access opens no stream.
   const [range, setRange] = useState<Range>(machine.online ? "live" : "24h");
-  const canSee = role.manage || role.grantee;
+  const canSee = access.can("reduce") || access.grantee;
   const live = useLiveSamples(machine.id, canSee && range === "live" && machine.online);
   // The old 硬體 address (…/hardware) is 規格 on this page: show that address, and scroll to it.
   useEffect(() => {
@@ -36,14 +38,14 @@ export function OverviewPage({ machine, role, viewer }: MachineProps) {
     document.getElementById("specs")?.scrollIntoView({ block: "start" });
   }, []);
   // The re-pin applies to all of this person's affected machines, so the banner lists them.
-  const pinNeeded = role.sign && machine.needsPortalKeyRepin === true;
+  const pinNeeded = access.can("sign") && machine.needsPortalKeyRepin === true;
   const [machines] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal), {
     enabled: pinNeeded,
   });
   const affected = machines.status === "ready" ? needsPin(machines.value.items, viewer) : [];
 
   // D3: a lab machine the viewer has no access to shows only its name and 請求存取.
-  if (!role.manage && !role.grantee)
+  if (!access.can("reduce") && !access.grantee)
     return (
       <>
         <EmptyState
@@ -59,7 +61,7 @@ export function OverviewPage({ machine, role, viewer }: MachineProps) {
       </>
     );
 
-  const reductions = role.manage ? effectivePolicy(machine).reductions : [];
+  const reductions = access.can("reduce") ? effectivePolicy(machine).reductions : [];
   const system = [machine.os, machine.arch].filter(Boolean).join(" · ");
 
   return (
@@ -78,14 +80,16 @@ export function OverviewPage({ machine, role, viewer }: MachineProps) {
           暫時收不到機器回報，狀態可能不是最新的。
         </Notice>
       )}
+      <HandoverStatus machine={machine} access={access} reload={reload} />
       {reductions.length > 0 && (
         <Notice className="mb-5">
-          {`已生效、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${role.sign ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
+          {`已生效、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
         </Notice>
       )}
       <UsagePanel machine={machine} range={range} live={live} />
+      <CliLeftovers machine={machine} viewerId={viewer.id} />
       {/* Owners, signers and administrators see the details (rev. 4); grantees see usage. */}
-      {role.manage && (
+      {access.can("reduce") && (
         <>
           <Columns>
             {(machine.addresses.length > 0 || machine.hostname) && (
