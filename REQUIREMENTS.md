@@ -104,6 +104,7 @@ flowchart LR
 - 管理員可停用帳號、解除指定綁定、撤銷 Passkey、重設 TOTP、要求重新註冊與撤銷全部 session。操作有原因、影響摘要與稽核；管理員只能重設，不能讀取他人的驗證秘密。
 - 重設將帳號置入需要重新註冊驗證方式的狀態，撤銷舊 session／refresh token，向已驗證通知地址告知。清除 MFA 後不能默默恢復完整管理權。
 - 保留至少一個可復原的管理帳號；最後一位管理員的移除／降權要阻止。身份服務完全故障的復原需有獨立於本網站的主機管理與備份程序。
+- 2026-12-08 使用者核定刪除成員（本地實作，尚未部署）：成員 › 刪除成員由管理員執行，需近期 Passkey 驗證（`403 recent_login_required`），不能刪除自己（`409 cannot_delete_self`），其餘情況一律可刪。先以 `GET /api/v1/admin/users/{id}/deletion` 預覽，`POST …/delete` 在單一交易內刪除：登入、Passkey、MFA、連結的登入方式（GitHub 同步隨之移除 Portal 邀請的組織成員資格）、API 與存取權杖、自動化金鑰、角色、通知與推播裝置、裝置核准一併刪除；閘道與 HsuLab Connect 目錄觸發器撤銷其存取。他負責的應用與路由（含 MEMBER 區網址，namespace 固定）改由管理員角色負責；個人信箱改為由管理員角色管理的共用信箱，信件保留；Connect 回報為他所有的機器在 Portal 清除擁有者（只有管理員能附加路由）。他的 Portal 管理 NAS 帳號經 `NasDeletion` 背景工作刪除：家目錄先移到 `NAS_DELETED_HOMES_FOLDER`（僅管理員可讀的資料夾）保留 30 天後清除，只刪 `assertOwnership` 證明為 Portal 建立的帳號，失敗重試並通知管理員（見 `docs/NAS-DSM.md`）。稽核紀錄、他發布的公告（不再顯示作者）與實驗室網站資料保留。停用帳號維持原行為，不刪 NAS 帳號。
 
 ## 4. 角色與應用目錄
 

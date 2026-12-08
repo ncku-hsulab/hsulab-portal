@@ -264,6 +264,8 @@ const UpdateUser = z.looseObject({ "status": z.optional(z.enum(["PENDING", "ACTI
 const UpstreamNetworkDeletion = z.looseObject({ "network": UpstreamNetwork, "unserved": z.array(z.looseObject({ "id": z.string(), "hostname": z.string() })), "relayed": z.array(z.looseObject({ "id": z.string(), "hostname": z.string() })) });
 const UpstreamNetworkInput = z.looseObject({ "cidr": z.string(), "label": z.string() });
 const UpstreamNetworkRemoved = z.looseObject({ "ok": z.literal(true), "unserved": z.array(z.looseObject({ "id": z.string(), "hostname": z.string() })) });
+const UserDeleted = z.looseObject({ "ok": z.literal(true), "nasQueued": z.boolean(), "appsHandedOver": z.int(), "mailboxesHandedOver": z.int() });
+const UserDeletion = z.looseObject({ "user": z.looseObject({ "id": z.string(), "username": z.string(), "displayName": z.string(), "kind": z.enum(["PERSON", "AUTOMATION"]) }), "self": z.boolean(), "sessions": z.int(), "passkeys": z.int(), "apiTokens": z.int(), "accessTokens": z.int(), "automationKeys": z.int(), "pushDevices": z.int(), "roles": z.array(z.string()), "signInLinks": z.array(z.string()), "apps": z.array(z.looseObject({ "id": z.string(), "slug": z.string(), "name": z.string(), "hostname": z.nullable(z.string()), "memberZone": z.boolean() })), "mailboxes": z.array(z.looseObject({ "id": z.string(), "address": z.string(), "label": z.string() })), "sharedMailboxes": z.int(), "nas": z.nullable(z.looseObject({ "username": z.string() })), "machines": z.int(), "announcements": z.int() });
 const UserListItem = z.intersection(User, z.looseObject({ "passkeys": z.int(), "createdAt": z.string() }));
 const UserPage = z.looseObject({ "items": z.array(UserListItem), "nextCursor": z.nullable(z.string()), "total": z.int() });
 const UserSecurity = z.looseObject({ "totpEnabled": z.boolean(), "recoveryCodesRemaining": z.int(), "passkeys": z.int(), "identities": z.array(z.enum(["github", "discord"])), "activeSessions": z.int() });
@@ -534,6 +536,8 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   UpstreamNetworkInput,
   UpstreamNetworkRemoved,
   User,
+  UserDeleted,
+  UserDeletion,
   UserListItem,
   UserPage,
   UserSecurity,

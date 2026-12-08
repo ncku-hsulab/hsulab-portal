@@ -94,6 +94,17 @@ const envSchema = z.object({
   NAS_API_PASSWORD: z.string().min(32).optional(),
   NAS_API_CA_PEM: z.string().min(100).optional(),
   NAS_API_SERVERNAME: z.string().min(1).default("synology"),
+  /**
+   * File Station path of an administrators-only folder that receives a deleted member's home
+   * folder (e.g. /admin/portal-deleted-homes). Unset: deleted members' NAS accounts wait, and
+   * administrators are alerted, until it is configured.
+   */
+  NAS_DELETED_HOMES_FOLDER: z
+    .string()
+    .regex(/^(\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}){2,6}$/)
+    .refine((value) => !value.split("/").some((part) => part === "." || part === ".."))
+    .refine((value) => !/^\/homes?\//.test(value), "not inside the homes share")
+    .optional(),
   SAML_ISSUER: z.string().url().optional(),
   SAML_PORT: z.coerce.number().int().min(1).max(65535).default(3003),
   // Apps gateway: routes `<label>.<suffix>`; publishing is enabled when the suffix, the

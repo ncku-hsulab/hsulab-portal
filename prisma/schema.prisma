@@ -221,6 +221,41 @@ model NasAccount {
   passwordVault NasPasswordVault?
 }
 
+/// A deleted member's Portal-managed DSM account, queued when the Portal user is deleted. No
+/// foreign key: the row outlives the user. The NAS job backs the home folder up into
+/// NAS_DELETED_HOMES_FOLDER, deletes the account (only when assertOwnership holds) and removes
+/// the backup 30 days after `doneAt`.
+model NasDeletion {
+  id               String    @id @default(uuid()) @db.Uuid
+  /// The deleted Portal user's UUID: part of the DSM ownership marker.
+  userId           String    @unique @db.Uuid
+  username         String
+  nasUid           Int?
+  /// A reconciliation lease the account still had: DSM is not touched before it ends.
+  notBefore        DateTime  @default(now())
+  /// `<folder>/<nas username>-<yyyymmdd>`, set before the move starts.
+  backupPath       String?
+  /// The File Station move in progress, so a later pass polls it instead of starting another.
+  backupTaskId     String?   @db.VarChar(200)
+  /// Set before the DSM delete request: an account found missing afterwards was deleted by us.
+  deleteSentAt     DateTime?
+  /// Account deleted (or found absent); the backup is removed 30 days later.
+  doneAt           DateTime?
+  /// "deleted", or "absent" when DSM no longer had the account.
+  outcome          String?   @db.VarChar(20)
+  backupRemovedAt  DateTime?
+  errorCode        String?
+  attempts         Int       @default(0)
+  nextAttemptAt    DateTime  @default(now())
+  leaseToken       String?   @db.Uuid
+  leaseUntil       DateTime?
+  requestedById    String?   @db.Uuid
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([nextAttemptAt])
+}
+
 /// The SMB password, encrypted in the owner's browser with a random data key (AES-256-GCM,
 /// AAD bound to the user). The server holds no key that can open it: the data key is only
 /// stored wrapped by keys derived from the owner's Passkey PRF output. Removed whenever the

@@ -13,7 +13,9 @@ an identifier that another user could present as the previous owner's identity.
 The 2026-11-08 read-only production check found no configured SAML applications.
 
 Website draft and member deletion changes are in the separate website feature
-branch. They do not delete Portal or NAS users.
+branch. They do not delete Portal or NAS users. Deleting a Portal member
+(2026-12-08) is a Portal feature: it deletes their Portal-managed NAS account
+after backing up the home folder; see `docs/NAS-DSM.md` › Deleting a member.
 
 ## Deployment order
 

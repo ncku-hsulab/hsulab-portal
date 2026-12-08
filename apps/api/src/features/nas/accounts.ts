@@ -38,9 +38,11 @@ export function nasUsername(
       .slice(0, 17) || "user"
   }_${suffix}`;
 }
+/** What proves Portal made a DSM account: the stored name and UID, and the full marker. */
+export type NasOwnership = Pick<NasAccount, "userId" | "username" | "nasUid">;
 export function assertOwnership(
   config: Config,
-  account: NasAccount,
+  account: NasOwnership,
   remote: { uid: number; name: string; description: string },
 ): void {
   if (
@@ -52,6 +54,51 @@ export function assertOwnership(
     throw new NasError("nas_account_not_owned");
 }
 
+/**
+ * Every local DSM account that passes `assertOwnership` for this binding under its own name.
+ * The installed DSM UI uses User.list v1 with offset/limit and additional uid/description.
+ */
+export async function listOwnedNasAccounts(config: Config, sid: DsmSession, account: NasOwnership) {
+  // shortcut: stop above 1,000 local users; add bounded pagination for larger directories.
+  const limit = 1000;
+  const listed = z
+    .object({
+      total: z.number().int().nonnegative(),
+      users: z.array(dsmUserSchema.pick({ name: true, uid: true, description: true })).max(limit),
+    })
+    .parse(
+      await dsmRequest(
+        config,
+        "SYNO.Core.User",
+        "list",
+        { type: "local", offset: 0, limit, additional: ["uid", "description"] },
+        sid,
+      ),
+    );
+  if (listed.total > limit || listed.users.length !== listed.total)
+    throw new NasError("nas_account_recovery_incomplete");
+  return listed.users.filter((candidate) => {
+    try {
+      assertOwnership(config, { ...account, username: candidate.name }, candidate);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** The one owned candidate a lost rename can have produced: same reserved eight-hex suffix. */
+export function renamedCandidate<T extends { name: string }>(account: NasOwnership, owned: T[]) {
+  if (owned.length !== 1) throw new NasError("nas_account_not_owned");
+  const candidate = owned[0]!;
+  if (
+    !/^hsu_[a-z0-9]{1,17}_[a-f0-9]{8}$/.test(candidate.name) ||
+    !candidate.name.endsWith(account.username.slice(-9))
+  )
+    throw new NasError("nas_account_not_owned");
+  return candidate;
+}
+
 /** Re-find an interrupted rename by immutable ownership, never by a username prefix alone. */
 export async function recoverNasAccount(config: Config, sid: DsmSession, account: NasAccount) {
   let remote;
@@ -59,46 +106,9 @@ export async function recoverNasAccount(config: Config, sid: DsmSession, account
     remote = await dsmUser(config, sid, account.username);
   } catch (error) {
     if (!(error instanceof NasError) || error.message !== "nas_api_3106") throw error;
-    // The installed DSM UI uses User.list v1 with offset/limit and additional uid/description.
-    // shortcut: stop above 1,000 local users; add bounded pagination for larger directories.
-    const limit = 1000;
-    const listed = z
-      .object({
-        total: z.number().int().nonnegative(),
-        users: z.array(dsmUserSchema.pick({ name: true, uid: true, description: true })).max(limit),
-      })
-      .parse(
-        await dsmRequest(
-          config,
-          "SYNO.Core.User",
-          "list",
-          {
-            type: "local",
-            offset: 0,
-            limit,
-            additional: ["uid", "description"],
-          },
-          sid,
-        ),
-      );
-    if (listed.total > limit || listed.users.length !== listed.total)
-      throw new NasError("nas_account_recovery_incomplete");
-    const owned = listed.users.filter((candidate) => {
-      try {
-        assertOwnership(config, { ...account, username: candidate.name }, candidate);
-        return true;
-      } catch {
-        return false;
-      }
-    });
+    const owned = await listOwnedNasAccounts(config, sid, account);
     if (owned.length === 0 && account.nasUid === null) return account;
-    if (owned.length !== 1) throw new NasError("nas_account_not_owned");
-    const candidate = owned[0]!;
-    if (
-      !/^hsu_[a-z0-9]{1,17}_[a-f0-9]{8}$/.test(candidate.name) ||
-      !candidate.name.endsWith(account.username.slice(-9))
-    )
-      throw new NasError("nas_account_not_owned");
+    const candidate = renamedCandidate(account, owned);
     account = { ...account, username: candidate.name };
     remote = await dsmUser(config, sid, account.username);
     if (remote.uid !== candidate.uid || remote.description !== candidate.description)

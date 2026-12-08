@@ -15,6 +15,7 @@ import { json, isRecentlyVerified } from "../../http/context.ts";
 import { requestNasSync } from "../nas/sync.ts";
 import { accountActivated, accountRolesChanged, userCreated } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
+import { registerUserDeletionRoutes } from "./user-deletion.ts";
 
 /** The fixed system roles among a person's roles (team roles are managed under 角色). */
 const systemRoleKeys = (roles: readonly { role: { key: string; team: boolean } }[]) =>
@@ -53,13 +54,9 @@ export function userListOrder(
 }
 
 /** Central accounts: list, create and change status or roles. */
-export function registerAdminUserRoutes({
-  app,
-  db,
-  config,
-  mailer,
-  authenticateRequest,
-}: RouteContext): void {
+export function registerAdminUserRoutes(context: RouteContext): void {
+  const { app, db, config, mailer, authenticateRequest } = context;
+  registerUserDeletionRoutes(context);
   async function invite(actorId: string, user: { id: string; email: string; username: string }) {
     const allowed = await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`user-invite:${user.id}`}, 0))::text`;

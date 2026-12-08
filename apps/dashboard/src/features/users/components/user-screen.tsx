@@ -30,6 +30,7 @@ import {
   type View,
 } from "../lib/views";
 import { AutomationOverview } from "./automation-account";
+import { DeleteUser } from "./delete-user";
 import { UserEmailSection } from "./user-email";
 import { UserMailboxesTab } from "./user-mailboxes";
 import {
@@ -228,8 +229,25 @@ export function UserScreen({
     content = (
       <AuditActivity filters={{ subject: user.id }} link={{ subject: user.id }} selfId={user.id} />
     );
-  else if (automation) content = <AutomationOverview user={user} onChanged={changed} />;
-  else content = <UserOverviewTab user={user} go={nav.go} />;
+  else
+    content = (
+      <>
+        {automation ? (
+          <AutomationOverview user={user} onChanged={changed} />
+        ) : (
+          <UserOverviewTab user={user} go={nav.go} />
+        )}
+        {user.id !== currentUserId && (
+          <DeleteUser
+            user={user}
+            onDeleted={() => {
+              onChanged();
+              nav.replace({ name: "list" });
+            }}
+          />
+        )}
+      </>
+    );
 
   const summaries: Partial<Record<UserTab, string | undefined>> = {
     roles: roleText(user.roles),

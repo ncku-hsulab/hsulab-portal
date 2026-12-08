@@ -392,6 +392,17 @@ export const nasSyncError = defineTopic({
   }),
 });
 
+export const nasDeletionError = defineTopic({
+  key: "system.nas_deletion_error",
+  category: "system",
+  data: z.object({ username: label, errorCode: code }),
+  url: () => "/admin/nas",
+  render: (data) => ({
+    title: "NAS 帳號刪除失敗",
+    body: `已刪除成員的 NAS 帳號 ${data.username} 尚未刪除（${data.errorCode}），系統會繼續重試。`,
+  }),
+});
+
 export const inventoryFailed = defineTopic({
   key: "system.inventory_failed",
   category: "system",
@@ -978,6 +989,7 @@ const all: readonly Topic<unknown>[] = [
   connectSigningRequest,
   cliLoginRequest,
   nasSyncError,
+  nasDeletionError,
   inventoryFailed,
   gatewayAgentUnhealthy,
   backgroundJobFailing,

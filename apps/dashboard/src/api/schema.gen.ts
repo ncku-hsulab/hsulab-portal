@@ -7199,6 +7199,153 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{id}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description What deleting this account removes, hands to the 管理員 role and keeps. Nothing changes. Administrators only.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserDeletion"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self). The NAS account is deleted in the background.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserDeleted"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{id}/invitation": {
         parameters: {
             query?: never;
@@ -20621,6 +20768,52 @@ export interface components {
             /** @enum {string} */
             context: "console";
             tabs: ("/admin" | "/" | "/admin/users" | "/admin/apps" | "/admin/connect" | "/admin/mailboxes" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/audit" | "/admin/system" | "/status" | "/docs")[];
+        };
+        UserDeletion: {
+            user: {
+                /** Format: uuid */
+                id: string;
+                username: string;
+                displayName: string;
+                /** @enum {string} */
+                kind: "PERSON" | "AUTOMATION";
+            };
+            self: boolean;
+            sessions: number;
+            passkeys: number;
+            apiTokens: number;
+            accessTokens: number;
+            automationKeys: number;
+            pushDevices: number;
+            roles: string[];
+            signInLinks: string[];
+            apps: {
+                /** Format: uuid */
+                id: string;
+                slug: string;
+                name: string;
+                hostname: string | null;
+                memberZone: boolean;
+            }[];
+            mailboxes: {
+                /** Format: uuid */
+                id: string;
+                address: string;
+                label: string;
+            }[];
+            sharedMailboxes: number;
+            nas: {
+                username: string;
+            } | null;
+            machines: number;
+            announcements: number;
+        };
+        UserDeleted: {
+            /** @enum {boolean} */
+            ok: true;
+            nasQueued: boolean;
+            appsHandedOver: number;
+            mailboxesHandedOver: number;
         };
         UserPage: {
             items: components["schemas"]["UserListItem"][];

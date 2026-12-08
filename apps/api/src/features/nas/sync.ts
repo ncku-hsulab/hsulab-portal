@@ -11,6 +11,7 @@ import {
 import { applyNasAccount, nasUsername, recoverNasAccount, renameNasAccount } from "./accounts.ts";
 import { nasConfigured, NasError, withDsm, type DsmSession } from "./dsm.ts";
 import { clearNasVault } from "./vault.ts";
+import { processNasDeletions } from "./deletion-job.ts";
 import { nasDisabled, nasEnabled, nasSyncError } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 
@@ -397,7 +398,19 @@ export function startNasSync(
   job = every(
     "NAS reconciliation",
     POLL_MS,
-    () => reconcileAllNasUsers(db, config),
+    async () => {
+      try {
+        await reconcileAllNasUsers(db, config);
+      } finally {
+        // Deleted members' accounts (NasDeletion) are worked off in the same pass.
+        const dsm = lazyDsm(config);
+        try {
+          await processNasDeletions(db, config, dsm.open);
+        } finally {
+          await dsm.close();
+        }
+      }
+    },
     exclusiveOnTopic(coordination, NAS_TOPIC, UNLISTENED_POLL_MS),
   );
   return job;

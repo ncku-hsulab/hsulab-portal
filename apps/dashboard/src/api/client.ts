@@ -201,6 +201,7 @@ export async function request(
       icon_version_conflict: "圖示已被其他操作更新，請重新載入後再操作。",
       identity_exists: "帳號或電子郵件已存在。",
       last_admin: "最後一位啟用中的 admin 不可停用，也不可移除 admin 角色。",
+      cannot_delete_self: "不能刪除自己的帳號。",
       email_unverified: "此帳號的 email 尚未驗證，伺服器拒絕啟用。",
       not_found: "資料不存在或已移除，請重新載入列表。",
       planner_not_configured: "伺服器尚未設定核准的網域尾碼與上游清單，暫時無法儲存草稿。",
