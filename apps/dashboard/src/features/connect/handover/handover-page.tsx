@@ -72,36 +72,36 @@ export function HandoverPage({ machine, nav, reload }: MachineProps) {
     <>
       {back}
       {!fromLab && (
-      <Section
-        caption="移交給"
-        footer={
-          target === "lab"
-            ? "成為實驗室機器，由目前的管理員共同管理。"
-            : "對方接受後，你再用 Passkey 完成移交。"
-        }
-      >
-        <ChoiceRows
-          name="handover-target"
-          value={target}
-          onChange={(next) => {
-            setTarget(next);
-            setError("");
-          }}
-          options={[
-            { value: "user", label: "成員", hint: "交給一位成員", icon: UserRound },
-            ...(fromLab
-              ? []
-              : [
-                  {
-                    value: "lab" as const,
-                    label: "實驗室",
-                    hint: "成為實驗室機器",
-                    icon: Building2,
-                  },
-                ]),
-          ]}
-        />
-      </Section>
+        <Section
+          caption="移交給"
+          footer={
+            target === "lab"
+              ? "成為實驗室機器，由目前的管理員共同管理。"
+              : "對方接受後，你再用 Passkey 完成移交。"
+          }
+        >
+          <ChoiceRows
+            name="handover-target"
+            value={target}
+            onChange={(next) => {
+              setTarget(next);
+              setError("");
+            }}
+            options={[
+              { value: "user", label: "成員", hint: "交給一位成員", icon: UserRound },
+              ...(fromLab
+                ? []
+                : [
+                    {
+                      value: "lab" as const,
+                      label: "實驗室",
+                      hint: "成為實驗室機器",
+                      icon: Building2,
+                    },
+                  ]),
+            ]}
+          />
+        </Section>
       )}
 
       {target === "user" && (
