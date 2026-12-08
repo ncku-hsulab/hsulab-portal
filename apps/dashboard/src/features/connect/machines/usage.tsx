@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Section, sectionSurface } from "@ncku-hsulab/ui/list";
+import { ActionRow, Section, sectionSurface } from "@ncku-hsulab/ui/list";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { StatusText, type StatusTone } from "@ncku-hsulab/ui/status-text";
@@ -28,6 +28,7 @@ import {
   type InterfaceRow,
 } from "./usage-groups";
 import { useConnect } from "../lib/query";
+import { middleEllipsis, splitDisks } from "./usage-disks";
 
 /**
  * Live usage (proposal §4), drawn with the status page's own SVG charts: no chart library,
@@ -481,31 +482,62 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
             </Section>
           )}
           {disks.length > 0 && (
-            <Section caption="磁碟">
-              {disks.map((disk) => {
-                const ratio = disk.usedBytes / disk.totalBytes;
-                return (
-                  <li
-                    key={disk.mount}
-                    className="grid gap-2 border-border/70 px-4 py-3 [&+li]:border-t"
-                  >
-                    <p className="flex items-baseline justify-between gap-3 text-[13px]">
-                      <span className="truncate">{mountLabel(disk.mount)}</span>
-                      <span className="shrink-0 text-muted-foreground tabular-nums">
-                        <span className="font-medium text-foreground">{percentWhole(ratio)}</span>
-                        {" · "}
-                        {bytesText(disk.usedBytes)} / {bytesText(disk.totalBytes)}
-                      </span>
-                    </p>
-                    <UsageBar value={ratio} tone={usageTone(ratio)} />
-                  </li>
-                );
-              })}
+            <Section
+              caption="磁碟"
+              info="容器與編排系統的掛載點（kubelet、CSI、容器映像層）預設收起，按「顯示全部」查看。"
+            >
+              <DiskRows disks={disks} />
             </Section>
           )}
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * One row per disk: the mount (cut in the middle when long, its full path in the tooltip), the
+ * use and the bar. Container and orchestrator mounts sit behind 「顯示全部」.
+ */
+function DiskRows({
+  disks,
+}: {
+  disks: { mount: string; usedBytes: number; totalBytes: number }[];
+}) {
+  const [all, setAll] = useState(false);
+  const { own, hidden } = splitDisks(disks);
+  const shown = all ? disks : own;
+  return (
+    <>
+      {shown.map((disk) => {
+        const ratio = disk.usedBytes / disk.totalBytes;
+        const label = mountLabel(disk.mount);
+        return (
+          <li
+            key={disk.mount}
+            className="grid min-w-0 gap-2 border-border/70 px-4 py-3 [&+li]:border-t"
+          >
+            <p className="flex min-w-0 items-baseline justify-between gap-3 text-[13px]">
+              <span className="min-w-0 truncate" title={label}>
+                {middleEllipsis(label)}
+              </span>
+              <span className="shrink-0 text-muted-foreground tabular-nums">
+                <span className="font-medium text-foreground">{percentWhole(ratio)}</span>
+                {" · "}
+                {bytesText(disk.usedBytes)} / {bytesText(disk.totalBytes)}
+              </span>
+            </p>
+            <UsageBar value={ratio} tone={usageTone(ratio)} />
+          </li>
+        );
+      })}
+      {hidden > 0 && (
+        <ActionRow
+          label={all ? "收合容器掛載點" : `顯示全部（另 ${hidden} 個）`}
+          onClick={() => setAll((value) => !value)}
+        />
+      )}
+    </>
   );
 }
 
