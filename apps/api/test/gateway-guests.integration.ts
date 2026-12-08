@@ -122,7 +122,12 @@ try {
     headers: { cookie: ownerAdmin, origin, "content-type": "application/json" },
     body: JSON.stringify({ cidr: "10.70.0.0/16", label: "lab" }),
   });
-  const createdRoute = await json<{ id: string; revision: number; applicationId: string }>(
+  const createdRoute = await json<{
+    id: string;
+    revision: number;
+    applicationId: string;
+    hostname: string;
+  }>(
     await owned("/admin/app-routes", {
       name: "Notes",
       hostnameLabel: "notes",
@@ -142,7 +147,9 @@ try {
   );
   assert.ok(createdRoute.id, JSON.stringify(createdRoute));
   const routeId = createdRoute.id;
-  const host = "notes.apps.hsulab.test";
+  // A member's own route lives under their username (zone MEMBER).
+  const host = createdRoute.hostname;
+  assert.match(host, /^notes\.[a-z0-9-]+\.apps\.hsulab\.test$/);
   assert.equal(
     (
       await owned(`/admin/app-routes/${routeId}/externals/patterns`, {
