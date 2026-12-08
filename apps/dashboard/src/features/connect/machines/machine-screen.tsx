@@ -34,7 +34,9 @@ import { SshPage } from "./ssh";
 import { machineRelation } from "./relation";
 import { machineSummaries } from "./summaries";
 import { effectivePolicy } from "./reductions";
-import { openTerminalHere, terminalAvailability } from "@/features/terminal/launch";
+import { openTerminalHere, terminalBlockedReason } from "@/features/terminal/launch";
+import { PeoplePage } from "./accounts";
+import { PersonPage } from "./person-page";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
@@ -98,6 +100,8 @@ const pageLabels: Record<MachinePage, string> = {
   history: "簽署紀錄",
   ssh: "SSH 與終端機",
   confirm: "建立本機帳號",
+  people: "可登入的人",
+  person: "登入設定",
   activity: "活動",
   settings: "設定",
 };
@@ -113,7 +117,7 @@ const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
 const tabOf = (page: MachinePage): MachinePage =>
   page === "history"
     ? "access"
-    : page === "confirm"
+    : page === "confirm" || page === "people" || page === "person"
       ? "ssh"
       : page === "service"
         ? "services"
@@ -177,7 +181,12 @@ export function MachineScreen({
     { label: current, href: nav.href(at("overview")), onNavigate: () => nav.back(at("overview")) },
   ]);
   // Pages below a tab (簽署紀錄 under 存取, a confirmation under 本機帳號, a service).
-  const deep = page === "history" || page === "confirm" || page === "service";
+  const deep =
+    page === "history" ||
+    page === "confirm" ||
+    page === "service" ||
+    page === "people" ||
+    page === "person";
   const deepTitle = page === "service" && service ? service : pageLabels[page];
   const crumbs = deep
     ? [
@@ -246,6 +255,12 @@ export function MachineScreen({
     case "ssh":
       content = <SshPage {...props} />;
       break;
+    case "people":
+      content = <PeoplePage {...props} />;
+      break;
+    case "person":
+      content = <PersonPage {...props} userId={cid ?? ""} />;
+      break;
     case "confirm":
       content = <AccountConfirmPage {...props} cid={cid ?? ""} />;
       break;
@@ -259,7 +274,7 @@ export function MachineScreen({
       content = <OverviewPage {...props} />;
   }
   // 終端機 is one tap from any page of the machine (the SSH tab has the same action, with more).
-  const terminal = terminalAvailability({
+  const terminalBlock = terminalBlockedReason({
     online: machine.online,
     sshEnabled: effectivePolicy(machine).sshEnabled,
     accounts: machine.sshLogin?.accounts.length ?? 0,
@@ -280,7 +295,8 @@ export function MachineScreen({
             </NavButton>
           )}
           <Button
-            disabled={terminal !== "ready"}
+            disabled={terminalBlock !== null}
+            title={terminalBlock ?? undefined}
             // Back from the terminal returns to the page the person is on (its path, validated there).
             className="h-9 gap-1.5 rounded-full px-3.5 max-sm:size-10 max-sm:px-0"
             onClick={() => openTerminalHere(machine.name, window.location.pathname)}

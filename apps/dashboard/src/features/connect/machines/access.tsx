@@ -2,9 +2,9 @@ import { History, Share2, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { NavIconButton } from "@ncku-hsulab/ui/nav-actions";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import {
-  GroupAction,
   NavigationRow,
   ProfileRow,
   RowButton,
@@ -63,7 +63,19 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
   const history = { name: "machine", machine: machine.name, page: "history" } as const;
   return (
     <>
-      <MachineHeader title="分享" />
+      <MachineHeader
+        title="分享"
+        actions={
+          role.sign ? (
+            <NavIconButton
+              icon={Share2}
+              label="分享給…"
+              tour="machine-share"
+              onClick={() => setSharing(true)}
+            />
+          ) : undefined
+        }
+      />
       {pending.length > 0 && (
         <Section caption="待核准">
           {pending.map((request) => {
@@ -87,16 +99,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
         </Section>
       )}
 
-      <Section
-        caption="分享對象"
-        action={
-          role.sign ? (
-            <GroupAction icon={Share2} tour="machine-share" onClick={() => setSharing(true)}>
-              分享
-            </GroupAction>
-          ) : undefined
-        }
-      >
+      <Section caption="分享對象">
         {grants.length === 0 ? (
           <ValueRow label={role.sign ? "還沒有分享給任何人" : "沒有分享"} disabled />
         ) : (

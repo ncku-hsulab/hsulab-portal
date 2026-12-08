@@ -38,7 +38,8 @@ import { middleEllipsis, splitDisks } from "./usage-disks";
  * stream (5 minutes); 24 小時 is the relay's 60-second ring buffer in 5-minute slots.
  */
 
-type Range = "live" | "24h";
+export type Range = "live" | "24h";
+export type LiveState = ReturnType<typeof useLiveSamples>;
 type Series = {
   /** One reading per slot, for the readout; null where there is no reading near it. */
   values: (number | null)[];
@@ -238,9 +239,52 @@ function useNow(stepMs: number) {
   return now;
 }
 
-export function UsagePanel({ machine }: { machine: MachineDetail }) {
-  const [range, setRange] = useState<Range>(machine.online ? "live" : "24h");
-  const live = useLiveSamples(machine.id, range === "live" && machine.online);
+/**
+ * The 即時 / 24 小時 control. It lives in the page's title row (MachineHeader actions); the range
+ * and the live stream are owned by the page so the title row and the panel agree.
+ */
+export function UsageRange({
+  range,
+  onChange,
+  live,
+}: {
+  range: Range;
+  onChange: (range: Range) => void;
+  live: LiveState;
+}) {
+  const streaming = range === "live" && live.status.kind === "live";
+  return (
+    <Segmented
+      label="時間範圍"
+      size="sm"
+      value={range}
+      onChange={onChange}
+      options={[
+        {
+          value: "live",
+          label: (
+            <>
+              {streaming && <LiveDot />}
+              即時
+              {streaming && <span className="sr-only">，更新中</span>}
+            </>
+          ),
+        },
+        { value: "24h", label: "24 小時" },
+      ]}
+    />
+  );
+}
+
+export function UsagePanel({
+  machine,
+  range,
+  live,
+}: {
+  machine: MachineDetail;
+  range: Range;
+  live: LiveState;
+}) {
   const now = useNow(range === "live" ? LIVE_STEP_SECONDS * 1000 : 60_000);
   const [day, retryDay] = useConnect(
     ["metrics", machine.id, "24h"],
@@ -387,40 +431,11 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
 
   return (
     <section aria-label="使用狀況" className="mb-6">
-      {/* One row: the title and, when something is wrong, a muted line on the left; the range
-          on the right. A healthy live stream says nothing but the dot in 即時 (2026-12-07). */}
-      {/* One level only: no title of its own (the page's heading is 概覽). A healthy live stream
-          says nothing but the dot in 即時; the range control sits on the right. */}
-      <div className="mb-1.5 flex min-h-7 items-center justify-between gap-3 px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex min-w-0 items-center" aria-live="polite">
-            {!emptyStatus && status}
-          </span>
+      {!emptyStatus && status && (
+        <div className="mb-3 flex min-h-7 min-w-0 items-center px-4" aria-live="polite">
+          {status}
         </div>
-        {machine.online && (
-          <Segmented
-            label="時間範圍"
-            size="sm"
-            value={range}
-            onChange={setRange}
-            options={[
-              {
-                value: "live",
-                label: (
-                  <>
-                    {showLive && live.status.kind === "live" && <LiveDot />}
-                    即時
-                    {showLive && live.status.kind === "live" && (
-                      <span className="sr-only">，更新中</span>
-                    )}
-                  </>
-                ),
-              },
-              { value: "24h", label: "24 小時" },
-            ]}
-          />
-        )}
-      </div>
+      )}
       {samples.length === 0 ? (
         <div
           aria-live="polite"

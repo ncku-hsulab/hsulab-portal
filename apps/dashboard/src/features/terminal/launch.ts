@@ -26,6 +26,25 @@ export function terminalAvailability({
   return online ? "ready" : "offline";
 }
 
+/**
+ * Why 「終端機」 cannot open right now, in a few words (the header's tooltip and the SSH tab's
+ * value), or null when it can. Same rule as `terminalAvailability`.
+ */
+export function terminalBlockedReason({
+  online,
+  sshEnabled,
+  accounts,
+}: {
+  online: boolean;
+  sshEnabled: boolean;
+  accounts: number;
+}): string | null {
+  if (!sshEnabled) return "SSH 已關閉";
+  if (accounts === 0) return "沒有可登入的本機帳號";
+  if (!online) return "機器離線";
+  return null;
+}
+
 /** The terminal's URL for a machine, coming back to `back` (the machine's SSH page). */
 export const terminalHref = (machine: string, back: string) => terminalUrl({ machine, back });
 

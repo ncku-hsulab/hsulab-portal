@@ -12,6 +12,8 @@ export type MachinePage =
   | "history"
   | "ssh"
   | "confirm"
+  | "people"
+  | "person"
   | "activity"
   | "settings";
 
@@ -62,8 +64,13 @@ export function parseConnectView(
     // It is a page under SSH (the approval link is kept as printed).
     if (parts[2] === "accounts" && parts[3] === "confirm" && parts[4] && uuid.test(parts[4]))
       return { name: "machine", machine, page: "confirm", cid: parts[4] };
-    // 本機帳號 is now a section of SSH: the old address lands there (SSH scrolls to it).
-    if (parts[2] === "accounts") return { name: "machine", machine, page: "ssh" };
+    // 可登入的人 is a page under SSH; the old 本機帳號 and 自動建立的帳號 addresses land there.
+    if (parts[2] === "accounts" || (parts[2] === "ssh" && parts[3] === "people")) {
+      // A person's own page: its id is the last part (the same slot a confirmation id uses).
+      if (parts[2] === "ssh" && parts[4] && uuid.test(parts[4]))
+        return { name: "machine", machine, page: "person", cid: parts[4] };
+      return { name: "machine", machine, page: "people" };
+    }
     const page = pages.find((value) => value === parts[2]);
     return { name: "machine", machine, page: page ?? "overview" };
   }
@@ -91,6 +98,8 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
       if (view.page === "history") return `${root}/access/history`;
       if (view.page === "service") return `${root}/services/${view.service ?? ""}`;
       if (view.page === "confirm") return `${root}/accounts/confirm/${view.cid ?? ""}`;
+      if (view.page === "people") return `${root}/ssh/people`;
+      if (view.page === "person") return `${root}/ssh/people/${view.cid ?? ""}`;
       return `${root}/${view.page}`;
     }
   }
@@ -116,7 +125,8 @@ export function parentView(view: ConnectView): ConnectView {
     if (view.page === "history") return { ...view, page: "access" };
     if (view.page === "service")
       return { name: "machine", machine: view.machine, page: "services" };
-    if (view.page === "confirm") return { name: "machine", machine: view.machine, page: "ssh" };
+    if (view.page === "confirm" || view.page === "people" || view.page === "person")
+      return { name: "machine", machine: view.machine, page: "ssh" };
     if (view.page !== "overview") return { ...view, page: "overview" };
   }
   if (view.name === "request") return { name: "requests", box: "incoming" };

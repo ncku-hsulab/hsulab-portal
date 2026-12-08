@@ -1,10 +1,17 @@
-import { Bleed } from "@ncku-hsulab/ui/bleed";
+import { ListFilter } from "lucide-react";
+import { NavIconButton } from "@ncku-hsulab/ui/nav-actions";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@ncku-hsulab/ui/dropdown-menu";
 import { Activity } from "lucide-react";
 import { useState } from "react";
 import { DataTable, DataTableGroup, DataTableRow } from "@ncku-hsulab/ui/data-table";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
 import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
-import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { listActivity } from "../api/client";
 import type { ActivityEvent } from "../api/types";
@@ -14,6 +21,27 @@ import { MachineHeader, type MachineProps } from "./machine-screen";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
 type Kind = "all" | "SSH" | "FORWARD" | "ROUTE";
+/** The kind filter: a menu in the title row (the list below is not a toolbar). */
+function KindFilter({ kind, onChange }: { kind: Kind; onChange: (kind: Kind) => void }) {
+  const label = kinds.find((item) => item.value === kind)?.label ?? "全部";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <NavIconButton icon={ListFilter} label={`篩選，目前：${label}`} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuRadioGroup value={kind} onValueChange={(value) => onChange(value as Kind)}>
+          {kinds.map((item) => (
+            <DropdownMenuRadioItem key={item.value} value={item.value}>
+              {item.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 const kinds: { value: Kind; label: string }[] = [
   { value: "all", label: "全部" },
   { value: "SSH", label: "SSH" },
@@ -152,11 +180,7 @@ export function ActivityPage({ machine }: MachineProps) {
   }
   return (
     <>
-      <MachineHeader title="活動" />
-      <div className="sticky top-[var(--sticky-top)] isolate z-20 -mx-4 mb-4 px-4 py-2 sm:mx-0 sm:px-0">
-        <Bleed />
-        <Segmented label="連線類型" value={kind} onChange={setKind} options={kinds} />
-      </div>
+      <MachineHeader title="活動" actions={<KindFilter kind={kind} onChange={setKind} />} />
       <PageState
         status={list.status}
         message={list.message}

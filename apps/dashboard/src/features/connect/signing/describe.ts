@@ -241,12 +241,12 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
             sentence: [
               { text: "讓連線的人可以在 " },
               { text: machine },
-              { text: " 建立帳號" },
+              { text: " 自動建立帳號：沒有帳號的人確認後才建立" },
               { text: groups.length ? `（群組 ${list(groups)}）。` : "。" },
             ],
-            risks: [`共用伺服器：連線的人可以在 ${machine} 建立帳號。`],
+            risks: [`自動建立帳號：沒有帳號的人在 ${machine} 確認後，hsulabd 會建立他的帳號。`],
           }
-        : { sentence: [{ text: `關閉 ${machine} 的共用伺服器模式。` }] },
+        : { sentence: [{ text: `關閉 ${machine} 的自動建立帳號。沒有帳號的人將無法登入。` }] },
     );
   }
   if (!same(oldSsh.accountMap, newSsh.accountMap)) {

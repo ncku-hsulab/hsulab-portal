@@ -1,5 +1,7 @@
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import {
+  Cloud,
   Cpu,
   Download,
   Loader,
@@ -9,8 +11,10 @@ import {
   Server,
   Tag,
   Trash2,
+  UserRound,
 } from "lucide-react";
 import { useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
@@ -30,7 +34,7 @@ import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { cancelCommand, renameMachine, sendCommand, setAutoUpdate } from "../api/client";
 import { isConnectError } from "../api/request";
-import type { CommandKind } from "../api/types";
+import type { CommandKind, Transport } from "../api/types";
 import { hasUpdate, isDnsLabel } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { RemoveMachine } from "../deletion/remove-machine";
@@ -173,6 +177,13 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
             }
             tone={machine.online ? "default" : "muted"}
           />
+          <li className="px-4 py-4">
+            <ConnectPath
+              online={machine.online}
+              transport={machine.transport}
+              lastOnlineAt={machine.lastOnlineAt}
+            />
+          </li>
         </Section>
       </Columns>
 
@@ -197,9 +208,6 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
 
       <Section caption="資訊">
         <CopyRow label="機器 ID" value={machine.id} />
-        {machine.daemonVersion && (
-          <ValueRow label="hsulabd 版本" value={machine.daemonVersion} mono />
-        )}
       </Section>
 
       {role.manage && (
@@ -325,4 +333,69 @@ function transportText(transport: string | null | undefined) {
   if (transport === "tcp") return "TCP（備用）";
   if (transport === "ws") return "WebSocket（備用）";
   return undefined;
+}
+
+/**
+ * The route at a glance: this machine, the HsuLab relay, you. The link carries the transport in
+ * use; offline, it breaks and shows when the machine was last seen. Ink icons, no animation.
+ */
+function ConnectPath({
+  online,
+  transport,
+  lastOnlineAt,
+}: {
+  online: boolean;
+  transport: Transport | null;
+  lastOnlineAt: string | null;
+}) {
+  const label = transportText(transport) ?? "—";
+  const fallback = online && transport !== null && transport !== "quic";
+  return (
+    <div className="grid gap-2">
+      <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-x-2 text-[13px]">
+        <PathNode icon={Server} label="這台機器" />
+        <PathLink online={online} label={online ? label : "中斷"} />
+        <PathNode icon={Cloud} label="HsuLab 中繼" />
+        <PathLink online={online} />
+        <PathNode icon={UserRound} label="你" />
+      </div>
+      {online && fallback && (
+        <p className="text-[13px] text-muted-foreground">
+          目前不是 QUIC，所在網路可能擋住了 UDP，改用備用路徑。
+        </p>
+      )}
+      {!online && lastOnlineAt && (
+        <p className="text-[13px] text-muted-foreground">
+          最後上線 {formatShortDate(lastOnlineAt)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PathNode({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-1 text-center">
+      <Icon aria-hidden strokeWidth={2} className="size-5 text-muted-foreground" />
+      <span className="truncate text-muted-foreground">{label}</span>
+    </div>
+  );
+}
+
+/** The link between two nodes: solid while connected, dashed (broken) while offline. */
+function PathLink({ online, label }: { online: boolean; label?: string }) {
+  return (
+    <div className="flex min-w-8 flex-col items-center gap-1" aria-hidden>
+      <span
+        className={cn(
+          "h-px w-full border-t border-border",
+          !online && "border-dashed",
+          online && "border-foreground/40",
+        )}
+      />
+      {label && (
+        <span className="whitespace-nowrap text-[12px] text-muted-foreground">{label}</span>
+      )}
+    </div>
+  );
 }

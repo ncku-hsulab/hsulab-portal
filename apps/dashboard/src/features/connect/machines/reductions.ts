@@ -75,7 +75,7 @@ export function reductionLabel(reduction: Pick<Reduction, "kind" | "target">): s
     case "disable_admins":
       return "不允許管理員連線";
     case "disable_shared_server":
-      return "關閉共用伺服器";
+      return "關閉自動建立帳號";
     case "remove_grantee_account":
       return `移除本機帳號 ${reduction.target.split(":").pop() ?? ""} 的登入`;
   }

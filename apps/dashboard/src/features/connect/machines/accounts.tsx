@@ -1,128 +1,162 @@
-import { UserRound, UsersRound } from "lucide-react";
-import { useState } from "react";
+import { UsersRound } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
-
-import { RowButton, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
-import { bytesText } from "@/features/operations/status/model";
-import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { listLocalAccounts } from "../api/client";
-import type { LocalAccount } from "../api/types";
+import type { LocalAccount, MachineDetail } from "../api/types";
 import { removalFailure, removalPreparer, runRemoval } from "../deletion/account-removal";
 import { useConnect, useConnectRefresh } from "../lib/query";
+import { bytesText } from "@/features/operations/status/model";
 import { absoluteTime } from "../signing/describe";
 import { SigningSheet } from "../signing/signing-sheet";
-import type { MachineProps } from "./machine-screen";
+import { MachineHeader, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
-import { PageState } from "@ncku-hsulab/ui/loading";
-import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
-import { ValueText } from "@ncku-hsulab/ui/value-text";
+import { PersonRows } from "./ssh-accounts";
+import { sshPeople, type SshPerson } from "./ssh-people";
 
-/**
- * 本機帳號 (proposal §2.6), a section of SSH: the shared-server switch, and the accounts hsulabd
- * created on a shared Linux machine (and undoing them). Nothing on other systems.
- */
-export function LocalAccounts({ machine, role }: Pick<MachineProps, "machine" | "role">) {
-  const linux = (machine.os ?? "").toLowerCase().match(/linux|ubuntu|debian|fedora|rocky|arch/);
-  const [accounts, reload] = useConnect(
+/** hsulabd creates accounts on Linux only (shared-server mode). */
+export const isLinux = (machine: Pick<MachineDetail, "os">) =>
+  /linux|ubuntu|debian|fedora|rocky|arch/i.test(machine.os ?? "");
+
+/** The accounts hsulabd created here (`local-accounts`), Linux machines only. */
+export function useLocalAccounts(machine: MachineDetail) {
+  return useConnect(
     ["local-accounts", machine.id],
     (signal) => listLocalAccounts(machine.id, signal),
-    { enabled: Boolean(linux) },
+    { enabled: isLinux(machine) },
   );
+}
+
+/**
+ * The accounts hsulabd created that no person row shows: their person has no access now, or the
+ * account is no longer the one they log in as. Each appears once, here or in a person's row.
+ */
+export function orphanAccounts(
+  created: readonly LocalAccount[],
+  people: readonly SshPerson[],
+): LocalAccount[] {
+  return created.filter(
+    (account) =>
+      !people.some(
+        (person) =>
+          person.userId === account.createdForUserId && person.accounts.includes(account.username),
+      ),
+  );
+}
+
+/**
+ * 自動建立帳號 (the switch of 登入帳號). Describes what happens, not the mode's name: hsulabd
+ * creates an account only after the person confirms it in their browser (PROTOCOL 12.1a), in a
+ * two-minute window, named like their HsuLab account and with a home directory. Off: nobody
+ * without an account can log in.
+ */
+export function AutoCreateRow({
+  machine,
+  role,
+  signer,
+  reducer,
+}: Pick<MachineProps, "machine" | "role"> & {
+  signer: ReturnType<typeof usePolicySigner>;
+  reducer: ReturnType<typeof useReductions>;
+}) {
+  if (!isLinux(machine))
+    return (
+      <ValueRow
+        icon={UsersRound}
+        label="自動建立帳號"
+        detail="只支援 Linux"
+        value="不適用"
+        tone="muted"
+      />
+    );
+  const shared = machine.policy?.ssh.sharedServer;
+  const on = effectivePolicy(machine).sharedServer;
+  const groups = shared?.groups ?? [];
+  if (!role.manage)
+    return <ValueRow icon={UsersRound} label="自動建立帳號" value={on ? "已開啟" : "已關閉"} />;
+  return (
+    <ToggleRow
+      icon={UsersRound}
+      label="自動建立帳號"
+      info={`連線的人如果這台機器沒有和他 HsuLab 帳號同名的帳號，hsulab ssh 會請他在瀏覽器確認，確認後 hsulabd 才以這個名稱建立帳號（有家目錄${groups.length ? `，並加入群組 ${groups.join("、")}` : ""}）。只在沒有同名帳號時才建立；root 與系統帳號永遠不會建立。確認要在 2 分鐘內完成。開啟要簽署，關閉立即生效。`}
+      detail={
+        on
+          ? "第一次登入時，同名帳號不存在才請他確認建立"
+          : !role.sign
+            ? "只有擁有者或簽署者可以開啟"
+            : "關閉時，沒有帳號的人無法登入"
+      }
+      checked={on}
+      busy={reducer.busy("disable_shared_server")}
+      disabled={!on && !role.sign}
+      onChange={(value) =>
+        value
+          ? signer.sign("開啟自動建立帳號", {
+              kind: "set-shared-server",
+              enabled: true,
+              groups,
+            })
+          : void reducer.reduce("disable_shared_server", "自動建立帳號已關閉")
+      }
+    />
+  );
+}
+
+/**
+ * 自動建立的帳號, a page under SSH (its row shows when some accounts have no person row): the
+ * accounts hsulabd created for people who no longer have access, with their home size, and
+ * removal. A removal is signed (the data goes), as before.
+ */
+/**
+ * 可登入的人 (a page under SSH): one list. People with access come first, then people without, then
+ * the accounts hsulabd created for someone who no longer has access (greyed; removing one deletes
+ * its home directory, so it is signed). The old 本機帳號 and 自動建立的帳號 addresses land here.
+ */
+export function PeoplePage({ machine, role, nav }: MachineProps) {
+  const [created] = useLocalAccounts(machine);
   const [removing, setRemoving] = useState<LocalAccount | null>(null);
   const [signing, setSigning] = useState<LocalAccount | null>(null);
   const signer = usePolicySigner(machine);
-  const reducer = useReductions(machine);
+  const effective = effectivePolicy(machine);
   const refresh = useConnectRefresh();
-  const shared = machine.policy?.ssh.sharedServer;
-  const sharedOn = effectivePolicy(machine).sharedServer;
+  const createdList = created.status === "ready" ? created.value : [];
+  const orphans = orphanAccounts(createdList, sshPeople(machine, effective));
 
-  if (!linux) return null;
+  useEffect(() => {
+    if (!/\/accounts\/?$/.test(window.location.pathname)) return;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname.replace(/\/accounts\/?$/, "/ssh/people"),
+    );
+  }, []);
+
   return (
-    <div id="local-accounts">
-      <>
-        {shared && (
-          <Section caption="共用伺服器">
-            {role.manage ? (
-              <ToggleRow
-                icon={UsersRound}
-                label="共用伺服器模式"
-                info={`連線的人沒有帳號時，經本人確認後由 hsulabd 建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
-                detail={
-                  !sharedOn && !role.sign
-                    ? "只有擁有者或簽署者可以開啟"
-                    : sharedOn
-                      ? "沒有帳號的人連線時，可以建立自己的帳號"
-                      : "只能用機器上已有的帳號"
-                }
-                checked={sharedOn}
-                busy={reducer.busy("disable_shared_server")}
-                disabled={!sharedOn && !role.sign}
-                onChange={(value) =>
-                  value
-                    ? signer.sign("開啟共用伺服器模式", {
-                        kind: "set-shared-server",
-                        enabled: true,
-                        groups: shared.groups,
-                      })
-                    : void reducer.reduce("disable_shared_server", "共用伺服器模式已關閉")
-                }
-              />
-            ) : (
-              <ValueRow
-                icon={UsersRound}
-                label="共用伺服器模式"
-                value={sharedOn ? "已開啟" : "未開啟"}
-              />
-            )}
-          </Section>
-        )}
-        <PageState
-          status={accounts.status}
-          message={accounts.status === "error" ? accounts.message : undefined}
-          onRetry={reload}
-          skeleton={<ListSkeleton shape={{ leading: "icon", detail: true }} caption rows={2} />}
-        >
-          {accounts.status === "ready" && (
-            <Section caption="由 HsuLab 建立的帳號">
-              {accounts.value.length === 0 ? (
-                <ValueRow label="還沒有帳號" disabled />
-              ) : (
-                accounts.value.map((account) => (
-                  <ValueRow
-                    key={account.username}
-                    icon={UserRound}
-                    label={
-                      <ValueText truncate="middle" mono>
-                        {account.username}
-                      </ValueText>
-                    }
-                    detail={[
-                      account.createdFor && `為 ${account.createdFor} 建立`,
-                      formatShortDate(account.createdAt),
-                      account.homeBytes !== null && bytesText(account.homeBytes),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    trailing={
-                      role.sign ? (
-                        <RowButton
-                          destructive
-                          label={`刪除 ${account.username}`}
-                          onClick={() => setRemoving(account)}
-                        >
-                          刪除
-                        </RowButton>
-                      ) : undefined
-                    }
-                  />
-                ))
-              )}
-            </Section>
-          )}
-        </PageState>
-      </>
+    <>
+      <MachineHeader title="可登入的人" />
+      <Section
+        footer={
+          !effective.portalCert
+            ? "HsuLab 帳號登入已關閉，目前沒有人能用憑證登入。"
+            : orphans.length
+              ? "灰色的帳號是 hsulabd 為人建立的，對應的人已沒有存取權。刪除會連同家目錄一起刪除，無法復原。"
+              : undefined
+        }
+      >
+        <PersonRows
+          machine={machine}
+          role={role}
+          effective={effective}
+          created={createdList}
+          orphans={orphans}
+          onOpen={(person) =>
+            nav.go({ name: "machine", machine: machine.name, page: "person", cid: person.userId })
+          }
+          onRemoveOrphan={(account) => setRemoving(account)}
+        />
+      </Section>
       {removing && (
         <DeletionReview
           open
@@ -184,6 +218,6 @@ export function LocalAccounts({ machine, role }: Pick<MachineProps, "machine" | 
         onDone={() => void refresh()}
       />
       {signer.sheet}
-    </div>
+    </>
   );
 }

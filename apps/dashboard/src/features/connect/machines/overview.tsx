@@ -10,7 +10,8 @@ import { needsPin, PortalKeyPinBanner } from "./portal-key-pin";
 import { effectivePolicy, reductionLabel } from "./reductions";
 import { AddressRow } from "./addresses";
 import { Columns } from "../lib/ui";
-import { UsagePanel } from "./usage";
+import { UsagePanel, UsageRange, type Range } from "./usage";
+import { useLiveSamples } from "../api/live";
 import { SpecSection } from "./hardware";
 
 /**
@@ -19,6 +20,11 @@ import { SpecSection } from "./hardware";
  */
 export function OverviewPage({ machine, role, viewer }: MachineProps) {
   const [requesting, setRequesting] = useState(false);
+  // The range and the live stream belong to the page: the title row holds the control, the panel
+  // draws. Gated like the panel itself, so a viewer with no access opens no stream.
+  const [range, setRange] = useState<Range>(machine.online ? "live" : "24h");
+  const canSee = role.manage || role.grantee;
+  const live = useLiveSamples(machine.id, canSee && range === "live" && machine.online);
   // The old 硬體 address (…/hardware) is 規格 on this page: show that address, and scroll to it.
   useEffect(() => {
     if (!/\/hardware\/?$/.test(window.location.pathname)) return;
@@ -58,7 +64,12 @@ export function OverviewPage({ machine, role, viewer }: MachineProps) {
 
   return (
     <>
-      <MachineHeader title="概覽" />
+      <MachineHeader
+        title="概覽"
+        actions={
+          machine.online ? <UsageRange range={range} onChange={setRange} live={live} /> : undefined
+        }
+      />
       {pinNeeded && (
         <PortalKeyPinBanner machines={affected.length ? affected : [machine]} className="mb-5" />
       )}
@@ -72,7 +83,7 @@ export function OverviewPage({ machine, role, viewer }: MachineProps) {
           {`已生效、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${role.sign ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
         </Notice>
       )}
-      <UsagePanel machine={machine} />
+      <UsagePanel machine={machine} range={range} live={live} />
       {/* Owners, signers and administrators see the details (rev. 4); grantees see usage. */}
       {role.manage && (
         <>

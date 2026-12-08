@@ -1,4 +1,4 @@
-import { Boxes, Laptop, Plus, Route, Trash2 } from "lucide-react";
+import { Boxes, Laptop, Route, Trash2 } from "lucide-react";
 import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -7,7 +7,6 @@ import {
   ActionRow,
   CopyRow,
   FieldRow,
-  GroupAction,
   NavigationRow,
   Section,
   insetControl,
@@ -17,6 +16,7 @@ import {
 import { EmptyState } from "@ncku-hsulab/ui/page-layout";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { Button } from "@ncku-hsulab/ui/button";
+import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { Input } from "@ncku-hsulab/ui/input";
 import { errorMessage } from "@/lib/errors";
 import { setServiceMount, uploadPolicy } from "../api/client";
@@ -40,20 +40,20 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
     ({ name: "machine", machine: machine.name, page: "service", service: name }) as const;
   return (
     <>
-      <MachineHeader title="服務" />
+      <MachineHeader
+        title="服務"
+        actions={
+          role.sign ? (
+            <NavAddButton label="新增公開服務" onClick={() => setAdding(true)} />
+          ) : undefined
+        }
+      />
       <Section
         caption="已公開"
         info={
           role.grantee
             ? `開著「掛載到我的電腦」時，用 名稱.${machine.name}.hsulab.internal 就能連到，連線經 HsuLab Connect 加密轉送。`
             : `公開只對有存取權的人，不會開到網際網路；他們用 名稱.${machine.name}.hsulab.internal 連到這台機器上的連接埠。`
-        }
-        action={
-          role.sign ? (
-            <GroupAction icon={Plus} onClick={() => setAdding(true)}>
-              公開
-            </GroupAction>
-          ) : undefined
         }
       >
         {services.length === 0 ? (
