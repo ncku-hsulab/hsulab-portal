@@ -40,3 +40,30 @@ export function logoutRecovery(input: {
   if (input.target?.registered) return { kind: "continue", location: returnAddress(input.target) };
   return { kind: "signed-out" };
 }
+
+/**
+ * The query of an end-session request without its post-logout address when the client did not
+ * register it. oidc-provider refuses the whole logout for such an address; dropping it lets the
+ * logout finish on the default logged-out page. The address is never followed either way.
+ * Returns undefined when nothing needs to change, so the request is passed on untouched.
+ */
+export function dropUnregisteredReturn(
+  search: string,
+  isRegistered: (uri: string) => boolean,
+): string | undefined {
+  const params = new URLSearchParams(search);
+  const uris = params.getAll("post_logout_redirect_uri");
+  if (uris.every(isRegistered)) return undefined;
+  params.delete("post_logout_redirect_uri");
+  return params.toString();
+}
+
+/**
+ * The message under 登出沒有完成 when the Portal sign-in is still active. A stale confirmation
+ * is the only case that means the page expired; any other failure of the request is not.
+ */
+export function notFinishedMessage(route: "end_session" | "end_session_confirm"): string {
+  return route === "end_session_confirm"
+    ? "這個登出頁已過期，請回到單一入口再登出一次。"
+    : "這次登出要求無法處理，請回到單一入口再登出一次。";
+}

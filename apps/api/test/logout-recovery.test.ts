@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { logoutRecovery, returnAddress } from "../src/idp/logout-recovery.ts";
+import {
+  dropUnregisteredReturn,
+  logoutRecovery,
+  notFinishedMessage,
+  returnAddress,
+} from "../src/idp/logout-recovery.ts";
 
 const registered = {
   uri: "https://hsulab.net/workspace/sign-in",
@@ -46,4 +51,42 @@ test("the state is appended only when the request carried one", () => {
     returnAddress({ uri: "https://hsulab.net/?a=1", state: "s p", registered: true }),
     "https://hsulab.net/?a=1&state=s+p",
   );
+});
+
+const allowed = (uri: string) => uri === "https://hsulab.net/workspace/sign-in";
+
+test("an unregistered post-logout address is dropped and the other parameters are kept", () => {
+  assert.equal(
+    dropUnregisteredReturn(
+      "client_id=a&post_logout_redirect_uri=https%3A%2F%2Fevil.example%2F&state=s",
+      allowed,
+    ),
+    "client_id=a&state=s",
+  );
+});
+
+test("a registered address and a request without one are left untouched", () => {
+  assert.equal(
+    dropUnregisteredReturn(
+      "post_logout_redirect_uri=https%3A%2F%2Fhsulab.net%2Fworkspace%2Fsign-in",
+      allowed,
+    ),
+    undefined,
+  );
+  assert.equal(dropUnregisteredReturn("client_id=a&state=s", allowed), undefined);
+});
+
+test("every copy of an unregistered address is dropped", () => {
+  assert.equal(
+    dropUnregisteredReturn(
+      "post_logout_redirect_uri=https%3A%2F%2Fevil.example%2F&post_logout_redirect_uri=https%3A%2F%2Fhsulab.net%2Fworkspace%2Fsign-in",
+      allowed,
+    ),
+    "",
+  );
+});
+
+test("the active-sign-in message says the page expired only for a stale confirmation", () => {
+  assert.match(notFinishedMessage("end_session_confirm"), /已過期/);
+  assert.doesNotMatch(notFinishedMessage("end_session"), /過期/);
 });

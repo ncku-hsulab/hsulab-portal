@@ -28,7 +28,12 @@ import { serveMemberDirectory } from "./member-directory.ts";
 import { escapeHtml } from "../lib/html-page.ts";
 import { loggedOutPage, logoutPage, returnApp, statusPage } from "./pages.ts";
 import { oidcFailureReason } from "./sign-in-errors.ts";
-import { logoutRecovery, type LogoutTarget } from "./logout-recovery.ts";
+import {
+  dropUnregisteredReturn,
+  logoutRecovery,
+  notFinishedMessage,
+  type LogoutTarget,
+} from "./logout-recovery.ts";
 import { oidcClientVersions } from "../features/application-sso/settings.ts";
 import {
   CLI_CLIENT_ID,
@@ -338,7 +343,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         }
         ctx.body = statusPage(
           "登出沒有完成",
-          "這個登出頁已過期，請回到單一入口再登出一次。",
+          notFinishedMessage(ctx.oidc.route),
           config.PUBLIC_ORIGIN,
         );
         return;
@@ -458,6 +463,28 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   };
   const provider = new Provider(issuer, configuration);
   provider.proxy = config.TRUST_PROXY;
+  const endSessionPath = provider.pathFor("end_session");
+  // An unregistered post-logout address must not block the logout: oidc-provider would refuse
+  // the whole request. It is dropped from the query before oidc-provider reads it (GET only;
+  // a POST body is parsed inside the route and still follows oidc-provider's own check). The
+  // client is resolved the way oidc-provider resolves it; an unknown client is left to it.
+  provider.use(async (ctx, next) => {
+    if (ctx.method === "GET" && ctx.path === endSessionPath) {
+      const params = new URLSearchParams(ctx.querystring);
+      const hint = params.get("id_token_hint");
+      const clientId = hint ? hintAudience(hint) : (params.get("client_id") ?? undefined);
+      const client = clientId
+        ? await provider.Client.find(clientId).catch(() => undefined)
+        : undefined;
+      if (client) {
+        const search = dropUnregisteredReturn(ctx.querystring, (uri) =>
+          Boolean(client.postLogoutRedirectUriAllowed(uri)),
+        );
+        if (search !== undefined) ctx.querystring = search;
+      }
+    }
+    await next();
+  });
   // Signing out of an app signs out everywhere: once oidc-provider has ended its own session
   // and revoked the grants, the central Portal session behind this browser ends too.
   provider.use(async (ctx, next) => {
