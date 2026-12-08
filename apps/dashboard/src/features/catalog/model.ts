@@ -101,7 +101,7 @@ export const signsIn = (app: KindSource) => filtersOf(app).includes("sso");
 
 /**
  * 應用目錄 / 我的應用 toolbar state, kept in the URL query (`?q=nas&kind=sso&sort=name`).
- * `owner` (console only): `all`, `mine`, `none` (管理員管理) or a member's id.
+ * `owner` (console only): `all`, `mine`, or an owner's id (a person's or a role's).
  */
 export type DirectoryQuery = {
   q: string;
@@ -139,27 +139,18 @@ export function kindFilters(apps: KindSource[]): { value: KindFilter; label: str
   ];
 }
 
-/** Whether the viewer manages an app as its owner: it is theirs, or a role they hold owns it. */
-export function ownedByViewer(
-  owner: AdminApp["owner"],
-  viewer: { id: string; roles: readonly string[] },
-): boolean {
-  if (!owner) return false;
-  return owner.kind === "role" ? viewer.roles.includes(owner.key) : owner.id === viewer.id;
-}
-
-/** 全部負責人, 我的, 管理員管理 and each other owner, by name. */
+/**
+ * 全部負責人, 我的 and each other owner (a person or a role, 管理員 included), by name. 我的 is
+ * the server's `mine`: one's own, or a role one holds.
+ */
 export function ownerFilters(
-  apps: readonly Pick<AdminApp, "owner">[],
-  viewerId: string,
+  apps: readonly Pick<AdminApp, "owner" | "mine">[],
 ): { value: string; label: string }[] {
   const others = new Map<string, string>();
-  for (const app of apps)
-    if (app.owner && app.owner.id !== viewerId) others.set(app.owner.id, app.owner.name);
+  for (const app of apps) if (!app.mine) others.set(app.owner.id, app.owner.name);
   return [
     { value: "all", label: "全部負責人" },
     { value: "mine", label: "我的" },
-    ...(apps.some((app) => !app.owner) ? [{ value: "none", label: "管理員管理" }] : []),
     ...[...others]
       .sort((a, b) => a[1].localeCompare(b[1], "zh-Hant"))
       .map(([value, label]) => ({ value, label })),
@@ -167,19 +158,18 @@ export function ownerFilters(
 }
 
 export function filterApps<
-  T extends KindSource & Pick<AdminApp, "category" | "owner" | "name" | "url" | "updatedAt">,
->(apps: T[], query: DirectoryQuery, viewer: { id: string; roles: readonly string[] }): T[] {
+  T extends KindSource &
+    Pick<AdminApp, "category" | "owner" | "mine" | "name" | "url" | "updatedAt">,
+>(apps: T[], query: DirectoryQuery): T[] {
   const words = query.q.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const shown = apps.filter((app) => {
     if (query.kind !== "all" && !filtersOf(app).includes(query.kind as Exclude<KindFilter, "all">))
       return false;
     if (query.sso === "yes" && !signsIn(app)) return false;
     if (query.sso === "no" && signsIn(app)) return false;
-    if (query.owner === "mine" && !ownedByViewer(app.owner, viewer)) return false;
-    if (query.owner === "none" && app.owner) return false;
-    if (!["all", "mine", "none"].includes(query.owner) && app.owner?.id !== query.owner)
-      return false;
-    const text = `${app.name} ${hostOf(app.url)} ${app.category} ${app.owner?.name ?? ""}`;
+    if (query.owner === "mine" && !app.mine) return false;
+    if (!["all", "mine"].includes(query.owner) && app.owner.id !== query.owner) return false;
+    const text = `${app.name} ${hostOf(app.url)} ${app.category} ${app.owner.name}`;
     return words.every((word) => text.toLocaleLowerCase().includes(word));
   });
   const byName = (a: T, b: T) => a.name.localeCompare(b.name, "zh-Hant");

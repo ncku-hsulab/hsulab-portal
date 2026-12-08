@@ -545,8 +545,8 @@ try {
   // Its owner may hand it to another member (app-owner.integration.ts), never to no one.
   assert.equal(
     (await request(`/admin/apps/${mineId}`, member.token, "PATCH", { owner: null })).status,
-    403,
-    "an owner cannot leave an app ownerless",
+    400,
+    "an app always has an owner",
   );
   for (const [target, method, body] of [
     [minePath, "GET", undefined],

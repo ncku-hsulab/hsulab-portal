@@ -2,6 +2,7 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { currentGeneration } from "../gateway/access-state.ts";
+import { newAppOwner } from "../admin/app-access.ts";
 import { checkChange, ConfigInvalidError, latestVersion } from "./config-compiler.ts";
 import { recordChange, settleChange, sweepChanges, type Pass } from "./config-changes.ts";
 import { leaseColumns } from "./leases.ts";
@@ -432,8 +433,7 @@ export function createRouteChanges(
   return {
     /** A new route, its Portal app and revision 1. */
     create(
-      actor: Actor,
-      ownerId: string,
+      actor: Actor & { id: string },
       sent: RouteInput & {
         lease?: "temporary" | "service" | undefined;
         leaseDevice?: string | undefined;
@@ -444,11 +444,16 @@ export function createRouteChanges(
         // Members' routes, and what `hsulab expose` publishes, are the owner's own (MEMBER);
         // an administrator's route by hand is the lab's unless they say otherwise.
         const zone: Zone = sent.zone ?? (actor.admin && !sent.lease ? "LAB" : "MEMBER");
+        // A MEMBER route is its creator's own; an administrator's LAB or INFRA route is the lab's.
+        const owner = newAppOwner(
+          { id: actor.id, admin: Boolean(actor.admin) },
+          { personal: zone === "MEMBER" },
+        );
         const ownerName = async () =>
-          ownerId === actor.id && actor.username
-            ? actor.username
-            : ((await tx.user.findUnique({ where: { id: ownerId }, select: { username: true } }))
-                ?.username ?? null);
+          actor.username ??
+          (await tx.user.findUnique({ where: { id: actor.id }, select: { username: true } }))
+            ?.username ??
+          null;
         const input = await placeInZone({ ...sent, zone }, null, ownerName, actor);
         requireAdminFor(input.customHost ?? null, null, actor);
         const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
@@ -458,7 +463,7 @@ export function createRouteChanges(
           data: {
             ...applicationData(input, suffixes),
             slug: routeSlug(inputAddress(input)),
-            ownerId,
+            ...owner,
             roles: roleLinks(input.accessRoles),
             directoryRoles: roleLinks(input.directoryRoles),
           },

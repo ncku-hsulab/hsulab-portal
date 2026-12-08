@@ -276,7 +276,7 @@ try {
     const signedRoute = async (id: string) =>
       (await served()).routes.find((item) => item.id === id)?.upstream;
     // Before Portal knows the machine: saved, waiting, never signed.
-    const early = await changes.create(actor, admin.id, machineInput("nb-early", "AUTO"));
+    const early = await changes.create(actor, machineInput("nb-early", "AUTO"));
     assert.ok(early.ok, JSON.stringify(early));
     assert.equal(early.wait, "service_not_public");
     assert.equal(early.route.machineClaimedBy, null, "an administrator attaches anywhere");
@@ -310,7 +310,7 @@ try {
     });
     assert.equal((liveAudit.detail as { live?: boolean }).live, true);
     assert.equal((await call(`/admin/app-routes/${early.route.id}/delete`, {})).status, 200);
-    const created = await changes.create(actor, admin.id, machineInput("nb", "AUTO"));
+    const created = await changes.create(actor, machineInput("nb", "AUTO"));
     assert.ok(created.ok);
     assert.equal(created.wait, null, "a confirmed service is live at once");
     assert.deepEqual(await signedRoute(created.route.id), {
@@ -336,7 +336,7 @@ try {
       directCandidate: "10.71.20.9:8888",
     });
     // A second route on the same service starts with the candidate Connect already reported.
-    const second = await changes.create(actor, admin.id, machineInput("nb-direct", "DIRECT"));
+    const second = await changes.create(actor, machineInput("nb-direct", "DIRECT"));
     assert.ok(second.ok);
     assert.equal(second.route.machineDirectCandidate, "10.71.20.9:8888");
     // The network goes away: the candidate is no longer signed, the route stays (relay).
@@ -364,7 +364,7 @@ try {
       where: { id: second.route.id },
       data: { leaseKind: null, lastSeenAt: longAgo },
     });
-    const temporary = await changes.create(actor, admin.id, {
+    const temporary = await changes.create(actor, {
       ...machineInput("nb-temp", "TUNNEL"),
       lease: "temporary",
     });
@@ -458,7 +458,7 @@ try {
     const asMember = { id: member.id, source: "CLI" as const };
     // Unknown machine: a member's route waits for Connect to confirm the service and that this
     // member owns the machine.
-    const claimed = await changes.create(asMember, member.id, ownerInput("own-early"));
+    const claimed = await changes.create(asMember, ownerInput("own-early"));
     assert.ok(claimed.ok, JSON.stringify(claimed));
     assert.equal(claimed.route.machineClaimedBy, member.id);
     assert.equal(claimed.wait, "service_not_public");
@@ -467,20 +467,20 @@ try {
     assert.deepEqual((await gatewaySync(db, [claimed.route.id])).notServed, [
       { routeId: claimed.route.id, code: "machine_owner_required" },
     ]);
-    assert.deepEqual(await changes.create(asMember, member.id, ownerInput("own-a")), {
+    assert.deepEqual(await changes.create(asMember, ownerInput("own-a")), {
       ok: false,
       kind: "invalid",
       problem: "machine_owner_required",
     });
     await changes.applyMachineServices(ownerMachine, 2, jupyter(false), admin.id);
     assert.deepEqual(
-      await changes.create(asMember, member.id, ownerInput("own-a")),
+      await changes.create(asMember, ownerInput("own-a")),
       { ok: false, kind: "invalid", problem: "machine_owner_required" },
       "not public and not the owner: refused at once, not waiting",
     );
     await changes.applyMachineServices(ownerMachine, 3, jupyter(true), member.id);
     assert.equal((await signedRoute(claimed.route.id))?.kind, "machine", "owner confirmed: live");
-    const owned = await changes.create(asMember, member.id, ownerInput("own-b"));
+    const owned = await changes.create(asMember, ownerInput("own-b"));
     assert.ok(owned.ok, JSON.stringify(owned));
     // The service stops being public: both wait again (no traffic), kept.
     await changes.applyMachineServices(ownerMachine, 4, jupyter(false), member.id);

@@ -345,7 +345,7 @@ export function registerRoleRoutes({ app, db, authenticateRequest }: RouteContex
       method: "get",
       path: "/api/v1/admin/roles/{id}/deletion",
       description:
-        "What deleting a team role changes: its members lose it; apps it owns become administrator-managed; it leaves the access, directory, mailbox and link rules that name it (a route limited to it alone then admits no members until roles are chosen again).",
+        "What deleting a team role changes: its members lose it; apps it owns go to the admin role (管理員); it leaves the access, directory, mailbox and link rules that name it (a route limited to it alone then admits no members until roles are chosen again).",
       request: { params: z.object({ id: z.uuid() }) },
       responses: {
         200: json(roleDeletionSchema),

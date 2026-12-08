@@ -345,7 +345,7 @@ export const userActivated = defineTopic({
 export const appOwnerTransferred = defineTopic({
   key: "membership.app_owner_transferred",
   category: "membership",
-  /** `team`: handed to a team role; every active holder hears it. */
+  /** `team`: handed to a role; every active holder hears it. */
   data: z.object({ name: label, team: label.optional() }),
   url: (subject) => `/admin/apps/a/${subject.id}`,
   render: (data, context) => ({

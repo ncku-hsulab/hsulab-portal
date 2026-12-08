@@ -96,6 +96,7 @@ export function NewRouteView({
   directory = [],
   viewer,
   via,
+  admin = false,
 }: {
   data: AppRoutesOverview;
   /** The shared category list. */
@@ -112,6 +113,8 @@ export function NewRouteView({
   viewer?: Viewer;
   /** 連線 as picked in 新增應用; 直接連線 only where it can reach something. */
   via?: "address" | "machine" | null;
+  /** The creator is an administrator: a LAB or INFRA route is the lab's (管理員 role). */
+  admin?: boolean;
 }) {
   const reduced = useReducedMotion();
   // In 新增應用's dialog: its body scrolls, its footer holds the buttons, closing asks first.
@@ -136,6 +139,8 @@ export function NewRouteView({
     directoryRoles: member,
     category: DEFAULT_CATEGORY,
   });
+  // A MEMBER route is its creator's own; an administrator's LAB or INFRA route is the lab's.
+  const lab = admin && (draft.zone ?? "MEMBER") !== "MEMBER";
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -174,7 +179,7 @@ export function NewRouteView({
       if (draft.listed)
         await setAppPosition(
           route.applicationId,
-          afterFor(neighbours(directory, draft.category ?? DEFAULT_CATEGORY), position),
+          afterFor(neighbours(directory, draft.category ?? DEFAULT_CATEGORY, lab), position),
         ).catch(() => undefined);
       reload();
       onCreated(route);
@@ -272,6 +277,7 @@ export function NewRouteView({
             position={position}
             onPosition={setPosition}
             apps={directory}
+            lab={lab}
           />
         )}
         {current.key === "confirm" && <Summary draft={draft} data={data} />}

@@ -8848,7 +8848,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Only apps the signed-in person owns. Members always get only their own. */
+                    /** @description 我的應用: only the entries the signed-in person owns, themselves or through a role they hold; a route's sign-in app is part of the route's entry and not listed on its own. Without it administrators get every app and members the ones they own. */
                     owner?: "me";
                 };
                 header?: never;
@@ -8963,7 +8963,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Who the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20; and team roles (all for administrators, the ones held for others), matched by name.
+         * @description Who the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20; and the roles that may own it, matched by name (administrators: the admin role, listed first, and every team role; others: the team roles they hold).
          *
          *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限
          */
@@ -9880,7 +9880,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description What deleting a team role changes: its members lose it; apps it owns become administrator-managed; it leaves the access, directory, mailbox and link rules that name it (a route limited to it alone then admits no members until roles are chosen again).
+         * @description What deleting a team role changes: its members lose it; apps it owns go to the admin role (管理員); it leaves the access, directory, mailbox and link rules that name it (a route limited to it alone then admits no members until roles are chosen again).
          *
          *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
@@ -20540,7 +20540,7 @@ export interface components {
             iconId: string | null;
             links: components["schemas"]["DirectoryLink"][];
             /**
-             * @description category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+             * @description category: under its category; member: no category, owned by a person or a team role (成員的應用); uncategorized: no category, owned by the admin role (未分類). Lists show categories, then 成員的應用, then 未分類.
              * @enum {string}
              */
             section: "category" | "member" | "uncategorized";
@@ -20579,7 +20579,7 @@ export interface components {
             /** @description The glyph's #RRGGBB, or null for the chip's text colour (light and dark). */
             color: string | null;
         } | null;
-        /** @description Who manages the app besides administrators; null means administrators only. */
+        /** @description Who owns the app: one person or one role, always one of the two. */
         AppOwner: {
             /** @enum {string} */
             kind: "person";
@@ -20593,7 +20593,7 @@ export interface components {
             id: string;
             key: string;
             name: string;
-        } | null;
+        };
         Application: {
             /** Format: uuid */
             id: string;
@@ -20774,7 +20774,7 @@ export interface components {
             /** @enum {string|null} */
             ingress: "wan" | "internal" | null;
             /**
-             * @description category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+             * @description category: under its category; member: no category, owned by a person or a team role (成員的應用); uncategorized: no category, owned by the admin role (未分類). Lists show categories, then 成員的應用, then 未分類.
              * @enum {string}
              */
             section: "category" | "member" | "uncategorized";
@@ -20926,7 +20926,7 @@ export interface components {
             /** @enum {string|null} */
             ingress: "wan" | "internal" | null;
             /**
-             * @description category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+             * @description category: under its category; member: no category, owned by a person or a team role (成員的應用); uncategorized: no category, owned by the admin role (未分類). Lists show categories, then 成員的應用, then 未分類.
              * @enum {string}
              */
             section: "category" | "member" | "uncategorized";
@@ -21144,8 +21144,10 @@ export interface components {
             iconId: string | null;
             iconPreset: components["schemas"]["IconPreset"];
             owner: components["schemas"]["AppOwner"];
+            /** @description 我的應用: the signed-in person owns it, themselves or through a role they hold (administrators manage others without owning them). */
+            mine: boolean;
             /**
-             * @description category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+             * @description category: under its category; member: no category, owned by a person or a team role (成員的應用); uncategorized: no category, owned by the admin role (未分類). Lists show categories, then 成員的應用, then 未分類.
              * @enum {string}
              */
             section: "category" | "member" | "uncategorized";
@@ -21225,14 +21227,14 @@ export interface components {
                 /** Format: uri */
                 alternativeUrl: string | null;
             } | null;
-            /** @description A person or a team role. Administrators may choose anyone, any team role or null (administrators only); an owner may choose an active member or a team role they hold, never null. */
+            /** @description A person or a role; an app always has one. Administrators may choose anyone, any team role or the admin role (the lab's); an owner may choose an active member or a team role they hold. A route's sign-in app and the route change owner together. */
             owner?: {
                 /** Format: uuid */
                 personId: string;
             } | {
                 /** Format: uuid */
                 roleId: string;
-            } | null;
+            };
         };
         AppPosition: {
             /**

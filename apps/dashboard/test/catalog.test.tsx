@@ -39,6 +39,12 @@ afterAll(() => {
 const id = "1d9e6d63-8a03-4d63-806b-97cb745a8b3c";
 const routeId = "6a0c2a51-0b8e-4d1b-9a43-7a0b1f2d9c11";
 const me = "8b1f9d2e-1c3a-4e5f-9a7b-0c1d2e3f4a5b";
+const lab = {
+  kind: "role" as const,
+  id: "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a",
+  key: "admin",
+  name: "管理員",
+};
 
 function app(overrides: Partial<AdminApp>): AdminApp {
   const category = overrides.category ?? "未分類";
@@ -61,7 +67,8 @@ function app(overrides: Partial<AdminApp>): AdminApp {
     sortOrder: 0,
     iconId: null,
     iconPreset: null,
-    owner: null,
+    owner: lab,
+    mine: false,
     maintenance: null,
     links: [],
     ssoApplicationId: null,
@@ -79,6 +86,7 @@ const oidc = app({
   type: "OIDC",
   category: "研究工具",
   owner: { kind: "person" as const, id: me, name: "我" },
+  mine: true,
 });
 const saml = app({ id: "00000000-0000-4000-8000-000000000003", name: "Moodle", type: "SAML" });
 // A route's app is a forward-auth (or, when public, bookmark) entry managed by the route.
@@ -125,9 +133,7 @@ test("kind filters list only kinds in use; NAS is found under 單一登入", () 
   ]);
   expect(kindFilters([bookmark]).map((option) => option.value)).toEqual(["all", "bookmark"]);
   const names = (query: Partial<typeof directoryDefaults>) =>
-    filterApps(all, { ...directoryDefaults, ...query }, { id: me, roles: ["member"] }).map(
-      (item) => item.name,
-    );
+    filterApps(all, { ...directoryDefaults, ...query }).map((item) => item.name);
   expect(names({ kind: "sso" })).toEqual(["GitLab", "Moodle", "NAS"]);
   expect(names({ kind: "route" })).toEqual(["Jupyter", "Status"]);
   // Signs in through HsuLab: OIDC/SAML apps and the NAS; bookmarks and plain routes do not.
@@ -139,13 +145,9 @@ test("kind filters list only kinds in use; NAS is found under 單一登入", () 
   expect(names({ q: "lab services" })).toEqual(["Jupyter"]);
   expect(names({ q: "wiki", kind: "sso" })).toEqual([]);
   expect(names({ owner: "mine" })).toEqual(["GitLab"]);
-  expect(names({ owner: "none" })).toEqual(["Wiki", "Moodle", "Jupyter", "Status", "NAS"]);
+  expect(names({ owner: lab.id })).toEqual(["Wiki", "Moodle", "Jupyter", "Status", "NAS"]);
   expect(names({ sort: "name" })).toEqual(["GitLab", "Jupyter", "Moodle", "NAS", "Status", "Wiki"]);
-  expect(ownerFilters(all, me).map((option) => option.label)).toEqual([
-    "全部負責人",
-    "我的",
-    "管理員管理",
-  ]);
+  expect(ownerFilters(all).map((option) => option.label)).toEqual(["全部負責人", "我的", "管理員"]);
 });
 
 test("one category list: by name, with 未分類 always offered and last", () => {
@@ -163,7 +165,7 @@ test("one category list: by name, with 未分類 always offered and last", () =>
 test("a directory row: kind as a quiet column, the address, and its state", () => {
   const row = entryRow(route, {
     href: "/admin/apps/a/x",
-    viewerId: me,
+    hideMine: true,
     showOwner: true,
   });
   expect(row.columns?.[0]?.label).toBe("自架服務");
@@ -171,7 +173,7 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   expect(row.status ?? []).toEqual([]);
   const draft = entryRow(app({ enabled: false, listed: false }), {
     href: "/admin/apps/a/x",
-    viewerId: me,
+    hideMine: true,
     showOwner: true,
   });
   expect(draft.muted).toBe(true);
@@ -198,7 +200,7 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   expect(markup).toContain('aria-label="篩選"');
   const entries = catalogEntries(all);
   expect(kindFilters(entries)[0]?.label).toBe("全部類型");
-  expect(ownerFilters(entries, me).map((option) => option.label)).toContain("全部負責人");
+  expect(ownerFilters(entries).map((option) => option.label)).toContain("全部負責人");
   expect(markup).toContain('data-tour="apps-first"');
   // Routes open the same entry page as everything else, below the directory.
   expect(markup).toContain(`href="/admin/apps/a/${route.id}"`);
@@ -365,13 +367,11 @@ test("a route and its sign-in app are one row, found under both 路由 and 單�
   expect(entries.map((item) => item.name)).not.toContain("Grafana SSO");
   expect(entries.filter((item) => item.name === "Grafana")).toHaveLength(1);
   expect(kindLabel(grafanaRoute)).toBe("自架服務 · 單一登入");
-  expect(entryRow(grafanaRoute, { href: "#", viewerId: me, showOwner: false }).columns).toEqual([
+  expect(entryRow(grafanaRoute, { href: "#", hideMine: true, showOwner: false }).columns).toEqual([
     { label: "自架服務 · 單一登入" },
   ]);
   const names = (kind: string) =>
-    filterApps(entries, { ...directoryDefaults, kind }, { id: me, roles: ["member"] }).map(
-      (item) => item.name,
-    );
+    filterApps(entries, { ...directoryDefaults, kind }).map((item) => item.name);
   expect(names("route")).toEqual(["Jupyter", "Status", "Grafana"]);
   expect(names("sso")).toEqual(["GitLab", "Moodle", "NAS", "Grafana"]);
   // The hidden app does not add a filter of its own.

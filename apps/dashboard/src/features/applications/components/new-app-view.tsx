@@ -72,6 +72,7 @@ export function NewAppView({
   onSubmit,
   forRoute,
   apps = [],
+  lab = false,
 }: {
   kind: "bookmark" | "sso";
   categories: string[];
@@ -85,6 +86,8 @@ export function NewAppView({
   forRoute?: RouteSsoDraft;
   /** 應用目錄 as the person sees it, for 位置. */
   apps?: readonly DirectoryApp[];
+  /** Created by an administrator: the lab's (管理員 role), listed under 未分類 without a category. */
+  lab?: boolean;
 }) {
   const reduced = useReducedMotion();
   // In 新增應用's dialog: its body scrolls, its footer holds the buttons, closing asks first.
@@ -175,7 +178,7 @@ export function NewAppView({
         ? undefined
         : {
             listed,
-            after: afterFor(neighbours(apps, category), position),
+            after: afterFor(neighbours(apps, category, lab), position),
           },
     );
   }
@@ -331,6 +334,7 @@ export function NewAppView({
             position={position}
             onPosition={setPosition}
             apps={apps}
+            lab={lab}
           />
         )}
         {current.key === "confirm" && (

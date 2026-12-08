@@ -122,7 +122,13 @@ test("accepts current admin app and audit shapes", () => {
     maintenance: null,
     iconId: null,
     iconPreset: null,
-    owner: null,
+    owner: {
+      kind: "role",
+      id: "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a",
+      key: "admin",
+      name: "管理員",
+    },
+    mine: true,
     section: "category",
     managedBy: null,
     links: [],
@@ -137,7 +143,8 @@ test("accepts current admin app and audit shapes", () => {
   expect(parseAdminApps([app])[0]?.roles).toEqual(["member"]);
   expect(parseAdminApps([app])[0]?.directoryRoles).toEqual(["admin"]);
   expect(parseAdminApps([app])[0]?.iconId).toBeNull();
-  expect(parseAdminApps([app])[0]?.owner).toBeNull();
+  expect(parseAdminApps([app])[0]?.owner.name).toBe("管理員");
+  expect(() => parseAdminApps([{ ...app, owner: null }])).toThrow();
   const owner = { kind: "person", id: "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f", name: "王小明" };
   expect(parseAdminApps([{ ...app, owner }])[0]?.owner).toEqual(owner);
   const team = {

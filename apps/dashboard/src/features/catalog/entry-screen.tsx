@@ -672,7 +672,7 @@ export function EntryScreen({
           subtitle={[
             kindLabel(app),
             isRoute && ready ? ready.route.hostname : hostOf(app.url),
-            console ? (app.owner ? `負責人 ${app.owner.name}` : "管理員管理") : null,
+            console ? `負責人 ${app.owner.name}` : null,
           ]
             .filter(Boolean)
             .join(" · ")}

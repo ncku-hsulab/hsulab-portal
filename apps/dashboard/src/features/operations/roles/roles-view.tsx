@@ -267,7 +267,7 @@ export function roleDeletionLines(impact: RoleDeletion) {
   ];
   const kept = [
     impact.ownedApps.length
-      ? `${names(impact.ownedApps)} 保留，改由管理員管理`
+      ? `${names(impact.ownedApps)} 保留，改交給管理員`
       : "沒有應用以它為負責人",
     "成員的帳號與其他角色不受影響",
   ];
@@ -276,7 +276,7 @@ export function roleDeletionLines(impact: RoleDeletion) {
     removed,
     kept,
     hold: wide,
-    summary: `「${impact.name}」會刪除，${impact.ownedApps.length} 個應用改由管理員管理。`,
+    summary: `「${impact.name}」會刪除，${impact.ownedApps.length} 個應用改交給管理員。`,
   };
 }
 

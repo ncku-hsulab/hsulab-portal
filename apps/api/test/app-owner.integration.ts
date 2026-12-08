@@ -17,6 +17,9 @@ const config = readConfig(process.env);
 const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
 const prefix = `owner-${randomUUID().slice(0, 8)}`;
 const appId = randomUUID();
+const routeAppId = randomUUID();
+const ssoAppId = randomUUID();
+const routeId = randomUUID();
 const people: string[] = [];
 const roles: string[] = [];
 
@@ -48,7 +51,8 @@ async function person(name: string, roleKeys: string[]) {
 
 /**
  * Handing an app (and its route) to someone else, 2026-12-04: its owner may give it to another
- * active member, who is told; administrators may give it to anyone or no one. Nobody else may.
+ * active member, who is told; administrators may give it to anyone, any team role or the admin
+ * role (the lab's). Nobody else may. An app always has an owner (2026-12-08).
  */
 try {
   await role("member");
@@ -92,10 +96,10 @@ try {
   const person_ = (id: string) => ({ personId: id });
   // Someone who does not manage the app cannot take it.
   assert.equal((await patch(next.cookie, { owner: person_(next.id) })).status, 404);
-  // The owner cannot leave it ownerless, nor give it to someone outside the lab's services.
+  // Nobody leaves it ownerless; the owner cannot give it to someone outside the lab's services.
   let response = await patch(owner.cookie, { owner: null });
-  assert.equal(response.status, 403);
-  assert.equal(await error(response), "owner_required");
+  assert.equal(response.status, 400);
+  assert.equal((await patch(admin.cookie, { owner: null })).status, 400);
   response = await patch(owner.cookie, { owner: person_(outsider.id) });
   assert.equal(response.status, 400);
   assert.equal(await error(response), "owner_not_member");
@@ -128,9 +132,19 @@ try {
   // The former owner no longer manages it.
   assert.equal((await patch(owner.cookie, { owner: person_(owner.id) })).status, 404);
 
-  // An administrator may give it to anyone, or to no one.
+  // An administrator may give it to anyone, or to the lab (the admin role, named 管理員).
   assert.equal((await patch(admin.cookie, { owner: person_(outsider.id) })).status, 200);
-  assert.equal((await patch(admin.cookie, { owner: null })).status, 200);
+  const adminRole = await db.role.findUniqueOrThrow({ where: { key: "admin" } });
+  response = await patch(admin.cookie, { owner: { roleId: adminRole.id } });
+  assert.equal(response.status, 200);
+  const labView = (await response.json()) as {
+    owner: { kind: string; name: string };
+    mine: boolean;
+  };
+  assert.deepEqual(
+    [labView.owner.kind, labView.owner.name, labView.mine],
+    ["role", "管理員", true],
+  );
   assert.equal(await ownerOf(), null);
 
   // ── Team roles (系統設定 › 角色) and a role as 負責人 ──
@@ -234,9 +248,21 @@ try {
   );
   response = await patch(owner.cookie, { owner: { roleId: other.id } });
   assert.equal(await error(response), "role_not_held");
-  // A system role is no owner.
+  // A system role other than the admin role is no owner; members cannot pick the admin role.
   response = await patch(admin.cookie, { owner: { roleId: member.id } });
   assert.equal(await error(response), "unknown_owner");
+  response = await patch(owner.cookie, { owner: { roleId: adminRole.id } });
+  assert.equal(await error(response), "role_not_held");
+  // Administrators are offered the admin role first, by its readable name.
+  const adminOffer = (await (await candidates(admin.cookie, "")).json()) as {
+    roles: { id: string; name: string }[];
+  };
+  assert.deepEqual(adminOffer.roles[0], {
+    ...adminOffer.roles[0],
+    id: adminRole.id,
+    name: "管理員",
+  });
+  assert.ok(adminOffer.roles.some((item) => item.id === team.id));
   // Leaving the role ends managing the app at once.
   assert.equal(
     (await call(admin.cookie, `/admin/roles/${team.id}/members/${owner.id}`, "DELETE")).status,
@@ -244,7 +270,7 @@ try {
   );
   assert.equal((await patch(owner.cookie, { name: "x" })).status, 404);
 
-  // Deleting the role shows what goes first, then never refuses; the app becomes admin-managed.
+  // Deleting the role shows what goes first, then never refuses; the app goes to the admin role.
   const impact = (await (await call(admin.cookie, `/admin/roles/${team.id}/deletion`)).json()) as {
     members: number;
     ownedApps: { id: string }[];
@@ -256,7 +282,7 @@ try {
   );
   assert.equal((await call(admin.cookie, `/admin/roles/${team.id}/delete`, "POST")).status, 200);
   const after = await db.application.findUniqueOrThrow({ where: { id: appId } });
-  assert.deepEqual([after.ownerId, after.ownerRoleId], [null, null]);
+  assert.deepEqual([after.ownerId, after.ownerRoleId], [null, adminRole.id]);
   assert.ok(!(await nextRoles()).includes(team.key));
   // One owner at a time, enforced by the database too.
   await assert.rejects(
@@ -265,10 +291,120 @@ try {
       data: { ownerId: admin.id, ownerRoleId: other.id },
     }),
   );
+  // Never none: clearing both falls to the admin role, and so does deleting the owner.
+  await db.application.update({ where: { id: appId }, data: { ownerId: null, ownerRoleId: null } });
+  assert.equal(
+    (await db.application.findUniqueOrThrow({ where: { id: appId } })).ownerRoleId,
+    adminRole.id,
+  );
+  const leaving = await person("leaving", ["member"]);
+  await db.application.update({
+    where: { id: appId },
+    data: { ownerId: leaving.id, ownerRoleId: null },
+  });
+  await db.user.delete({ where: { id: leaving.id } });
+  const orphan = await db.application.findUniqueOrThrow({ where: { id: appId } });
+  assert.deepEqual([orphan.ownerId, orphan.ownerRoleId], [null, adminRole.id]);
+
+  // ── A route and its sign-in app are one entry with one owner ──
+  const routeApp = await db.application.create({
+    data: {
+      id: routeAppId,
+      slug: `${prefix}-route`,
+      name: `${prefix} Proxmox`,
+      category: "基礎建設",
+      type: "FORWARD_AUTH",
+      url: "https://pve.example.org/",
+      ownerRole: { connect: { key: "admin" } },
+    },
+  });
+  await db.application.create({
+    data: {
+      id: ssoAppId,
+      slug: `${prefix}-sso`,
+      name: `${prefix} Proxmox 登入`,
+      category: "基礎建設",
+      type: "OIDC",
+      url: "https://pve.example.org/",
+      oidcClientId: `${prefix}-sso-client`,
+      ownerId: owner.id,
+    },
+  });
+  await db.appRoute.create({
+    data: {
+      id: routeId,
+      applicationId: routeApp.id,
+      hostnameLabel: `${prefix}-pve`,
+      upstreamScheme: "https",
+      upstreamHost: "10.70.1.10",
+      upstreamPort: 8006,
+    },
+  });
+  const pair = async () =>
+    (
+      await db.application.findMany({
+        where: { id: { in: [routeAppId, ssoAppId] } },
+        select: { ownerId: true, ownerRoleId: true },
+      })
+    ).map((row) => [row.ownerId, row.ownerRoleId]);
+  // Linking hands the sign-in app to the route's owner.
+  assert.equal(
+    (
+      await call(admin.cookie, `/admin/app-routes/${routeId}/sso`, "POST", {
+        applicationId: ssoAppId,
+      })
+    ).status,
+    200,
+  );
+  assert.deepEqual(await pair(), [
+    [null, adminRole.id],
+    [null, adminRole.id],
+  ]);
+  // Its former owner no longer has it in 我的應用 (nor can manage it).
+  const ownerMine = (await (await call(owner.cookie, "/admin/apps?owner=me")).json()) as {
+    id: string;
+  }[];
+  assert.ok(!ownerMine.some((item) => item.id === ssoAppId));
+  // Handing either half on hands both, with one notice about the route.
+  const routePatch = (body: unknown, id: string) =>
+    call(admin.cookie, `/admin/apps/${id}`, "PATCH", body);
+  assert.equal((await routePatch({ owner: person_(owner.id) }, ssoAppId)).status, 200);
+  assert.deepEqual(await pair(), [
+    [owner.id, null],
+    [owner.id, null],
+  ]);
+  const notices = await db.notification.findMany({
+    where: {
+      recipientId: owner.id,
+      topic: "membership.app_owner_transferred",
+      subjectId: { in: [routeAppId, ssoAppId] },
+    },
+  });
+  assert.deepEqual(
+    notices.map((item) => item.subjectId),
+    [routeAppId],
+    "one notice, about the route",
+  );
+  // 我的應用 lists the entry once: the route, not its sign-in app.
+  const listed = (await (await call(owner.cookie, "/admin/apps?owner=me")).json()) as {
+    id: string;
+    mine: boolean;
+  }[];
+  assert.ok(listed.some((item) => item.id === routeAppId && item.mine));
+  assert.ok(!listed.some((item) => item.id === ssoAppId));
+  // Both halves stay manageable by the owner (the full list still has the sign-in app's record).
+  const manageable = (await (await call(owner.cookie, "/admin/apps")).json()) as { id: string }[];
+  assert.ok([routeAppId, ssoAppId].every((id) => manageable.some((item) => item.id === id)));
+  assert.equal((await routePatch({ owner: { roleId: adminRole.id } }, routeAppId)).status, 200);
+  assert.deepEqual(await pair(), [
+    [null, adminRole.id],
+    [null, adminRole.id],
+  ]);
   console.log("app owner handoff (people and roles), team roles: ok");
 } finally {
   await db.notification.deleteMany({ where: { recipientId: { in: people } } });
-  await db.application.deleteMany({ where: { id: appId } });
+  await db.appRoute.deleteMany({ where: { id: routeId } });
+  await db.application.deleteMany({ where: { id: { in: [appId, routeAppId, ssoAppId] } } });
   await db.auditEvent.deleteMany({ where: { actorId: { in: people } } });
   await db.notification.deleteMany({ where: { recipientId: { in: people } } });
   await db.user.deleteMany({ where: { id: { in: people } } });

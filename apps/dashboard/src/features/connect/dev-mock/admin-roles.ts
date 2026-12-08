@@ -32,9 +32,11 @@ export function mockRoles(context: MockContext): MockRole[] {
   return roles;
 }
 
-/** A team role as an app owner (`AppOwner` kind "role"). */
+/** A team role or the admin role as an app owner (`AppOwner` kind "role"). */
 export function mockRoleOwner(context: MockContext, id: string) {
-  const role = mockRoles(context).find((item) => item.id === id && item.team);
+  const role = mockRoles(context).find(
+    (item) => item.id === id && (item.team || item.key === "admin"),
+  );
   return role ? { kind: "role" as const, id: role.id, key: role.key, name: role.name } : null;
 }
 

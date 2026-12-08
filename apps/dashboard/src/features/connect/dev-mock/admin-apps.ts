@@ -5,6 +5,7 @@
 import {
   HOUR,
   iso,
+  mockMine,
   mockSection,
   ok,
   type MockContext,
@@ -14,15 +15,14 @@ import {
 import { mockRouteApps, setRouteOwner } from "./admin-routes";
 import { mockRoleOwner, mockRoles } from "./admin-roles";
 
-/** 負責人: a person or a team role (the API's AppOwner). */
+/** 負責人: a person or a role (the API's AppOwner); never none. */
 export type AppOwner =
   | { kind: "person"; id: string; name: string }
-  | { kind: "role"; id: string; key: string; name: string }
-  | null;
-type OwnerInput = { personId: string } | { roleId: string } | null;
+  | { kind: "role"; id: string; key: string; name: string };
+type OwnerInput = { personId: string } | { roleId: string };
 
-function ownerOf(context: MockContext, owner: OwnerInput): AppOwner {
-  if (!owner) return null;
+/** The owner picked, or null when no such person or role exists. */
+function ownerOf(context: MockContext, owner: OwnerInput): AppOwner | null {
   if ("roleId" in owner) return mockRoleOwner(context, owner.roleId);
   const person = Object.values(context.people).find((item) => item.id === owner.personId);
   return person ? { kind: "person", id: person.id, name: person.name } : null;
@@ -37,7 +37,9 @@ let apps: MockApp[] | null = null;
 let categories = ["研究工具", "實驗室服務"];
 const ssoVersions = new Map<string, number>();
 
-function seed({ me }: MockContext): MockApp[] {
+function seed(context: MockContext): MockApp[] {
+  const { me } = context;
+  const lab = mockRoles(context).find((role) => role.key === "admin")!;
   const base = {
     description: "",
     category: "研究工具",
@@ -49,7 +51,7 @@ function seed({ me }: MockContext): MockApp[] {
     roles: [] as string[],
     directoryRoles: ["member"],
     iconId: null,
-    owner: null as AppOwner,
+    owner: { kind: "role", id: lab.id, key: lab.key, name: lab.name } as AppOwner,
     maintenance: null as { reason: string; alternativeUrl: string | null } | null,
     links: [] as unknown[],
     ssoApplicationId: null,
@@ -237,7 +239,8 @@ export async function adminAppsMock(
           iconPreset: null,
           ...link,
         })),
-        section: mockSection(app.category, app.owner as AppOwner, context),
+        section: mockSection(app.category, app.owner as AppOwner),
+        mine: mockMine(app.owner as AppOwner, context),
       })),
     );
   // 新增應用: a disabled draft owned by the creator (the PATCH after it sets 位置 and listing).
@@ -283,7 +286,12 @@ export async function adminAppsMock(
         )
         .map(({ id, name, username }) => ({ id, name, username })),
       roles: mockRoles(context)
-        .filter((role) => role.team && (!query || role.name.toLowerCase().includes(query)))
+        .filter(
+          (role) =>
+            (role.team || role.key === "admin") &&
+            (!query || role.name.toLowerCase().includes(query)),
+        )
+        .sort((a, b) => Number(a.team) - Number(b.team))
         .map((role) => ({
           id: role.id,
           key: role.key,
@@ -295,20 +303,25 @@ export async function adminAppsMock(
   const app = apps.find((item) => item.id === parts[2]);
   if (!app && !parts[3] && method === "PATCH") {
     const body = (await request.json()) as { owner?: OwnerInput };
-    if (body.owner !== undefined && setRouteOwner(parts[2], ownerOf(context, body.owner)))
+    const next = body.owner && ownerOf(context, body.owner);
+    if (next && setRouteOwner(parts[2], next))
       return ok(mockRouteApps(context).find((item) => item.id === parts[2]));
   }
   // Route entries (admin-routes.ts) answer their own writes.
   if (!app) return undefined;
   const touch = () => {
     app.updatedAt = iso();
-    return ok({ ...app, section: mockSection(app.category, app.owner as AppOwner, context) });
+    return ok({
+      ...app,
+      section: mockSection(app.category, app.owner as AppOwner),
+      mine: mockMine(app.owner as AppOwner, context),
+    });
   };
   const [, , , what, sub, op] = parts;
 
   if (!what && method === "PATCH") {
     const { owner, ...body } = await request.json();
-    if (owner !== undefined) app.owner = ownerOf(context, owner as OwnerInput);
+    if (owner !== undefined) app.owner = ownerOf(context, owner as OwnerInput) ?? app.owner;
     Object.assign(app, body);
     if (typeof app.category === "string" && !categories.includes(app.category))
       categories = [...categories, app.category];

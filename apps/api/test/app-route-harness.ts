@@ -131,8 +131,9 @@ export function harness(
       async findMany() {
         return [];
       },
-      async create({ data }: { data: { ownerId?: string } }) {
-        ownerId = data.ownerId ?? null;
+      async create({ data }: { data: { owner?: { connect: { id: string } } } }) {
+        // A person-owned app (a member's, or an administrator's MEMBER route); else the lab's.
+        ownerId = data.owner?.connect.id ?? null;
         return { id: randomUUID() };
       },
       async update({ data }: { data: { name: string } }) {

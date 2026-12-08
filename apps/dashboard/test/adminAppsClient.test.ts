@@ -107,7 +107,6 @@ test("reads the people an app can be handed to, with the search in the query", a
 
 test("a refused hand-off reads as one plain line", async () => {
   for (const [code, line] of [
-    ["owner_required", "負責人不能留空。"],
     ["owner_not_member", "只能交給已啟用的實驗室成員。"],
     ["unknown_owner", "找不到這個人或角色，請重新選擇。"],
     ["role_not_held", "只能交給你所在的角色。"],

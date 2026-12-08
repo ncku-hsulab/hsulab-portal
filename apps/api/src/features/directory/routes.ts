@@ -9,7 +9,7 @@ import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { directoryRoleKeys, directoryWhere } from "./access.ts";
 import { flushOpened, recordOpened } from "./opened.ts";
-import { appSection, listOwner, ownerRoleView, ownerWithRoles } from "./sections.ts";
+import { appSection, listOwner, ownerRoleView, ownerView } from "./sections.ts";
 import { linkVisible } from "../application-links/links.ts";
 import { linkInclude, linkView } from "../application-links/routes.ts";
 
@@ -67,7 +67,7 @@ export function registerDirectoryRoutes({ app, db, authenticateRequest }: RouteC
         include: {
           preferences: { where: { userId: auth.user.id } },
           links: linkInclude,
-          owner: ownerWithRoles,
+          owner: ownerView,
           ownerRole: ownerRoleView,
         },
       });
@@ -110,7 +110,7 @@ export function registerDirectoryRoutes({ app, db, authenticateRequest }: RouteC
                 iconId: link.iconId,
                 iconGlyph: link.iconGlyph,
               })),
-            section: appSection({ category, owner, ownerRole }),
+            section: appSection({ category, ownerRole }),
             sortOrder,
             owner: listOwner({ owner, ownerRole }),
             maintenance:

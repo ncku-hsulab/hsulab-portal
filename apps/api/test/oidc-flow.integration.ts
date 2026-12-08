@@ -453,7 +453,10 @@ try {
   assert.deepEqual(await claimedRoles(), ["website:admin", "website:editor"]);
   const app = await db.application.findUniqueOrThrow({ where: { slug: "flow-app" } });
   await db.applicationRole.deleteMany({ where: { applicationId: app.id, roleId: editor.id } });
-  await db.application.update({ where: { id: app.id }, data: { ownerId: owner.id } });
+  await db.application.update({
+    where: { id: app.id },
+    data: { ownerId: owner.id, ownerRoleId: null },
+  });
   assert.deepEqual(
     await claimedRoles(),
     ["website:admin"],
@@ -476,6 +479,8 @@ try {
       url: "https://flow.apps.hsulab.test/",
       enabled: true,
       anyAccount: true,
+      // The route and its sign-in app share one owner: the route's.
+      ownerId: owner.id,
     },
   });
   await db.appRoute.create({
@@ -503,6 +508,7 @@ try {
   );
   await db.appRoute.deleteMany({ where: { applicationId: routeApp.id } });
   await db.application.delete({ where: { id: routeApp.id } });
+  // Back to the lab's (the admin role) before the owner goes.
   await db.application.update({ where: { id: app.id }, data: { ownerId: null } });
   await db.user.delete({ where: { id: owner.id } });
   process.stdout.write(

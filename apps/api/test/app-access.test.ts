@@ -6,7 +6,11 @@ import {
   canUseLabServices,
   isReservedApp,
   manageableAppsWhere,
+  myAppsWhere,
+  newAppOwner,
+  ownedAppsWhere,
   ownerChangeError,
+  ownsApp,
 } from "../src/features/admin/app-access.ts";
 import { unappliedChanges } from "../src/features/app-routes/config-compiler.ts";
 import { appSection, listOwner } from "../src/features/directory/sections.ts";
@@ -36,7 +40,11 @@ test("members manage only their own, non-first-party apps; admins manage everyth
 
   assert.equal(canManageApp(config, member, app(me)), true);
   assert.equal(canManageApp(config, member, app(randomUUID())), false);
-  assert.equal(canManageApp(config, member, app(null)), false, "unowned apps are admin-managed");
+  assert.equal(
+    canManageApp(config, member, { ...app(null), ownerRole: { key: "admin" } }),
+    false,
+    "the lab's apps (admin role) are administrators'",
+  );
   assert.equal(
     canManageApp(config, { user: { id: me }, roles: ["website:member"] }, app(me)),
     false,
@@ -58,9 +66,32 @@ test("members manage only their own, non-first-party apps; admins manage everyth
   const ownedBy = (id: string, roles: string[]) => ({
     OR: [{ ownerId: id }, { ownerRole: { key: { in: roles } } }],
   });
-  assert.deepEqual(manageableAppsWhere(admin, { mine: true }), ownedBy(admin.user.id, ["admin"]));
   assert.deepEqual(manageableAppsWhere(member), ownedBy(me, ["member"]));
-  assert.deepEqual(manageableAppsWhere(member, { mine: false }), ownedBy(me, ["member"]));
+  assert.deepEqual(ownedAppsWhere(admin), ownedBy(admin.user.id, ["admin"]));
+  // 我的應用 lists entries: a route's sign-in app is folded into the route.
+  assert.deepEqual(myAppsWhere(member), { ...ownedBy(me, ["member"]), ssoRoute: { is: null } });
+});
+
+test("我的應用: one's own apps and those of a role one holds, the admin role included", () => {
+  assert.equal(ownsApp(member, app(me)), true);
+  assert.equal(ownsApp(member, app(randomUUID())), false);
+  assert.equal(ownsApp(admin, { ...app(null), ownerRole: { key: "admin" } }), true);
+  assert.equal(ownsApp(member, { ...app(null), ownerRole: { key: "admin" } }), false);
+  assert.equal(
+    ownsApp(admin, app(randomUUID())),
+    false,
+    "administrators manage others' apps without owning them",
+  );
+});
+
+test("a new app's owner: a member's own; an administrator's is the lab's unless personal", () => {
+  assert.deepEqual(newAppOwner({ id: me, admin: false }), { owner: { connect: { id: me } } });
+  assert.deepEqual(newAppOwner({ id: me, admin: true }), {
+    ownerRole: { connect: { key: "admin" } },
+  });
+  assert.deepEqual(newAppOwner({ id: me, admin: true }, { personal: true }), {
+    owner: { connect: { id: me } },
+  });
 });
 
 test("everyone holding an app's owning role manages it, until they leave the role", () => {
@@ -145,48 +176,45 @@ test("the cutover check lists saved but unpublished route changes", () => {
 });
 
 test("an app's owner hands it to another active member or a role they hold; administrators to anyone", () => {
-  const person = { personId: randomUUID() };
-  const role = { roleId: randomUUID() };
   const active = (...roles: string[]) => ({ kind: "person" as const, status: "ACTIVE", roles });
   const team = (key: string) => ({ kind: "role" as const, key, team: true });
+  const labRole = { kind: "role" as const, key: "admin", team: false };
   // The owner (a member who may manage the app).
-  assert.equal(ownerChangeError(member, person, active("member")), null);
-  assert.equal(ownerChangeError(member, person, active("member", "admin")), null);
-  assert.equal(ownerChangeError(member, null, null), "owner_required", "never ownerless");
-  assert.equal(ownerChangeError(member, person, null), "unknown_owner");
+  assert.equal(ownerChangeError(member, active("member")), null);
+  assert.equal(ownerChangeError(member, active("member", "admin")), null);
+  assert.equal(ownerChangeError(member, null), "unknown_owner");
   assert.equal(
-    ownerChangeError(member, person, { kind: "person", status: "PENDING", roles: ["member"] }),
+    ownerChangeError(member, { kind: "person", status: "PENDING", roles: ["member"] }),
     "owner_not_member",
   );
   assert.equal(
-    ownerChangeError(member, person, active("website:member")),
+    ownerChangeError(member, active("website:member")),
     "owner_not_member",
     "only someone who can use lab services can own an app",
   );
   const holder = { user: { id: me }, roles: ["member", "team:0a1b2c3d"] };
-  assert.equal(ownerChangeError(holder, role, team("team:0a1b2c3d")), null);
-  assert.equal(ownerChangeError(member, role, team("team:0a1b2c3d")), "role_not_held");
-  assert.equal(ownerChangeError(holder, role, null), "unknown_owner");
+  assert.equal(ownerChangeError(holder, team("team:0a1b2c3d")), null);
+  assert.equal(ownerChangeError(member, team("team:0a1b2c3d")), "role_not_held");
+  assert.equal(ownerChangeError(holder, labRole), "role_not_held", "the lab's role is admins'");
   // Administrators.
-  assert.equal(ownerChangeError(admin, null, null), null);
-  assert.equal(
-    ownerChangeError(admin, person, { kind: "person", status: "DISABLED", roles: [] }),
-    null,
-  );
-  assert.equal(ownerChangeError(admin, role, team("team:ffffffff")), null);
-  assert.equal(ownerChangeError(admin, person, null), "unknown_owner");
+  assert.equal(ownerChangeError(admin, { kind: "person", status: "DISABLED", roles: [] }), null);
+  assert.equal(ownerChangeError(admin, team("team:ffffffff")), null);
+  assert.equal(ownerChangeError(admin, labRole), null);
+  assert.equal(ownerChangeError(admin, null), "unknown_owner");
 });
 
 test("a team role's app without a category is listed under 成員的應用, named by the role", () => {
-  const team = { id: randomUUID(), key: "team:0a1b2c3d", label: "影像組" };
+  const team = { id: randomUUID(), key: "team:0a1b2c3d", label: "影像組", team: true };
+  const lab = { id: randomUUID(), key: "admin", label: "Administrator", team: false };
   assert.equal(appSection({ category: "未分類", ownerRole: team }), "member");
   assert.equal(appSection({ category: "研究工具", ownerRole: team }), "category");
-  assert.equal(appSection({ category: "未分類", ownerRole: null, owner: null }), "uncategorized");
+  assert.equal(appSection({ category: "未分類", ownerRole: lab }), "uncategorized");
   assert.deepEqual(listOwner({ owner: null, ownerRole: team }), {
     kind: "role",
     id: team.id,
     key: team.key,
     name: "影像組",
   });
-  assert.equal(listOwner({ owner: null, ownerRole: null }), null);
+  assert.equal(listOwner({ owner: null, ownerRole: lab }).name, "管理員", "a system role's name");
+  assert.throws(() => listOwner({ owner: null, ownerRole: null }), "never without an owner");
 });

@@ -3,6 +3,7 @@ import type { Db } from "../../lib/db.ts";
 import { notify } from "../notifications/notify.ts";
 import { excerpt, plainText } from "./markdown.ts";
 import { announcementPosted, type AnnouncementCategoryKey } from "./topic.ts";
+import { roleName } from "../roles/names.ts";
 
 /**
  * 公告 (2026-12-06): every member and administrator posts to everyone, to roles or to people.
@@ -29,16 +30,6 @@ export type PostLimitScope = keyof typeof postLimits;
 
 /** People and roles one announcement may name. */
 export const audienceLimits = { roles: 30, people: 300 } as const;
-
-const systemRoleLabel: Record<string, string> = {
-  member: "成員",
-  admin: "管理員",
-  "website:member": "網站成員",
-  "website:editor": "網站編輯",
-  "website:admin": "網站管理員",
-};
-export const roleName = (role: { key: string; label: string; team: boolean }) =>
-  role.team ? role.label : (systemRoleLabel[role.key] ?? role.label);
 
 /** Who may read an announcement: its audience, its author, and administrators. */
 export function visibleWhere(viewer: Viewer): Prisma.AnnouncementWhereInput {

@@ -724,7 +724,6 @@ export async function reorderApplicationLinks(id: EnableApplicationId, ids: stri
 
 /** Refusals of a new owner (`PATCH /admin/apps/{id}` with `owner`), in one line each. */
 export const appOwnerErrors: Record<string, string> = {
-  owner_required: "負責人不能留空。",
   owner_not_member: "只能交給已啟用的實驗室成員。",
   unknown_owner: "找不到這個人或角色，請重新選擇。",
   role_not_held: "只能交給你所在的角色。",

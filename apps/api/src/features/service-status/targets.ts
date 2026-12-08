@@ -3,8 +3,9 @@ import type { Db } from "../../lib/db.ts";
 import { latestPublished } from "../app-routes/store.ts";
 import {
   appSection,
+  listOwner,
   ownerRoleView,
-  ownerWithRoles,
+  ownerView,
   type AppSection,
 } from "../directory/sections.ts";
 
@@ -78,7 +79,7 @@ export async function probeTargets(
             select: {
               name: true,
               category: true,
-              owner: ownerWithRoles,
+              owner: ownerView,
               ownerRole: ownerRoleView,
             },
           },
@@ -108,20 +109,15 @@ function placement(
   app:
     | {
         category: string;
-        owner: { displayName: string; roles: { role: { key: string } }[] } | null;
-        ownerRole: { key: string; label: string } | null;
+        owner: { id: string; displayName: string } | null;
+        ownerRole: { id: string; key: string; label: string; team: boolean } | null;
       }
     | undefined,
 ): Pick<ProbeTarget, "section" | "owner"> {
-  const section = appSection({
-    category: app?.category ?? null,
-    owner: app?.owner,
-    ownerRole: app?.ownerRole,
-  });
-  return {
-    section,
-    owner: section === "member" ? (app?.owner?.displayName ?? app?.ownerRole?.label ?? null) : null,
-  };
+  // A route deleted after the last publication has no app left: the lab's, 未分類.
+  if (!app) return { section: "uncategorized", owner: null };
+  const section = appSection(app);
+  return { section, owner: section === "member" ? listOwner(app).name : null };
 }
 
 export function toHttpSd(targets: readonly ProbeTarget[]): HttpSdGroup[] {

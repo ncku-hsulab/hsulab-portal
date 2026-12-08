@@ -60,7 +60,9 @@ const api = createApp({
 await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
 
 const b64url = (bytes: Buffer | Uint8Array) => Buffer.from(bytes).toString("base64url");
-for (const key of ["member", "admin"]) await db.role.create({ data: { key, label: key } });
+// The admin role exists already (migrations create it: the lab's apps belong to it).
+for (const key of ["member", "admin"])
+  await db.role.upsert({ where: { key }, create: { key, label: key }, update: {} });
 
 /** A person administrator with a cookie session verified `verifiedAgoMs` ago. */
 async function adminCookie(name: string, verifiedAgoMs: number) {

@@ -183,8 +183,8 @@ try {
   assert.equal(bySlug("portal").linkable, false, "first-party clients are never offered");
   assert.deepEqual(
     (await adminList(memberCookie)).map((entry) => entry.slug).sort(),
-    ["notes-sso", "route-notes"],
-    "members still see only their own apps",
+    ["notes-sso", "route-link-member-notes"],
+    "members still see only their own apps (a member's route lives under their username)",
   );
   const memberDirectory = await directory(memberCookie);
   assert.ok(memberDirectory.includes("route-grafana"));
@@ -239,16 +239,21 @@ try {
   assert.ok(kept, "the sign-in app stays");
   assert.ok((await directory(memberCookie)).includes("grafana"), "and is listed on its own again");
 
-  // An admin links their own sign-in app to a member's route; the member may delete the route
-  // but not the admin's app with it.
+  // An admin links a sign-in app to a member's route: the pair has one owner, the route's
+  // (2026-12-08), so the member now manages both and may delete them together.
   assert.equal((await call(`/admin/app-routes/${memberRoute.id}/sso/unlink`, {})).status, 200);
   assert.equal((await link(memberRoute.id, grafana.id)).status, 200);
   assert.equal(
+    (await db.application.findUniqueOrThrow({ where: { id: grafana.id } })).ownerId,
+    memberUser.id,
+    "linking hands the sign-in app to the route's owner",
+  );
+  assert.equal(
     (await call(`/admin/app-routes/${memberRoute.id}/delete`, { deleteSso: true }, memberCookie))
       .status,
-    403,
+    200,
   );
-  assert.ok(await db.appRoute.findUnique({ where: { id: memberRoute.id } }), "nothing deleted");
+  assert.equal(await db.application.count({ where: { id: grafana.id } }), 0);
 
   await db.applicationPreference.create({
     data: { userId: memberUser.id, applicationId: proxmox.id, favorite: true },

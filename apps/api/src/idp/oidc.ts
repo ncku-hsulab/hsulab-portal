@@ -47,6 +47,7 @@ import {
   verifyLinkAssertion,
   type ApprovedLink,
 } from "../features/cli-access/device-link-approval.ts";
+import { LAB_OWNER_ROLE } from "../features/admin/app-access.ts";
 import { CONNECT_KEY_PARAM, DEVICE_LINK_PARAM } from "../features/connect-bridge/device-link.ts";
 import {
   cliExtraTokenClaims,
@@ -337,6 +338,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           include: {
             roles: { include: { role: true } },
             owner: { select: { roles: { select: { role: { select: { key: true } } } } } },
+            ownerRole: { select: { key: true } },
           },
         }),
       ]);
@@ -353,9 +355,10 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       if (!app.roles.some((rule) => roles.has(rule.role.key))) return undefined;
       // Apps owned by a non-administrator (or by a team role) learn only the roles that admit
       // someone to them, not the person's full role list (e.g. who is a Portal administrator).
-      const ownedByMember =
-        app.ownerRoleId !== null ||
-        (app.owner !== null && !app.owner.roles.some((row) => row.role.key === "admin"));
+      // The lab's own apps (the admin role, or an administrator) learn them all.
+      const ownedByMember = app.ownerRole
+        ? app.ownerRole.key !== LAB_OWNER_ROLE
+        : !app.owner?.roles.some((row) => row.role.key === "admin");
       const admitting = new Set(app.roles.map((rule) => rule.role.key));
       const appRoles = [...roles].filter(
         (role) =>

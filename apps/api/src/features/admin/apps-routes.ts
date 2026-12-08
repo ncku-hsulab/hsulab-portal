@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { appSection, listOwner, ownerRoleView, ownerWithRoles } from "../directory/sections.ts";
+import { appSection, listOwner, ownerRoleView, ownerView } from "../directory/sections.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   adminAppSchema,
@@ -19,13 +19,18 @@ import { linkable } from "../app-routes/sso-link.ts";
 import {
   canUseLabServices,
   isReservedApp,
+  LAB_OWNER_ROLE,
   manageableAppsWhere,
+  myAppsWhere,
+  newAppOwner,
   ownerCandidatesWhere,
   ownerChangeError,
   ownerColumns,
   ownerDetail,
   ownerRoleCandidatesWhere,
+  ownsApp,
   roleHolders,
+  type AppActor,
   type NextOwner,
   requireAppAccess,
 } from "./app-access.ts";
@@ -36,6 +41,7 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { appOwnerTransferred } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
+import { roleName } from "../roles/names.ts";
 import { json, isRecentlyVerified } from "../../http/context.ts";
 
 /** HTTPS (HTTP only on this machine), without credentials, query or fragment. */
@@ -57,7 +63,7 @@ type AppRecord = Prisma.ApplicationGetPayload<{
     directoryRoles: { include: { role: true } };
     appRoute: { select: { id: true; ssoApplicationId: true } };
     ssoRoute: { select: { applicationId: true } };
-    owner: typeof ownerWithRoles;
+    owner: typeof ownerView;
     ownerRole: typeof ownerRoleView;
     links: typeof linkInclude;
     icon: { select: { presetIcon: true; presetColor: true } };
@@ -68,7 +74,7 @@ const appRelations = {
   directoryRoles: { include: { role: true } },
   appRoute: { select: { id: true, ssoApplicationId: true } },
   ssoRoute: { select: { applicationId: true } },
-  owner: ownerWithRoles,
+  owner: ownerView,
   ownerRole: ownerRoleView,
   links: linkInclude,
   icon: { select: { presetIcon: true, presetColor: true } },
@@ -83,7 +89,7 @@ async function sectionPeers(
 ): Promise<{ id: string; sortOrder: number }[] | null> {
   const target = await tx.application.findUnique({
     where: { id },
-    select: { category: true, owner: ownerWithRoles, ownerRole: ownerRoleView },
+    select: { category: true, owner: ownerView, ownerRole: ownerRoleView },
   });
   if (!target) return null;
   const section = appSection(target);
@@ -98,7 +104,7 @@ async function sectionPeers(
       name: true,
       sortOrder: true,
       category: true,
-      owner: ownerWithRoles,
+      owner: ownerView,
       ownerRole: ownerRoleView,
     },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -111,7 +117,8 @@ async function sectionPeers(
 /** Apps owned elsewhere: the NAS settings (slug "nas") or an app route. */
 const managedBy = (record: Pick<AppRecord, "slug" | "appRoute">) =>
   record.slug === "nas" ? ("nas" as const) : record.appRoute ? ("app-route" as const) : null;
-const adminView = (record: AppRecord, config: Config) => ({
+/** An app as the catalog shows it to `auth`; `mine`: it is theirs (`ownsApp`), not only manageable. */
+const adminView = (record: AppRecord, config: Config, auth: AppActor) => ({
   managedBy: managedBy(record),
   id: record.id,
   slug: record.slug,
@@ -130,6 +137,7 @@ const adminView = (record: AppRecord, config: Config) => ({
   iconId: record.iconId,
   iconPreset: iconPresetView(record.icon),
   owner: listOwner(record),
+  mine: ownsApp(auth, record),
   section: appSection(record),
   maintenance:
     record.maintenanceReason === null
@@ -208,7 +216,7 @@ export function registerAdminAppRoutes({
                 oidcClientId,
                 // The NAS app signs in with NAS accounts; others opt in later (admins only).
                 requiresNasAccount: input.slug === "nas",
-                ownerId: auth.user.id,
+                ...newAppOwner({ id: auth.user.id, admin }),
                 roles: { create: input.roles.map((key) => ({ role: { connect: { key } } })) },
                 directoryRoles: {
                   create: (input.directoryRoles ?? input.roles).map((key) => ({
@@ -264,7 +272,9 @@ export function registerAdminAppRoutes({
           owner: z
             .enum(["me"])
             .optional()
-            .describe("Only apps the signed-in person owns. Members always get only their own."),
+            .describe(
+              "我的應用: only the entries the signed-in person owns, themselves or through a role they hold; a route's sign-in app is part of the route's entry and not listed on its own. Without it administrators get every app and members the ones they own.",
+            ),
         }),
       },
       responses: {
@@ -279,14 +289,14 @@ export function registerAdminAppRoutes({
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const mine = c.req.valid("query").owner === "me";
       const apps = await db.application.findMany({
-        where: manageableAppsWhere(auth, { mine }),
+        where: mine ? myAppsWhere(auth) : manageableAppsWhere(auth),
         orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
         include: appRelations,
       });
       return c.json(
         apps
           .filter((record) => hasAdminRole(auth) || !isReservedApp(config, record))
-          .map((record) => adminView(record, config)),
+          .map((record) => adminView(record, config, auth)),
         200,
       );
     },
@@ -297,7 +307,7 @@ export function registerAdminAppRoutes({
       method: "get",
       path: "/api/v1/admin/apps/{id}/owner-candidates",
       description:
-        "Who the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20; and team roles (all for administrators, the ones held for others), matched by name.",
+        "Who the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20; and the roles that may own it, matched by name (administrators: the admin role, listed first, and every team role; others: the team roles they hold).",
       request: {
         params: z.object({ id: z.uuid() }),
         query: z.object({ query: z.string().trim().max(100).optional() }),
@@ -326,9 +336,16 @@ export function registerAdminAppRoutes({
         }),
         db.role.findMany({
           where: ownerRoleCandidatesWhere(auth, query),
-          select: { id: true, key: true, label: true, _count: { select: { users: true } } },
-          orderBy: [{ label: "asc" }, { id: "asc" }],
-          take: 20,
+          select: {
+            id: true,
+            key: true,
+            label: true,
+            team: true,
+            _count: { select: { users: true } },
+          },
+          // The lab's own role first, then the teams by name.
+          orderBy: [{ team: "asc" }, { label: "asc" }, { id: "asc" }],
+          take: 100,
         }),
       ]);
       return c.json(
@@ -341,7 +358,7 @@ export function registerAdminAppRoutes({
           roles: roles.map((role) => ({
             id: role.id,
             key: role.key,
-            name: role.label,
+            name: roleName(role),
             members: role._count.users,
           })),
         },
@@ -465,10 +482,10 @@ export function registerAdminAppRoutes({
       const { roles, directoryRoles, maintenance, owner, ...fields } = c.req.valid("json");
       if (!(await requireAppAccess(db, config, auth, id)))
         return c.json({ error: "not_found" }, 404);
-      let nextRole: { key: string; label: string } | null = null;
+      let nextRole: { key: string; label: string; team: boolean } | null = null;
       if (owner !== undefined) {
         let next: NextOwner = null;
-        if (owner && "personId" in owner) {
+        if ("personId" in owner) {
           const person = await db.user.findUnique({
             where: { id: owner.personId },
             select: { status: true, roles: { select: { role: { select: { key: true } } } } },
@@ -478,16 +495,16 @@ export function registerAdminAppRoutes({
             status: person.status,
             roles: person.roles.map(({ role }) => role.key),
           };
-        } else if (owner) {
-          // Only team roles own apps; a system role is no such owner.
+        } else {
+          // Team roles own apps, and the admin role (the lab's); other system roles do not.
           nextRole = await db.role.findFirst({
-            where: { id: owner.roleId, team: true },
-            select: { key: true, label: true },
+            where: { id: owner.roleId, OR: [{ team: true }, { key: LAB_OWNER_ROLE }] },
+            select: { key: true, label: true, team: true },
           });
-          next = nextRole && { kind: "role", key: nextRole.key, team: true };
+          next = nextRole && { kind: "role", key: nextRole.key, team: nextRole.team };
         }
-        const error = ownerChangeError(auth, owner, next);
-        if (error) return c.json({ error }, error === "owner_required" ? 403 : 400);
+        const error = ownerChangeError(auth, next);
+        if (error) return c.json({ error }, 400);
       }
       if (fields.requiresNasAccount !== undefined) {
         if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
@@ -505,24 +522,22 @@ export function registerAdminAppRoutes({
         return c.json({ error: "invalid_application_url" }, 400);
       const data = Object.fromEntries(
         Object.entries(fields).filter(([, value]) => value !== undefined),
-      ) as Prisma.ApplicationUpdateInput;
+      ) as Prisma.ApplicationUncheckedUpdateInput;
       if (maintenance !== undefined) {
         data.maintenanceReason = maintenance?.reason ?? null;
         data.maintenanceAlternativeUrl = maintenance?.alternativeUrl ?? null;
       }
-      if (owner !== undefined) {
-        const columns = ownerColumns(owner);
-        data.owner = columns.ownerId ? { connect: { id: columns.ownerId } } : { disconnect: true };
-        data.ownerRole = columns.ownerRoleId
-          ? { connect: { id: columns.ownerRoleId } }
-          : { disconnect: true };
-      }
+      // Both columns in one statement: an app never has two owners or none, even in between.
+      if (owner !== undefined) Object.assign(data, ownerColumns(owner));
       const managed = await db.appRoute.count({ where: { applicationId: id } });
       // A route's address and access rules belong to the route; the gateway serves them.
       if (managed && (fields.url !== undefined || roles !== undefined))
         return c.json({ error: "managed_by_app_route" }, 409);
       const updated = await db.$transaction(async (tx) => {
-        const existing = await tx.application.findUnique({ where: { id } });
+        const existing = await tx.application.findUnique({
+          where: { id },
+          include: { ssoRoute: { select: { application: { select: { id: true, name: true } } } } },
+        });
         if (!existing) return null;
         const record = await tx.application.update({
           where: { id },
@@ -571,18 +586,21 @@ export function registerAdminAppRoutes({
             : columns?.ownerRoleId && columns.ownerRoleId !== existing.ownerRoleId
               ? await roleHolders(tx, columns.ownerRoleId)
               : [];
+        // A route's sign-in app changes owner with its route (the database copies it): one
+        // notice, about the entry people know, the route.
+        const entry = existing.ssoRoute?.application ?? record;
         if (recipients.length)
           await notify(tx, appOwnerTransferred, {
             recipients,
-            subject: { type: "application", id },
+            subject: { type: "application", id: entry.id },
             actorId: auth.user.id,
-            data: { name: record.name, ...(nextRole ? { team: nextRole.label } : {}) },
-            dedupeKey: `membership.app_owner_transferred:${id}:${record.updatedAt.getTime()}`,
+            data: { name: entry.name, ...(nextRole ? { team: roleName(nextRole) } : {}) },
+            dedupeKey: `membership.app_owner_transferred:${entry.id}:${record.updatedAt.getTime()}`,
           });
         return record;
       });
       return updated
-        ? c.json(adminView(updated, config), 200)
+        ? c.json(adminView(updated, config, auth), 200)
         : c.json({ error: "not_found" }, 404);
     },
   );

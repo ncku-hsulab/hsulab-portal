@@ -153,7 +153,7 @@ export function registerAppRouteRoutes(
     user: { id: string; username?: string | null };
     via: Authenticated["via"];
     roles: readonly string[];
-  }): Actor => ({
+  }): Actor & { id: string } => ({
     id: auth.user.id,
     source: auth.via === "bearer" ? "CLI" : auth.via === "api_token" ? "API" : "WEB",
     admin: hasAdminRole(auth),
@@ -267,7 +267,7 @@ export function registerAppRouteRoutes(
       if (!input) return c.json({ error: "access_required" }, 400);
       return changeResponse(
         c,
-        await changes.create(actorOf(result.auth), result.auth.user.id, {
+        await changes.create(actorOf(result.auth), {
           ...input,
           lease: raw.lease,
           leaseDevice: raw.leaseDevice,

@@ -20,16 +20,22 @@ export const HOUR = 3_600_000;
 export const iso = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString();
 export const ok = (body: unknown, status = 200): MockReply => ({ status, body });
 
+type MockOwner = { id: string; kind?: string; key?: string };
+
 /** The API's list section rule (features/directory/sections.ts): category, member, uncategorized. */
 export function mockSection(
   category: unknown,
-  owner: { id: string; kind?: string; key?: string } | null | undefined,
-  context: MockContext,
+  owner: MockOwner,
 ): "category" | "member" | "uncategorized" {
   const name = typeof category === "string" ? category.trim() : "";
   if (name && name !== "未分類") return "category";
-  // A person owns it (administrators too), or a team role other than admin.
-  void context;
-  if (owner && (owner.kind !== "role" || owner.key !== "admin")) return "member";
-  return "uncategorized";
+  // The admin role's apps are the lab's (未分類); a person's or a team's are 成員的應用.
+  return owner.kind === "role" && owner.key === "admin" ? "uncategorized" : "member";
+}
+
+/** The API's `mine` (ownsApp): the signed-in person owns it, or holds the owning role. */
+export function mockMine(owner: MockOwner, context: MockContext): boolean {
+  return owner.kind === "role"
+    ? context.me.roles.includes(owner.key ?? "")
+    : owner.id === context.me.id;
 }

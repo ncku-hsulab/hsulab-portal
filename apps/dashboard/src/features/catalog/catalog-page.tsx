@@ -39,7 +39,7 @@ import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import { queryClient } from "@/lib/query-client";
 import { DirectoryList } from "./directory-list";
 import { EntryScreen, type EntryNav, type RouteState } from "./entry-screen";
-import { kindOf, mergeCategories, ownedByViewer } from "./model";
+import { kindOf, mergeCategories } from "./model";
 import { NewItemChooser, type RouteVia } from "./new-item";
 import type { NewKind } from "./views";
 import {
@@ -145,7 +145,9 @@ export function CatalogPage({
 
   const allApps = appsResource.status === "ready" ? appsResource.value : [];
   // The same cached lists as the console, narrowed here: switching contexts reads nothing new.
-  const apps = ownOnly ? allApps.filter((item) => ownedByViewer(item.owner, person)) : allApps;
+  // 我的應用: what the server marks as one's own (`mine`); a route's sign-in app has the route's
+  // owner, so it stays with its route.
+  const apps = ownOnly ? allApps.filter((item) => item.mine) : allApps;
   const allRoutes = routesResource.status === "ready" ? routesResource.value : null;
   const owned = new Set(apps.map((item) => item.id));
   const routes =
@@ -554,6 +556,7 @@ export function CatalogPage({
           reload={reload}
           directory={directory}
           viewer={{ id: person.id, username: person.username, isAdmin: viewer.isAdmin }}
+          admin={person.isAdmin}
         />
       );
     else
@@ -568,6 +571,7 @@ export function CatalogPage({
           back={() => back({ name: "new" })}
           onSubmit={create}
           apps={directory}
+          lab={person.isAdmin}
         />
       );
     flow = (

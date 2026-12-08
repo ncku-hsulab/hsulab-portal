@@ -18,7 +18,9 @@ import { routeSsoLinkSchema } from "./contracts.ts";
 /**
  * A route and the OIDC/SAML app its service signs people in with are one catalog entry: the
  * route keeps its own app (address, listing, who sees it) and links the sign-in app, which keeps
- * its client, credentials and sign-in roles. The linked app is never listed on its own.
+ * its client, credentials and sign-in roles. The linked app is never listed on its own, and it
+ * always has the route's owner: linking hands it over and either changing owner changes both
+ * (database triggers, migration 202612080300_app_owner_required).
  */
 type LinkCandidate = {
   id: string;

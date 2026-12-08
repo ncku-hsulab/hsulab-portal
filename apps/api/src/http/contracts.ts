@@ -186,17 +186,18 @@ export const appSchema = z
 /** Where a list shows an app: see `appSection` (features/directory/sections.ts). */
 export const appSectionSchema = z.enum(["category", "member", "uncategorized"]).openapi({
   description:
-    "category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.",
+    "category: under its category; member: no category, owned by a person or a team role (成員的應用); uncategorized: no category, owned by the admin role (未分類). Lists show categories, then 成員的應用, then 未分類.",
 });
 const listOwnerSchema = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("person"), id: z.uuid(), name: z.string() }),
     z
       .object({ kind: z.literal("role"), id: z.uuid(), key: z.string(), name: z.string() })
-      .describe("Everyone holding this team role manages the app."),
+      .describe(
+        "Everyone holding this role manages the app; the `admin` role (named 管理員) is the lab's.",
+      ),
   ])
-  .nullable()
-  .describe("Who manages the app besides administrators; null means administrators only.")
+  .describe("Who owns the app: one person or one role, always one of the two.")
   .openapi("AppOwner");
 export const maintenanceSchema = z
   .object({
@@ -302,6 +303,11 @@ export const adminAppSchema = appSchema
     iconId: z.uuid().nullable(),
     iconPreset: iconPresetSchema,
     owner: listOwnerSchema,
+    mine: z
+      .boolean()
+      .describe(
+        "我的應用: the signed-in person owns it, themselves or through a role they hold (administrators manage others without owning them).",
+      ),
     section: appSectionSchema,
     maintenance: maintenanceSchema.nullable(),
     links: z.array(applicationLinkSchema),
@@ -325,7 +331,7 @@ export const appCategoriesSchema = z
 export const ownerCandidatesSchema = z
   .object({
     people: z.array(z.object({ id: z.uuid(), name: z.string(), username: z.string() })),
-    /** Team roles: all of them for administrators, the ones held for others. */
+    /** Roles that may own it: the admin role first and every team role for administrators, the team roles held for others. */
     roles: z.array(
       z.object({ id: z.uuid(), key: z.string(), name: z.string(), members: z.number().int() }),
     ),
@@ -362,10 +368,9 @@ export const updateAppSchema = z
       ),
     owner: z
       .union([z.object({ personId: z.uuid() }).strict(), z.object({ roleId: z.uuid() }).strict()])
-      .nullable()
       .optional()
       .describe(
-        "A person or a team role. Administrators may choose anyone, any team role or null (administrators only); an owner may choose an active member or a team role they hold, never null.",
+        "A person or a role; an app always has one. Administrators may choose anyone, any team role or the admin role (the lab's); an owner may choose an active member or a team role they hold. A route's sign-in app and the route change owner together.",
       ),
   })
   .openapi("UpdateApplication");

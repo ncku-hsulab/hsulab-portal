@@ -360,12 +360,12 @@ const saved = (route: Route) => ({
 });
 
 /** A route app's owner after a hand-off (負責人); the signed-in person until then. */
-const routeOwners = new Map<string, { id: string; name: string; kind?: string } | null>();
+const routeOwners = new Map<string, { id: string; name: string; kind?: string }>();
 
 /** PATCH /admin/apps/{id} with `owner` for a route's app; false when it is not one. */
 export function setRouteOwner(
   applicationId: string,
-  owner: { id: string; name: string; kind?: string } | null,
+  owner: { id: string; name: string; kind?: string },
 ) {
   if (!routes.some((route) => route.applicationId === applicationId)) return false;
   routeOwners.set(applicationId, owner);

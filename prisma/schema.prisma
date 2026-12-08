@@ -543,8 +543,10 @@ model Application {
   /// Set when this OIDC/SAML app is the sign-in client of an app route; the pair is one entry.
   ssoRoute                  AppRoute?                  @relation("RouteSso")
   sso                       ApplicationSso?
-  /// Who manages the app besides administrators: one person or one role (at most one of the
-  /// two; a CHECK enforces it). Neither means administrators only.
+  /// Who manages the app besides administrators: exactly one person or one role (a CHECK
+  /// enforces it). Lab apps belong to the `admin` role; when the owner is deleted the app falls
+  /// to it (trigger). A route and its linked sign-in app always share the owner (triggers,
+  /// migration 202612080300_app_owner_required).
   ownerId                   String?                    @db.Uuid
   owner                     User?                      @relation("ApplicationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   /// Everyone holding this role manages the app.

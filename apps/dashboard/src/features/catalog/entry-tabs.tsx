@@ -108,9 +108,9 @@ export function AppOverview({
         <NavigationRow icon={Tag} title="類別" value={app.category} {...link(section("basics"))} />
         {console && (
           <ValueRow
-            icon={app.owner?.kind === "role" ? UsersRound : UserRound}
+            icon={app.owner.kind === "role" ? UsersRound : UserRound}
             label="負責人"
-            value={app.owner?.name ?? "管理員"}
+            value={app.owner.name}
           />
         )}
         <ValueRow icon={CalendarClock} label="更新" value={formatDate(app.updatedAt)} />

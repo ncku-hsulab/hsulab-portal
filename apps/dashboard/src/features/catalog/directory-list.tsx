@@ -27,7 +27,8 @@ import {
 /** One entry as a list row: kind as a quiet column, its address, then what needs noticing. */
 export function entryRow(
   app: AdminApp,
-  options: { href: string; viewerId: string | null; showOwner: boolean },
+  /** `hideMine`: leave out the owner on one's own rows. */
+  options: { href: string; hideMine: boolean; showOwner: boolean },
 ): CatalogRow {
   const kind = kindOf(app);
   const status: CatalogRow["status"] = [];
@@ -41,10 +42,7 @@ export function entryRow(
     iconClass: kindMeta[kind].text,
     title: app.name,
     address: hostOf(app.url),
-    detail:
-      options.showOwner && app.owner && app.owner.id !== options.viewerId
-        ? app.owner.name
-        : undefined,
+    detail: options.showOwner && !(options.hideMine && app.mine) ? app.owner.name : undefined,
     columns: [
       kind === "sso" ? { label: kindMeta.sso.label, sub: app.type } : { label: kindLabel(app) },
     ],
@@ -98,11 +96,11 @@ export function DirectoryList({
 }) {
   // A route and its sign-in app are one row.
   const entries = catalogEntries(apps);
-  const owners = viewer.isAdmin ? ownerFilters(entries, viewer.id) : [];
+  const owners = viewer.isAdmin ? ownerFilters(entries) : [];
   const [raw, setQuery] = useListQuery(directoryDefaults);
   const kinds = kindFilters(entries);
   const query = normalize(viewer.isAdmin ? raw : { ...raw, owner: "all" }, kinds, owners);
-  const shown = filterApps(entries, query, viewer);
+  const shown = filterApps(entries, query);
   // Categories, then 成員的應用 (with each owner), then 未分類: the rule every app list uses.
   const groups = query.sort === "category" ? groupBySection(shown) : null;
   const term = query.q.trim();
@@ -112,7 +110,7 @@ export function DirectoryList({
         key={app.id}
         row={entryRow(app, {
           href: hrefOf(app.id),
-          viewerId: everyOwner ? null : viewer.id,
+          hideMine: !everyOwner,
           showOwner: viewer.isAdmin || everyOwner,
         })}
         onOpen={open}
