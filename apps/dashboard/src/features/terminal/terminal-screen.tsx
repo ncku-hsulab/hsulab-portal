@@ -28,8 +28,10 @@ import {
   type TerminalSession,
   type TerminalState,
 } from "./session";
-import { TerminalMenu, useTerminalPreferences } from "./terminal-menu";
+import { TerminalMenu, useTerminalPreferences, type TerminalPreferences } from "./terminal-menu";
+import { GestureHintLayer, useTouchGestures } from "./touch-gestures";
 import { useTouchSelection } from "./touch-select";
+import { clampFont } from "./theme";
 import { useXterm } from "./use-xterm";
 
 /**
@@ -76,6 +78,12 @@ export function TerminalScreen({
   const container = useRef<HTMLDivElement>(null);
   const touch = useMediaQuery("(pointer: coarse)");
   const [preferences, setPreferences] = useTerminalPreferences(touch);
+  // Set synchronously by a pinch, so two quick steps never drop one.
+  const preferencesNow = useRef(preferences);
+  const applyPreferences = (next: TerminalPreferences) => {
+    preferencesNow.current = next;
+    setPreferences(next);
+  };
   const [client, setClient] = useState<OpenTerminal | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<TerminalState>({ kind: "connecting" });
@@ -114,6 +122,19 @@ export function TerminalScreen({
   });
   const terminal = xterm?.terminal ?? null;
   const selection = useTouchSelection(container, terminal);
+  const gesture = useTouchGestures(
+    container,
+    terminal,
+    {
+      key: (key) => pressKey(key),
+      zoom: (step) =>
+        applyPreferences({
+          ...preferencesNow.current,
+          fontSize: clampFont(preferencesNow.current.fontSize + step),
+        }),
+    },
+    touch,
+  );
 
   useEffect(() => {
     let live = true;
@@ -199,7 +220,7 @@ export function TerminalScreen({
             touch={touch}
             state={state}
             preferences={preferences}
-            onPreferences={setPreferences}
+            onPreferences={applyPreferences}
             onSearch={() => setSearching(true)}
             onPaste={() => void readClipboard()}
             onSwitchAccount={accounts.length > 1 ? onSwitchAccount : null}
@@ -224,6 +245,7 @@ export function TerminalScreen({
           aria-label="終端機"
           className={`terminal-host absolute inset-0 transition-opacity duration-200 ${disconnected ? "opacity-40" : ""}`}
         />
+        <GestureHintLayer hint={gesture} />
         {state.kind === "connecting" && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
             <PendingIndicator pending label="正在連線" />

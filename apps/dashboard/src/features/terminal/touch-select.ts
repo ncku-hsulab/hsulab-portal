@@ -7,7 +7,8 @@ import { useEffect, useState, type RefObject } from "react";
  * works: moving before the hold completes is a scroll, not a selection.
  */
 
-const HOLD_MS = 450;
+/** How long a still finger holds before it selects (touch-gestures.ts reads the same rule). */
+export const HOLD_MS = 450;
 const SLOP_PX = 8;
 
 export type CopyPrompt = { x: number; y: number };
@@ -48,6 +49,8 @@ export function useTouchSelection(
     let start: { x: number; y: number; id: number } | null = null;
     let anchor: Cell | null = null;
     let selecting = false;
+    // Fingers down now: a second finger is a two-finger gesture (touch-gestures.ts), never a hold.
+    const fingers = new Set<number>();
 
     const screen = () => element.querySelector(".xterm-screen") ?? element;
     const extend = (x: number, y: number) => {
@@ -66,6 +69,12 @@ export function useTouchSelection(
 
     const down = (event: PointerEvent) => {
       if (event.pointerType !== "touch") return;
+      fingers.add(event.pointerId);
+      if (fingers.size > 1) {
+        clearTimeout(timer);
+        start = null;
+        return;
+      }
       if ((event.target as Element | null)?.closest("[data-copy-prompt]")) return;
       setPrompt(null);
       if (terminal.hasSelection()) terminal.clearSelection();
@@ -91,6 +100,7 @@ export function useTouchSelection(
       }
     };
     const up = (event: PointerEvent) => {
+      fingers.delete(event.pointerId);
       if (!start || event.pointerId !== start.id) return;
       clearTimeout(timer);
       if (selecting && terminal.hasSelection()) {
