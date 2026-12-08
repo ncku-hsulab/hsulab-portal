@@ -31,6 +31,7 @@ import {
   sshPublicKeyLine,
   type TerminalKeys,
 } from "./keys";
+import { genesisOwner, trustAnchorsOf } from "./genesis";
 import { reasonOfDetail, reasonOfFailure } from "./reasons";
 import { loadWebterm, type WebtermHandle } from "./webterm-loader";
 
@@ -56,6 +57,8 @@ type MachineDetail = {
   machineKeyId?: string;
   noiseKey?: string | null;
   online?: boolean;
+  /** The enrollment approval bundle (the genesis). Absent: the identity cannot be verified. */
+  genesisBundle?: unknown;
 };
 
 type Prepared = {
@@ -65,6 +68,8 @@ type Prepared = {
   payload: string;
   challenge: Uint8Array;
   userId: string;
+  genesis: string;
+  trustAnchors: string[];
 };
 
 export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, rows }) => {
@@ -117,6 +122,10 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     };
     if (!hostDoc.envelope || !machine.machineKey || !machine.machineKeyId || !machine.noiseKey)
       throw new Error("machine_unprepared");
+    // The owner and kind come from the signed genesis; anchors for them are Portal's. Missing or
+    // unusable: the session is not opened (target_unverified).
+    const owner = genesisOwner(machine.genesisBundle);
+    const trustAnchors = await trustAnchorsOf(owner);
     const chain = await getDeviceChain();
     const keys = await newTerminalKeys();
     const now = new Date();
@@ -142,6 +151,8 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       payload: toBase64Url(bytes),
       challenge: await sha256(bytes),
       userId: chain.userId,
+      genesis: JSON.stringify(machine.genesisBundle),
+      trustAnchors,
     };
   }
 
@@ -245,6 +256,9 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       targetNoiseKey: p.machine.noiseKey!,
       machinePublicKey: p.machine.machineKey!,
       genesisKeyId: p.machine.machineKeyId!,
+      genesis: p.genesis,
+      trustAnchors: p.trustAnchors,
+      rpId: location.hostname,
       hostKeys: p.hostKeys,
       sshUser: account,
       sshCertificate: cert.certificate,

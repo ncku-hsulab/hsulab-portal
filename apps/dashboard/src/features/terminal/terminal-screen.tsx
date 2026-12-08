@@ -47,6 +47,7 @@ const ended: Record<DisconnectReason, { title: string; line: string; retry: bool
   revoked: { title: "已中斷", line: "你的存取已被撤銷。", retry: false },
   verification: { title: "沒有完成驗證", line: "需要 Passkey 才能開啟終端機。", retry: true },
   "host-key": { title: "已停止連線", line: "機器的主機金鑰和簽署的不一致。", retry: false },
+  "target-unverified": { title: "已停止連線", line: "無法確認這台機器的身分。", retry: false },
   unavailable: { title: "尚未開放", line: "網頁終端機還不能使用。", retry: false },
 };
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { sshPublicKeyLine } from "../src/features/terminal/client/keys";
-import { reasonOfDetail } from "../src/features/terminal/client/reasons";
+import { genesisOwner } from "../src/features/terminal/client/genesis";
+import { reasonOfDetail, reasonOfFailure } from "../src/features/terminal/client/reasons";
 
 describe("terminal client", () => {
   test("an Ed25519 key becomes the OpenSSH line ssh-keygen prints", () => {
@@ -23,7 +24,49 @@ describe("terminal client", () => {
     expect(reasonOfDetail("revoked")).toBe("revoked");
     expect(reasonOfDetail("target_offline")).toBe("offline");
     expect(reasonOfDetail("host_key")).toBe("host-key");
+    expect(reasonOfDetail("target_unverified")).toBe("target-unverified");
     expect(reasonOfDetail("something_new")).toBe("refused");
     expect(reasonOfDetail(undefined)).toBe("refused");
+  });
+});
+
+describe("terminal genesis", () => {
+  const bundleOf = (document: unknown) => ({
+    payload: Buffer.from(JSON.stringify(document)).toString("base64url"),
+    signatures: [],
+  });
+  const approval = (kind: string) => ({
+    type: "hsulab.enrollment-approval/1",
+    genesis: { ownerUserId: "11111111-1111-4111-8111-111111111111", kind },
+    machineLink: {},
+  });
+
+  test("the owner and kind come from the signed genesis payload", () => {
+    expect(genesisOwner(bundleOf(approval("LAB")))).toEqual({
+      ownerUserId: "11111111-1111-4111-8111-111111111111",
+      kind: "LAB",
+    });
+    expect(genesisOwner(bundleOf(approval("PERSONAL"))).kind).toBe("PERSONAL");
+  });
+
+  test("a missing, malformed or wrong-typed genesis is target_unverified, never opened", () => {
+    const refused = (value: unknown) => {
+      try {
+        genesisOwner(value);
+        return "accepted";
+      } catch (failure) {
+        return reasonOfFailure(failure);
+      }
+    };
+    expect(refused(undefined)).toBe("target-unverified");
+    expect(refused({ payload: "%%%" })).toBe("target-unverified");
+    expect(refused(bundleOf({ ...approval("LAB"), type: "hsulab.machine-policy/1" }))).toBe(
+      "target-unverified",
+    );
+    expect(refused(bundleOf(approval("OTHER")))).toBe("target-unverified");
+  });
+
+  test("the target_unverified detail maps to target-unverified", () => {
+    expect(reasonOfDetail("target_unverified")).toBe("target-unverified");
   });
 });

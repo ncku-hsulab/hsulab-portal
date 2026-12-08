@@ -10,6 +10,7 @@ const byDetail: Record<string, DisconnectReason> = {
   network: "network",
   shutdown: "network",
   host_key: "host-key",
+  target_unverified: "target-unverified",
   handshake: "refused",
   invalid_config: "refused",
   browser_key_closed: "expired",
@@ -26,8 +27,15 @@ const byDetail: Record<string, DisconnectReason> = {
 export const reasonOfDetail = (detail: string | undefined): DisconnectReason =>
   (detail && byDetail[detail]) || "refused";
 
+/**
+ * The machine's genesis cannot be checked before the client opens: it is missing, malformed, or
+ * names no owner the page can anchor. The session is never opened (never retried).
+ */
+export class TargetUnverified extends Error {}
+
 /** A failure before the stream opens: Connect's answers, or no answer at all. */
 export function reasonOfFailure(failure: unknown): DisconnectReason {
+  if (failure instanceof TargetUnverified) return "target-unverified";
   if (isConnectError(failure)) {
     if (failure.unreachable) return "network";
     if (failure.code === "session_key_stale" || failure.code === "issued_at_not_recent")

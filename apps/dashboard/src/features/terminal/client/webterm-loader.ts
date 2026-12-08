@@ -16,6 +16,12 @@ export type WebtermConfig = {
   targetNoiseKey: string;
   machinePublicKey: string;
   genesisKeyId: string;
+  /** JSON of the machine's enrollment approval bundle (the version-1 genesis), as Connect returns it. */
+  genesis: string;
+  /** `sha256:` passkey key IDs from Portal for the genesis owner (and LAB administrators). */
+  trustAnchors: string[];
+  /** The page's host: the passkey RP ID the genesis signatures are checked against. */
+  rpId: string;
   hostKeys: string;
   sshUser: string;
   sshCertificate: string;
