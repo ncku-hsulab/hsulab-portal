@@ -1,7 +1,8 @@
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { Row } from "@ncku-hsulab/ui/list";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
-import { ValueText } from "@ncku-hsulab/ui/value-text";
+import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
+import { UserX } from "lucide-react";
 import { bytesText } from "@/features/operations/status/model";
 import type { LocalAccount } from "../api/types";
 import { personName, type MachineProps } from "./machine-screen";
@@ -16,11 +17,12 @@ export const presenceWord: Record<AccountPresence, string> = {
 };
 
 /**
- * The people who may log in with a HsuLab certificate, one row each, written as the mapping:
- * `username → local account` (just the username when the account has the same name). One state
- * word on the right, in the same place on every row. People with access come first, then people
- * without, then the accounts hsulabd created for someone who no longer has access (greyed; tapping
- * one asks for removal). Tapping a person opens their page (登入設定).
+ * The people who may log in with a HsuLab certificate (2026-12-09 redesign). Every row has the
+ * same two lines: the username (with 擁有者), then one sentence saying how they get in (「以同名帳號
+ * 登入」, 「以 lab 登入」, 「還沒有本機帳號」). Only a state that needs attention gets a pill on the
+ * right (找不到 / 不能登入 in amber, 自動建立 and 未回報 neutral); a working login has none. Accounts
+ * hsulabd created for someone who lost access come last, greyed, with a person-off icon instead of
+ * an avatar and the home size in their sentence; tapping one asks for removal.
  */
 export function PersonRows({
   machine,
@@ -55,24 +57,24 @@ export function PersonRows({
             (item) => item.username === account && item.createdForUserId === person.userId,
           ),
         );
+        const state = personState(person.presence, account, createdHere);
+        // hsulabd measures the homes of accounts it created; others have no size to show.
+        const home = account ? created.find((item) => item.username === account)?.homeBytes : null;
         return (
           <Row
             key={person.userId}
-            leading={<InitialAvatar name={who} className="size-8 text-[13px]" />}
-            label={<span className="font-mono text-[14px]">{name}</span>}
-            badges={
-              person.owner ? (
-                <span className="text-[13px] text-muted-foreground">擁有者</span>
-              ) : undefined
+            leading={<InitialAvatar name={who} className="size-9 text-[14px]" />}
+            label={name}
+            badges={person.owner ? <RoleChip>擁有者</RoleChip> : undefined}
+            detail={
+              <HowTheyLogIn
+                account={account}
+                sameName={account === name}
+                state={state}
+                homeBytes={home ?? null}
+              />
             }
-            value={
-              account && account !== name ? (
-                <span className="font-mono text-[14px]">→ {account}</span>
-              ) : undefined
-            }
-            trailing={
-              <PersonState presence={person.presence} account={account} createdHere={createdHere} />
-            }
+            trailing={state.pill ? <StatusBadge label={state.pill} tone={state.tone} /> : undefined}
             onClick={role.sign || account ? () => onOpen(person) : undefined}
             chevron={Boolean(role.sign || account)}
           />
@@ -83,18 +85,16 @@ export function PersonRows({
           key={`orphan:${account.username}`}
           tone="muted"
           leading={
-            <InitialAvatar
-              name={account.createdFor ?? account.username}
-              className="size-8 text-[13px]"
-            />
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground">
+              <UserX aria-hidden className="size-4" />
+            </span>
           }
-          label={
-            <ValueText truncate="middle" mono>
-              {account.username}
-            </ValueText>
+          label={account.username}
+          detail={
+            account.homeBytes !== null
+              ? `已無存取權 · 家目錄 ${bytesText(account.homeBytes)}`
+              : "已無存取權"
           }
-          value={account.homeBytes !== null ? bytesText(account.homeBytes) : undefined}
-          trailing={<StateWord text="已無存取權" />}
           onClick={removable ? () => onRemoveOrphan?.(account) : undefined}
           chevron={removable}
         />
@@ -103,47 +103,56 @@ export function PersonRows({
   );
 }
 
-/** 「本機 lin」: the machine's account, labelled as such so it never reads as the HsuLab one. */
-function LocalAccount({ names }: { names: string[] }) {
+type State = { pill?: string; tone: "warn" | "neutral" };
+
+/** Only what needs attention gets a pill; a working login has none (DESIGN.md §6). */
+function personState(
+  presence: AccountPresence | null,
+  account: string | undefined,
+  createdHere: boolean,
+): State {
+  if (!account) return { pill: "不能登入", tone: "warn" };
+  if (presence === "missing") return { pill: "找不到", tone: "warn" };
+  if (createdHere) return { pill: "自動建立", tone: "neutral" };
+  if (presence === "unreported") return { pill: "未回報", tone: "neutral" };
+  return { tone: "neutral" };
+}
+
+/** The second line: how this person gets in, as a sentence. */
+function HowTheyLogIn({
+  account,
+  sameName,
+  state,
+  homeBytes,
+}: {
+  account: string | undefined;
+  sameName: boolean;
+  state: State;
+  homeBytes: number | null;
+}) {
+  if (!account) return <>還沒有本機帳號</>;
+  const missing = state.pill === "找不到";
   return (
-    <>
-      <span className="text-muted-foreground/80">本機 </span>
-      <span className="font-mono text-[14px] text-foreground">{names.join("、")}</span>
-    </>
+    <span className={cn(missing && "text-warning")}>
+      {sameName ? (
+        "以同名帳號登入"
+      ) : (
+        <>
+          以 <span className="font-mono">{account}</span> 登入
+        </>
+      )}
+      {missing && "，但機器上沒有這個帳號"}
+      {!missing && homeBytes !== null && (
+        <span className="text-muted-foreground/80"> · 家目錄 {bytesText(homeBytes)}</span>
+      )}
+    </span>
   );
 }
 
-/**
- * The state of a person's login, in the same fixed slot on every row: 不能登入 (no account yet),
- * 找不到 (hsulabd did not find the account) in the warning colour; 自動建立 or 未回報 quietly;
- * nothing when all is well.
- */
-function PersonState({
-  presence,
-  account,
-  createdHere,
-}: {
-  presence: AccountPresence | null;
-  account: string | undefined;
-  createdHere: boolean;
-}) {
-  if (!account) return <StateWord text="不能登入" warn />;
-  if (presence === "missing") return <StateWord text="找不到" warn />;
-  if (createdHere) return <StateWord text="自動建立" />;
-  if (presence === "unreported") return <StateWord text="未回報" />;
-  return <StateWord />;
-}
-
-/** A state word in its fixed-width slot, so every row's words line up at the right edge. */
-function StateWord({ text, warn }: { text?: string; warn?: boolean }) {
+function RoleChip({ children }: { children: string }) {
   return (
-    <span
-      className={cn(
-        "w-20 shrink-0 text-right text-[13px]",
-        warn ? "text-warning" : "text-muted-foreground",
-      )}
-    >
-      {text}
+    <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-muted-foreground">
+      {children}
     </span>
   );
 }

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Button } from "@ncku-hsulab/ui/button";
 import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import { ActionRow, FieldRow, Row, Section, ValueRow, insetControl } from "@ncku-hsulab/ui/list";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { isAccountName } from "../lib/format";
@@ -8,7 +10,6 @@ import { useLocalAccounts } from "./accounts";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, granteeAccount, useReductions } from "./reductions";
-import { presenceWord } from "./ssh-accounts";
 import { accountChoices, localAccountExists, sshPeople } from "./ssh-people";
 
 /** Not a POSIX account name, so it never collides with one. */
@@ -63,14 +64,87 @@ export function PersonPage({ machine, role, nav, userId }: MachineProps & { user
   const sameMissing = same !== "" && missingNames.has(same);
   const selectedMissing = valid && missingNames.has(account);
 
-  const summary = current
-    ? `以 ${current} 登入 · ${person.presence ? presenceWord[person.presence] : "已找到"}`
-    : "不能登入 · 還沒有登入帳號";
+  const presence = current ? (person.presence ?? "found") : null;
+  const pill = !current
+    ? { label: "不能登入", tone: "warn" as const }
+    : presence === "missing"
+      ? { label: "找不到", tone: "warn" as const }
+      : presence === "unreported"
+        ? { label: "未回報", tone: "neutral" as const }
+        : null;
 
   return (
     <>
-      <MachineHeader title={who} />
-      <p className="px-4 pb-4 text-[15px] text-foreground">{summary}</p>
+      <MachineHeader title={person.username || who} />
+      {/* Where things stand now, as the same row the list shows (avatar, how they get in, pill). */}
+      <Section>
+        <Row
+          leading={<InitialAvatar name={who} className="size-10 text-[15px]" />}
+          label={person.username || who}
+          badges={
+            person.owner ? (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-muted-foreground">
+                擁有者
+              </span>
+            ) : undefined
+          }
+          detail={
+            current ? (
+              <>
+                目前以 <span className="font-mono">{current}</span> 登入
+              </>
+            ) : (
+              "還沒有本機帳號"
+            )
+          }
+          trailing={pill ? <StatusBadge label={pill.label} tone={pill.tone} /> : undefined}
+        />
+      </Section>
+
+      {canSign && (selectedMissing || (sameMissing && selected !== same && !autoCreate)) && (
+        <div className="px-4 pb-4">
+          {autoCreate && selected === same ? (
+            <Notice tone="info">
+              機器上還沒有 <span className="font-mono">{same}</span>
+              。他第一次登入時，會請他在瀏覽器確認建立。
+            </Notice>
+          ) : selectedMissing ? (
+            <Notice
+              tone="warning"
+              action={
+                <span className="flex shrink-0 gap-2">
+                  {!autoCreate && selected === same && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 rounded-full px-3 text-[13px]"
+                      onClick={() =>
+                        nav.go({ name: "machine", machine: machine.name, page: "ssh" })
+                      }
+                    >
+                      開啟自動建立
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 rounded-full px-3 text-[13px]"
+                    onClick={() =>
+                      document.getElementById("person-choice")?.scrollIntoView({ block: "center" })
+                    }
+                  >
+                    改用其他帳號
+                  </Button>
+                </span>
+              }
+            >
+              機器上沒有 <span className="font-mono">{account}</span>，用它登入會失敗。
+            </Notice>
+          ) : (
+            <Notice tone="info">同名帳號 {same} 不在機器上，自動建立已關閉。</Notice>
+          )}
+        </div>
+      )}
 
       {canSign ? (
         <Section
@@ -91,7 +165,7 @@ export function PersonPage({ machine, role, nav, userId }: MachineProps & { user
                   value: choice.name,
                   label: choice.name === same ? `與 HsuLab 帳號同名（${same}）` : choice.name,
                   hint: choice.missing
-                    ? presenceWord.missing
+                    ? "機器上沒有"
                     : choice.name === "root"
                       ? "root 能控制整台機器"
                       : choice.name === same
@@ -138,85 +212,57 @@ export function PersonPage({ machine, role, nav, userId }: MachineProps & { user
         </Section>
       )}
 
-      {canSign && selectedMissing && (
-        <Section>
-          {autoCreate && selected === same ? (
-            <ValueRow
-              label="第一次登入時建立"
-              detail="第一次登入時會請他在瀏覽器確認建立，2 分鐘內完成。"
-              tone="muted"
-            />
-          ) : (
-            <Row
-              label="找不到 · 無法登入"
-              detail={
-                selected === same && !autoCreate
-                  ? "自動建立帳號關閉，這台機器上沒有這個帳號。"
-                  : "這台機器上沒有這個帳號，請在機器上建立，或改用其他帳號。"
-              }
-              tone="warn"
-              trailing={
-                <span className="flex shrink-0 flex-col items-end gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 rounded-full px-2 text-[13px] text-link"
-                    onClick={() =>
-                      document.getElementById("person-choice")?.scrollIntoView({ block: "center" })
-                    }
-                  >
-                    改用其他帳號
-                  </Button>
-                  {/* Only the same-name account is created by auto-create; the switch lives on SSH. */}
-                  {!autoCreate && selected === same && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 rounded-full px-2 text-[13px] text-link"
-                      onClick={() =>
-                        nav.go({ name: "machine", machine: machine.name, page: "ssh" })
-                      }
-                    >
-                      開啟自動建立帳號
-                    </Button>
-                  )}
-                </span>
-              }
-            />
-          )}
-        </Section>
-      )}
-      {sameMissing && selected !== same && !autoCreate && (
-        <Section>
-          <ValueRow label="同名帳號找不到" detail="自動建立帳號關閉。" tone="muted" />
-        </Section>
-      )}
-
       {canSign && changed && (
-        <>
-          {rootish && (
-            <Notice tone="warning" className="mx-4 mt-4">
-              {account === "root"
-                ? "root 能控制整台機器。"
-                : `${account} 在 sudo 群組，能取得 root 權限。`}
-            </Notice>
-          )}
-          <p className="px-4 pt-4 text-[15px] text-foreground">{`${who} 之後以 ${account} 登入`}</p>
-          <div className="px-4 pt-4">
-            <Button
-              className="h-10 w-full rounded-full"
-              onClick={() =>
-                signer.sign(`${who} 以本機帳號 ${account} 登入`, {
-                  kind: "set-ssh-account",
-                  userId: person.userId,
-                  accounts: [account],
-                })
-              }
-            >
-              簽署變更
-            </Button>
-          </div>
-        </>
+        <Section caption="變更" footer={rootish ? undefined : "需要簽署，簽署後立即生效。"}>
+          <Row
+            label={
+              <>
+                之後以 <span className="font-mono">{account}</span> 登入
+              </>
+            }
+            detail={
+              rootish ? (
+                <span className="text-warning">
+                  {account === "root"
+                    ? "root 能控制整台機器"
+                    : `${account} 在 sudo 群組，能取得 root 權限`}
+                </span>
+              ) : current ? (
+                <>
+                  原本是 <span className="font-mono">{current}</span>
+                </>
+              ) : undefined
+            }
+            trailing={
+              <span className="flex shrink-0 items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 rounded-full px-3 text-[13px]"
+                  onClick={() => {
+                    setPicked(null);
+                    setTyped("");
+                  }}
+                >
+                  取消
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-8 rounded-full px-4 text-[13px]"
+                  onClick={() =>
+                    signer.sign(`${who} 以本機帳號 ${account} 登入`, {
+                      kind: "set-ssh-account",
+                      userId: person.userId,
+                      accounts: [account],
+                    })
+                  }
+                >
+                  簽署
+                </Button>
+              </span>
+            }
+          />
+        </Section>
       )}
 
       {canSign && person.accounts.length > 0 && (
