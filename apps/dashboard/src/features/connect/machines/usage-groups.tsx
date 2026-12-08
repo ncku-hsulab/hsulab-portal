@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import { Footnote } from "@ncku-hsulab/ui/list";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 import {
@@ -19,6 +20,7 @@ import {
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { Inventory } from "../api/types";
 import { gpuModels, seriesStats, splitUnit } from "../lib/usage";
+import { Glyph } from "../lib/ui";
 
 /*
  * The groups of 使用狀況 (2026-12-07): 處理器與記憶體, GPU, 網路, 磁碟, each its own inset
@@ -154,8 +156,11 @@ export function ChartTile({
   secondary,
   details,
   axis,
+  icon,
 }: {
   label: string;
+  /** A quiet glyph before the label (Glyph): what the card reads. */
+  icon?: LucideIcon;
   hint?: ReactNode;
   /** Ratios, 0–1. */
   series: Series;
@@ -179,7 +184,16 @@ export function ChartTile({
   return (
     <div className="min-w-0">
       <Reading
-        label={label}
+        label={
+          icon ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Glyph icon={icon} className="size-4" />
+              {label}
+            </span>
+          ) : (
+            label
+          )
+        }
         hint={hint}
         value={value(at)}
         secondary={slot ? windowText(slot.start, slot.end) : secondary?.(at)}

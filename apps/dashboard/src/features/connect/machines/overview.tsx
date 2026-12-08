@@ -5,7 +5,7 @@ import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
 import { listMachines } from "../api/client";
 import { useConnect } from "../lib/query";
 import { RequestSheet } from "../requests/request-sheet";
-import type { MachineProps } from "./machine-screen";
+import { MachineHeader, type MachineProps } from "./machine-screen";
 import { needsPin, PortalKeyPinBanner } from "./portal-key-pin";
 import { effectivePolicy, reductionLabel } from "./reductions";
 import { AddressRow } from "./addresses";
@@ -47,6 +47,7 @@ export function OverviewPage({ machine, role, viewer }: MachineProps) {
 
   return (
     <>
+      <MachineHeader title="概覽" />
       {pinNeeded && (
         <PortalKeyPinBanner machines={affected.length ? affected : [machine]} className="mb-5" />
       )}

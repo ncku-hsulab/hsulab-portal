@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { Cpu, HardDrive, MemoryStick } from "lucide-react";
 import { ActionRow, Section, sectionSurface } from "@ncku-hsulab/ui/list";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { StatusText, type StatusTone } from "@ncku-hsulab/ui/status-text";
 import { Button } from "@ncku-hsulab/ui/button";
+import { type as typeScale } from "@ncku-hsulab/ui/tokens";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { UsageBar } from "@/features/operations/status/charts";
 import {
@@ -28,6 +30,7 @@ import {
   type InterfaceRow,
 } from "./usage-groups";
 import { useConnect } from "../lib/query";
+import { Glyph } from "../lib/ui";
 import { middleEllipsis, splitDisks } from "./usage-disks";
 
 /**
@@ -387,9 +390,10 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
     <section aria-labelledby="usage-title" className="mb-6">
       {/* One row: the title and, when something is wrong, a muted line on the left; the range
           on the right. A healthy live stream says nothing but the dot in 即時 (2026-12-07). */}
-      <div className="mb-1 flex min-h-8 items-center justify-between gap-3 px-4">
+      {/* The same caption row as a group (Section): the title, the status, the range on the right. */}
+      <div className="mb-1.5 flex min-h-7 items-end justify-between gap-3 px-4">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 id="usage-title" className="shrink-0 text-[15px] leading-[1.35] font-semibold">
+          <h2 id="usage-title" className={cn("shrink-0", typeScale.caption)}>
             使用狀況
           </h2>
           <span className="flex min-w-0 items-center" aria-live="polite">
@@ -436,6 +440,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
             <li className="grid gap-6 px-4 py-4 sm:grid-cols-2 sm:gap-x-8">
               <ChartTile
                 label="CPU"
+                icon={Cpu}
                 hint={coresText(cpu)}
                 series={cpuSeries}
                 frame={frame}
@@ -446,6 +451,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
               />
               <ChartTile
                 label="記憶體"
+                icon={MemoryStick}
                 hint={memoryKind(machine.inventory?.memory)}
                 series={memorySeries}
                 frame={frame}
@@ -518,8 +524,11 @@ function DiskRows({
             className="grid min-w-0 gap-2 border-border/70 px-4 py-3 [&+li]:border-t"
           >
             <p className="flex min-w-0 items-baseline justify-between gap-3 text-[13px]">
-              <span className="min-w-0 truncate" title={label}>
-                {middleEllipsis(label)}
+              <span className="flex min-w-0 items-center gap-2">
+                <Glyph icon={HardDrive} className="size-4" />
+                <span className="min-w-0 truncate" title={label}>
+                  {middleEllipsis(label)}
+                </span>
               </span>
               <span className="shrink-0 text-muted-foreground tabular-nums">
                 <span className="font-medium text-foreground">{percentWhole(ratio)}</span>

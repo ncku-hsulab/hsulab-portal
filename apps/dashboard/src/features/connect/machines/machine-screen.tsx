@@ -293,7 +293,9 @@ export function MachineScreen({
             // Back from the terminal returns to the page the person is on (its path, validated there).
             onClick={() => openTerminalHere(machine.name, window.location.pathname)}
           >
-            終端機
+            {/* The icon with the words; under 640px the words are the accessible name only. */}
+            <SquareTerminal className="size-[18px] shrink-0" strokeWidth={2} aria-hidden />
+            <span className="max-sm:sr-only">終端機</span>
           </NavButton>
         </>
       }
@@ -355,6 +357,9 @@ export function MachineHeader({
   actions?: React.ReactNode;
   info?: React.ReactNode;
 }) {
-  // The explanation follows the sub-page's title (docs/UI-PATTERNS.md §6).
-  return <TabIntro title={title} actions={actions} info={info ?? description} />;
+  // Every tab shows the same visible heading row on desktop: TabIntro draws it only with an ⓘ or
+  // actions, so an empty placeholder stands in for the actions. On phones it portals into an empty
+  // bar and draws nothing; the title and ⓘ stay where they were. The explanation follows the
+  // sub-page's title (docs/UI-PATTERNS.md §6).
+  return <TabIntro title={title} actions={actions ?? <></>} info={info ?? description} />;
 }

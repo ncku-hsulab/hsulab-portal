@@ -115,3 +115,17 @@ export function Words({ words, label }: { words: string[]; label: string }) {
 export function Columns({ children }: { children: ReactNode }) {
   return <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">{children}</div>;
 }
+
+/**
+ * A row's or tile's icon, drawn quietly: one lucide size, muted, no tile behind it. Icons say
+ * what a row is for scanning; the words stay the name.
+ */
+export function Glyph({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
+  return (
+    <Icon
+      aria-hidden
+      strokeWidth={2}
+      className={cn("size-[18px] shrink-0 text-muted-foreground", className)}
+    />
+  );
+}

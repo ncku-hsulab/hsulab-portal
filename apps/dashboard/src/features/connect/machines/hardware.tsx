@@ -1,4 +1,4 @@
-import { HardDrive, Monitor, Network } from "lucide-react";
+import { Cpu, HardDrive, MemoryStick, Monitor, Network, Server } from "lucide-react";
 import { EmptyState } from "@ncku-hsulab/ui/page-layout";
 import { Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { bytesText } from "@/features/operations/status/model";
@@ -13,7 +13,7 @@ import {
   speedText,
   withVendor,
 } from "../lib/hardware";
-import { Columns } from "../lib/ui";
+import { Columns, Glyph } from "../lib/ui";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 
 /**
@@ -45,13 +45,13 @@ export function HardwarePage({ machine }: MachineProps) {
       />
       {model && (
         <Section caption="系統">
-          <ValueRow label="機型" value={model} />
+          <ValueRow leading={<Glyph icon={Server} />} label="機型" value={model} />
         </Section>
       )}
       <Columns>
         {(cpuName || cores || clock) && (
           <Section caption="處理器">
-            {cpuName && <ValueRow label="型號" value={cpuName} />}
+            {cpuName && <ValueRow leading={<Glyph icon={Cpu} />} label="型號" value={cpuName} />}
             {cores && <ValueRow label="核心" value={cores} />}
             {clock && <ValueRow label="時脈" value={clock} />}
           </Section>
@@ -59,7 +59,11 @@ export function HardwarePage({ machine }: MachineProps) {
         {(memory?.totalBytes || memoryType) && (
           <Section caption="記憶體">
             {memory?.totalBytes ? (
-              <ValueRow label="容量" value={bytesText(memory.totalBytes)} />
+              <ValueRow
+                leading={<Glyph icon={MemoryStick} />}
+                label="容量"
+                value={bytesText(memory.totalBytes)}
+              />
             ) : null}
             {memoryType && <ValueRow label="類型" value={memoryType} />}
           </Section>
@@ -70,7 +74,7 @@ export function HardwarePage({ machine }: MachineProps) {
           {gpus.map((gpu, index) => (
             <Row
               key={index}
-              icon={Monitor}
+              leading={<Glyph icon={Monitor} />}
               label={withVendor(undefined, gpu.model) ?? `GPU ${index}`}
               detail={gpuDetail(gpu)}
               value={gpu.memoryBytes ? bytesText(gpu.memoryBytes) : undefined}
@@ -84,7 +88,7 @@ export function HardwarePage({ machine }: MachineProps) {
             {drives.map((drive, index) => (
               <Row
                 key={index}
-                icon={HardDrive}
+                leading={<Glyph icon={HardDrive} />}
                 label={drive.model ?? driveKind(drive.kind) ?? `磁碟 ${index + 1}`}
                 detail={drive.model ? driveKind(drive.kind) : undefined}
                 value={driveSize(drive.sizeBytes)}
@@ -97,7 +101,7 @@ export function HardwarePage({ machine }: MachineProps) {
             {interfaces.map((item) => (
               <Row
                 key={item.name}
-                icon={Network}
+                leading={<Glyph icon={Network} />}
                 label={item.name}
                 detail={interfaceKind(item.kind)}
                 value={speedText(item.speedMbps)}
