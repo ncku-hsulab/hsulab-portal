@@ -195,12 +195,14 @@ function HostRow({ draft, set, suffixes }: Props) {
         />
         <span className="min-w-0 truncate text-[15px] text-muted-foreground">.{suffix}</span>
       </div>
-      {(draft.zone ?? "MEMBER") === "MEMBER" && (
-        // A member's address starts with their 個人網址: the one place to change it.
-        <p className="mt-1 text-[13px] text-muted-foreground">
-          <AppLink href="/account">更改個人網址</AppLink>
-        </p>
-      )}
+      {(draft.zone ?? "MEMBER") === "MEMBER" &&
+        // Only under one's own prefix: someone else's route keeps the prefix it was given.
+        (!draft.namespace || draft.namespace === suffixes.namespace) && (
+          // A member's address starts with their 個人網址: the one place to change it.
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            <AppLink href="/account">更改個人網址</AppLink>
+          </p>
+        )}
     </FieldRow>
   );
 }
