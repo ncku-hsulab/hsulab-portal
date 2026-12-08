@@ -529,13 +529,17 @@ export async function approveEnrollment(
 }
 
 /** Audited sessions, newest first, 50 per page. */
-export async function listActivity(machineId: string, before: string | null, signal?: AbortSignal) {
-  const data = obj(
-    await connectRequest(
-      `/machines/${id(machineId)}/activity${before ? `?before=${id(before)}` : ""}`,
-      { signal },
-    ),
-  );
+export async function listActivity(
+  machineId: string,
+  before: string | null | undefined,
+  signal?: AbortSignal,
+  kind?: "SSH" | "FORWARD" | "ROUTE",
+) {
+  const params = new URLSearchParams();
+  if (before) params.set("before", id(before));
+  if (kind) params.set("kind", kind);
+  const query = params.size ? `?${params}` : "";
+  const data = obj(await connectRequest(`/machines/${id(machineId)}/activity${query}`, { signal }));
   return {
     items: list(data.items, parseActivity),
     next: typeof data.next === "string" ? data.next : null,

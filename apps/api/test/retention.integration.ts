@@ -34,8 +34,8 @@ try {
   await session(daysAgo(60), daysAgo(-5), daysAgo(31));
   await db.auditEvent.createMany({
     data: [
-      { action: "old", targetType: "test", outcome: "success", createdAt: daysAgo(31) },
-      { action: "recent", targetType: "test", outcome: "success", createdAt: daysAgo(29) },
+      { action: "old", targetType: "test", outcome: "success", createdAt: daysAgo(61) },
+      { action: "recent", targetType: "test", outcome: "success", createdAt: daysAgo(45) },
     ],
   });
   await db.oidcArtifact.createMany({

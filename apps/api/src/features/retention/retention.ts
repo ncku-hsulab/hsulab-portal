@@ -4,8 +4,10 @@ import { every, exclusive, type JobCoordination, type ScheduledJob } from "../..
 import { backgroundJobFailing } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 
-/** Logs and history (audit events, ended sessions, finished background runs) are kept 30 days. */
+/** History (ended sessions, finished background runs, notifications) is kept 30 days. */
 export const HISTORY_RETENTION_DAYS = 30;
+/** The audit log (稽核紀錄) is kept 60 days. */
+export const AUDIT_RETENTION_DAYS = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Short-lived artifacts (challenges, codes, OIDC tokens) are removed a day after they expire. */
 const EXPIRED_GRACE_MS = DAY_MS;
@@ -64,7 +66,8 @@ export async function pruneHistory(
     }
     counts[name] = total;
   };
-  await prune("auditEvents", "AuditEvent", cond`$."createdAt" < ${history}`);
+  const auditBefore = new Date(now.getTime() - AUDIT_RETENTION_DAYS * DAY_MS);
+  await prune("auditEvents", "AuditEvent", cond`$."createdAt" < ${auditBefore}`);
   await prune(
     "inventoryRuns",
     "InventoryRun",

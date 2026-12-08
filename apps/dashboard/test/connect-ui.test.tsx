@@ -41,7 +41,7 @@ import {
 import { signedBy } from "../src/features/connect/machines/history";
 import { kidWords, needsPin } from "../src/features/connect/machines/portal-key-pin";
 import { effectivePolicy, reductionLabel } from "../src/features/connect/machines/reductions";
-import { line } from "../src/features/connect/machines/activity";
+import { collapseBursts, line } from "../src/features/connect/machines/activity";
 import { sharedDetail } from "../src/features/connect/machines/list";
 import {
   describeDeviceLink,
@@ -630,6 +630,42 @@ describe("update pass 3: device links, chain roots and contract fields", () => {
       bytesOut: 0,
     });
     expect(text).toBe("王小明 · SSH · 從 MacBook Air · 10 分鐘");
+  });
+
+  test("activity collapses repeats within five minutes into one row", () => {
+    const session = (id: string, at: string, extra: Partial<Parameters<typeof line>[0]> = {}) => ({
+      id,
+      at,
+      kind: "SSH",
+      person: "王小明",
+      service: null,
+      device: "sha256:00",
+      deviceLabel: "MacBook Air",
+      grantId: null,
+      durationSec: 60,
+      bytesIn: 100,
+      bytesOut: 0,
+      ...extra,
+    });
+    const entries = collapseBursts([
+      session("open", "2026-11-30T03:10:00Z", { durationSec: null }),
+      session("a", "2026-11-30T03:08:00Z"),
+      session("b", "2026-11-30T03:05:00Z"),
+      session("c", "2026-11-30T03:01:00Z"),
+      session("other", "2026-11-30T03:00:00Z", { person: "陳大文" }),
+      session("late", "2026-11-30T02:00:00Z"),
+    ]);
+    expect(entries.map((entry) => [entry.event.id, entry.count])).toEqual([
+      ["open", 1],
+      ["a", 3],
+      ["other", 1],
+      ["late", 1],
+    ]);
+    expect(entries[1]).toMatchObject({
+      firstAt: "2026-11-30T03:01:00Z",
+      durationSec: 180,
+      bytes: 300,
+    });
   });
 });
 

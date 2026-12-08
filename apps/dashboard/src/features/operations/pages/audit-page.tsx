@@ -66,7 +66,7 @@ export function AuditPage() {
         phoneTitle="bar"
         breadcrumbs={crumbs}
         title="稽核紀錄"
-        info="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。"
+        info="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。保留 60 天。"
         refreshing={list.status === "ready" && list.refreshing}
       />
       <AuditFilterBar query={query} onChange={setQuery} />
