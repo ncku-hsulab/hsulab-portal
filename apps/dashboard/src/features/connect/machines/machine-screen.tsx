@@ -6,7 +6,6 @@ import {
   Settings2,
   Share2,
   SquareTerminal,
-  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -26,7 +25,6 @@ import type { Names } from "../signing/describe";
 import type { ConnectView, MachinePage } from "../views";
 import { AccessPage } from "./access";
 import { AccountConfirmPage } from "./account-confirm";
-import { AccountsPage } from "./accounts";
 import { ActivityPage } from "./activity";
 import { HardwarePage } from "./hardware";
 import { HistoryPage } from "./history";
@@ -101,7 +99,6 @@ const pageLabels: Record<MachinePage, string> = {
   access: "存取與分享",
   history: "簽署紀錄",
   ssh: "SSH",
-  accounts: "本機帳號",
   confirm: "建立本機帳號",
   activity: "活動",
   settings: "設定",
@@ -112,7 +109,6 @@ const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
   services: Boxes,
   access: Share2,
   ssh: SquareTerminal,
-  accounts: UsersRound,
   activity: Activity,
   settings: Settings2,
 };
@@ -121,7 +117,7 @@ const tabOf = (page: MachinePage): MachinePage =>
   page === "history"
     ? "access"
     : page === "confirm"
-      ? "accounts"
+      ? "ssh"
       : page === "service"
         ? "services"
         : page;
@@ -228,7 +224,7 @@ export function MachineScreen({
   const tabs: MachinePage[] = limited
     ? []
     : role.manage
-      ? ["overview", "hardware", "services", "access", "ssh", "accounts", "activity", "settings"]
+      ? ["overview", "hardware", "services", "access", "ssh", "activity", "settings"]
       : ["overview", "services", "ssh"];
   let content;
   switch (page) {
@@ -249,9 +245,6 @@ export function MachineScreen({
       break;
     case "ssh":
       content = <SshPage {...props} />;
-      break;
-    case "accounts":
-      content = <AccountsPage {...props} />;
       break;
     case "confirm":
       content = <AccountConfirmPage {...props} cid={cid ?? ""} />;

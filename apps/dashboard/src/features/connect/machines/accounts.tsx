@@ -12,15 +12,18 @@ import { removalFailure, removalPreparer, runRemoval } from "../deletion/account
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { absoluteTime } from "../signing/describe";
 import { SigningSheet } from "../signing/signing-sheet";
-import { MachineHeader, type MachineProps } from "./machine-screen";
+import type { MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { ValueText } from "@ncku-hsulab/ui/value-text";
 
-/** 本機帳號 (proposal §2.6): accounts hsulabd created in shared-server mode, and undoing them. */
-export function AccountsPage({ machine, role }: MachineProps) {
+/**
+ * 本機帳號 (proposal §2.6), a section of SSH: the shared-server switch, and the accounts hsulabd
+ * created on a shared Linux machine (and undoing them). Nothing on other systems.
+ */
+export function LocalAccounts({ machine, role }: Pick<MachineProps, "machine" | "role">) {
   const linux = (machine.os ?? "").toLowerCase().match(/linux|ubuntu|debian|fedora|rocky|arch/);
   const [accounts, reload] = useConnect(
     ["local-accounts", machine.id],
@@ -35,97 +38,91 @@ export function AccountsPage({ machine, role }: MachineProps) {
   const shared = machine.policy?.ssh.sharedServer;
   const sharedOn = effectivePolicy(machine).sharedServer;
 
+  if (!linux) return null;
   return (
-    <>
-      <MachineHeader title="本機帳號" />
-      {!linux ? (
-        <Section label="本機帳號">
-          <ValueRow icon={UsersRound} label="共用伺服器" value="只支援 Linux" tone="muted" />
-        </Section>
-      ) : (
-        <>
-          {shared && (
-            <Section label="共用伺服器">
-              {role.manage ? (
-                <ToggleRow
-                  icon={UsersRound}
-                  label="共用伺服器模式"
-                  info={`連線的人沒有帳號時，經本人確認後由 hsulabd 建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
-                  detail={
-                    !sharedOn && !role.sign
-                      ? "只有擁有者或簽署者可以開啟"
-                      : sharedOn
-                        ? "沒有帳號的人連線時，可以建立自己的帳號"
-                        : "只能用機器上已有的帳號"
-                  }
-                  checked={sharedOn}
-                  busy={reducer.busy("disable_shared_server")}
-                  disabled={!sharedOn && !role.sign}
-                  onChange={(value) =>
-                    value
-                      ? signer.sign("開啟共用伺服器模式", {
-                          kind: "set-shared-server",
-                          enabled: true,
-                          groups: shared.groups,
-                        })
-                      : void reducer.reduce("disable_shared_server", "共用伺服器模式已關閉")
-                  }
-                />
+    <div id="local-accounts">
+      <>
+        {shared && (
+          <Section caption="共用伺服器">
+            {role.manage ? (
+              <ToggleRow
+                icon={UsersRound}
+                label="共用伺服器模式"
+                info={`連線的人沒有帳號時，經本人確認後由 hsulabd 建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
+                detail={
+                  !sharedOn && !role.sign
+                    ? "只有擁有者或簽署者可以開啟"
+                    : sharedOn
+                      ? "沒有帳號的人連線時，可以建立自己的帳號"
+                      : "只能用機器上已有的帳號"
+                }
+                checked={sharedOn}
+                busy={reducer.busy("disable_shared_server")}
+                disabled={!sharedOn && !role.sign}
+                onChange={(value) =>
+                  value
+                    ? signer.sign("開啟共用伺服器模式", {
+                        kind: "set-shared-server",
+                        enabled: true,
+                        groups: shared.groups,
+                      })
+                    : void reducer.reduce("disable_shared_server", "共用伺服器模式已關閉")
+                }
+              />
+            ) : (
+              <ValueRow
+                icon={UsersRound}
+                label="共用伺服器模式"
+                value={sharedOn ? "已開啟" : "未開啟"}
+              />
+            )}
+          </Section>
+        )}
+        <PageState
+          status={accounts.status}
+          message={accounts.status === "error" ? accounts.message : undefined}
+          onRetry={reload}
+          skeleton={<ListSkeleton shape={{ leading: "icon", detail: true }} caption rows={2} />}
+        >
+          {accounts.status === "ready" && (
+            <Section caption="由 HsuLab 建立的帳號">
+              {accounts.value.length === 0 ? (
+                <ValueRow label="還沒有帳號" disabled />
               ) : (
-                <ValueRow
-                  icon={UsersRound}
-                  label="共用伺服器模式"
-                  value={sharedOn ? "已開啟" : "未開啟"}
-                />
+                accounts.value.map((account) => (
+                  <ValueRow
+                    key={account.username}
+                    icon={UserRound}
+                    label={
+                      <ValueText truncate="middle" mono>
+                        {account.username}
+                      </ValueText>
+                    }
+                    detail={[
+                      account.createdFor && `為 ${account.createdFor} 建立`,
+                      formatShortDate(account.createdAt),
+                      account.homeBytes !== null && bytesText(account.homeBytes),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    trailing={
+                      role.sign ? (
+                        <RowButton
+                          destructive
+                          label={`刪除 ${account.username}`}
+                          onClick={() => setRemoving(account)}
+                        >
+                          刪除
+                        </RowButton>
+                      ) : undefined
+                    }
+                  />
+                ))
               )}
             </Section>
           )}
-          <PageState
-            status={accounts.status}
-            message={accounts.status === "error" ? accounts.message : undefined}
-            onRetry={reload}
-            skeleton={<ListSkeleton shape={{ leading: "icon", detail: true }} caption rows={2} />}
-          >
-            {accounts.status === "ready" && (
-              <Section caption="由 HsuLab 建立的帳號">
-                {accounts.value.length === 0 ? (
-                  <ValueRow label="還沒有帳號" disabled />
-                ) : (
-                  accounts.value.map((account) => (
-                    <ValueRow
-                      key={account.username}
-                      icon={UserRound}
-                      label={
-                        <ValueText truncate="middle" mono>
-                          {account.username}
-                        </ValueText>
-                      }
-                      detail={[
-                        account.createdFor && `為 ${account.createdFor} 建立`,
-                        formatShortDate(account.createdAt),
-                        account.homeBytes !== null && bytesText(account.homeBytes),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                      trailing={
-                        role.sign ? (
-                          <RowButton
-                            destructive
-                            label={`刪除 ${account.username}`}
-                            onClick={() => setRemoving(account)}
-                          >
-                            刪除
-                          </RowButton>
-                        ) : undefined
-                      }
-                    />
-                  ))
-                )}
-              </Section>
-            )}
-          </PageState>
-        </>
-      )}
+        </PageState>
+      </>
       {removing && (
         <DeletionReview
           open
@@ -187,6 +184,6 @@ export function AccountsPage({ machine, role }: MachineProps) {
         onDone={() => void refresh()}
       />
       {signer.sheet}
-    </>
+    </div>
   );
 }

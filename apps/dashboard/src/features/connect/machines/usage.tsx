@@ -5,7 +5,6 @@ import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { StatusText, type StatusTone } from "@ncku-hsulab/ui/status-text";
 import { Button } from "@ncku-hsulab/ui/button";
-import { type as typeScale } from "@ncku-hsulab/ui/tokens";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { UsageBar } from "@/features/operations/status/charts";
 import {
@@ -387,15 +386,13 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
         .map((link) => `${link.name} ${speedText(link.speedMbps)}`);
 
   return (
-    <section aria-labelledby="usage-title" className="mb-6">
+    <section aria-label="使用狀況" className="mb-6">
       {/* One row: the title and, when something is wrong, a muted line on the left; the range
           on the right. A healthy live stream says nothing but the dot in 即時 (2026-12-07). */}
-      {/* The same caption row as a group (Section): the title, the status, the range on the right. */}
-      <div className="mb-1.5 flex min-h-7 items-end justify-between gap-3 px-4">
+      {/* One level only: no title of its own (the page's heading is 概覽). A healthy live stream
+          says nothing but the dot in 即時; the range control sits on the right. */}
+      <div className="mb-1.5 flex min-h-7 items-center justify-between gap-3 px-4">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 id="usage-title" className={cn("shrink-0", typeScale.caption)}>
-            使用狀況
-          </h2>
           <span className="flex min-w-0 items-center" aria-live="polite">
             {!emptyStatus && status}
           </span>

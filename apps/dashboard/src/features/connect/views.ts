@@ -12,7 +12,6 @@ export type MachinePage =
   | "access"
   | "history"
   | "ssh"
-  | "accounts"
   | "confirm"
   | "activity"
   | "settings";
@@ -36,7 +35,6 @@ const pages: readonly MachinePage[] = [
   "services",
   "access",
   "ssh",
-  "accounts",
   "activity",
   "settings",
 ];
@@ -69,8 +67,11 @@ export function parseConnectView(
     if (parts[2] === "access" && parts[3] === "history")
       return { name: "machine", machine, page: "history" };
     // I4: the CLI without a TTY prints this page for the person to approve an account creation.
+    // It is a page under SSH (the approval link is kept as printed).
     if (parts[2] === "accounts" && parts[3] === "confirm" && parts[4] && uuid.test(parts[4]))
       return { name: "machine", machine, page: "confirm", cid: parts[4] };
+    // 本機帳號 is now a section of SSH: the old address lands there (SSH scrolls to it).
+    if (parts[2] === "accounts") return { name: "machine", machine, page: "ssh" };
     const page = pages.find((value) => value === parts[2]);
     return { name: "machine", machine, page: page ?? "overview" };
   }
@@ -123,8 +124,7 @@ export function parentView(view: ConnectView): ConnectView {
     if (view.page === "history") return { ...view, page: "access" };
     if (view.page === "service")
       return { name: "machine", machine: view.machine, page: "services" };
-    if (view.page === "confirm")
-      return { name: "machine", machine: view.machine, page: "accounts" };
+    if (view.page === "confirm") return { name: "machine", machine: view.machine, page: "ssh" };
     if (view.page !== "overview") return { ...view, page: "overview" };
   }
   if (view.name === "request") return { name: "requests", box: "incoming" };

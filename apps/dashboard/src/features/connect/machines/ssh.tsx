@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   AppWindow,
   BadgeCheck,
@@ -11,6 +12,7 @@ import { ActionRow, Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/li
 import type { MachineDetail } from "../api/types";
 import { left, sshAddress } from "../lib/format";
 import { Terminal } from "../lib/ui";
+import { LocalAccounts } from "./accounts";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
@@ -33,6 +35,16 @@ export function SshPage({ machine, role, nav }: MachineProps) {
   // the VS Code setting, since Remote-SSH runs here.
   const remoteWindows = (machine.os ?? "").toLowerCase().includes("windows");
   const localWindows = browserOnWindows();
+  // The old 本機帳號 address (…/accounts) is SSH now: scroll to its section, and show the new address.
+  useEffect(() => {
+    if (!/\/accounts\/?$/.test(window.location.pathname)) return;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname.replace(/\/accounts\/?$/, "/ssh") + "#local-accounts",
+    );
+    document.getElementById("local-accounts")?.scrollIntoView({ block: "start" });
+  }, []);
   return (
     <>
       <MachineHeader title="SSH" />
@@ -153,6 +165,7 @@ export function SshPage({ machine, role, nav }: MachineProps) {
               reducer={reducer}
             />
           )}
+          <LocalAccounts machine={machine} role={role} />
         </>
       )}
       {signer.sheet}
