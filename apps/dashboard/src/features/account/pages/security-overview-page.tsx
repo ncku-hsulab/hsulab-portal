@@ -1,6 +1,15 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, CircleAlert, Link2, MonitorSmartphone, Plus, Smartphone } from "lucide-react";
+import {
+  Bot,
+  CircleAlert,
+  Link2,
+  MonitorSmartphone,
+  Plus,
+  Smartphone,
+  SquareTerminal,
+} from "lucide-react";
+import { listCliSessions } from "@/features/cli/cli-sessions";
 import { useState } from "react";
 import { toast } from "sonner";
 import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/client";
@@ -32,12 +41,14 @@ export function useSecurityChecks() {
   const loading = [passkeys, mfa, identities, sessions].some(
     (resource) => resource.status === "loading",
   );
+  const [cliSessions] = useResource(listCliSessions, ["cli", "sessions"]);
   const input = {
     passkeys: value(passkeys),
     mfa: value(mfa),
     identities: value(identities),
     sessions: value(sessions),
     tokens: value(tokens)?.items,
+    cliSessions: value(cliSessions),
     signing: signing ?? undefined,
   };
   const liveApiTokens = value(apiTokens)?.items.filter((token) => !apiTokenEnded(token)).length;
@@ -81,7 +92,7 @@ export function SecurityOverviewPage() {
   if (loading && checks.length === 0) return <PageState status="loading" skeleton={skeleton} />;
 
   const todo = checks.filter(actionable);
-  const { passkeys, mfa, identities, sessions, tokens } = input;
+  const { passkeys, mfa, identities, sessions, tokens, cliSessions } = input;
   const liveRouteTokens = tokens?.filter(
     (token) => !token.revokedAt && (token.expiresAt === null || Date.parse(token.expiresAt) > now),
   ).length;
@@ -157,6 +168,12 @@ export function SecurityOverviewPage() {
           value={sessions ? `${sessions.length} 台` : undefined}
           href="/security/sessions"
           tour="security-sessions"
+        />
+        <NavigationRow
+          icon={SquareTerminal}
+          title="CLI 登入"
+          value={cliSessions ? `${cliSessions.length} 個` : undefined}
+          href="/security/cli-sessions"
         />
         <NavigationRow
           icon={Bot}

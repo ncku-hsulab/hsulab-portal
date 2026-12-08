@@ -117,6 +117,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/announcements": loadAnnouncementsPage,
   "/admin/nas": loadNasAdminPage,
   "/security/tokens": loadSecuritySection,
+  "/security/cli-sessions": loadSecuritySection,
   "/admin/tokens": loadAdminTokensPage,
   "/security": loadSecuritySection,
   "/security/passkeys": loadSecuritySection,

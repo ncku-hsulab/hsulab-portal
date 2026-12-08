@@ -19,6 +19,7 @@ export type RoutePath =
   | "/security/authenticator"
   | "/security/linked"
   | "/security/sessions"
+  | "/security/cli-sessions"
   | "/security/tokens"
   | "/services/apps"
   | "/admin"
@@ -52,6 +53,7 @@ const labels: Record<RoutePath, string> = {
   "/security/linked": "連結的帳號",
   "/security/sessions": "登入裝置",
   "/security/tokens": "權杖",
+  "/security/cli-sessions": "CLI 登入",
   "/services/apps": "我的應用",
   "/admin": "管理總覽",
   "/admin/users": "成員",
@@ -109,6 +111,7 @@ const nestedSections: RoutePath[] = [
   "/admin/nas",
   "/admin/system",
   "/security/tokens",
+  "/security/cli-sessions",
   "/admin/tokens",
   "/status",
   "/connect",

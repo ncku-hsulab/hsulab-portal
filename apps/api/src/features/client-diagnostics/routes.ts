@@ -20,6 +20,7 @@ const reportSchema = z.strictObject({
     "/security/authenticator",
     "/security/linked",
     "/security/sessions",
+    "/security/cli-sessions",
     "/security/tokens",
     "/admin/users",
     "/admin/apps",

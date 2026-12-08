@@ -6,6 +6,7 @@ import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import {
   Bot,
+  SquareTerminal,
   LayoutList,
   Link2,
   MonitorSmartphone,
@@ -25,6 +26,7 @@ import { LinkedAccountsPage } from "./pages/linked-accounts-page";
 import { PasskeysPage } from "./pages/passkeys-page";
 import { SecurityOverviewPage, useSecurityChecks } from "./pages/security-overview-page";
 import { SessionsPage } from "./pages/sessions-page";
+import { CliSessionsPage } from "./pages/cli-sessions-page";
 import { pendingChecks } from "./security-checks";
 
 type SecurityTab =
@@ -34,6 +36,7 @@ type SecurityTab =
   | "linked"
   | "sessions"
   | "tokens"
+  | "cli"
   | "devices";
 
 /** The sub-pages; `tour` keeps the guided tour's anchors on the tabs themselves. */
@@ -72,6 +75,12 @@ const tabs: {
     href: "/security/sessions",
     icon: MonitorSmartphone,
     tour: "security-sessions",
+  },
+  {
+    value: "cli",
+    label: "CLI 登入",
+    href: "/security/cli-sessions",
+    icon: SquareTerminal,
   },
   { value: "tokens", label: "權杖", href: "/security/tokens", icon: Bot },
   // 核准新電腦 (/security/devices/link/…): a ceremony below 登入裝置, never a tab of its own.
@@ -129,6 +138,9 @@ export function SecuritySection({
       break;
     case "sessions":
       content = <SessionsPage onLogout={onLogout} />;
+      break;
+    case "cli":
+      content = <CliSessionsPage />;
       break;
     case "tokens":
       content = <MyTokensPage />;
