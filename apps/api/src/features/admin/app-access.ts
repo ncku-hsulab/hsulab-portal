@@ -129,18 +129,18 @@ async function pairIds(tx: Prisma.TransactionClient, appId: string): Promise<str
   return [...ids].filter((id): id is string => Boolean(id)).sort();
 }
 
-/**
- * Locks an app and its route pair before writing either owner, in id order, so two hand-offs
- * (or a hand-off and a link) of one pair cannot deadlock or lose an update. The pair is read
- * again under the lock; if a link or unlink changed it meanwhile, it is locked again. Returns
- * the locked ids.
- */
 /** Row locks on these apps, taken in id order (every owner change and link uses this order). */
 export async function lockApplications(tx: Prisma.TransactionClient, ids: string[]): Promise<void> {
   const sorted = [...new Set(ids)].sort();
   await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ANY(${sorted}::uuid[]) ORDER BY "id" FOR UPDATE`;
 }
 
+/**
+ * Locks an app and its route pair before writing either owner, in id order, so two hand-offs
+ * (or a hand-off and a link) of one pair cannot deadlock or lose an update. The pair is read
+ * again under the lock; if a link or unlink changed it meanwhile, it is locked again. Returns
+ * the locked ids.
+ */
 export async function lockAppOwnerPair(
   tx: Prisma.TransactionClient,
   appId: string,
