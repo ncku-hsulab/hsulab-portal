@@ -43,7 +43,7 @@ export function sectionTitle(
 
 /** What a setting page is for, behind the ⓘ next to its title. */
 export const sectionInfo: Partial<Record<AppSection, string>> = {
-  icon: "PNG、JPEG 或 WebP，最多 2 MiB；存成 128×128 WebP。",
+  icon: "PNG、JPEG 或 WebP，最多 2 MiB。不透明的方形圖會填滿圖示，透明的標誌會留白邊。",
   listing: "在我的應用裡顯示與否和順序；不影響誰能登入。",
   maintenance: "成員會在我的應用看到原因與替代入口。",
 };

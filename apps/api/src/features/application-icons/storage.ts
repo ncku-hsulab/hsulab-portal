@@ -19,7 +19,11 @@ export class IconError extends Error {
   }
 }
 
-/** Reject documents before invoking a decoder; preserve aspect ratio and a transparent margin. */
+/**
+ * Reject documents before invoking a decoder. An opaque, roughly square image is a finished app
+ * icon and fills the whole tile (the tile rounds its corners); anything else (a transparent
+ * logo, a wide wordmark) keeps its aspect ratio inside a transparent margin.
+ */
 export async function processIcon(input: Buffer): Promise<Buffer> {
   if (input.length > maxIconBytes) throw new IconError("icon_too_large");
   const raster =
@@ -44,13 +48,16 @@ export async function processIcon(input: Buffer): Promise<Buffer> {
       apng
     )
       throw new IconError("unsupported_icon");
-    const output = await image
-      .rotate()
-      .resize(112, 112, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
-      .extend({ top: 8, bottom: 8, left: 8, right: 8, background: { r: 0, g: 0, b: 0, alpha: 0 } })
-      .webp({ quality: 82 })
-      .timeout({ seconds: 5 })
-      .toBuffer();
+    const ratio = (meta.width ?? 1) / (meta.height ?? 1);
+    const fullTile = ratio >= 0.8 && ratio <= 1.25 && (await image.clone().stats()).isOpaque;
+    const transparent = { r: 0, g: 0, b: 0, alpha: 0 };
+    const fitted = fullTile
+      ? image.rotate().resize(128, 128, { fit: "cover" })
+      : image
+          .rotate()
+          .resize(112, 112, { fit: "contain", background: transparent })
+          .extend({ top: 8, bottom: 8, left: 8, right: 8, background: transparent });
+    const output = await fitted.webp({ quality: 82 }).timeout({ seconds: 5 }).toBuffer();
     if (output.length > maxStoredBytes) throw new IconError("icon_too_large");
     return output;
   } catch (error) {

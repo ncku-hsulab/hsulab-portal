@@ -192,6 +192,33 @@ try {
     0,
     "Keep the original aspect ratio",
   );
+  // An opaque, roughly square icon fills the tile; a transparent one keeps its margin.
+  const corner = async (input: Buffer) => {
+    const { data } = await sharp(await processIcon(input))
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return data[3];
+  };
+  const square = (background: string) =>
+    sharp({ create: { width: 300, height: 280, channels: 4, background } })
+      .png()
+      .toBuffer();
+  assert.equal(await corner(await square("#1e587a")), 255, "An opaque square icon fills the tile");
+  assert.equal(
+    await corner(
+      await sharp(await square("#1e587a"))
+        .jpeg()
+        .toBuffer(),
+    ),
+    255,
+    "A JPEG square fills the tile",
+  );
+  assert.equal(
+    await corner(await square("rgba(30,88,122,0.5)")),
+    0,
+    "A transparent logo keeps its margin",
+  );
   for (const format of ["jpeg", "webp"] as const) {
     assert.equal(
       (await sharp(await processIcon(await sharp(png)[format]().toBuffer())).metadata()).width,
