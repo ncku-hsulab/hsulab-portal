@@ -20,7 +20,7 @@ import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { getMachine, getMachineByName } from "../api/client";
 import type { Grantee, MachineDetail } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
-import { presence } from "../lib/format";
+import { ownerLabel, presence } from "../lib/format";
 import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
 import type { Names } from "../signing/describe";
 import type { ConnectView, MachinePage } from "../views";
@@ -222,7 +222,7 @@ export function MachineScreen({
   const role = roleOf(machine, viewer);
   const props: MachineProps = { machine, role, viewer, nav, reload };
   const state = presence(machine);
-  const owner = machine.mine ? "你" : (machine.ownerName ?? "其他成員");
+  const owner = ownerLabel(machine);
   const limited = !role.manage && !role.grantee;
   const tabs: MachinePage[] = limited
     ? []
@@ -273,7 +273,7 @@ export function MachineScreen({
       refreshing={detail.status === "ready" && detail.refreshing}
       status={<StatusText label={state.label} tone={state.tone} />}
       // Kind and owner; the host, system and hsulabd version are rows in 概覽 › 資訊.
-      subtitle={[machine.kind === "LAB" ? "實驗室機器" : "個人機器", `擁有者 ${owner}`].join(" · ")}
+      subtitle={machine.kind === "LAB" ? "實驗室機器 · 由管理員管理" : `個人機器 · 擁有者 ${owner}`}
       actions={
         role.grantee && page !== "ssh" ? (
           <NavButton strong={false} onClick={() => nav.go(at("ssh"))}>

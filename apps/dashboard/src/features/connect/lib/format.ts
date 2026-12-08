@@ -121,3 +121,14 @@ export function grantEnd(grantEndsAt: string | null, now: number = Date.now()): 
   if (Date.parse(grantEndsAt) <= now) return `存取已於 ${when(grantEndsAt)} 結束`;
   return `可使用到 ${when(grantEndsAt)}（${left(grantEndsAt, now)}）`;
 }
+
+// ownerLabel names who a machine belongs to. A lab machine belongs to the lab, not to the
+// administrator who added it.
+export function ownerLabel(machine: {
+  kind: string;
+  mine: boolean;
+  ownerName?: string | null;
+}): string {
+  if (machine.kind === "LAB") return "實驗室";
+  return machine.mine ? "你" : (machine.ownerName ?? "其他成員");
+}

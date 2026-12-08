@@ -11,7 +11,7 @@ import { useListQuery } from "@/hooks/use-list-query";
 import { listMachines } from "../api/client";
 import type { Machine } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
-import { grantWordsFor, hasUpdate, left, machineMeta, presence } from "../lib/format";
+import { grantWordsFor, hasUpdate, left, machineMeta, ownerLabel, presence } from "../lib/format";
 import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
 import { code, machineIcon } from "../lib/ui";
 import { RequestSheet } from "../requests/request-sheet";
@@ -294,7 +294,7 @@ function LabMachines({
 function ByOwner({ machines, nav }: { machines: Machine[]; nav: ConnectNav }) {
   const groups = new Map<string, Machine[]>();
   for (const machine of machines) {
-    const owner = machine.mine ? "你" : (machine.ownerName ?? "其他成員");
+    const owner = ownerLabel(machine);
     groups.set(owner, [...(groups.get(owner) ?? []), machine]);
   }
   return (
