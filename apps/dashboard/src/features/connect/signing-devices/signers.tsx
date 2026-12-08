@@ -30,6 +30,7 @@ import { CeremonyOverlay } from "../lib/ceremony";
 import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { grantWordsFor, left } from "../lib/format";
 import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/query";
+import { reachesMachine } from "../machines/relation";
 import { Terminal } from "../lib/ui";
 import { forgetSessionKey } from "../session/binding";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
@@ -79,7 +80,7 @@ export function signingState(
   if (machines.status !== "ready" || incoming.status !== "ready" || outgoing.status !== "ready")
     return null;
   const usedConnect =
-    machines.value.items.some((machine) => machine.mine || machine.permissions.length > 0) ||
+    machines.value.items.some(reachesMachine) ||
     incoming.value.length > 0 ||
     outgoing.value.length > 0;
   return usedConnect ? "missing" : null;

@@ -19,6 +19,7 @@ import { loadAppRoutes } from "@/features/app-routes/client";
 import { listMachines } from "@/features/connect/api/client";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { useConnect } from "@/features/connect/lib/query";
+import { reachesMachine } from "@/features/connect/machines/relation";
 import { userList } from "@/features/users/lib/user-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useResource } from "@/hooks/use-resource";
@@ -213,7 +214,7 @@ function PaletteBody({ me, context, onPick, extra }: BodyProps & { extra: Palett
     }));
     const base = inConsole ? "/admin/connect" : "/connect";
     const machineItems = (machines.status === "ready" ? machines.value.items : [])
-      .filter((machine) => inConsole || machine.mine || machine.permissions.length > 0)
+      .filter((machine) => inConsole || reachesMachine(machine))
       .map((machine) => ({
         id: `machine-${machine.id}`,
         group: "機器" as const,

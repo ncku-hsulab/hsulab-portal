@@ -17,6 +17,7 @@ import { code, machineIcon } from "../lib/ui";
 import { RequestSheet } from "../requests/request-sheet";
 import type { MachineScope } from "../views";
 import { filterMachines, isNarrowed, machineQueryDefaults, type MachineQuery } from "./filter";
+import { machineRelation } from "./relation";
 import { needsPin, PortalKeyPinBanner } from "./portal-key-pin";
 
 /** The query key of a scope's list; 我的 and 分享給我 are one read (the person's view). */
@@ -79,7 +80,7 @@ export function MachinesPage({
     const inScope = all
       ? items
       : scope === "shared"
-        ? items.filter((machine) => !machine.mine && machine.permissions.length > 0)
+        ? items.filter((machine) => machineRelation(machine) === "shared")
         : items.filter((machine) => machine.mine);
     const shown = filterMachines(inScope, query);
     const toolbar = inScope.length > 0 && (
@@ -169,7 +170,7 @@ export function MachinesPage({
           ) : (
             rows(shown, "分享給我的機器", sharedDetail)
           )}
-          <LabMachines machines={items} onRequest={setRequesting} />
+          <LabMachines machines={items} nav={nav} onRequest={setRequesting} />
         </>
       );
     else
@@ -265,28 +266,40 @@ export const sharedDetail = (machine: Machine) =>
     .filter(Boolean)
     .join(" · ");
 
-/** D3: lab machines are listed to every member, with only their name and 請求存取. */
+/**
+ * D3: lab machines are listed to every member. Without access a row is only the name and 請求存取;
+ * with access (an administrator's SSH, or a grant) it opens the machine and shows what it allows.
+ */
 function LabMachines({
   machines,
+  nav,
   onRequest,
 }: {
   machines: Machine[];
+  nav: ConnectNav;
   onRequest: (machine: Machine) => void;
 }) {
-  const lab = machines.filter(
-    (machine) => !machine.mine && machine.permissions.length === 0 && machine.kind === "LAB",
-  );
+  const lab = machines.filter((machine) => !machine.mine && machineRelation(machine) === "lab");
   if (!lab.length) return null;
   return (
     <Section caption="實驗室機器" className="mt-7">
-      {lab.map((machine) => (
-        <ValueRow
-          key={machine.id}
-          icon={machineIcon(machine.os)}
-          label={machine.name}
-          trailing={<RowButton onClick={() => onRequest(machine)}>請求存取</RowButton>}
-        />
-      ))}
+      {lab.map((machine) =>
+        machine.permissions.length ? (
+          <MachineRow
+            key={machine.id}
+            machine={machine}
+            nav={nav}
+            detail={`可${grantWordsFor(machine.permissions)}`}
+          />
+        ) : (
+          <ValueRow
+            key={machine.id}
+            icon={machineIcon(machine.os)}
+            label={machine.name}
+            trailing={<RowButton onClick={() => onRequest(machine)}>請求存取</RowButton>}
+          />
+        ),
+      )}
     </Section>
   );
 }

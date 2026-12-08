@@ -34,6 +34,7 @@ import { OverviewPage } from "./overview";
 import { ServicePage, ServicesPage } from "./services";
 import { SettingsPage } from "./settings";
 import { SshPage } from "./ssh";
+import { machineRelation } from "./relation";
 import { machineSummaries } from "./summaries";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
@@ -56,9 +57,7 @@ export function roleOf(machine: MachineDetail, viewer: Viewer): Role {
   return {
     sign,
     manage: sign || machine.mine || viewer.isAdmin,
-    grantee:
-      !machine.mine &&
-      (machine.permissions.length > 0 || (machine.grantId !== null && machine.grantId !== "admin")),
+    grantee: machineRelation(machine) === "shared",
   };
 }
 
