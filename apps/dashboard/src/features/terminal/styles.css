@@ -20,7 +20,12 @@ body {
   inset: 0;
 }
 
+/* One background for the whole terminal: the same colour as the xterm theme (theme.ts), on the
+   root, the header, the surface, the host, .xterm, xterm's viewport (xterm.css paints that black)
+   and the safe-area padding. Nothing shows as a frame around the text. */
 .terminal-root {
+  --term-bg: #ffffff;
+  --term-fg: #191c18;
   position: fixed;
   inset-inline: 0;
   top: var(--vv-top, 0px);
@@ -28,20 +33,35 @@ body {
   display: flex;
   flex-direction: column;
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
-}
-
-/* The terminal's own background, matching theme.ts, from the first frame. */
-.terminal-surface {
-  background: #ffffff;
+  background: var(--term-bg);
 }
 @media (prefers-color-scheme: dark) {
-  .terminal-surface {
-    background: #1f231e;
+  .terminal-root {
+    --term-bg: #1f231e;
+    --term-fg: #f0efe8;
   }
+}
+
+/* The bar takes the terminal's colours: the page's ink would be unreadable on the dark terminal. */
+.terminal-header {
+  background: var(--term-bg);
+  color: var(--term-fg);
+}
+
+.terminal-surface {
+  background: var(--term-bg);
 }
 
 .terminal-host {
   -webkit-touch-callout: none;
+  background: var(--term-bg);
+  /* The gestures (touch-gestures.ts) own every touch on the terminal: the browser neither
+     scrolls nor zooms under them. Pinch zoom and scrolling are the terminal's own. */
+  touch-action: none;
+}
+.terminal-host .xterm,
+.terminal-host .xterm .xterm-viewport {
+  background-color: var(--term-bg);
 }
 /* The inset goes on .xterm, not the host: the fit addon subtracts only the terminal element's own
    padding from the host's size, so padding on the host would let the last row overflow. */
@@ -52,6 +72,18 @@ body {
 @media (min-width: 768px) {
   .terminal-host .xterm {
     padding: 10px 6px 6px 14px;
+  }
+}
+
+/* Touch screens: no grey scrollbar. Two fingers scroll the scrollback, which xterm keeps in its
+   viewport; the viewport is not scrolled by the browser, and its bar is not drawn. */
+@media (pointer: coarse) {
+  .terminal-host .xterm .xterm-viewport {
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .terminal-host .xterm .xterm-scrollable-element > .scrollbar {
+    display: none;
   }
 }
 

@@ -1,5 +1,8 @@
 import { ChevronLeft, Ellipsis, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { animate } from "motion";
+import { m, useReducedMotion } from "motion/react";
+import { useCallback } from "react";
 import { NavIconButton } from "@ncku-hsulab/ui/nav-actions";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
@@ -36,8 +39,9 @@ export function TerminalHeader({
   /** Where focus goes when the menu closes without opening something (the terminal). */
   onMenuClosed?: (event: Event) => void;
 }) {
+  const menuOpen = useMenuOpen();
   return (
-    <header className="terminal-header relative z-20 flex h-[calc(44px+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-border/70 bg-background/95 px-1.5 pt-[env(safe-area-inset-top)] select-none">
+    <header className="terminal-header relative z-20 flex h-[calc(44px+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-border/70 px-1.5 pt-[env(safe-area-inset-top)] select-none">
       <NavIconButton
         icon={popup ? X : ChevronLeft}
         label={popup ? "關閉" : backLabel}
@@ -54,7 +58,14 @@ export function TerminalHeader({
           <DropdownMenuTrigger asChild>
             <NavIconButton icon={Ellipsis} label="更多選項" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60" onCloseAutoFocus={onMenuClosed}>
+          <DropdownMenuContent
+            ref={menuOpen}
+            align="end"
+            // The open motion is Motion's (useMenuOpen), not the CSS classes: the terminal's menu
+            // did not animate on a phone. The close keeps the CSS fade-out.
+            className="w-60 data-[state=open]:!animate-none"
+            onCloseAutoFocus={onMenuClosed}
+          >
             {menu}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -63,6 +74,32 @@ export function TerminalHeader({
         <span aria-hidden className="size-9 shrink-0" />
       )}
     </header>
+  );
+}
+
+/**
+ * The menu grows from its top-right corner as it opens, with Motion; reduced motion gets a plain
+ * fade. Radix mounts the content for each open, so the callback runs once per open.
+ */
+function useMenuOpen() {
+  const reduced = useReducedMotion();
+  return useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return;
+      if (reduced) {
+        animate(element, { opacity: [0, 1] }, { duration: 0.12, ease: "easeOut" });
+        return;
+      }
+      animate(
+        element,
+        {
+          opacity: [0, 1],
+          transform: ["scale(0.96) translateY(-4px)", "scale(1) translateY(0px)"],
+        },
+        { duration: 0.16, ease: [0.2, 0.9, 0.3, 1] },
+      );
+    },
+    [reduced],
   );
 }
 
@@ -80,21 +117,33 @@ export function statusText(state: TerminalState): string {
 }
 
 function StatusDot({ state }: { state: TerminalState }) {
+  const reduced = useReducedMotion();
   const slow = state.kind === "connected" && (state.latencyMs ?? 0) >= SLOW_MS;
   const down = state.kind === "disconnected";
+  const pending = state.kind === "connecting" || state.kind === "verifying";
+  const tone = down ? "bg-destructive" : slow ? "bg-warning" : "bg-label-tertiary";
+  // Pulses while the session is being set up; the pulse settles into the steady dot on connect.
+  const pulse = pending && !reduced;
   return (
     <output title={statusText(state)} className="flex shrink-0 items-center gap-1.5">
-      <span
-        aria-hidden
-        className={cn(
-          "size-2 rounded-full",
-          state.kind === "connected" && !slow && "bg-label-tertiary",
-          slow && "bg-warning",
-          down && "bg-destructive",
-          (state.kind === "connecting" || state.kind === "verifying") &&
-            "animate-pulse bg-label-tertiary motion-reduce:animate-none",
+      <span aria-hidden className="relative grid size-2 place-items-center">
+        {state.kind === "connected" && !reduced && (
+          // Once, as the session connects: a ring that fades out. Mounted again on a reconnect.
+          <m.span
+            className="absolute inset-0 rounded-full bg-label-tertiary"
+            initial={{ scale: 1, opacity: 0.55 }}
+            animate={{ scale: 3, opacity: 0 }}
+            transition={{ duration: 0.8, ease: "easeOut" }}
+          />
         )}
-      />
+        <m.span
+          className={cn("size-2 rounded-full transition-colors duration-300", tone)}
+          animate={pulse ? { opacity: [1, 0.3, 1] } : { opacity: 1 }}
+          transition={
+            pulse ? { duration: 1.3, repeat: Infinity, ease: "easeInOut" } : { duration: 0.25 }
+          }
+        />
+      </span>
       {/* The word only when it departs from normal (level 2). */}
       {down ? (
         <span className="text-[13px] font-medium text-destructive">已中斷</span>
