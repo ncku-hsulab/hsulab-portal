@@ -261,6 +261,8 @@ const proxy = () => ({
   volumeMounts: [{ name: "proxy-routes", mountPath: "/etc/traefik", readOnly: true }],
   lifecycle: drain,
 });
+const terminalCsp =
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://connect.hsulab.net wss://connect.hsulab.net; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 function routes(project) {
   const middlewares = {
     "tunnel-only": { ipAllowList: { sourceRange: ["10.42.0.0/16"] } },
@@ -280,6 +282,21 @@ function routes(project) {
       },
     },
   };
+  // The web terminal's document (hsulab-connect PROTOCOL.md 12.8) has its own CSP, enforced, and
+  // COOP. A headers middleware replaces the upstream CSP, so it cannot ride on https-origin:
+  // terminal-origin is https-origin with the terminal's policy instead. Same values as nginx
+  // (deploy/dashboard.conf) and apps/dashboard/terminal-headers.ts.
+  if (project === "portal") {
+    const { contentSecurityPolicyReportOnly: _siteReportOnly, ...shared } =
+      middlewares["https-origin"].headers;
+    middlewares["terminal-origin"] = {
+      headers: {
+        ...shared,
+        contentSecurityPolicy: terminalCsp,
+        customResponseHeaders: { "Cross-Origin-Opener-Policy": "same-origin" },
+      },
+    };
+  }
   // Sign-in, workspace and the whole portal stay out of search results, even when linked.
   middlewares.noindex = {
     headers: { customResponseHeaders: { "X-Robots-Tag": "noindex, nofollow, noarchive" } },
@@ -310,6 +327,13 @@ function routes(project) {
     routers["web-private"].service = "web";
   } else {
     route("dashboard", "Host(`portal.hsulab.net`)", 80);
+    route("terminal", "Host(`portal.hsulab.net`) && Path(`/terminal.html`)", 80, 10);
+    // Same upstream as "dashboard", with the terminal's headers instead of the site-wide ones.
+    delete services.terminal;
+    routers.terminal.service = "dashboard";
+    routers.terminal.middlewares = routers.terminal.middlewares.map((name) =>
+      name === "https-origin" ? "terminal-origin" : name,
+    );
     route("api", "Host(`portal.hsulab.net`) && (PathPrefix(`/api/`) || Path(`/health`))", 3001, 10);
     route(
       "oidc",

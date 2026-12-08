@@ -12,8 +12,17 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
     --mount=type=secret,id=node_auth_token,env=NODE_AUTH_TOKEN \
     bun install --frozen-lockfile
 
+# The web terminal's WASM client (hsulab-connect PROTOCOL.md 12.8), from the hsulab-connect-protocol
+# version pinned in apps/dashboard/webterm.version. Its SHA-384 goes into the page (webterm-assets.ts).
+FROM golang:1.27-bookworm AS webterm
+WORKDIR /src/apps/dashboard
+COPY apps/dashboard/webterm.version ./
+COPY apps/dashboard/scripts/webterm.sh ./scripts/
+RUN --mount=type=cache,target=/go/pkg/mod scripts/webterm.sh
+
 FROM dependencies AS build
 COPY . .
+COPY --from=webterm /src/apps/dashboard/public/webterm ./apps/dashboard/public/webterm
 ARG VITE_OIDC_ISSUER_ORIGIN=https://portal.hsulab.net
 ARG VITE_SAML_ISSUER_ORIGIN=https://portal.hsulab.net
 # The release tag, shown in the dashboard's account menu (empty for local builds).

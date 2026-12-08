@@ -105,9 +105,11 @@ export const unreachable = () =>
   new ConnectError("HsuLab Connect 暫時無法連線。", 0, "unreachable", true);
 
 export type ConnectInit = {
-  method?: "GET" | "POST" | "PATCH" | "PUT";
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
+  /** Let the request finish after the page goes away (a closing terminal tab ends its key). */
+  keepalive?: boolean;
 };
 
 async function send(path: string, init: ConnectInit, token: string): Promise<Response> {
@@ -119,6 +121,7 @@ async function send(path: string, init: ConnectInit, token: string): Promise<Res
     credentials: "omit",
     cache: "no-store",
     signal: init.signal,
+    keepalive: init.keepalive,
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${token}`,

@@ -47,8 +47,33 @@ try {
       "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
     );
     assert.match(headers.contentSecurityPolicyReportOnly, /script-src 'self'/);
+    // Every router carries the site headers, except the web terminal's document, which carries
+    // the same headers with its own enforced CSP and COOP (PROTOCOL.md 12.8).
     assert.ok(
-      Object.values(http.routers).every((router) => router.middlewares.includes("https-origin")),
+      Object.entries(http.routers).every(([name, router]) =>
+        router.middlewares.includes(name === "terminal" ? "terminal-origin" : "https-origin"),
+      ),
+    );
+  }
+  {
+    const { http } = JSON.parse(
+      items.find((item) => item.kind === "ConfigMap" && item.metadata.name === "portal-proxy-routes")
+        .data["routes.yaml"],
+    );
+    const terminal = http.routers.terminal;
+    assert.equal(terminal.rule, "Host(`portal.hsulab.net`) && Path(`/terminal.html`)");
+    assert.equal(terminal.service, "dashboard");
+    assert.ok(terminal.priority > http.routers.dashboard.priority);
+    assert.deepEqual(terminal.middlewares, ["tunnel-only", "terminal-origin", "noindex"]);
+    const headers = http.middlewares["terminal-origin"].headers;
+    const site = http.middlewares["https-origin"].headers;
+    for (const key of ["contentTypeNosniff", "frameDeny", "referrerPolicy", "stsSeconds", "forceSTSHeader", "permissionsPolicy"])
+      assert.deepEqual(headers[key], site[key], key);
+    assert.equal(headers.contentSecurityPolicyReportOnly, undefined);
+    assert.equal(headers.customResponseHeaders["Cross-Origin-Opener-Policy"], "same-origin");
+    assert.equal(
+      headers.contentSecurityPolicy,
+      "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://connect.hsulab.net wss://connect.hsulab.net; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
   }
   // The gateway identity key set reaches the API, not the OIDC listener's /.well-known/ prefix.

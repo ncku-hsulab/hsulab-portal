@@ -21,3 +21,5 @@ apps/api/src/generated/
 # Non-secret local defaults for the dashboard dev server
 !apps/dashboard/.env.development
 hsulab-connect-protocol/
+# The web terminal WASM client, built by apps/dashboard/scripts/webterm.sh
+apps/dashboard/public/webterm/

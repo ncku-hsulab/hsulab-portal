@@ -1,5 +1,13 @@
-import { BadgeCheck, Clock, SquareTerminal, TriangleAlert, UserRound } from "lucide-react";
-import { Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
+import {
+  AppWindow,
+  BadgeCheck,
+  Clock,
+  SquareTerminal,
+  TriangleAlert,
+  UserRound,
+} from "lucide-react";
+import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { ActionRow, Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import type { MachineDetail } from "../api/types";
 import { left, sshAddress } from "../lib/format";
 import { Terminal } from "../lib/ui";
@@ -9,9 +17,10 @@ import { effectivePolicy, useReductions } from "./reductions";
 import { presenceWord, SshAccounts } from "./ssh-accounts";
 import { accountPresence, sshdProblems } from "./ssh-people";
 import { DocLink } from "@/features/docs/doc-link";
+import { popupFeatures, RETURN_KEY, terminalUrl } from "@/features/terminal/url";
 
 /** SSH (proposal §2.5): how to connect, and (owner) how logins work. */
-export function SshPage({ machine, role }: MachineProps) {
+export function SshPage({ machine, role, nav }: MachineProps) {
   const signer = usePolicySigner(machine);
   const reducer = useReductions(machine);
   const effective = effectivePolicy(machine);
@@ -39,6 +48,12 @@ export function SshPage({ machine, role }: MachineProps) {
             />
           ))}
         </Section>
+      )}
+      {effective.sshEnabled && (machine.sshLogin?.accounts.length ?? 0) > 0 && (
+        <OpenTerminal
+          machine={machine}
+          back={nav.href({ name: "machine", machine: machine.name, page: "ssh" })}
+        />
       )}
       <Section
         caption="連線方式"
@@ -142,6 +157,51 @@ export function SshPage({ machine, role }: MachineProps) {
       )}
       {signer.sheet}
     </>
+  );
+}
+
+/**
+ * The web terminal (PROTOCOL.md 12.8): its own document, opened in this tab (full screen on a
+ * phone) or, on a desktop, in a pop-out window. A page load, not an in-app route: the terminal
+ * runs under its own CSP.
+ */
+function OpenTerminal({ machine, back }: { machine: MachineDetail; back: string }) {
+  const desktop = useMediaQuery("(pointer: fine) and (min-width: 1024px)");
+  const href = terminalUrl({ machine: machine.name, back });
+  return (
+    <Section label="終端機">
+      <Row
+        icon={SquareTerminal}
+        label="開啟終端機"
+        action
+        href={href}
+        disabled={!machine.online}
+        value={machine.online ? undefined : "離線"}
+        onNavigate={() => {
+          // So the terminal's ‹ goes back to this entry instead of opening the page again.
+          try {
+            sessionStorage.setItem(RETURN_KEY, back);
+          } catch {
+            // Storage blocked: the terminal opens this page again instead.
+          }
+          window.location.assign(href);
+        }}
+      />
+      {desktop && (
+        <ActionRow
+          icon={AppWindow}
+          label="在新視窗開啟"
+          disabled={!machine.online}
+          onClick={() =>
+            void window.open(
+              terminalUrl({ machine: machine.name, back, popup: true }),
+              "_blank",
+              popupFeatures(window.screen),
+            )
+          }
+        />
+      )}
+    </Section>
   );
 }
 

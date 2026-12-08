@@ -1,0 +1,294 @@
+import {
+  getBoundReauthOptions,
+  reverifyWithPasskey,
+  type IssuedChallenge,
+} from "@/features/auth/lib/passkeys";
+import { getDeviceChain, getMachineByName } from "@/features/connect/api/client";
+import { connectRequest } from "@/features/connect/api/request";
+import { CONNECT_ORIGIN } from "@/features/connect/api/token";
+import { delegationEnvelope, registerSessionKey } from "@/features/connect/session/binding";
+import {
+  browserLabel,
+  signWithSessionKey,
+  withinHighRiskWindow,
+} from "@/features/connect/session/key";
+import { usableSession } from "@/features/connect/session/signer";
+import { sessionKeysSupported, type SessionRecord } from "@/features/connect/session/store";
+import {
+  chainPasskeys,
+  ownerChainProof,
+  requestSignature,
+} from "@/features/connect/signing/ceremony";
+import { keyIdOf, sha256, toBase64Url } from "@/features/connect/signing/bytes";
+import { policyTime } from "@/features/connect/signing/document";
+import { canonicalBytes } from "@/features/connect/signing/jcs";
+import { emitter, type DisconnectReason, type OpenTerminal, type TerminalState } from "../session";
+import {
+  b64url,
+  newTerminalKeys,
+  noiseDH,
+  signEd25519,
+  sshPublicKeyLine,
+  type TerminalKeys,
+} from "./keys";
+import { reasonOfDetail, reasonOfFailure } from "./reasons";
+import { loadWebterm, type WebtermHandle } from "./webterm-loader";
+
+/*
+ * The real terminal (PROTOCOL.md 12.8). Everything secret stays in this tab: the keys are
+ * non-extractable WebCrypto keys, Noise and SSH run in the WASM client, and Portal and Connect
+ * see neither keystrokes nor output. The steps:
+ *
+ * 1. the machine, its signed host keys and the caller's chain from Connect;
+ * 2. the tab's keys and a hsulab.terminal-key/1 document for this machine, signed by the session
+ *    key when its sign-in is under 10 minutes old, else after 確認是你本人 (one Passkey tap, which
+ *    also renews the window for what follows);
+ * 3. POST /terminal-keys, then an 8-hour certificate for the tab's SSH key;
+ * 4. the WASM client opens the relay WebSocket, proves the key, runs Noise and SSH.
+ */
+
+const TERMINAL_LIFETIME_MS = 8 * 3600_000;
+const relayURL = () => `${CONNECT_ORIGIN.replace(/^http/, "ws")}/v1/browser`;
+
+type MachineDetail = {
+  id: string;
+  machineKey?: string;
+  machineKeyId?: string;
+  noiseKey?: string | null;
+  online?: boolean;
+};
+
+type Prepared = {
+  machine: MachineDetail;
+  hostKeys: string;
+  keys: TerminalKeys;
+  payload: string;
+  challenge: Uint8Array;
+  userId: string;
+};
+
+export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, rows }) => {
+  const data = emitter<Uint8Array>();
+  const states = emitter<TerminalState>();
+  let state: TerminalState = { kind: "connecting" };
+  let size = { cols, rows };
+  let handle: WebtermHandle | null = null;
+  let registeredKeyId: string | null = null;
+  let prepared: Prepared | null = null;
+  let reauth: Promise<IssuedChallenge> | null = null;
+  let mode: "reauth" | "passkey" = "reauth";
+  const pending: (Uint8Array | string)[] = [];
+
+  // A function, so TypeScript does not narrow `state` across the awaits below.
+  const ended = () => state.kind === "disconnected";
+  const set = (next: TerminalState) => {
+    state = next;
+    states.emit(next);
+  };
+  const end = (reason: DisconnectReason) => {
+    if (state.kind === "disconnected") return;
+    set({ kind: "disconnected", reason });
+    handle?.close();
+    handle = null;
+    forget();
+  };
+  /** The tab is done with the key: Connect revokes it, so the relay and machine drop it too. */
+  const forget = () => {
+    const keyId = registeredKeyId;
+    registeredKeyId = null;
+    if (!keyId) return;
+    void connectRequest(`/terminal-keys/${encodeURIComponent(keyId)}`, {
+      method: "DELETE",
+      keepalive: true,
+    }).catch(() => undefined);
+  };
+  const onPageHide = () => end("closed");
+  window.addEventListener("pagehide", onPageHide);
+
+  async function prepare(): Promise<Prepared> {
+    const summary = await getMachineByName(name);
+    const machine = (await connectRequest(
+      `/machines/${encodeURIComponent(summary.id)}`,
+    )) as MachineDetail;
+    const hostDoc = (await connectRequest(
+      `/machines/${encodeURIComponent(machine.id)}/ssh-host-keys`,
+    )) as {
+      envelope?: unknown;
+    };
+    if (!hostDoc.envelope || !machine.machineKey || !machine.machineKeyId || !machine.noiseKey)
+      throw new Error("machine_unprepared");
+    const chain = await getDeviceChain();
+    const keys = await newTerminalKeys();
+    const now = new Date();
+    const nonce = crypto.getRandomValues(new Uint8Array(16));
+    const document = {
+      type: "hsulab.terminal-key/1",
+      userId: chain.userId,
+      machineId: machine.id,
+      publicKey: b64url(keys.helloPublic),
+      keyId: await keyIdOf(b64url(keys.helloPublic)),
+      noiseKey: b64url(keys.noisePublic),
+      noiseKeyId: await keyIdOf(b64url(keys.noisePublic)),
+      label: `終端機 · ${browserLabel()}`.slice(0, 80),
+      nonce: toBase64Url(nonce),
+      issuedAt: policyTime(now),
+      expiresAt: policyTime(new Date(now.getTime() + TERMINAL_LIFETIME_MS)),
+    };
+    const bytes = canonicalBytes(document);
+    return {
+      machine,
+      hostKeys: JSON.stringify(hostDoc.envelope),
+      keys,
+      payload: toBase64Url(bytes),
+      challenge: await sha256(bytes),
+      userId: chain.userId,
+    };
+  }
+
+  /** The session key may sign the terminal key now (a high-risk step: within 10 minutes). */
+  async function freshSession(): Promise<SessionRecord | null> {
+    const record = await usableSession();
+    return record && withinHighRiskWindow(record.issuedAt) ? record : null;
+  }
+
+  async function start() {
+    try {
+      prepared = await prepare();
+      if (ended()) return;
+      if (prepared.machine.online === false) return end("offline");
+      const record = await freshSession();
+      if (record) return await connect(await sessionSigned(record));
+      // The ceremony needs the click's user activation: fetch everything it needs first.
+      mode = sessionKeysSupported() ? "reauth" : "passkey";
+      if (mode === "reauth") reauth = getBoundReauthOptions();
+      set({ kind: "verifying", busy: false });
+    } catch (failure) {
+      end(reasonOfFailure(failure));
+    }
+  }
+
+  async function sessionSigned(record: SessionRecord) {
+    const signature = await signWithSessionKey(record, prepared!.payload);
+    return {
+      envelope: { payload: prepared!.payload, signatures: [signature] },
+      delegation: delegationEnvelope(record),
+    };
+  }
+
+  async function verify() {
+    if (state.kind !== "verifying" || state.busy || !prepared) return;
+    set({ kind: "verifying", busy: true });
+    try {
+      if (mode === "passkey") {
+        const chain = await getDeviceChain();
+        const signature = await requestSignature(
+          prepared.challenge,
+          await chainPasskeys(chain.keys),
+        );
+        return await connect({
+          envelope: { payload: prepared.payload, signatures: [signature] },
+          delegation: null,
+        });
+      }
+      const ready = await reauth!;
+      await reverifyWithPasskey(ready);
+      await registerSessionKey();
+      const record = await freshSession();
+      if (record) return await connect(await sessionSigned(record));
+      // Portal kept the previous browser key: sign this one document with the Passkey instead.
+      mode = "passkey";
+      set({ kind: "verifying", busy: false });
+    } catch (failure) {
+      if (failure instanceof DOMException || (failure as Error)?.name === "CeremonyCancelled") {
+        // Cancelled: the person may try again from the same screen.
+        if (mode === "reauth") reauth = getBoundReauthOptions();
+        return end("verification");
+      }
+      end(reasonOfFailure(failure));
+    }
+  }
+
+  async function connect(signed: { envelope: unknown; delegation: unknown }) {
+    const p = prepared!;
+    const registered = (await connectRequest("/terminal-keys", {
+      method: "POST",
+      body: { envelope: signed.envelope },
+    })) as { id: string; keyId: string };
+    registeredKeyId = registered.keyId;
+    if (ended()) return forget();
+    const cert = (await connectRequest("/ssh/certificates", {
+      method: "POST",
+      body: {
+        machineId: p.machine.id,
+        publicKey: sshPublicKeyLine(p.keys.sshPublic),
+        deviceKeyId: registered.id,
+      },
+    })) as { certificate: string; keyId: string; principals: string[] };
+    if (!cert.principals.includes(account)) return end("refused");
+    // The chain now includes a root the re-check may just have made (12.3.4).
+    const proofs = await ownerChainProof(await getDeviceChain());
+    const links = (proofs[0] as { links?: unknown[] } | undefined)?.links ?? [];
+    const proof = JSON.stringify({
+      links,
+      ...(signed.delegation ? { delegation: signed.delegation } : {}),
+      terminal: signed.envelope,
+    });
+    const webterm = await loadWebterm();
+    if (ended()) return;
+    handle = webterm.open({
+      relayURL: relayURL(),
+      userId: p.userId,
+      machineId: p.machine.id,
+      grantId: cert.keyId.split(":")[1] ?? "",
+      terminalKeyId: registered.keyId,
+      proof,
+      targetNoiseKey: p.machine.noiseKey!,
+      machinePublicKey: p.machine.machineKey!,
+      genesisKeyId: p.machine.machineKeyId!,
+      hostKeys: p.hostKeys,
+      sshUser: account,
+      sshCertificate: cert.certificate,
+      sshPublicKey: b64url(p.keys.sshPublic),
+      noisePublicKey: b64url(p.keys.noisePublic),
+      cols: size.cols,
+      rows: size.rows,
+      term: "xterm-256color",
+      signHello: (message) => signEd25519(p.keys.hello, message),
+      noiseDH: (peer) => noiseDH(p.keys.noise, peer),
+      sshSign: (bytes) => signEd25519(p.keys.ssh, bytes),
+      onData: (bytes) => data.emit(bytes),
+      onState: (next, detail) => {
+        if (next === "connected") {
+          set({ kind: "connected", latencyMs: null });
+          for (const chunk of pending.splice(0)) handle?.write(chunk);
+        } else if (next === "closed") end(reasonOfDetail(detail));
+      },
+      onLatency: (ms) => {
+        if (state.kind === "connected") set({ kind: "connected", latencyMs: Math.round(ms) });
+      },
+    });
+  }
+
+  void start();
+
+  return {
+    write(input) {
+      if (state.kind === "connected" && handle) handle.write(input);
+      else if (state.kind !== "disconnected") pending.push(input);
+    },
+    resize(nextCols, nextRows) {
+      size = { cols: nextCols, rows: nextRows };
+      handle?.resize(nextCols, nextRows);
+    },
+    verify: () => void verify(),
+    close() {
+      window.removeEventListener("pagehide", onPageHide);
+      end("closed");
+    },
+    onData: data.on,
+    onState(listener) {
+      listener(state);
+      return states.on(listener);
+    },
+  };
+};
