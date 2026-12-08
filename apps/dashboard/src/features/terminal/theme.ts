@@ -76,11 +76,11 @@ export const searchDecorations = (dark: boolean) => ({
 export const FONT_FAMILY =
   'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", "PingFang TC", "Noto Sans Mono CJK TC", monospace';
 
-/** 字級 choices in px; the first is the phone default, the third the desktop one. */
-export const FONT_SIZES = [
-  { size: 12, label: "小" },
-  { size: 13, label: "中" },
-  { size: 14, label: "標準" },
-  { size: 16, label: "大" },
-  { size: 18, label: "特大" },
-] as const;
+/** 字級 in px: whole steps from the smallest to the largest. Touch: pinch or the menu's − / + step by one. */
+export const FONT_MIN = 10;
+export const FONT_MAX = 20;
+/** The phone default and the desktop default. */
+export const FONT_DEFAULT_TOUCH = 12;
+export const FONT_DEFAULT = 14;
+
+export const clampFont = (size: number) => Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(size)));
