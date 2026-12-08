@@ -184,7 +184,7 @@ try {
       action: `backlog-${index}`,
       targetType: "test",
       outcome: "success",
-      createdAt: daysAgo(40 + index),
+      createdAt: daysAgo(70 + index),
     })),
   });
   const small = { batchRows: 10, maxBatches: 2, pauseMs: 0 };
@@ -196,7 +196,7 @@ try {
     ["recent"],
   );
   process.stdout.write(
-    "Retention keeps active data, 30 days of history, the newest gateway configurations and 180 days of route history.\n",
+    "Retention keeps active data, 30 days of history, 60 days of audit, the newest gateway configurations and 180 days of route history.\n",
   );
 } finally {
   await db.appRoute.deleteMany();
