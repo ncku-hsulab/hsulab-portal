@@ -123,17 +123,11 @@ export function ownerColumns(owner: OwnerInput) {
 }
 
 /**
- * Who owns a new app nobody chose an owner for: a member's is their own; an administrator's
- * belongs to the lab (the admin role), unless it is personal (a MEMBER-zone route, what
- * `hsulab expose` publishes), which lives under its owner's name.
+ * Who owns a new app: whoever creates it, administrators too (routes of any zone, bookmarks,
+ * sign-in apps, `hsulab expose`). An administrator hands it to a person or the 管理員 role later.
  */
-export function newAppOwner(
-  auth: { id: string; admin: boolean },
-  options: { personal?: boolean } = {},
-): Pick<Prisma.ApplicationCreateInput, "owner" | "ownerRole"> {
-  return auth.admin && !options.personal
-    ? { ownerRole: { connect: { key: LAB_OWNER_ROLE } } }
-    : { owner: { connect: { id: auth.id } } };
+export function newAppOwner(creatorId: string): Pick<Prisma.ApplicationCreateInput, "owner"> {
+  return { owner: { connect: { id: creatorId } } };
 }
 
 /** Who can be offered as the next owner: active people who can use lab services. */

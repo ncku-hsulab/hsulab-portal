@@ -444,11 +444,8 @@ export function createRouteChanges(
         // Everyone's route starts as their own (MEMBER), administrators' too; an administrator
         // picks LAB or INFRA explicitly (2026-12-08).
         const zone: Zone = sent.zone ?? "MEMBER";
-        // A MEMBER route is its creator's own; an administrator's LAB or INFRA route is the lab's.
-        const owner = newAppOwner(
-          { id: actor.id, admin: Boolean(actor.admin) },
-          { personal: zone === "MEMBER" },
-        );
+        // Whoever creates it owns it, in any zone; an administrator may hand it on later.
+        const owner = newAppOwner(actor.id);
         const ownerName = async () =>
           actor.username ??
           (await tx.user.findUnique({ where: { id: actor.id }, select: { username: true } }))

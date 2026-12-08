@@ -164,6 +164,8 @@ export function registerAdminAppRoutes({
     createRoute({
       method: "post",
       path: "/api/v1/admin/apps",
+      description:
+        "Creates an app. Whoever creates it owns it, administrators too; its owner or an administrator hands it on later (`owner` in `PATCH /api/v1/admin/apps/{id}`).",
       request: { body: json(createAppSchema) },
       responses: {
         201: json(appSchema),
@@ -216,7 +218,7 @@ export function registerAdminAppRoutes({
                 oidcClientId,
                 // The NAS app signs in with NAS accounts; others opt in later (admins only).
                 requiresNasAccount: input.slug === "nas",
-                ...newAppOwner({ id: auth.user.id, admin }),
+                ...newAppOwner(auth.user.id),
                 roles: { create: input.roles.map((key) => ({ role: { connect: { key } } })) },
                 directoryRoles: {
                   create: (input.directoryRoles ?? input.roles).map((key) => ({

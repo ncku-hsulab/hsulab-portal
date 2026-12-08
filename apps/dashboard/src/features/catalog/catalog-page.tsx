@@ -556,7 +556,6 @@ export function CatalogPage({
           reload={reload}
           directory={directory}
           viewer={{ id: person.id, username: person.username, isAdmin: viewer.isAdmin }}
-          admin={person.isAdmin}
         />
       );
     else
@@ -571,7 +570,6 @@ export function CatalogPage({
           back={() => back({ name: "new" })}
           onSubmit={create}
           apps={directory}
-          lab={person.isAdmin}
         />
       );
     flow = (

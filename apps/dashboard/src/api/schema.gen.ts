@@ -3634,7 +3634,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * @description Creates the route and its Portal entry; it takes effect at once (the answer comes after the gateway configuration that contains it is signed, see `receipt`). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else. A route to a HsuLab Connect machine service is saved before the machine confirms that the service is public (or before Portal knows the machine): it answers `status: waiting_machine` and goes live by itself when Connect reports the machine's signed policy. Only the machine's owner and administrators may attach (`machine_owner_required`).
+         * @description Creates the route and its Portal entry; it takes effect at once (the answer comes after the gateway configuration that contains it is signed, see `receipt`). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else. A route to a HsuLab Connect machine service is saved before the machine confirms that the service is public (or before Portal knows the machine): it answers `status: waiting_machine` and goes live by itself when Connect reports the machine's signed policy. Only the machine's owner and administrators may attach (`machine_owner_required`). Whoever creates the route owns its app and, unless an administrator picks LAB or INFRA, it lives under their username (MEMBER), administrators included; an administrator may change the zone and owner later.
          *
          *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
@@ -8887,7 +8887,11 @@ export interface paths {
             };
         };
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
+        /**
+         * @description Creates an app. Whoever creates it owns it, administrators too; its owner or an administrator hands it on later (`owner` in `PATCH /api/v1/admin/apps/{id}`).
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;

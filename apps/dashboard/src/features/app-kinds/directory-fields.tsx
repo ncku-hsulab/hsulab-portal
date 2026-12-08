@@ -13,20 +13,15 @@ export type Position = "start" | "end" | { after: string };
 
 /**
  * The apps a new one is placed among: those listed in the same section of 應用目錄. Without a
- * public category that is 成員的應用 when its creator owns it, or 未分類 when it is the lab's
- * (`lab`: an administrator's new app, owned by the 管理員 role).
+ * public category that is 成員的應用: a new app is its creator's, administrators' too.
  */
-export function neighbours<T extends Listed>(
-  apps: readonly T[],
-  category: string,
-  lab: boolean,
-): T[] {
+export function neighbours<T extends Listed>(apps: readonly T[], category: string): T[] {
   const named = category.trim() !== "" && category.trim() !== DEFAULT_CATEGORY;
   return apps
     .filter((app) =>
       named
         ? app.section === "category" && app.category.trim() === category.trim()
-        : app.section === (lab ? "uncategorized" : "member"),
+        : app.section === "member",
     )
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "zh-Hant"));
 }
@@ -43,8 +38,8 @@ export function afterFor(apps: readonly Listed[], position: Position): string | 
 
 /**
  * 應用目錄 step of every create flow: whether it is listed, who sees it, its category and where
- * it goes. Without a public category a member's app is listed under 成員的應用 with its owner;
- * the lab's (an administrator's, owned by the 管理員 role) under 未分類.
+ * it goes. Without a public category a new app is listed under 成員的應用 with its creator as
+ * owner (administrators' too); handed to the 管理員 role later, it moves to 未分類.
  */
 export function DirectoryFields({
   id,
@@ -57,7 +52,6 @@ export function DirectoryFields({
   position,
   onPosition,
   apps,
-  lab,
 }: {
   id: string;
   listed: boolean;
@@ -71,14 +65,12 @@ export function DirectoryFields({
   onPosition: (position: Position) => void;
   /** 應用目錄 as the person sees it, for 位置. */
   apps: readonly Listed[];
-  /** The new app is the lab's (管理員 role), not its creator's. */
-  lab: boolean;
 }) {
   const choices = sortCategories([DEFAULT_CATEGORY, ...categories]);
-  const near = neighbours(apps, category, lab);
+  const near = neighbours(apps, category);
   const value = typeof position === "string" ? position : `after:${position.after}`;
   const named = category.trim() !== "" && category.trim() !== DEFAULT_CATEGORY;
-  const section = named ? category.trim() : lab ? DEFAULT_CATEGORY : MEMBER_APPS;
+  const section = named ? category.trim() : MEMBER_APPS;
   return (
     <>
       <Section label="應用目錄">
@@ -94,9 +86,7 @@ export function DirectoryFields({
             value={category}
             categories={choices}
             onChange={onCategory}
-            labelOf={(name) =>
-              name === DEFAULT_CATEGORY && !lab ? "不分類（列在成員的應用）" : name
-            }
+            labelOf={(name) => (name === DEFAULT_CATEGORY ? "不分類（列在成員的應用）" : name)}
             info="應用目錄依序列出：公開類別、成員的應用、未分類。負責人是管理員角色的應用列在未分類。"
             footer={section === MEMBER_APPS ? "列在「成員的應用」，並標示你是負責人。" : undefined}
           />

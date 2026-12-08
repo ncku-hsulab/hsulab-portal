@@ -84,14 +84,8 @@ test("我的應用: one's own apps and those of a role one holds, the admin role
   );
 });
 
-test("a new app's owner: a member's own; an administrator's is the lab's unless personal", () => {
-  assert.deepEqual(newAppOwner({ id: me, admin: false }), { owner: { connect: { id: me } } });
-  assert.deepEqual(newAppOwner({ id: me, admin: true }), {
-    ownerRole: { connect: { key: "admin" } },
-  });
-  assert.deepEqual(newAppOwner({ id: me, admin: true }, { personal: true }), {
-    owner: { connect: { id: me } },
-  });
+test("a new app's owner: whoever creates it, administrators too", () => {
+  assert.deepEqual(newAppOwner(me), { owner: { connect: { id: me } } });
 });
 
 test("everyone holding an app's owning role manages it, until they leave the role", () => {
