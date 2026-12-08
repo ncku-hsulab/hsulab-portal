@@ -171,7 +171,7 @@ try {
   assert.equal((await create(base, stale.cookie)).status, 403, "step-up required");
   const asAdmin = await create({ ...base, roles: ["member", "admin"] });
   assert.equal(asAdmin.status, 409);
-  assert.deepEqual(await asAdmin.json(), { error: "automation_admin_confirmation_required" });
+  assert.deepEqual(await asAdmin.json(), { error: "automation_admin_not_allowed" });
   assert.equal((await create({ ...base, publicKey: "A".repeat(42) })).status, 400);
   const created = await create(base);
   assert.equal(created.status, 201, await created.clone().text());
@@ -285,27 +285,28 @@ try {
   assert.equal(refreshed.status, 200, await refreshed.clone().text());
   const renewed = (await refreshed.json()) as { access_token: string; refresh_token: string };
 
-  // A key sign-in is never Portal step-up, even for an administrator account.
+  // An automation account can never be an administrator, even with explicit confirmation.
   const promote = await call(`/api/v1/admin/users/${bot.id}`, {
     method: "PATCH",
     body: { roles: ["member", "admin"], expectedRoles: ["member"] },
     cookie: admin.cookie,
   });
   assert.equal(promote.status, 409);
-  assert.deepEqual(await promote.json(), { error: "automation_admin_confirmation_required" });
+  assert.deepEqual(await promote.json(), { error: "automation_admin_not_allowed" });
   const promoted = await call(`/api/v1/admin/users/${bot.id}`, {
     method: "PATCH",
     body: { roles: ["member", "admin"], expectedRoles: ["member"], confirmAdmin: true },
     cookie: admin.cookie,
   });
-  assert.equal(promoted.status, 200, await promoted.clone().text());
+  assert.equal(promoted.status, 409, await promoted.clone().text());
+  assert.deepEqual(await promoted.json(), { error: "automation_admin_not_allowed" });
   const again = await signIn("e2e-bot", key);
   assert.equal(again.response.status, 200);
-  const adminTokens = (await again.response.json()) as { access_token: string };
+  const botTokens = (await again.response.json()) as { access_token: string };
   const nested = await call("/api/v1/admin/automation-accounts", {
     method: "POST",
     body: { ...base, username: "nested-bot", publicKey: keyPair().encoded },
-    bearer: adminTokens.access_token,
+    bearer: botTokens.access_token,
   });
   assert.equal(nested.status, 403, "an automation account never creates another");
 
@@ -348,7 +349,7 @@ try {
   assert.equal(((await revoked.json()) as { status: string }).status, "DISABLED");
   assert.equal(await db.automationKey.count({ where: { userId: bot.id, revokedAt: null } }), 0);
   assert.equal(await db.session.count({ where: { userId: bot.id, revokedAt: null } }), 0);
-  assert.equal((await call("/api/v1/me", { bearer: adminTokens.access_token })).status, 401);
+  assert.equal((await call("/api/v1/me", { bearer: botTokens.access_token })).status, 401);
   const dead = await oidc("/token", {
     grant_type: "refresh_token",
     refresh_token: renewed.refresh_token,

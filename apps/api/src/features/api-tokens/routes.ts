@@ -2,7 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { isRecentlyVerified, json, type RouteContext } from "../../http/context.ts";
-import { API_SCOPES, SCOPE_LABELS } from "../../lib/api-policy.ts";
+import { SCOPE_LABELS, TOKEN_SCOPES } from "../../lib/api-policy.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import {
   API_TOKEN_DEFAULT_DAYS,
@@ -21,7 +21,7 @@ import {
 } from "./tokens.ts";
 
 const scopeInfoSchema = z
-  .object({ scope: z.enum(API_SCOPES), label: z.string(), detail: z.string() })
+  .object({ scope: z.enum(TOKEN_SCOPES), label: z.string(), detail: z.string() })
   .openapi("ApiScopeInfo");
 const apiTokenListSchema = z
   .object({
@@ -34,7 +34,7 @@ const apiTokenListSchema = z
   })
   .openapi("ApiTokenList");
 const idParam = z.object({ id: z.uuid() });
-const scopes = API_SCOPES.map((scope) => ({ scope, ...SCOPE_LABELS[scope] }));
+const scopes = TOKEN_SCOPES.map((scope) => ({ scope, ...SCOPE_LABELS[scope] }));
 
 /**
  * Personal API tokens. A person creates them for themself after 確認是你本人, sees the secret

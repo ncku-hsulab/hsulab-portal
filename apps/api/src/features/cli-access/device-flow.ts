@@ -16,7 +16,10 @@ import {
 import {
   CLI_CLIENT_ID,
   CLI_DEVICE_CODE_SECONDS,
+  CLI_MACHINE_PARAM,
   CLI_POLL_INTERVAL_SECONDS,
+  cliScopeOf,
+  machineIdOf,
   sanitizeDeviceName,
 } from "./client.ts";
 import {
@@ -50,6 +53,10 @@ type DeviceInfo = {
   stepUp?: unknown;
   /** The number the terminal shows when the request named an account (`login_hint`). */
   match?: unknown;
+  /** FULL or CONNECT, from the request's scope parameter. */
+  scope?: unknown;
+  /** The enrolled machine the request named (lowercase UUID), or null. */
+  machineId?: unknown;
 };
 const MAX_FORM_BYTES = 16 * 1024;
 
@@ -162,6 +169,8 @@ export function cliDeviceFlow(
       ip: ctx.ip,
       name: sanitizeDeviceName(ctx.oidc.params?.device_name),
       requestedAt: Date.now(),
+      scope: cliScopeOf(ctx.oidc.params?.scope),
+      machineId: machineIdOf(ctx.oidc.params?.[CLI_MACHINE_PARAM]),
       // `max_age=0` (re-verification): oidc-provider turns it into a login prompt.
       stepUp: ctx.oidc.prompts.has("login"),
       // Named an account: number matching (PROTOCOL §12.3.6). Kept whether or not it exists.

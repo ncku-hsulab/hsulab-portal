@@ -1,4 +1,5 @@
 import type { ClientMetadata } from "oidc-provider";
+import { z } from "zod";
 import type { Config } from "../../lib/config.ts";
 
 /**
@@ -11,6 +12,16 @@ export const CLI_SESSION_SECONDS = 60 * 60 * 24 * 30;
 export const CLI_ACCESS_TOKEN_SECONDS = 300;
 export const CLI_DEVICE_CODE_SECONDS = 600;
 export const CLI_POLL_INTERVAL_SECONDS = 5;
+
+/** The scope a full `hsulab login` asks for (a session with every power of the person's browser). */
+export const CLI_FULL_SCOPE = "openid profile email roles offline_access";
+/** Asked for in the scope parameter: the sign-in may then reach only the `connect` operations. */
+export const CLI_CONNECT_SCOPE = "connect";
+/**
+ * Optional authorization / device-request parameter: the enrolled hsulabd machine the sign-in is
+ * for. It labels the session (listed with it) and grants nothing.
+ */
+export const CLI_MACHINE_PARAM = "hsulab_machine_id";
 
 export const cliClientMetadata: ClientMetadata = {
   client_id: CLI_CLIENT_ID,
@@ -27,10 +38,23 @@ export const cliClientMetadata: ClientMetadata = {
   response_types: ["code"],
   // Native clients may use any loopback port with these paths (RFC 8252 §7.3).
   redirect_uris: ["http://127.0.0.1/callback", "http://[::1]/callback"],
-  scope: "openid profile email roles offline_access",
+  scope: `${CLI_FULL_SCOPE} ${CLI_CONNECT_SCOPE}`,
   id_token_signed_response_alg: "ES256",
   require_pkce: true,
 };
+
+/** The scope a CLI sign-in gets, from its scope parameter. Only an explicit `connect` narrows it. */
+export function cliScopeOf(scope: unknown): "FULL" | "CONNECT" {
+  return typeof scope === "string" && scope.split(" ").includes(CLI_CONNECT_SCOPE)
+    ? "CONNECT"
+    : "FULL";
+}
+
+/** The machine parameter as a lowercase UUID, or null when absent or malformed. */
+export function machineIdOf(value: unknown): string | null {
+  const parsed = z.uuid().safeParse(value);
+  return parsed.success ? parsed.data.toLowerCase() : null;
+}
 
 /** The Portal API audience: `${PUBLIC_ORIGIN}/api`. */
 export function portalResource(config: Pick<Config, "PUBLIC_ORIGIN">): string {

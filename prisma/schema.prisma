@@ -132,6 +132,7 @@ model User {
   updatedAt             DateTime                 @updatedAt
   roles                 UserRole[]
   sessions              Session[]
+  cliSessions           CliSession[]
   emailChallenges       EmailChallenge[]
   passkeys              PasskeyCredential[]
   passkeyChallenges     PasskeyChallenge[]
@@ -336,8 +337,38 @@ model Session {
   gatewayCodes          GatewayCode[]
   gatewaySessions       GatewaySession[]
   pushSubscriptions     PushSubscription[]
+  cliSession            CliSession?
 
   @@index([userId, expiresAt])
+}
+
+/// What a CLI sign-in is allowed to do. `FULL` is the default `hsulab login`; `CONNECT` may only
+/// reach the operations that allow the `connect` scope (lib/api-policy.ts). It can only be lowered.
+enum CliScope {
+  FULL
+  CONNECT
+}
+
+/// One CLI sign-in, listed and managed under 登入裝置 → CLI. One row per central session. Sessions
+/// that predate this table are backfilled as FULL; a session without a row is treated as FULL too.
+model CliSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  sessionId   String    @unique @db.Uuid
+  session     Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The OAuth grant that owns the session's tokens; revocation goes through it. Null for backfilled rows.
+  grantId     String?   @unique
+  scope       CliScope  @default(FULL)
+  /// The enrolled hsulabd machine the sign-in named (a label only, never an authority).
+  machineId   String?   @db.Uuid
+  /// The device name the CLI sent, sanitized.
+  deviceLabel String?   @db.VarChar(120)
+  createdAt   DateTime  @default(now())
+  /// Written at most once a minute, when a bearer request uses the session.
+  lastUsedAt  DateTime?
+
+  @@index([userId])
 }
 
 enum SignInRequestState {

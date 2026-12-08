@@ -6,7 +6,14 @@ import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { visitorAddress } from "../../lib/device.ts";
 import { isActiveSession } from "../../lib/security.ts";
-import { CLI_CLIENT_ID, sanitizeDeviceName } from "./client.ts";
+import {
+  CLI_CLIENT_ID,
+  CLI_CONNECT_SCOPE,
+  CLI_MACHINE_PARAM,
+  cliScopeOf,
+  machineIdOf,
+  sanitizeDeviceName,
+} from "./client.ts";
 import type { ApprovedLink, LinkOffer } from "./device-link-approval.ts";
 import {
   cliConfirmPage,
@@ -21,6 +28,7 @@ import {
   CLI_PENDING_SECONDS,
   pendingApproval,
   pendingBinding,
+  type CliDevice,
 } from "./session.ts";
 
 type Interaction = Awaited<ReturnType<Provider["interactionDetails"]>>;
@@ -61,26 +69,42 @@ export async function approveCliInteraction(
   deviceLink?: ApprovedLink,
 ): Promise<InteractionResults> {
   const { provider, config, bindings } = deps;
-  let device: { name: string | null; ipAddress: string | null; flow: "browser" | "device" };
+  let device: CliDevice;
+  const requested: unknown = details.params.scope;
   if (typeof details.deviceCode === "string") {
     const code = await provider.DeviceCode.find(details.deviceCode);
     if (!code || code.clientId !== CLI_CLIENT_ID)
       throw new CliInteractionError("device code unavailable");
-    const info = (code.deviceInfo ?? {}) as { ip?: unknown; name?: unknown };
+    const info = (code.deviceInfo ?? {}) as {
+      ip?: unknown;
+      name?: unknown;
+      scope?: unknown;
+      machineId?: unknown;
+    };
     device = {
       name: sanitizeDeviceName(info.name),
       ipAddress: typeof info.ip === "string" ? info.ip : null,
       flow: "device",
+      scope: info.scope === "CONNECT" ? "CONNECT" : "FULL",
+      machineId: machineIdOf(info.machineId),
     };
   } else {
     device = {
       name: sanitizeDeviceName(details.params.device_name),
       ipAddress: browserAddress(req, config),
       flow: "browser",
+      scope: cliScopeOf(requested),
+      machineId: machineIdOf(details.params[CLI_MACHINE_PARAM]),
     };
   }
+  const base = typeof requested === "string" ? requested : "openid";
   const grant = new provider.Grant({ accountId: session.userId, clientId: CLI_CLIENT_ID });
-  grant.addOIDCScope(typeof details.params.scope === "string" ? details.params.scope : "openid");
+  // A connect-only sign-in names `connect` in its grant as well as in its session row.
+  grant.addOIDCScope(
+    device.scope === "CONNECT" && !base.split(" ").includes(CLI_CONNECT_SCOPE)
+      ? `${base} ${CLI_CONNECT_SCOPE}`
+      : base,
+  );
   const grantId = await grant.save();
   await bindings.upsert(
     grantId,

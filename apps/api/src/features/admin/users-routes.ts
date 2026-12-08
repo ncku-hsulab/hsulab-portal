@@ -356,13 +356,8 @@ export function registerAdminUserRoutes(context: RouteContext): void {
             if (!current) return { kind: "not_found" as const };
             if (input.nasTier !== undefined && input.expectedNasTier !== current.nasTier)
               return { kind: "concurrent_change" as const };
-            // An automation test account becomes an administrator only when asked explicitly.
-            if (
-              current.kind === "AUTOMATION" &&
-              input.roles?.includes("admin") &&
-              !current.roles.some((row) => row.role.key === "admin") &&
-              input.confirmAdmin !== true
-            )
+            // An automation test account is never an administrator (lib/security.ts effectiveRoles).
+            if (current.kind === "AUTOMATION" && input.roles?.includes("admin"))
               return { kind: "automation_admin" as const };
             if (input.status === "ACTIVE" && !current.emailVerifiedAt)
               return { kind: "email_unverified" as const };
@@ -379,7 +374,11 @@ export function registerAdminUserRoutes(context: RouteContext): void {
               return { kind: "concurrent_change" as const };
             if (removesActiveAdmin(current.status, oldRoles, input.status, input.roles)) {
               const activeAdmins = await tx.user.count({
-                where: { status: "ACTIVE", roles: { some: { role: { key: "admin" } } } },
+                where: {
+                  status: "ACTIVE",
+                  kind: "PERSON",
+                  roles: { some: { role: { key: "admin" } } },
+                },
               });
               if (activeAdmins <= 1) return { kind: "last_admin" as const };
             }
@@ -464,7 +463,7 @@ export function registerAdminUserRoutes(context: RouteContext): void {
         if (result.kind === "already_verified") return c.json({ error: "already_verified" }, 400);
         if (result.kind === "last_admin") return c.json({ error: "last_admin" }, 409);
         if (result.kind === "automation_admin")
-          return c.json({ error: "automation_admin_confirmation_required" }, 409);
+          return c.json({ error: "automation_admin_not_allowed" }, 409);
         const user = result.user;
         requestNasSync();
         return c.json(

@@ -4,7 +4,7 @@ import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { isActiveSession } from "../../lib/security.ts";
 import { redeemingCliCode } from "./interaction.ts";
-import { pendingApproval } from "./session.ts";
+import { cliGrantScope, pendingApproval } from "./session.ts";
 import {
   CLI_ACCESS_TOKEN_SECONDS,
   CLI_CLIENT_ID,
@@ -85,7 +85,11 @@ export function createAccessTokenResolver(
   };
 }
 
-/** Resource servers for RFC 8707: opaque, five-minute tokens, for the CLI client only. */
+/**
+ * Resource servers for RFC 8707: opaque, five-minute tokens, for the CLI client only. Access tokens
+ * name no resource scopes: a session's scope is read from its CLI session row on every request
+ * (api-guard), so it is never a token claim that could go stale.
+ */
 export function cliResourceServer(config: Config, resource: string, clientId: string) {
   if (clientId !== CLI_CLIENT_ID || !cliResources(config).includes(resource)) return null;
   return {
@@ -105,25 +109,31 @@ type IssuedToken = {
 };
 
 /**
- * Claims stored with website-audience CLI access tokens and returned by introspection: the
- * person's profile and only their `website:*` roles. Other tokens carry nothing extra.
+ * Claims stored with CLI access tokens and returned by introspection: the session's scope
+ * (`hsulab_cli_scope`: full | connect) for every CLI token, and for website-audience tokens also
+ * the person's profile and only their `website:*` roles.
  */
-export async function cliExtraTokenClaims(db: Db, config: Config, token: IssuedToken) {
-  const website = websiteResource(config);
-  if (
-    token.kind !== "AccessToken" ||
-    token.clientId !== CLI_CLIENT_ID ||
-    !website ||
-    token.aud !== website ||
-    !token.accountId
-  )
+export async function cliExtraTokenClaims(
+  db: Db,
+  config: Config,
+  bindings: Bindings,
+  token: IssuedToken,
+) {
+  if (token.kind !== "AccessToken" || token.clientId !== CLI_CLIENT_ID || !token.accountId)
     return undefined;
+  const scope = token.grantId ? await cliGrantScope(db, bindings, token.grantId) : null;
+  const claims: Record<string, unknown> = {
+    hsulab_cli_scope: scope === "CONNECT" ? "connect" : "full",
+  };
+  const website = websiteResource(config);
+  if (!website || token.aud !== website) return claims;
   const user = await db.user.findUnique({
     where: { id: token.accountId },
     include: { roles: { include: { role: true } } },
   });
   if (!user) return undefined;
   return {
+    ...claims,
     hsulab_roles: user.roles.map((row) => row.role.key).filter((key) => key.startsWith("website:")),
     email: user.email,
     email_verified: Boolean(user.emailVerifiedAt),

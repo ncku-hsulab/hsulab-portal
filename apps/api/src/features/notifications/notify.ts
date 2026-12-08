@@ -145,6 +145,8 @@ export async function adminRecipients(
     where: {
       status: "ACTIVE",
       mfaRecoveryRequired: false,
+      // An automation test account is never an administrator (lib/security.ts effectiveRoles).
+      kind: "PERSON",
       roles: { some: { role: { key: "admin" } } },
     },
     select: { id: true },

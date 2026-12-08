@@ -71,6 +71,7 @@ import {
 import { ALERTS_PATH, registerAlertRoutes } from "./features/alerts/routes.ts";
 import { ALERT_BODY_LIMIT } from "./features/alerts/webhook.ts";
 import { registerCliConfigRoutes } from "./features/cli-access/routes.ts";
+import { registerCliSessionRoutes } from "./features/cli-access/sessions-routes.ts";
 import {
   BRIDGE_BODY_LIMIT,
   BRIDGE_PATH,
@@ -273,6 +274,7 @@ export function createApp({
   );
 
   registerCliConfigRoutes(context);
+  registerCliSessionRoutes(context);
   const guests = createGuestService(db, config, mailer);
   registerAuthRoutes(context, guests);
   const approvalDeps = {

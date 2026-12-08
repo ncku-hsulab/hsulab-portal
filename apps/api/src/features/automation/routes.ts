@@ -39,7 +39,7 @@ const createSchema = z
     roles: assignedRolesSchema.default(["member"]),
     publicKey: publicKeyField,
     keyLabel,
-    /** Required when `roles` includes admin. */
+    /** Accepted and ignored: an automation test account is never an administrator (refused with 409). */
     confirmAdmin: z.literal(true).optional(),
   })
   .openapi("CreateAutomationAccount");
@@ -115,7 +115,7 @@ export function registerAutomationRoutes({ app, db, authenticateRequest }: Route
       method: "post",
       path: "/api/v1/admin/automation-accounts",
       description:
-        "Creates an automation test account with its public key. It is ACTIVE at once, has the address `<username>@automation.invalid` (never mailed) and signs in only with the key. The admin role needs `confirmAdmin: true`.",
+        "Creates an automation test account with its public key. It is ACTIVE at once, has the address `<username>@automation.invalid` (never mailed) and signs in only with the key. An automation test account is never an administrator: the admin role is refused (409 automation_admin_not_allowed).",
       request: { body: json(createSchema) },
       responses: {
         201: json(userSchema.extend({ key: keySchema }).openapi("CreatedAutomationAccount")),
@@ -129,8 +129,8 @@ export function registerAutomationRoutes({ app, db, authenticateRequest }: Route
       const auth = await humanAdmin(c);
       if ("error" in auth) return c.json({ error: auth.error }, auth.status);
       const input = c.req.valid("json");
-      if (input.roles.includes("admin") && input.confirmAdmin !== true)
-        return c.json({ error: "automation_admin_confirmation_required" }, 409);
+      if (input.roles.includes("admin"))
+        return c.json({ error: "automation_admin_not_allowed" }, 409);
       const key = parsePublicKey(input.publicKey);
       if (!key) return c.json({ error: "invalid_public_key" }, 400);
       const username = input.username.toLowerCase();

@@ -19,6 +19,7 @@ import { useAutomationGrant } from "../features/automation/sign-in.ts";
 import { centralSessionActive, oidcAdapter } from "./oidc-adapter.ts";
 import {
   cookieFromHeader,
+  effectiveRoles,
   isActiveSession,
   isRecentSignIn,
   sessionCookieName,
@@ -37,9 +38,13 @@ import {
 import { oidcClientVersions } from "../features/application-sso/settings.ts";
 import {
   CLI_CLIENT_ID,
+  CLI_CONNECT_SCOPE,
   CLI_DEVICE_CODE_SECONDS,
+  CLI_MACHINE_PARAM,
   cliClientMetadata,
+  websiteResource,
 } from "../features/cli-access/client.ts";
+import { cliGrantScope } from "../features/cli-access/session.ts";
 import { cliDeviceFlow, useCliDeviceFlow } from "../features/cli-access/device-flow.ts";
 import { cliPageCsp, pageNonce, usedLinkPage } from "../features/cli-access/pages.ts";
 import {
@@ -250,9 +255,20 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         enabled: true,
         defaultResource: (_ctx, _client, oneOf) => oneOf,
         useGrantedResource: () => false,
-        getResourceServerInfo: (_ctx, resource, client) => {
+        getResourceServerInfo: async (ctx, resource, client) => {
           const server = cliResourceServer(config, resource, client.clientId);
           if (!server) throw new errors.InvalidTarget();
+          // The website API is for full CLI sessions only: a connect-only grant never gets it.
+          const grantId =
+            ctx.oidc.entities.AuthorizationCode?.grantId ??
+            ctx.oidc.entities.DeviceCode?.grantId ??
+            ctx.oidc.entities.RefreshToken?.grantId;
+          if (
+            resource === websiteResource(config) &&
+            typeof grantId === "string" &&
+            (await cliGrantScope(db, bindings, grantId)) === "CONNECT"
+          )
+            throw new errors.InvalidTarget();
           return server;
         },
       },
@@ -298,8 +314,8 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       },
     },
     pkce: { required: (_ctx, client) => client.metadata().require_pkce !== false },
-    extraParams: ["device_name", DEVICE_LINK_PARAM, CONNECT_KEY_PARAM],
-    extraTokenClaims: (_ctx, token) => cliExtraTokenClaims(db, config, token),
+    extraParams: ["device_name", DEVICE_LINK_PARAM, CONNECT_KEY_PARAM, CLI_MACHINE_PARAM],
+    extraTokenClaims: (_ctx, token) => cliExtraTokenClaims(db, config, bindings, token),
     // Refresh tokens let confidential first-party apps renew their short sessions without a
     // browser round trip. Each use re-checks the bound central session (findAccount), so
     // central logout, revocation, disabling or role removal still cut access within minutes.
@@ -379,6 +395,11 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         returnApp(app),
       );
     },
+    // `connect`: the CLI's connect-only scope (CLI sessions, features/cli-access). Registered so a
+    // client may name it; what it allows is decided by the CLI session row (api-guard).
+    // The provider's defaults (openid, offline_access) plus the CLI's connect-only scope; a value
+    // here replaces the defaults, so they are listed.
+    scopes: ["openid", "offline_access", CLI_CONNECT_SCOPE],
     claims: {
       openid: ["sub"],
       profile: ["name", "preferred_username"],
@@ -406,7 +427,9 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           where: { oidcClientId: clientId },
           include: {
             roles: { include: { role: true } },
-            owner: { select: { roles: { select: { role: { select: { key: true } } } } } },
+            owner: {
+              select: { kind: true, roles: { select: { role: { select: { key: true } } } } },
+            },
             ownerRole: { select: { key: true } },
           },
         }),
@@ -427,7 +450,13 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       // The lab's own apps (the admin role, or an administrator) learn them all.
       const ownedByMember = app.ownerRole
         ? app.ownerRole.key !== LAB_OWNER_ROLE
-        : !app.owner?.roles.some((row) => row.role.key === "admin");
+        : !(
+            app.owner &&
+            effectiveRoles(
+              app.owner,
+              app.owner.roles.map((row) => row.role.key),
+            ).includes("admin")
+          );
       const admitting = new Set(app.roles.map((rule) => rule.role.key));
       const appRoles = [...roles].filter(
         (role) =>
@@ -569,6 +598,10 @@ async function cliAccount(db: Db, subject: string) {
     include: { roles: { include: { role: true } } },
   });
   if (!user || user.status !== "ACTIVE" || user.mfaRecoveryRequired) return undefined;
+  const roles = effectiveRoles(
+    user,
+    user.roles.map((row) => row.role.key),
+  );
   return {
     accountId: user.id,
     claims: async () => ({
@@ -577,7 +610,7 @@ async function cliAccount(db: Db, subject: string) {
       email_verified: Boolean(user.emailVerifiedAt),
       name: user.displayName,
       preferred_username: user.username,
-      hsulab_roles: user.roles.map((row) => row.role.key),
+      hsulab_roles: roles,
     }),
   };
 }

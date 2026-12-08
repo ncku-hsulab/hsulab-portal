@@ -64,6 +64,15 @@ export function hasAdminRole(auth: { roles: readonly string[] } | null): boolean
   return auth?.roles.includes("admin") ?? false;
 }
 
+/**
+ * The role keys that count for an account. An automation test account is never an administrator:
+ * an `admin` role stored on one is ignored everywhere (granting it is refused, see
+ * features/admin/users-routes.ts and features/automation/routes.ts).
+ */
+export function effectiveRoles(user: { kind: string }, roleKeys: readonly string[]): string[] {
+  return user.kind === "AUTOMATION" ? roleKeys.filter((key) => key !== "admin") : [...roleKeys];
+}
+
 export function removesActiveAdmin(
   status: string,
   roles: readonly string[],

@@ -43,7 +43,9 @@ export async function trustAnchorKeyIds(
       mfaRecoveryRequired: false,
       OR: [
         { id: userId },
-        ...(withAdmins ? [{ roles: { some: { role: { key: "admin" } } } }] : []),
+        ...(withAdmins
+          ? [{ kind: "PERSON" as const, roles: { some: { role: { key: "admin" } } } }]
+          : []),
       ],
     },
     select: {

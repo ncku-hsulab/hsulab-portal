@@ -5,7 +5,12 @@ import { LIMITS } from "../../lib/api-policy.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { sessionDigest, sessionToken } from "../../lib/security.ts";
-import { CLI_CLIENT_ID, cliClientMetadata, portalResource } from "../cli-access/client.ts";
+import {
+  CLI_CLIENT_ID,
+  CLI_FULL_SCOPE,
+  cliClientMetadata,
+  portalResource,
+} from "../cli-access/client.ts";
 import { cliResourceServer } from "../cli-access/tokens.ts";
 import { automationSignedIn } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
@@ -162,7 +167,8 @@ export function useAutomationGrant(
   db: Db,
   bindings: Pick<Adapter, "upsert">,
 ): void {
-  const allowed = new Set((cliClientMetadata.scope ?? "").split(" "));
+  // Automation sign-ins are full CLI sessions: the connect-only scope is not offered to them.
+  const allowed = new Set(CLI_FULL_SCOPE.split(" "));
   provider.registerGrantType(
     AUTOMATION_GRANT,
     async (ctx: KoaContextWithOIDC) => {
@@ -213,6 +219,16 @@ export function useAutomationGrant(
         { grantId, sessionId: signedIn.sessionId, cli: true },
         AUTOMATION_SESSION_SECONDS,
       );
+      // Listed with the CLI sessions like any other CLI sign-in (full scope).
+      await db.cliSession.create({
+        data: {
+          sessionId: signedIn.sessionId,
+          userId: signedIn.userId,
+          grantId,
+          scope: "FULL",
+          deviceLabel: "自動化測試",
+        },
+      });
       const at = new provider.AccessToken({
         accountId: signedIn.userId,
         client,

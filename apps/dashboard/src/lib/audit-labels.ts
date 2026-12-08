@@ -28,6 +28,8 @@ const actions: Record<string, string> = {
   "auth.login": "登入",
   "auth.logout": "登出",
   "cli.authorize": "授權 hsulab-cli",
+  "cli.session_revoked": "撤銷 CLI 工作階段",
+  "cli.scope_lowered": "降低 CLI 工作階段權限",
   // 自動化測試帳號
   "automation.create": "建立自動化測試帳號",
   "automation.sign_in": "自動化帳號以金鑰登入",

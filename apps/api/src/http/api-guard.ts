@@ -4,6 +4,8 @@ import { getCookie } from "hono/cookie";
 import { apiRateLimited } from "../features/notifications/catalog.ts";
 import { adminRecipients, notify } from "../features/notifications/notify.ts";
 import {
+  connectSessionMayCall,
+  type ApiScopeName,
   LIMITS,
   policyFor,
   type Caller,
@@ -97,7 +99,8 @@ const sendsNotices = (policy: Policy | undefined) =>
 /**
  * API-token rules and abuse protection for /api/v1, from the policy table (lib/api-policy.ts):
  *
- * 1. API tokens: only operations that list a scope, and only with that scope;
+ * 1. API tokens and CLI sessions with only the `connect` scope: only operations that allow
+ *    that scope (a personal API token needs the operation's own scope);
  * 2. only operations that send mail, push or inbox notifications are rate-limited (in
  *    PostgreSQL, shared by every replica); other operations are not counted here;
  * 3. every 429 carries Retry-After and `retryAfter`; a caller stopped again and again by a
@@ -208,9 +211,20 @@ export function apiGuard({
       if (!grant) throw new InvalidBearerToken();
       tokenId = grant.id;
       tokenUser = grant.userId;
-      if (!grant.scopes.includes(policy.scope)) {
+      const granted: readonly ApiScopeName[] = grant.scopes;
+      if (!granted.includes(policy.scope)) {
         c.header("WWW-Authenticate", `Bearer error="insufficient_scope", scope="${policy.scope}"`);
         return c.json({ error: "insufficient_scope", scope: policy.scope }, 403);
+      }
+    }
+
+    // 1b. A CLI session limited to `connect` (route scope, the same rule as an API token's): only
+    // the operations that allow it. A bearer that is not valid is left to the handler's own 401.
+    if (caller.kind === "session" && policy && bearerToken(c) !== null) {
+      const auth = await authenticateRequest(c).catch(() => null);
+      if (auth?.cliScope === "CONNECT" && !connectSessionMayCall(policy)) {
+        c.header("WWW-Authenticate", `Bearer error="insufficient_scope", scope="full"`);
+        return c.json({ error: "insufficient_scope", scope: "full" }, 403);
       }
     }
 

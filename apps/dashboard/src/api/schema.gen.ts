@@ -124,6 +124,189 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/cli-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description My CLI sign-ins that are still usable, newest first. Each has its scope (full or connect), the enrolled machine it named (if any) and when it was last used.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CliSessionList"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/cli-sessions/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Ends one of my CLI sign-ins: its central session, and with it its access and refresh tokens, at once.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CliSessionRevoked"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/cli-sessions/{id}/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Lowers one of my CLI sign-ins to the `connect` scope: it may then only create HsuLab Connect tokens and read its own identity and status. Only downgrades are accepted; a connect-only sign-in cannot be raised again.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CliSessionRescope"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CliSession"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email/start": {
         parameters: {
             query?: never;
@@ -8340,7 +8523,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Creates an automation test account with its public key. It is ACTIVE at once, has the address `<username>@automation.invalid` (never mailed) and signs in only with the key. The admin role needs `confirmAdmin: true`.
+         * @description Creates an automation test account with its public key. It is ACTIVE at once, has the address `<username>@automation.invalid` (never mailed) and signs in only with the key. An automation test account is never an administrator: the admin role is refused (409 automation_admin_not_allowed).
          *
          *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）
          */
@@ -20383,6 +20566,31 @@ export interface components {
             websiteResource: string | null;
             /** Format: uri */
             websiteApiBase: string | null;
+        };
+        CliSessionList: {
+            items: components["schemas"]["CliSession"][];
+        };
+        CliSession: {
+            /** Format: uuid */
+            id: string;
+            deviceLabel: string | null;
+            /** @enum {string} */
+            scope: "full" | "connect";
+            /** Format: uuid */
+            machineId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt: string | null;
+            current: boolean;
+        };
+        CliSessionRevoked: {
+            /** @enum {boolean} */
+            ok: true;
+        };
+        CliSessionRescope: {
+            /** @enum {string} */
+            scope: "connect";
         };
         StartEmail: {
             identity: string;

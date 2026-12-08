@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "@hono/zod-openapi";
 import type { ApiScope, Prisma } from "../../generated/prisma/client.ts";
-import { API_SCOPES, scopeFromDb, scopeToDb, type ApiScopeName } from "../../lib/api-policy.ts";
+import { TOKEN_SCOPES, scopeFromDb, scopeToDb, type TokenScopeName } from "../../lib/api-policy.ts";
 import type { Db } from "../../lib/db.ts";
 
 /**
@@ -27,7 +27,7 @@ const newSecret = () => `${API_TOKEN_PREFIX}${randomBytes(32).toString("base64ur
 export const isApiTokenValue = (value: string) =>
   value.startsWith(API_TOKEN_PREFIX) && value.length <= 128;
 
-export const apiScopeSchema = z.enum(API_SCOPES);
+export const apiScopeSchema = z.enum(TOKEN_SCOPES);
 export const apiTokenSchema = z
   .object({
     id: z.uuid(),
@@ -51,7 +51,7 @@ export const createdApiTokenSchema = z
 export const newApiTokenSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
-    scopes: z.array(apiScopeSchema).min(1).max(API_SCOPES.length),
+    scopes: z.array(apiScopeSchema).min(1).max(TOKEN_SCOPES.length),
     /** Days until it stops working: 1–365. */
     expiresInDays: z.number().int().min(1).max(API_TOKEN_MAX_DAYS),
   })
@@ -78,7 +78,7 @@ type Record_ = Prisma.ApiTokenGetPayload<{ include: typeof apiTokenInclude }>;
 const scopeNames = (scopes: readonly ApiScope[]) =>
   scopes
     .map((scope) => scopeFromDb(scope))
-    .filter((scope): scope is ApiScopeName => scope !== null)
+    .filter((scope): scope is TokenScopeName => scope !== null)
     .sort();
 
 export function apiTokenView(record: Record_) {
@@ -257,7 +257,7 @@ export type ApiTokenGrant = {
   id: string;
   userId: string;
   prefix: string;
-  scopes: ApiScopeName[];
+  scopes: TokenScopeName[];
 };
 
 /**

@@ -129,8 +129,13 @@ export const API_SCOPES = [
   "announcements:read",
   "announcements:write",
   "status:read",
+  // CLI sessions only (never a personal API token): HsuLab Connect tokens and the CLI's own status.
+  "connect",
 ] as const;
 export type ApiScopeName = (typeof API_SCOPES)[number];
+/** The scopes a personal API token may have: every scope except the CLI-only ones. */
+export const TOKEN_SCOPES = API_SCOPES.filter((scope) => scope !== "connect");
+export type TokenScopeName = Exclude<ApiScopeName, "connect">;
 
 /** What each scope allows, for the docs and the token screens. */
 export const SCOPE_LABELS: Record<ApiScopeName, { label: string; detail: string }> = {
@@ -149,14 +154,18 @@ export const SCOPE_LABELS: Record<ApiScopeName, { label: string; detail: string 
   "announcements:read": { label: "讀取公告", detail: "公告清單與內容" },
   "announcements:write": { label: "發佈公告", detail: "發佈、修改、刪除公告；仍需有發佈權限" },
   "status:read": { label: "讀取服務狀態", detail: "監控項目與事件" },
+  connect: {
+    label: "HsuLab Connect 登入（CLI）",
+    detail: "建立 HsuLab Connect 登入權杖，以及 CLI 查詢自己的登入狀態；只給 CLI 登入使用",
+  },
 };
 
 /** Stored enum values (Prisma ApiScope) ↔ the names people and docs use. */
 export const scopeToDb = (scope: ApiScopeName) =>
   scope.toUpperCase().replace(":", "_") as Uppercase<string>;
-export const scopeFromDb = (value: string): ApiScopeName | null => {
+export const scopeFromDb = (value: string): TokenScopeName | null => {
   const name = value.toLowerCase().replace("_", ":");
-  return (API_SCOPES as readonly string[]).includes(name) ? (name as ApiScopeName) : null;
+  return (TOKEN_SCOPES as readonly string[]).includes(name) ? (name as TokenScopeName) : null;
 };
 
 // ── Categories ───────────────────────────────────────────────────────────────────────────
@@ -219,7 +228,17 @@ export type Policy = {
   limits?: readonly LimitName[];
   /** Left out of the public docs. */
   internal?: boolean;
+  /**
+   * A CLI session limited to the `connect` scope may call it (the CLI's own identity and status
+   * only). Without it, such a session is refused; a full CLI session and the browser are not limited.
+   */
+  cliConnect?: true;
 };
+
+/** Whether a CLI session that has only the `connect` scope may call an operation. */
+export function connectSessionMayCall(policy: Policy | undefined): boolean {
+  return policy?.scope === "connect" || policy?.cliConnect === true;
+}
 
 const S = ["browser", "cli"] as const;
 const p = (
@@ -236,7 +255,7 @@ const internal = (callers: readonly Caller[], extra: Omit<Policy, "tag" | "calle
 /** Every operation, as "METHOD /path" with OpenAPI path parameters. */
 export const POLICIES: Record<string, Policy> = {
   "GET /health": internal(["anyone"]),
-  "GET /api/v1/version": scoped("帳號", "profile:read"),
+  "GET /api/v1/version": scoped("帳號", "profile:read", { cliConnect: true }),
   // CLI sign-in: hsulab reads these before it has a token, so they are in the public contract.
   "GET /api/v1/cli/config": p("帳號", ["anyone"]),
   "POST /api/v1/cli/automation/challenge": p("帳號", ["anyone"], {
@@ -270,10 +289,13 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/email-change/confirm": internal(["anyone"], { limits: ["emailLink"] }),
 
   // 帳號
-  "GET /api/v1/me": scoped("帳號", "profile:read"),
+  "GET /api/v1/me": scoped("帳號", "profile:read", { cliConnect: true }),
   "GET /api/v1/me/sessions": scoped("帳號", "profile:read"),
   "POST /api/v1/me/sessions/revoke-all": p("帳號", S),
   "POST /api/v1/me/sessions/{id}/revoke": p("帳號", S),
+  "GET /api/v1/me/cli-sessions": p("帳號", S),
+  "POST /api/v1/me/cli-sessions/{id}/revoke": p("帳號", S),
+  "PUT /api/v1/me/cli-sessions/{id}/scope": p("帳號", S),
   "POST /api/v1/me/username": p("帳號", S),
   "GET /api/v1/me/email": p("帳號", S),
   "POST /api/v1/me/email": p("帳號", S, { limits: ["emailLink", "emailLinkAll"] }),
@@ -518,7 +540,11 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/mail/messages/{id}/attachments/{attachmentId}": p("信箱", S),
 
   // Connect 橋接
-  "POST /api/v1/me/connect-token": p("Connect 橋接", S, { limits: ["connectToken"] }),
+  // Browser sessions and CLI sessions (full or connect) only: a personal API token never mints one.
+  "POST /api/v1/me/connect-token": p("Connect 橋接", S, {
+    scope: "connect",
+    limits: ["connectToken"],
+  }),
   "GET /.well-known/connect-token-keys.json": p("Connect 橋接", ["anyone"]),
   "GET /api/v1/connect/trust-anchors": p("Connect 橋接", ["browser"], { limits: ["trustAnchors"] }),
   "GET /api/v1/connect-bridge/stream": internal(["bridge"]),

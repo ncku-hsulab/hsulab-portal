@@ -15,11 +15,36 @@ import type { ApiScopeName } from "../lib/api-policy.ts";
 import { clientInfo } from "../lib/device.ts";
 import { sourceKey } from "../lib/rate-limit.ts";
 import {
+  effectiveRoles,
   isActiveSession,
   isRecentSignIn,
   sessionCookieName,
   sessionDigest,
 } from "../lib/security.ts";
+
+/** How often a CLI session's `lastUsedAt` is written: at most once a minute. */
+const CLI_LAST_USED_WRITE_MS = 60_000;
+
+/**
+ * Records a bearer request on a CLI session, at most once a minute. Best effort: a failed write
+ * must not fail the request.
+ */
+function touchCliSession(db: Db, id: string, lastUsedAt: Date | null) {
+  const now = new Date();
+  if (lastUsedAt && now.getTime() - lastUsedAt.getTime() < CLI_LAST_USED_WRITE_MS) return;
+  void db.cliSession
+    .updateMany({
+      where: {
+        id,
+        OR: [
+          { lastUsedAt: null },
+          { lastUsedAt: { lt: new Date(now.getTime() - CLI_LAST_USED_WRITE_MS) } },
+        ],
+      },
+      data: { lastUsedAt: now },
+    })
+    .catch(() => undefined);
+}
 
 export type Authenticated = {
   user: NonNullable<Awaited<ReturnType<Db["user"]["findUnique"]>>>;
@@ -37,6 +62,11 @@ export type Authenticated = {
   via: "cookie" | "bearer" | "api_token";
   /** For `via: "api_token"`: which token and what it may do. */
   apiToken?: { id: string; prefix: string; scopes: ApiScopeName[] };
+  /**
+   * For `via: "bearer"`: the CLI session's scope. FULL is `hsulab login`; CONNECT may only reach the
+   * operations that allow the `connect` scope (api-guard). Null for browser and API-token requests.
+   */
+  cliScope?: "FULL" | "CONNECT" | null;
 };
 
 /** Thrown for an `Authorization: Bearer` value that is not a valid Portal API token. */
@@ -126,7 +156,10 @@ export function sessionHelpers(
   ): Promise<Authenticated | null> {
     const session = await db.session.findUnique({
       where,
-      include: { user: { include: { roles: { include: { role: true } } } } },
+      include: {
+        user: { include: { roles: { include: { role: true } } } },
+        cliSession: { select: { id: true, scope: true, lastUsedAt: true } },
+      },
     });
     if (!isActiveSession(session, allowRecovery)) return null;
     // An automation test account exists only as its key's CLI session: never a browser cookie,
@@ -137,15 +170,24 @@ export function sessionHelpers(
     )
       return null;
     const recoveryRequired = session.recoveryOnly || session.user.mfaRecoveryRequired;
+    const cli = session.cliSession ?? null;
+    if (cli && via === "bearer") touchCliSession(db, cli.id, cli.lastUsedAt);
     return {
       user: session.user,
-      roles: recoveryRequired ? [] : session.user.roles.map((row) => row.role.key),
+      roles: recoveryRequired
+        ? []
+        : effectiveRoles(
+            session.user,
+            session.user.roles.map((row) => row.role.key),
+          ),
       sessionId: session.id,
       method: session.authMethod,
       verifiedAt: session.verifiedAt,
       recoveryRequired,
       automation: session.user.kind === "AUTOMATION",
       via,
+      // A session with no CLI row is a full one: every CLI sign-in before the rows existed.
+      cliScope: via === "bearer" ? (cli?.scope ?? "FULL") : null,
     };
   }
 
@@ -201,6 +243,7 @@ export function sessionHelpers(
       automation: false,
       via: "api_token",
       apiToken: { id: grant.id, prefix: grant.prefix, scopes: grant.scopes },
+      cliScope: null,
     };
   }
 

@@ -246,7 +246,7 @@ export const updateUserSchema = z
       .optional(),
     nasTier: z.enum(["MEMBER", "ADMIN"]).nullable().optional(),
     expectedNasTier: z.enum(["MEMBER", "ADMIN"]).nullable().optional(),
-    /** Required to give an automation test account the admin role. */
+    /** Accepted and ignored: an automation test account is never an administrator (refused with 409). */
     confirmAdmin: z.literal(true).optional(),
   })
   .refine(

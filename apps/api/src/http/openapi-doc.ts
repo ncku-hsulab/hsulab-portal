@@ -6,7 +6,7 @@ import {
   POLICIES,
   SCOPE_LABELS,
   TAGS,
-  API_SCOPES,
+  TOKEN_SCOPES,
   type Caller,
   type Policy,
 } from "../lib/api-policy.ts";
@@ -50,7 +50,7 @@ const INTRO = `HsuLab Portal 的 HTTP API。所有路徑都在 \`/api/v1\` 之�
 
 ## API 權杖的 scope
 
-${API_SCOPES.map((scope) => `- \`${scope}\`：${SCOPE_LABELS[scope].label}（${SCOPE_LABELS[scope].detail}）`).join("\n")}
+${TOKEN_SCOPES.map((scope) => `- \`${scope}\`：${SCOPE_LABELS[scope].label}（${SCOPE_LABELS[scope].detail}）`).join("\n")}
 `;
 
 const SECURITY_SCHEMES = {

@@ -6,7 +6,17 @@ import { readApprovedLink, type ApprovedLink } from "./device-link-approval.ts";
 
 type AuthMethod = Parameters<Db["session"]["create"]>[0]["data"]["authMethod"];
 type ApprovingSession = { id: string; userId: string; authMethod: AuthMethod; verifiedAt: Date };
-type CliDevice = { name: string | null; ipAddress: string | null; flow: "browser" | "device" };
+/** A CLI session's scope: FULL for `hsulab login`, CONNECT for the `connect` scope only. */
+export type CliScopeName = "FULL" | "CONNECT";
+export type CliDevice = {
+  name: string | null;
+  ipAddress: string | null;
+  flow: "browser" | "device";
+  /** Absent in approvals made before scopes existed: those are full. */
+  scope?: CliScopeName;
+  /** The enrolled machine the sign-in named (lowercase UUID), or null. */
+  machineId?: string | null;
+};
 
 /** How long an approval waits for the CLI to redeem its code before it lapses. */
 export const CLI_PENDING_SECONDS = 600;
@@ -79,6 +89,28 @@ export async function pendingApproval(
 }
 
 /**
+ * The scope of a CLI grant, whether it is still pending or already a session: the approval's
+ * scope, or the session's row (lowered by 降權, never raised). Null when the grant is not a CLI
+ * grant. A session without a row is full (every sign-in before the rows existed).
+ */
+export async function cliGrantScope(
+  db: Db,
+  bindings: Pick<Adapter, "find">,
+  grantId: string,
+): Promise<CliScopeName | null> {
+  const binding = await bindings.find(grantId);
+  if (binding?.cli !== true) return null;
+  const pending = readPending(binding);
+  if (pending) return pending.device.scope ?? "FULL";
+  if (typeof binding.sessionId !== "string") return null;
+  const row = await db.cliSession.findUnique({
+    where: { sessionId: binding.sessionId },
+    select: { scope: true },
+  });
+  return row?.scope ?? "FULL";
+}
+
+/**
  * Turns a pending approval into the CLI's own session, once the CLI has redeemed its code:
  * the session, its audit event and the 30-day binding. False when the approval lapsed, the
  * approving browser signed out or the account changed; the caller then revokes the grant.
@@ -104,6 +136,7 @@ export async function activateCliGrant(
       verifiedAt: new Date(pending.verifiedAt),
     },
     pending.device,
+    grantId,
   );
   await bindings.upsert(grantId, { grantId, sessionId, cli: true }, CLI_SESSION_SECONDS);
   return { deviceLink: readApprovedLink(pending.deviceLink) };
@@ -119,6 +152,7 @@ export async function createCliSession(
   db: Db,
   approving: ApprovingSession,
   device: CliDevice,
+  grantId: string,
 ): Promise<string> {
   const now = new Date();
   return db.$transaction(async (tx) => {
@@ -137,6 +171,16 @@ export async function createCliSession(
       },
       select: { id: true },
     });
+    await tx.cliSession.create({
+      data: {
+        sessionId: created.id,
+        userId: approving.userId,
+        grantId,
+        scope: device.scope ?? "FULL",
+        machineId: device.machineId ?? null,
+        deviceLabel: device.name?.slice(0, 120) ?? null,
+      },
+    });
     await tx.auditEvent.create({
       data: {
         actorId: approving.userId,
@@ -144,7 +188,12 @@ export async function createCliSession(
         targetType: "session",
         targetId: created.id,
         outcome: "success",
-        detail: { flow: device.flow, approvedBy: approving.id },
+        detail: {
+          flow: device.flow,
+          approvedBy: approving.id,
+          scope: device.scope ?? "FULL",
+          ...(device.machineId ? { machineId: device.machineId } : {}),
+        },
       },
     });
     return created.id;

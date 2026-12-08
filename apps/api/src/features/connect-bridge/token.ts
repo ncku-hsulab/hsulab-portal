@@ -116,6 +116,9 @@ export function registerConnectTokenRoutes(context: RouteContext, deps: BridgeDe
       c.header("Pragma", "no-cache");
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
+      // Browser sessions and CLI sessions only; the route's callers already exclude personal API
+      // tokens, and this keeps the rule even if that table changes.
+      if (auth.via === "api_token") return c.json({ error: "forbidden" }, 403);
       // Disabled, pending or MFA-restricted accounts never get one (recovery sessions included).
       if (auth.recoveryRequired || auth.user.status !== "ACTIVE" || auth.user.mfaRecoveryRequired)
         return c.json({ error: "forbidden" }, 403);
