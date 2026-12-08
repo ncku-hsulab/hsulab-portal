@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { createDb } from "../src/lib/db.ts";
 import { noticeReleaseHolds } from "../src/features/app-routes/release-holds.ts";
 
@@ -18,12 +20,19 @@ if ((await db.gatewayAgentReport.count()) !== 0)
   throw new Error("Release gate database must be empty");
 
 const script = readFileSync("deploy/k8s/migration-plan.mjs", "utf8");
+// The gate is checked against a fixed minimum (v0.1.84), not the one this image ships with:
+// a working directory with this repository's migrations and its own minimum file.
+const workdir = mkdtempSync(join(tmpdir(), "release-gate-"));
+symlinkSync(resolve("prisma"), join(workdir, "prisma"));
+mkdirSync(join(workdir, "apps/api"), { recursive: true });
+writeFileSync(join(workdir, "apps/api/gateway-agent-minimum.json"), '{"agentVersion":"v0.1.84"}');
 /**
  * Runs the preflight as the receiver's Job does: `bun -e` in the image's working directory.
  * `tz` sets the Job's zone: report times are UTC whatever the zone (migration-plan.mjs).
  */
 const preflight = (release = "v0.1.99", tz = process.env.TZ) => {
   const result = spawnSync("bun", ["-e", script], {
+    cwd: workdir,
     encoding: "utf8",
     env: {
       ...process.env,
