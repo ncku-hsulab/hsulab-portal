@@ -237,6 +237,8 @@ export function connectResources({ ns, image, acmeEmail }) {
             { name: "internal", containerPort: 8443, protocol: "TCP" },
             { name: "traefik", containerPort: 8080, protocol: "TCP" },
             { name: "browser", containerPort: 8090, protocol: "TCP" },
+            // Metrics listener (HSULAB_RELAY_METRICS_ADDR) also serves GET /healthz for the probes below.
+            { name: "metrics", containerPort: 9100, protocol: "TCP" },
           ],
           resources: {
             requests: { cpu: "100m", memory: "128Mi" },
@@ -244,8 +246,10 @@ export function connectResources({ ns, image, acmeEmail }) {
           },
           // Binding 443 as non-root needs only NET_BIND_SERVICE.
           securityContext: { ...restricted, capabilities: { drop: ["ALL"], add: ["NET_BIND_SERVICE"] } },
-          readinessProbe: { tcpSocket: { port: 443 }, periodSeconds: 10 },
-          livenessProbe: { tcpSocket: { port: 443 }, periodSeconds: 20, failureThreshold: 6 },
+          // HTTP probes on the metrics listener. A tcpSocket probe on 443 reached the TLS port without a
+          // PROXY header and was counted as relay_handshake_failures_total{reason="proxy_header"}.
+          readinessProbe: { httpGet: { path: "/healthz", port: "metrics" }, periodSeconds: 10 },
+          livenessProbe: { httpGet: { path: "/healthz", port: "metrics" }, periodSeconds: 20, failureThreshold: 6 },
           volumeMounts: [
             tlsMount("public-tls", "/tls/public"),
             tlsMount("internal-tls", "/tls/internal"),

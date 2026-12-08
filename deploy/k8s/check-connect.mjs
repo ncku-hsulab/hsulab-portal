@@ -64,7 +64,7 @@ const knownApi = new Set([
   "CONNECT_RELAY_CLIENT_KEY", "CONNECT_RELAY_CA", "CONNECT_PORTAL_ORIGIN", "CONNECT_TOKEN_ISSUER", "CONNECT_AUDIENCE",
   "CONNECT_PUBLIC_API_BASE", "CONNECT_TRUSTED_PROXY_CIDRS", "CONNECT_MIGRATE", "CONNECT_SSH_CA_CREATE", "CONNECT_CHAIN_RESET_NOTIFY",
   "CONNECT_DATABASE_URL", "HSULAB_PORTAL_BRIDGE_TOKEN", "CONNECT_ACTION_TOKEN_KEY", "CONNECT_SSH_CA_SEAL_KEY",
-  "HSULAB_PORTAL_BRIDGE_URL",
+  "HSULAB_PORTAL_BRIDGE_URL", "CONNECT_METRICS_ADDR",
 ]);
 const knownRelay = new Set([
   "HSULAB_RELAY_LOG_LEVEL", "HSULAB_RELAY_QUIC_ADDR", "HSULAB_RELAY_TLS_ADDR", "HSULAB_RELAY_TRAEFIK_ADDR",
@@ -143,5 +143,19 @@ assert.ok(!JSON.stringify(byKind("NetworkPolicy", "connect-relay-egress").spec.e
 // Postgres is reachable only from connect-api and the migration Job.
 const pgPolicy = byKind("NetworkPolicy", "portal-postgres-connect");
 assert.deepEqual(pgPolicy.spec.ingress[0].from.map((f) => f.podSelector.matchLabels.app).sort(), ["connect-api", "connect-migration"]);
+
+// Relay probes: HTTP /healthz on the named metrics port, never a tcpSocket on 443 (that connect has no
+// PROXY header and is counted as a handshake failure). Periods and thresholds are unchanged.
+const relayContainer = relay.spec.template.spec.containers[0];
+assert.deepEqual(relayContainer.ports.find((p) => p.name === "metrics"), { name: "metrics", containerPort: 9100, protocol: "TCP" });
+assert.deepEqual(relayContainer.readinessProbe, { httpGet: { path: "/healthz", port: "metrics" }, periodSeconds: 10 });
+assert.deepEqual(relayContainer.livenessProbe, { httpGet: { path: "/healthz", port: "metrics" }, periodSeconds: 20, failureThreshold: 6 });
+assert.ok(!JSON.stringify(relayContainer).includes('"tcpSocket"'), "relay probes must not use tcpSocket");
+// The metrics port stays reachable from Prometheus only; no pod-wide or public rule opens 9100.
+const relay9100 = relayIngress.filter((r) => r.ports.some((p) => p.port === 9100));
+assert.equal(relay9100.length, 1);
+assert.equal(relay9100[0].from.length, 1);
+assert.equal(relay9100[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], "monitoring");
+assert.equal(relay9100[0].from[0].podSelector.matchLabels["app.kubernetes.io/name"], "prometheus");
 
 console.log(`check-connect: ${items.length} namespaced resources OK`);
