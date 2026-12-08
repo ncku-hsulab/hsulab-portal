@@ -386,10 +386,16 @@ try {
   const ended = await db.session.findUnique({ where: { tokenHash: sessionDigest(reloginToken) } });
   assert.ok(ended?.revokedAt, "logout from an app ends the central session");
   // A repeated confirmation (a resubmitted form, the back button) finds the logout already done:
-  // it reads as signed out, not as the sign-in error, and changes nothing again.
+  // it reads as signed out, not as the sign-in error, and changes nothing again. A browser's
+  // form POST accepts HTML, which is what oidc-provider needs to render the page (without it, it
+  // answers with its JSON error).
   const repeated = await request(new URL(action, issuer).href, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: issuer },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "text/html",
+      Origin: issuer,
+    },
     body: new URLSearchParams({ xsrf, logout: "yes" }),
   });
   assert.equal(repeated.status, 200);
