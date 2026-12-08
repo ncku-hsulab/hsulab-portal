@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { Button } from "@ncku-hsulab/ui/button";
 import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
@@ -11,6 +11,7 @@ import { effectivePolicy, reductionLabel } from "./reductions";
 import { AddressRow } from "./addresses";
 import { Columns } from "../lib/ui";
 import { UsagePanel } from "./usage";
+import { SpecSection } from "./hardware";
 
 /**
  * 概覽 (proposal §2.2): how the machine is doing and what it is. The sub-pages' states are in the
@@ -18,6 +19,16 @@ import { UsagePanel } from "./usage";
  */
 export function OverviewPage({ machine, role, viewer }: MachineProps) {
   const [requesting, setRequesting] = useState(false);
+  // The old 硬體 address (…/hardware) is 規格 on this page: show that address, and scroll to it.
+  useEffect(() => {
+    if (!/\/hardware\/?$/.test(window.location.pathname)) return;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname.replace(/\/hardware\/?$/, "") + "#specs",
+    );
+    document.getElementById("specs")?.scrollIntoView({ block: "start" });
+  }, []);
   // The re-pin applies to all of this person's affected machines, so the banner lists them.
   const pinNeeded = role.sign && machine.needsPortalKeyRepin === true;
   const [machines] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal), {
@@ -64,22 +75,24 @@ export function OverviewPage({ machine, role, viewer }: MachineProps) {
       <UsagePanel machine={machine} />
       {/* Owners, signers and administrators see the details (rev. 4); grantees see usage. */}
       {role.manage && (
-        <Columns>
-          {(machine.addresses.length > 0 || machine.hostname) && (
-            <Section caption="主機">
-              {machine.hostname && <ValueRow label="主機名稱" value={machine.hostname} mono />}
-              {machine.addresses.length > 0 && <AddressRow addresses={machine.addresses} />}
-            </Section>
-          )}
-          {(system || machine.daemonVersion) && (
-            <Section caption="軟體">
-              {system && <ValueRow label="系統" value={system} />}
-              {machine.daemonVersion && (
-                <ValueRow label="hsulabd" value={machine.daemonVersion} mono />
-              )}
-            </Section>
-          )}
-        </Columns>
+        <>
+          <Columns>
+            {(machine.addresses.length > 0 || machine.hostname) && (
+              <Section caption="主機">
+                {machine.hostname && <ValueRow label="主機名稱" value={machine.hostname} mono />}
+                {machine.addresses.length > 0 && <AddressRow addresses={machine.addresses} />}
+              </Section>
+            )}
+            {system && (
+              <Section caption="軟體">
+                <ValueRow label="系統" value={system} />
+              </Section>
+            )}
+          </Columns>
+          <div id="specs">
+            <SpecSection machine={machine} />
+          </div>
+        </>
       )}
     </>
   );

@@ -6,7 +6,6 @@
 export type MachineScope = "mine" | "shared" | "all";
 export type MachinePage =
   | "overview"
-  | "hardware"
   | "services"
   | "service"
   | "access"
@@ -30,14 +29,7 @@ export type ConnectView =
 export type ConnectBase = "/connect" | "/admin/connect";
 const BASE = "/connect";
 const CONSOLE = "/admin/connect";
-const pages: readonly MachinePage[] = [
-  "hardware",
-  "services",
-  "access",
-  "ssh",
-  "activity",
-  "settings",
-];
+const pages: readonly MachinePage[] = ["services", "access", "ssh", "activity", "settings"];
 const label = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
 const uuid = /^[0-9a-f-]{36}$/;
 

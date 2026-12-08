@@ -1,7 +1,6 @@
 import {
   Activity,
   Boxes,
-  Cpu,
   LayoutList,
   Settings2,
   Share2,
@@ -10,6 +9,7 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { Button } from "@ncku-hsulab/ui/button";
 import { EmptyState, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
 import { NavLevel } from "@ncku-hsulab/ui/navigation/nav-level";
@@ -19,14 +19,13 @@ import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { getMachine, getMachineByName } from "../api/client";
 import type { Grantee, MachineDetail } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
-import { ownerLabel, presence } from "../lib/format";
+import { presence } from "../lib/format";
 import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
 import type { Names } from "../signing/describe";
 import type { ConnectView, MachinePage } from "../views";
 import { AccessPage } from "./access";
 import { AccountConfirmPage } from "./account-confirm";
 import { ActivityPage } from "./activity";
-import { HardwarePage } from "./hardware";
 import { HistoryPage } from "./history";
 import { OverviewPage } from "./overview";
 import { ServicePage, ServicesPage } from "./services";
@@ -93,19 +92,17 @@ export type MachineProps = {
 
 const pageLabels: Record<MachinePage, string> = {
   overview: "概覽",
-  hardware: "硬體",
   services: "服務",
   service: "服務",
-  access: "存取與分享",
+  access: "分享",
   history: "簽署紀錄",
-  ssh: "SSH",
+  ssh: "SSH 與終端機",
   confirm: "建立本機帳號",
   activity: "活動",
   settings: "設定",
 };
 const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
   overview: LayoutList,
-  hardware: Cpu,
   services: Boxes,
   access: Share2,
   ssh: SquareTerminal,
@@ -219,18 +216,21 @@ export function MachineScreen({
   const role = roleOf(machine, viewer);
   const props: MachineProps = { machine, role, viewer, nav, reload };
   const state = presence(machine);
-  const owner = ownerLabel(machine);
+  // 「個人機器」 or 「實驗室機器」; 「<username> 分享」 when someone else's machine is shared with you.
+  const subtitle =
+    machine.kind === "LAB"
+      ? "實驗室機器"
+      : machine.mine
+        ? "個人機器"
+        : `${machine.ownerUsername ?? machine.ownerName ?? "其他成員"} 分享`;
   const limited = !role.manage && !role.grantee;
   const tabs: MachinePage[] = limited
     ? []
     : role.manage
-      ? ["overview", "hardware", "services", "access", "ssh", "activity", "settings"]
+      ? ["overview", "services", "access", "ssh", "activity", "settings"]
       : ["overview", "services", "ssh"];
   let content;
   switch (page) {
-    case "hardware":
-      content = <HardwarePage {...props} />;
-      break;
     case "services":
       content = <ServicesPage {...props} />;
       break;
@@ -269,11 +269,9 @@ export function MachineScreen({
       phoneTitle="bar"
       breadcrumbs={machineCrumbs}
       title={machine.name}
-      copyId={role.manage ? { value: machine.id, label: "機器 ID" } : undefined}
       refreshing={detail.status === "ready" && detail.refreshing}
       status={<StatusText label={state.label} tone={state.tone} />}
-      // Kind and owner; the host, system and hsulabd version are rows in 概覽 › 資訊.
-      subtitle={machine.kind === "LAB" ? "實驗室機器 · 由管理員管理" : `個人機器 · 擁有者 ${owner}`}
+      subtitle={subtitle}
       actions={
         <>
           {role.grantee && page !== "ssh" && (
@@ -281,21 +279,22 @@ export function MachineScreen({
               連線方式
             </NavButton>
           )}
-          <NavButton
+          <Button
             disabled={terminal !== "ready"}
             // Back from the terminal returns to the page the person is on (its path, validated there).
+            className="h-9 gap-1.5 rounded-full px-3.5 max-sm:size-10 max-sm:px-0"
             onClick={() => openTerminalHere(machine.name, window.location.pathname)}
           >
-            {/* The icon with the words; under 640px the words are the accessible name only. */}
-            <SquareTerminal className="size-[18px] shrink-0" strokeWidth={2} aria-hidden />
+            {/* Filled: the one primary action on the page. Under 640px the icon alone; the words stay the accessible name. */}
+            <SquareTerminal className="size-4 shrink-0" strokeWidth={2} aria-hidden />
             <span className="max-sm:sr-only">終端機</span>
-          </NavButton>
+          </Button>
         </>
       }
     />
   );
   const pending = machine.pendingRequestCount ?? 0;
-  const summaries = machineSummaries(machine, role.manage);
+  const summaries = machineSummaries(machine, role.manage, viewer.id);
   const tabbed =
     tabs.length === 0 ? (
       <>

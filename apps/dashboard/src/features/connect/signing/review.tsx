@@ -40,7 +40,7 @@ export function announceApplied({
         onClick: () => {
           void undo().then(
             () => toast.success("已復原"),
-            () => toast.error("復原失敗，請到存取與分享結束這項存取。"),
+            () => toast.error("復原失敗，請到分享結束這項存取。"),
           );
         },
       }

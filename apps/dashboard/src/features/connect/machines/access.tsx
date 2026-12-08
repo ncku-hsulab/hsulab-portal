@@ -24,7 +24,7 @@ import { effectivePolicy, useReductions } from "./reductions";
 import { ShareSheet } from "./share-sheet";
 import { DocLink } from "@/features/docs/doc-link";
 
-/** 存取與分享 (proposal §2.4): who can do what here, until when, and who can sign. */
+/** 分享 (proposal §2.4): who can do what here, until when, and who can sign. */
 export function AccessPage({ machine, role, nav }: MachineProps) {
   const [sharing, setSharing] = useState(false);
   const [ending, setEnding] = useState<Grant | null>(null);
@@ -63,7 +63,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
   const history = { name: "machine", machine: machine.name, page: "history" } as const;
   return (
     <>
-      <MachineHeader title="存取與分享" />
+      <MachineHeader title="分享" />
       {pending.length > 0 && (
         <Section caption="待核准">
           {pending.map((request) => {

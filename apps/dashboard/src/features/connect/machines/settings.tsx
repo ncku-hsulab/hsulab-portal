@@ -16,6 +16,7 @@ import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import {
   ActionRow,
+  CopyRow,
   FieldRow,
   Row,
   RowButton,
@@ -192,6 +193,13 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
           label="類型"
           value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"}
         />
+      </Section>
+
+      <Section caption="資訊">
+        <CopyRow label="機器 ID" value={machine.id} />
+        {machine.daemonVersion && (
+          <ValueRow label="hsulabd 版本" value={machine.daemonVersion} mono />
+        )}
       </Section>
 
       {role.manage && (

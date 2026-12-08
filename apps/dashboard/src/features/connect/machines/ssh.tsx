@@ -47,7 +47,7 @@ export function SshPage({ machine, role, nav }: MachineProps) {
   }, []);
   return (
     <>
-      <MachineHeader title="SSH" />
+      <MachineHeader title="SSH 與終端機" />
       {/* Something to do on the machine (DESIGN.md §6, level 3): one row, what and where. */}
       {effective.sshEnabled && sshdProblems(machine).length > 0 && (
         <Section label="需要處理">
