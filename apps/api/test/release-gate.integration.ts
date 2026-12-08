@@ -18,12 +18,16 @@ if ((await db.gatewayAgentReport.count()) !== 0)
   throw new Error("Release gate database must be empty");
 
 const script = readFileSync("deploy/k8s/migration-plan.mjs", "utf8");
-/** Runs the preflight as the receiver's Job does: `bun -e` in the image's working directory. */
-const preflight = (release = "v0.1.99") => {
+/**
+ * Runs the preflight as the receiver's Job does: `bun -e` in the image's working directory.
+ * `tz` sets the Job's zone: report times are UTC whatever the zone (migration-plan.mjs).
+ */
+const preflight = (release = "v0.1.99", tz = process.env.TZ) => {
   const result = spawnSync("bun", ["-e", script], {
     encoding: "utf8",
     env: {
       ...process.env,
+      ...(tz ? { TZ: tz } : {}),
       HSULAB_PLAN: "run",
       HSULAB_RELEASE: release,
       DATABASE_URL: databaseUrl.href,
@@ -69,13 +73,22 @@ try {
     ],
   });
   assert.deepEqual(preflight(), ["GATEWAY ok", "PLAN online"]);
+  // West of UTC a local-time read puts the hour-old report in the future: still offline.
+  assert.deepEqual(preflight("v0.1.99", "America/Los_Angeles"), ["GATEWAY ok", "PLAN online"]);
   assert.equal(await db.gatewayReleaseHold.count(), 0);
 
   // v0.1.83 against a format-2 Portal: never acks a generation and reports a stale state.
   await db.gatewayAgentReport.create({
     data: { agentId: "gw-83", lastSeenAt: new Date(now - 2_000), lastError: "access_state_stale" },
   });
-  assert.deepEqual(preflight(), ["GATEWAY hold agent v0.1.84: gw-83 (unknown)", "PLAN online"]);
+  // East of UTC (the lab's Asia/Taipei) a local-time read made every agent eight hours old,
+  // so offline, and the gate passed: a fresh agent must count as online in any zone.
+  for (const tz of ["UTC", "Asia/Taipei", "America/Los_Angeles"])
+    assert.deepEqual(
+      preflight("v0.1.99", tz),
+      ["GATEWAY hold agent v0.1.84: gw-83 (unknown)", "PLAN online"],
+      tz,
+    );
   preflight(); // The receiver retries every minute: still one hold, one notice.
   const hold = await db.gatewayReleaseHold.findUniqueOrThrow({ where: { version: "v0.1.99" } });
   assert.equal(hold.requiredAgentVersion, "v0.1.84");
@@ -127,7 +140,7 @@ try {
   await db.$executeRawUnsafe('DROP TABLE "GatewayReleaseHold"');
   assert.equal(preflight("v0.1.101")[0], "GATEWAY hold agent v0.1.84: gw-83 (unknown)");
   console.log(
-    "Release gate verified: online agents older than the release an image needs hold it, inferred v0.1.84 agents pass, one notice per held release, and the database before the migration still records the hold.",
+    "Release gate verified: online agents older than the release an image needs hold it, inferred v0.1.84 agents pass, in any time zone, one notice per held release, and the database before the migration still records the hold.",
   );
 } finally {
   await db.$disconnect();

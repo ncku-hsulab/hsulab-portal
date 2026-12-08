@@ -100,8 +100,11 @@ async function gatewayCheck(db) {
   const [{ table }] =
     await db`SELECT to_regclass('public."GatewayAgentReport"') IS NOT NULL AS "table"`;
   if (!table) return console.log("GATEWAY ok"); // A fresh database: no agent has reported.
-  const reports = await db`SELECT "agentId", "lastSeenAt", "accessGeneration", "lastError",
-    "agentVersion" FROM "GatewayAgentReport"`;
+  // Prisma's DateTime is `timestamp(3)` without a time zone, holding UTC; read raw, the client
+  // parses it in the process's zone (in +08:00 every agent looks eight hours old). Every such
+  // column a script reads goes through AT TIME ZONE 'UTC' (a timestamptz, parsed exactly).
+  const reports = await db`SELECT "agentId", ("lastSeenAt" AT TIME ZONE 'UTC') AS "lastSeenAt",
+    "accessGeneration", "lastError", "agentVersion" FROM "GatewayAgentReport"`;
   const { line, behind } = gatewayGate(minimum, reports);
   console.log(line);
   const version = process.env.HSULAB_RELEASE ?? "";
