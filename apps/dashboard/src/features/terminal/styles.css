@@ -40,12 +40,6 @@ body {
   background: var(--term-bg);
 }
 
-/* The bar takes the terminal's colours: the page's ink would be unreadable on the dark terminal. */
-.terminal-header {
-  background: var(--term-bg);
-  color: var(--term-fg);
-}
-
 .terminal-surface {
   background: var(--term-bg);
 }
@@ -119,7 +113,6 @@ body {
 }
 /* Focus ring for keyboard users, in the terminal's accent. */
 .key-cap:focus-visible,
-.terminal-header button:focus-visible,
 .terminal-root .focus-inset:focus-visible {
   outline: 2px solid var(--term-focus);
   outline-offset: -2px;

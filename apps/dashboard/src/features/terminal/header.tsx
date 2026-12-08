@@ -14,7 +14,8 @@ import type { TerminalState } from "./session";
 
 /**
  * The terminal's compact bar: back (or close, in a pop-out), `帳號@機器`, the connection dot and
- * ⋯. It never scrolls; the terminal fills the rest. The dot is the quiet form of the state
+ * ⋯. It takes the app's chrome (background, ink, hairline) like every other page; only the terminal
+ * surface below it is dark. It never scrolls; the terminal fills the rest. The dot is the quiet form of the state
  * (DESIGN.md §6): grey while all is well, amber when slow, a short word once disconnected.
  */
 
@@ -41,7 +42,7 @@ export function TerminalHeader({
 }) {
   const menuOpen = useMenuOpen();
   return (
-    <header className="terminal-header relative z-20 flex h-[calc(44px+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-border/70 px-1.5 pt-[env(safe-area-inset-top)] select-none">
+    <header className="relative z-20 flex h-[calc(44px+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-border bg-background px-1.5 pt-[env(safe-area-inset-top)] text-foreground select-none">
       <NavIconButton
         icon={popup ? X : ChevronLeft}
         label={popup ? "關閉" : backLabel}
@@ -121,7 +122,7 @@ function StatusDot({ state }: { state: TerminalState }) {
   const slow = state.kind === "connected" && (state.latencyMs ?? 0) >= SLOW_MS;
   const down = state.kind === "disconnected";
   const pending = state.kind === "connecting" || state.kind === "verifying";
-  const tone = down ? "bg-destructive" : slow ? "bg-warning" : "bg-label-tertiary";
+  const tone = down ? "bg-destructive" : slow ? "bg-warning" : "bg-muted-foreground";
   // Pulses while the session is being set up; the pulse settles into the steady dot on connect.
   const pulse = pending && !reduced;
   return (
@@ -130,7 +131,7 @@ function StatusDot({ state }: { state: TerminalState }) {
         {state.kind === "connected" && !reduced && (
           // Once, as the session connects: a ring that fades out. Mounted again on a reconnect.
           <m.span
-            className="absolute inset-0 rounded-full bg-label-tertiary"
+            className="absolute inset-0 rounded-full bg-muted-foreground"
             initial={{ scale: 1, opacity: 0.55 }}
             animate={{ scale: 3, opacity: 0 }}
             transition={{ duration: 0.8, ease: "easeOut" }}
