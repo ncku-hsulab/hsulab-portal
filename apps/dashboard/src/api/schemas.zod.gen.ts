@@ -102,6 +102,7 @@ const ConnectNotifyBatch = z.looseObject({ "events": z.array(ConnectNotifyEvent)
 const ConnectNotifyResult = z.looseObject({ "accepted": z.array(z.string()), "duplicates": z.array(z.string()), "dropped": z.array(z.looseObject({ "id": z.string(), "reason": z.enum(["invalid_event", "unknown_topic", "unknown_recipient", "inactive_recipient", "muted"]) })), "ignoredActions": z.array(z.string()) });
 const ConnectToken = z.looseObject({ "access_token": z.string(), "token_type": z.enum(["Bearer"]), "expires_in": z.int(), "expires_at": z.string(), "resource": z.string() });
 const ConnectTokenRequest = z.looseObject({ "resource": z.string() });
+const ConnectTrustAnchors = z.looseObject({ "keyIds": z.array(z.string()) });
 const CreateAdminMailbox = z.looseObject({ "label": z.string(), "address": z.string(), "kind": z.enum(["personal", "shared"]), "ownerId": z.optional(z.string()), "members": z._default(z.array(z.looseObject({ "userId": z.string(), "canManage": z.boolean() })), []), "roles": z._default(z.array(z.looseObject({ "key": z.string(), "canManage": z.boolean() })), []) });
 const CreateAnnouncement = z.looseObject({ "title": z.string(), "body": z.string(), "category": z._default(z.nullable(z.enum(["UPDATE", "FEATURE", "NEW_APP", "MAINTENANCE", "REQUEST"])), null), "pinned": z._default(z.boolean(), false), "maintenance": z._default(z.nullable(z.looseObject({ "start": z.string(), "end": z.string() })), null), "expiresAt": z._default(z.nullable(z.string()), null), "audience": AnnouncementAudience, "push": z._default(z.boolean(), true), "email": z._default(z.enum(["OFF", "OPT_IN", "FORCED"]), "OFF") });
 const CreateApplication = z.looseObject({ "slug": z.string(), "name": z.string(), "description": z._default(z.string(), ""), "category": z.string(), "type": z.enum(["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]), "url": z.string(), "oidcClientId": z.optional(z.string()), "protocolSettings": z.optional(ApplicationSsoSettings), "roles": z.array(z.enum(["member", "admin", "website:member", "website:editor", "website:admin"])), "directoryRoles": z.optional(z.array(z.enum(["member", "admin", "website:member", "website:editor", "website:admin"]))) });
@@ -365,6 +366,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   ConnectNotifyResult,
   ConnectToken,
   ConnectTokenRequest,
+  ConnectTrustAnchors,
   CreateAdminMailbox,
   CreateAnnouncement,
   CreateApplication,

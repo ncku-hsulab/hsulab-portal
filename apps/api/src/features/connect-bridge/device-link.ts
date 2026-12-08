@@ -201,3 +201,12 @@ export function passkeyCanSign(publicKey: Uint8Array): boolean {
     return false;
   }
 }
+
+/**
+ * The `passkeyKeyIds` of a person (P1 `users[].passkeyKeyIds`, and the web terminal's trust
+ * anchors): the key IDs of the passkeys that can sign for Connect, unique and sorted. [] when none.
+ * Every caller uses this one list, so the directory and the anchors never disagree.
+ */
+export function signingPasskeyKeyIds(cosePublicKeys: readonly Uint8Array[]): string[] {
+  return [...new Set(cosePublicKeys.filter(passkeyCanSign).map(passkeyKeyId))].sort();
+}

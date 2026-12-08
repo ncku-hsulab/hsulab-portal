@@ -18524,6 +18524,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connect/trust-anchors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The passkey key IDs the web terminal trusts for a machine's genesis: the user's signing passkeys, plus every current administrator's when `admins=1` (LAB). Signed-in, active accounts only; an unknown or inactive user gets [].
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：每分鐘 120 次（每人）
+         */
+        get: {
+            parameters: {
+                query: {
+                    userId: string;
+                    admins?: "0" | "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectTrustAnchors"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connect-bridge/stream": {
         parameters: {
             query?: never;
@@ -22367,6 +22443,9 @@ export interface components {
         ConnectTokenRequest: {
             /** Format: uri */
             resource: string;
+        };
+        ConnectTrustAnchors: {
+            keyIds: string[];
         };
         ConnectDirectorySnapshot: {
             /** @enum {string} */

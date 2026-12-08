@@ -10,6 +10,7 @@ import { machineRouteChanges, registerMachineEventRoute } from "./machine-events
 import { registerNotifyRoute } from "./notify.ts";
 import { registerStreamRoutes } from "./stream-routes.ts";
 import { CONNECT_KEYS_PATH, registerConnectKeySet, registerConnectTokenRoutes } from "./token.ts";
+import { registerTrustAnchorRoutes } from "./trust-anchors.ts";
 
 /** The paths connect-api calls with its bridge credential; larger bodies are allowed here. */
 export const BRIDGE_PATH = /^\/api\/v1\/connect-bridge\//;
@@ -33,6 +34,7 @@ export function registerConnectBridge(context: RouteContext, changes?: ChangeSou
   });
   registerBridgeAdminRoutes(context);
   registerConnectTokenRoutes(context, deps);
+  registerTrustAnchorRoutes(context);
   registerStreamRoutes(app, deps);
   registerNotifyRoute(app, deps);
   registerLeaseRoute(app, deps);

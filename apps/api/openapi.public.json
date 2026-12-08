@@ -10291,6 +10291,21 @@
         ],
         "additionalProperties": false
       },
+      "ConnectTrustAnchors": {
+        "type": "object",
+        "properties": {
+          "keyIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        "required": [
+          "keyIds"
+        ]
+      },
       "ConnectBridgeError": {
         "type": "object",
         "properties": {
@@ -30135,6 +30150,119 @@
         "x-hsulab-rate-limits": [
           {
             "name": "connect-token",
+            "limit": 120,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
+      }
+    },
+    "/api/v1/connect/trust-anchors": {
+      "get": {
+        "tags": [
+          "Connect 橋接"
+        ],
+        "description": "The passkey key IDs the web terminal trusts for a machine's genesis: the user's signing passkeys, plus every current administrator's when `admins=1` (LAB). Signed-in, active accounts only; an unknown or inactive user gets [].\n\n**呼叫方式**：瀏覽器　**限流**：每分鐘 120 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ],
+              "default": "0"
+            },
+            "required": false,
+            "name": "admins",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectTrustAnchors"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "connect-trust-anchors",
             "limit": 120,
             "windowSeconds": 60,
             "per": "user"

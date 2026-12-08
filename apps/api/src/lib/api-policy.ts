@@ -90,6 +90,8 @@ export const LIMITS = {
   destination: limit("destination", 60, MINUTE, "ip"),
   clientError: limit("client-error", 30, MINUTE, "user"),
   connectToken: limit("connect-token", 120, MINUTE, "user"),
+  /** The web terminal reads trust anchors once per session open: a runaway loop is all it stops. */
+  trustAnchors: limit("connect-trust-anchors", 120, MINUTE, "user", "policy"),
   nasRequest: limit("nas-request", 12, MINUTE, "user"),
   nasStrength: limit("nas-strength", 120, MINUTE, "user"),
   /** The new device waits on its request (long poll, up to 25 s each). */
@@ -515,6 +517,7 @@ export const POLICIES: Record<string, Policy> = {
   // Connect 橋接
   "POST /api/v1/me/connect-token": p("Connect 橋接", S, { limits: ["connectToken"] }),
   "GET /.well-known/connect-token-keys.json": p("Connect 橋接", ["anyone"]),
+  "GET /api/v1/connect/trust-anchors": p("Connect 橋接", ["browser"], { limits: ["trustAnchors"] }),
   "GET /api/v1/connect-bridge/stream": internal(["bridge"]),
   "GET /api/v1/connect-bridge/stream-keys": internal(["bridge"]),
   "POST /api/v1/connect-bridge/notify": internal(["bridge"]),

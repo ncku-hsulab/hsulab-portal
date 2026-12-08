@@ -7,7 +7,7 @@ import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import { CachedGeneration, SignedStream } from "../gateway/signed-stream.ts";
 import { connectAdmin } from "./admin.ts";
-import { passkeyCanSign, passkeyKeyId } from "./device-link.ts";
+import { signingPasskeyKeyIds } from "./device-link.ts";
 import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
 
 /**
@@ -191,14 +191,9 @@ export async function directoryIn(
         roles: user.roles.map((row) => row.roleId).sort(),
         admin: connectAdmin(user.roles.map((row) => row.role.key)),
         hasPasskey: user.passkeys.length > 0,
-        passkeyKeyIds: [
-          ...new Set(
-            user.passkeys
-              .map((row) => new Uint8Array(row.publicKey))
-              .filter(passkeyCanSign)
-              .map(passkeyKeyId),
-          ),
-        ].sort(),
+        passkeyKeyIds: signingPasskeyKeyIds(
+          user.passkeys.map((row) => new Uint8Array(row.publicKey)),
+        ),
         automation: user.kind === "AUTOMATION",
         // An account that must recover its sign-in methods gets no Connect tokens either.
         status:
