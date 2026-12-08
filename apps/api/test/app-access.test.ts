@@ -9,8 +9,10 @@ import {
   myAppsWhere,
   newAppOwner,
   ownedAppsWhere,
+  infraOwnerAllowed,
   ownerChangeError,
   ownsApp,
+  sameOwner,
 } from "../src/features/admin/app-access.ts";
 import { unappliedChanges } from "../src/features/app-routes/config-compiler.ts";
 import { appSection, listOwner } from "../src/features/directory/sections.ts";
@@ -195,6 +197,25 @@ test("an app's owner hands it to another active member or a role they hold; admi
   assert.equal(ownerChangeError(admin, team("team:ffffffff")), null);
   assert.equal(ownerChangeError(admin, labRole), null);
   assert.equal(ownerChangeError(admin, null), "unknown_owner");
+});
+
+test("INFRA routes' apps belong to administrators or the 管理員 role only", () => {
+  assert.equal(infraOwnerAllowed({ roles: ["admin", "member"] }), true);
+  assert.equal(infraOwnerAllowed({ roles: ["member"] }), false);
+  assert.equal(infraOwnerAllowed({ roles: [] }), false);
+  assert.equal(infraOwnerAllowed({ roleKey: "admin" }), true);
+  assert.equal(infraOwnerAllowed({ roleKey: "team:0a1b2c3d" }), false);
+});
+
+test("two owners are the same only when both the person and the role agree", () => {
+  const person = randomUUID();
+  const role = randomUUID();
+  const byPerson = { ownerId: person, ownerRoleId: null };
+  const byRole = { ownerId: null, ownerRoleId: role };
+  assert.equal(sameOwner(byPerson, { ...byPerson }), true);
+  assert.equal(sameOwner(byRole, { ...byRole }), true);
+  assert.equal(sameOwner(byPerson, byRole), false);
+  assert.equal(sameOwner(byPerson, { ownerId: randomUUID(), ownerRoleId: null }), false);
 });
 
 test("a team role's app without a category is listed under 成員的應用, named by the role", () => {

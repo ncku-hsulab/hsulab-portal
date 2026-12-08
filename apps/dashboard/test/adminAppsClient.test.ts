@@ -110,6 +110,7 @@ test("a refused hand-off reads as one plain line", async () => {
     ["owner_not_member", "只能交給已啟用的實驗室成員。"],
     ["unknown_owner", "找不到這個人或角色，請重新選擇。"],
     ["role_not_held", "只能交給你所在的角色。"],
+    ["infra_owner_admin_only", "INFRA 路由只能由管理員或「管理員」角色負責。"],
   ] as const) {
     let body: unknown;
     globalThis.fetch = async (_path, options) => {

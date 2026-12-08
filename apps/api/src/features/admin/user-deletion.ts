@@ -5,6 +5,7 @@ import { isRecentlyVerified, json, type RouteContext } from "../../http/context.
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { hasAdminRole } from "../../lib/security.ts";
+import { lockApplications } from "./app-access.ts";
 import { routeHost, routeSuffixes, type RouteAddress } from "../app-routes/suffixes.ts";
 import { requestNasSync } from "../nas/sync.ts";
 
@@ -212,10 +213,18 @@ export async function deleteUser(db: Db, id: string, actorId: string): Promise<D
         tx.auditEvent.create({ data: { ...data, actorId, outcome: "success" } });
 
       // Apps: one update; the owner-pair trigger keeps a route and its sign-in app together.
+      // MEMBER routes keep their address: the hand-over changes the owner, never the namespace.
+      // TODO: once the per-person prefix model lands, keep the deleted person's prefix reserved
+      // (it must not be taken by someone else); not built here.
       const apps = await tx.application.findMany({
         where: { ownerId: id },
         select: { id: true, slug: true },
       });
+      // Locked in id order, like every owner change, so a concurrent hand-off cannot deadlock.
+      await lockApplications(
+        tx,
+        apps.map((app) => app.id),
+      );
       if (apps.length)
         await tx.application.updateMany({
           where: { ownerId: id },

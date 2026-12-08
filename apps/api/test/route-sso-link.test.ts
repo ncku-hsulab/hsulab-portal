@@ -11,7 +11,8 @@ const config = readConfig({
   WEBSITE_DIRECTORY_CLIENT_ID: "hsulab-website",
   OIDC_CLIENTS_JSON: JSON.stringify([{ client_id: "deployed-client", redirect_uris: [] }]),
 });
-const route = { id: randomUUID(), ssoApplicationId: null };
+const owner = { ownerId: randomUUID(), ownerRoleId: null };
+const route = { id: randomUUID(), ssoApplicationId: null, application: owner };
 const sso = (fields: Partial<Parameters<typeof ssoLinkProblem>[2]> = {}) => ({
   id: randomUUID(),
   type: "OIDC",
@@ -19,6 +20,7 @@ const sso = (fields: Partial<Parameters<typeof ssoLinkProblem>[2]> = {}) => ({
   oidcClientId: "hsulab-grafana-1234",
   appRoute: null,
   ssoRoute: null,
+  ...owner,
   ...fields,
 });
 
@@ -46,9 +48,23 @@ test("only a free, non-first-party OIDC or SAML app can be linked to a route", (
   );
 });
 
+test("the two apps must already share one owner; linking never moves ownership", () => {
+  assert.equal(ssoLinkProblem(config, route, sso({ ownerId: randomUUID() })), "sso_owner_mismatch");
+  assert.equal(
+    ssoLinkProblem(config, route, sso({ ownerId: null, ownerRoleId: randomUUID() })),
+    "sso_owner_mismatch",
+  );
+  const roleOwned = { ...route, application: { ownerId: null, ownerRoleId: "role-1" } };
+  assert.equal(
+    ssoLinkProblem(config, roleOwned, sso({ ownerId: null, ownerRoleId: "role-1" })),
+    null,
+  );
+  assert.equal(ssoLinkProblem(config, roleOwned, sso()), "sso_owner_mismatch");
+});
+
 test("linking again is a no-op, a second app is refused", () => {
   const linked = sso();
-  const withLink = { id: route.id, ssoApplicationId: linked.id };
+  const withLink = { ...route, ssoApplicationId: linked.id };
   assert.equal(ssoLinkProblem(config, withLink, { ...linked, ssoRoute: { id: route.id } }), null);
   assert.equal(ssoLinkProblem(config, withLink, sso()), "route_has_sso");
 });

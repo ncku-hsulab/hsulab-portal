@@ -347,19 +347,62 @@ try {
         select: { ownerId: true, ownerRoleId: true },
       })
     ).map((row) => [row.ownerId, row.ownerRoleId]);
-  // Linking hands the sign-in app to the route's owner.
+  const link = () =>
+    call(admin.cookie, `/admin/app-routes/${routeId}/sso`, "POST", { applicationId: ssoAppId });
+  const handOff = (id: string, next: unknown) =>
+    call(admin.cookie, `/admin/apps/${id}`, "PATCH", { owner: next });
+  // Linking never moves ownership: the two owners must already agree, else it is refused.
+  const refused = await link();
+  assert.equal(refused.status, 409);
+  assert.equal(await error(refused), "sso_owner_mismatch");
   assert.equal(
-    (
-      await call(admin.cookie, `/admin/app-routes/${routeId}/sso`, "POST", {
-        applicationId: ssoAppId,
-      })
-    ).status,
-    200,
+    (await db.application.findUniqueOrThrow({ where: { id: ssoAppId } })).ownerId,
+    owner.id,
+    "a refused link changes no owner",
   );
+  // Aligning the sign-in app with its route first (an administrator hands it to the admin role).
+  assert.equal((await handOff(ssoAppId, { roleId: adminRole.id })).status, 200);
+  assert.equal((await link()).status, 200);
   assert.deepEqual(await pair(), [
     [null, adminRole.id],
     [null, adminRole.id],
   ]);
+  // The database refuses a mismatched pair even when the app layer is bypassed.
+  const strayRoute = await db.application.create({
+    data: {
+      slug: `${prefix}-stray-route`,
+      name: `${prefix} stray route`,
+      category: "工具",
+      type: "FORWARD_AUTH",
+      url: "https://stray.example.org/",
+      ownerRole: { connect: { key: "admin" } },
+    },
+  });
+  const strayApp = await db.application.create({
+    data: {
+      slug: `${prefix}-stray-sso`,
+      name: `${prefix} stray sso`,
+      category: "工具",
+      type: "OIDC",
+      url: "https://stray.example.org/",
+      oidcClientId: `${prefix}-stray-client`,
+      ownerId: owner.id,
+    },
+  });
+  await assert.rejects(
+    db.appRoute.create({
+      data: {
+        hostnameLabel: `${prefix}-stray`,
+        applicationId: strayRoute.id,
+        ssoApplicationId: strayApp.id,
+        upstreamScheme: "https",
+        upstreamHost: "10.70.1.10",
+        upstreamPort: 8006,
+      },
+    }),
+    /sso_owner_mismatch/,
+  );
+  await db.application.deleteMany({ where: { id: { in: [strayRoute.id, strayApp.id] } } });
   // Its former owner no longer has it in 我的應用 (nor can manage it).
   const ownerMine = (await (await call(owner.cookie, "/admin/apps?owner=me")).json()) as {
     id: string;
@@ -400,8 +443,126 @@ try {
     [null, adminRole.id],
     [null, adminRole.id],
   ]);
-  console.log("app owner handoff (people and roles), team roles: ok");
+  // ── Two hand-offs of one pair at once: both succeed, and the pair ends with one owner ──
+  for (let round = 0; round < 5; round++) {
+    const race = await db.application.create({
+      data: {
+        slug: `${prefix}-race-${round}-route`,
+        name: `${prefix} race route ${round}`,
+        category: "工具",
+        type: "FORWARD_AUTH",
+        url: "https://race.example.org/",
+        ownerRole: { connect: { key: "admin" } },
+      },
+    });
+    const raceSso = await db.application.create({
+      data: {
+        slug: `${prefix}-race-${round}-sso`,
+        name: `${prefix} race sso ${round}`,
+        category: "工具",
+        type: "OIDC",
+        url: "https://race.example.org/",
+        oidcClientId: `${prefix}-race-${round}-client`,
+        ownerRole: { connect: { key: "admin" } },
+      },
+    });
+    await db.appRoute.create({
+      data: {
+        hostnameLabel: `${prefix}-race-${round}`,
+        applicationId: race.id,
+        ssoApplicationId: raceSso.id,
+        upstreamScheme: "https",
+        upstreamHost: "10.70.1.10",
+        upstreamPort: 8006,
+      },
+    });
+    const [first, second] = await Promise.all([
+      handOff(race.id, person_(next.id)),
+      handOff(raceSso.id, person_(owner.id)),
+    ]);
+    assert.deepEqual([first.status, second.status], [200, 200], "no deadlock, no refusal");
+    const [a, b] = await db.application.findMany({
+      where: { id: { in: [race.id, raceSso.id] } },
+      select: { id: true, ownerId: true, ownerRoleId: true },
+    });
+    const ends = [a!, b!];
+    assert.equal(ends[0]!.ownerId, ends[1]!.ownerId, "both halves end with the same owner");
+    assert.ok([next.id, owner.id].includes(ends[0]!.ownerId!));
+    assert.equal(ends[0]!.ownerRoleId, null);
+    await db.appRoute.deleteMany({ where: { hostnameLabel: `${prefix}-race-${round}` } });
+    await db.application.deleteMany({ where: { id: { in: [race.id, raceSso.id] } } });
+  }
+
+  // ── INFRA routes belong to administrators or the 管理員 role ──
+  const infraApp = await db.application.create({
+    data: {
+      slug: `${prefix}-infra`,
+      name: `${prefix} infra`,
+      category: "基礎建設",
+      type: "FORWARD_AUTH",
+      url: "https://infra.example.org/",
+      ownerId: owner.id,
+    },
+  });
+  await db.appRoute.create({
+    data: {
+      hostnameLabel: `${prefix}-infra`,
+      zone: "INFRA",
+      ingress: "WAN",
+      applicationId: infraApp.id,
+      upstreamScheme: "https",
+      upstreamHost: "10.70.1.10",
+      upstreamPort: 8006,
+    },
+  });
+  const infra = await handOff(infraApp.id, person_(next.id));
+  assert.equal(infra.status, 409);
+  assert.equal(await error(infra), "infra_owner_admin_only");
+  assert.equal(
+    (await db.application.findUniqueOrThrow({ where: { id: infraApp.id } })).ownerId,
+    owner.id,
+  );
+  assert.equal((await handOff(infraApp.id, person_(admin.id))).status, 200);
+  assert.equal(
+    (await handOff(infraApp.id, { roleId: adminRole.id })).status,
+    200,
+    "the 管理員 role may own INFRA apps",
+  );
+
+  // ── A MEMBER route keeps its address when handed to someone else ──
+  const memberApp = await db.application.create({
+    data: {
+      slug: `${prefix}-member`,
+      name: `${prefix} member`,
+      category: "工具",
+      type: "FORWARD_AUTH",
+      url: "https://member.example.org/",
+      ownerId: owner.id,
+    },
+  });
+  await db.appRoute.create({
+    data: {
+      hostnameLabel: `${prefix}-member`,
+      zone: "MEMBER",
+      namespace: prefix,
+      applicationId: memberApp.id,
+      upstreamScheme: "https",
+      upstreamHost: "10.70.1.10",
+      upstreamPort: 8006,
+    },
+  });
+  assert.equal((await handOff(memberApp.id, person_(next.id))).status, 200);
+  const moved = await db.appRoute.findUniqueOrThrow({
+    where: { applicationId: memberApp.id },
+  });
+  assert.equal(moved.namespace, prefix, "the namespace is kept: the address does not move");
+  assert.equal(moved.hostnameLabel, `${prefix}-member`);
+  assert.equal(moved.zone, "MEMBER");
+
+  console.log("app owner handoff (people and roles), team roles, race, INFRA, MEMBER: ok");
 } finally {
+  await db.appRoute.deleteMany({ where: { hostnameLabel: { startsWith: prefix } } });
+  await db.application.deleteMany({ where: { slug: { startsWith: prefix } } });
   await db.notification.deleteMany({ where: { recipientId: { in: people } } });
   await db.appRoute.deleteMany({ where: { id: routeId } });
   await db.application.deleteMany({ where: { id: { in: [appId, routeAppId, ssoAppId] } } });

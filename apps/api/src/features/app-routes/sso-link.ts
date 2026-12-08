@@ -9,18 +9,21 @@ import {
   canManageApp,
   canUseLabServices,
   isReservedApp,
+  lockApplications,
   manageableAppsWhere,
   ownerRoleKey,
   requireAppAccess,
+  sameOwner,
 } from "../admin/app-access.ts";
 import { routeSsoLinkSchema } from "./contracts.ts";
 
 /**
  * A route and the OIDC/SAML app its service signs people in with are one catalog entry: the
  * route keeps its own app (address, listing, who sees it) and links the sign-in app, which keeps
- * its client, credentials and sign-in roles. The linked app is never listed on its own, and it
- * always has the route's owner: linking hands it over and either changing owner changes both
- * (database triggers, migration 202612080300_app_owner_required).
+ * its client, credentials and sign-in roles. The linked app is never listed on its own. Both
+ * apps must already have the same owner: linking never moves ownership, so a mismatch is refused
+ * (`sso_owner_mismatch`), and a later owner change moves both (database triggers, migration
+ * 202612080300_app_owner_required).
  */
 type LinkCandidate = {
   id: string;
@@ -36,13 +39,18 @@ export type SsoLinkProblem =
   | "sso_owned_by_route"
   | "reserved_application"
   | "sso_already_linked"
-  | "route_has_sso";
+  | "route_has_sso"
+  | "sso_owner_mismatch";
 
 /** Why this app cannot be linked to this route; null when it can (or already is). */
 export function ssoLinkProblem(
   config: Config,
-  route: { id: string; ssoApplicationId: string | null },
-  app: LinkCandidate,
+  route: {
+    id: string;
+    ssoApplicationId: string | null;
+    application: { ownerId: string | null; ownerRoleId: string | null };
+  },
+  app: LinkCandidate & { ownerId: string | null; ownerRoleId: string | null },
 ): SsoLinkProblem | null {
   if (app.type !== "OIDC" && app.type !== "SAML") return "sso_type_mismatch";
   if (app.appRoute) return "sso_owned_by_route";
@@ -50,6 +58,8 @@ export function ssoLinkProblem(
   if (isReservedApp(config, app)) return "reserved_application";
   if (app.ssoRoute && app.ssoRoute.id !== route.id) return "sso_already_linked";
   if (route.ssoApplicationId && route.ssoApplicationId !== app.id) return "route_has_sso";
+  // Linking never hands an app to someone else; the two owners must already be the same.
+  if (!sameOwner(route.application, app)) return "sso_owner_mismatch";
   return null;
 }
 
@@ -75,6 +85,7 @@ const statusOf: Record<SsoLinkProblem, 400 | 409> = {
   reserved_application: 409,
   sso_already_linked: 409,
   route_has_sso: 409,
+  sso_owner_mismatch: 409,
 };
 
 const idParam = z.object({ id: z.uuid() });
@@ -147,6 +158,14 @@ export function registerRouteSsoRoutes({
       const { applicationId } = c.req.valid("json");
       try {
         const outcome = await db.$transaction(async (tx) => {
+          // The route's app id never changes, so it can be read before the lock; the owners are
+          // read only after both apps are locked, so a concurrent hand-off cannot slip in.
+          const pre = await tx.appRoute.findUnique({
+            where: { id },
+            select: { applicationId: true },
+          });
+          if (!pre) return "not_found" as const;
+          await lockApplications(tx, [pre.applicationId, applicationId]);
           const route = await manageableRoute(tx, auth, id);
           // Someone else's app answers like a missing one.
           const candidate =
@@ -170,6 +189,9 @@ export function registerRouteSsoRoutes({
         // The same app linked to another route a moment ago.
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
           return c.json({ error: "sso_already_linked" }, 409);
+        // The database backstop (migration 202612080300) refused a mismatched pair.
+        if (error instanceof Error && error.message.includes("sso_owner_mismatch"))
+          return c.json({ error: "sso_owner_mismatch" }, 409);
         throw error;
       }
     },

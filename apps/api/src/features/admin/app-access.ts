@@ -100,6 +100,62 @@ export type NextOwner =
 export type OwnerChangeError = "unknown_owner" | "owner_not_member" | "role_not_held";
 
 /**
+ * Whether an INFRA route's app may be owned by this owner (2026-12-08): an administrator (a
+ * person holding the admin role) or the 管理員 role, which is the admin role. Pass a person's
+ * roles or a role's key. The zone-change side (a route moving into INFRA) uses it too.
+ */
+export function infraOwnerAllowed(
+  owner: { roles: readonly string[] } | { roleKey: string },
+): boolean {
+  if ("roleKey" in owner) return owner.roleKey === LAB_OWNER_ROLE;
+  return owner.roles.includes(LAB_OWNER_ROLE);
+}
+
+/** Same owner: the same person, or the same role (exactly one of each pair is set). */
+export function sameOwner(
+  a: { ownerId: string | null; ownerRoleId: string | null },
+  b: { ownerId: string | null; ownerRoleId: string | null },
+): boolean {
+  return a.ownerId === b.ownerId && a.ownerRoleId === b.ownerRoleId;
+}
+
+/** The app and the app its route pairs with (route app, sign-in app), in id order. */
+async function pairIds(tx: Prisma.TransactionClient, appId: string): Promise<string[]> {
+  const route = await tx.appRoute.findFirst({
+    where: { OR: [{ applicationId: appId }, { ssoApplicationId: appId }] },
+    select: { applicationId: true, ssoApplicationId: true },
+  });
+  const ids = new Set([appId, route?.applicationId, route?.ssoApplicationId]);
+  return [...ids].filter((id): id is string => Boolean(id)).sort();
+}
+
+/**
+ * Locks an app and its route pair before writing either owner, in id order, so two hand-offs
+ * (or a hand-off and a link) of one pair cannot deadlock or lose an update. The pair is read
+ * again under the lock; if a link or unlink changed it meanwhile, it is locked again. Returns
+ * the locked ids.
+ */
+/** Row locks on these apps, taken in id order (every owner change and link uses this order). */
+export async function lockApplications(tx: Prisma.TransactionClient, ids: string[]): Promise<void> {
+  const sorted = [...new Set(ids)].sort();
+  await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ANY(${sorted}::uuid[]) ORDER BY "id" FOR UPDATE`;
+}
+
+export async function lockAppOwnerPair(
+  tx: Prisma.TransactionClient,
+  appId: string,
+): Promise<string[]> {
+  let ids = await pairIds(tx, appId);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await lockApplications(tx, ids);
+    const again = await pairIds(tx, appId);
+    if (again.join() === ids.join()) return ids;
+    ids = again;
+  }
+  throw new Error("app owner pair kept changing while it was locked");
+}
+
+/**
  * Handing an app on: administrators may give it to anyone, to any team role or to the admin
  * role (the lab's). Its owner (the person, or anyone holding the owning role) may give it to
  * another active member (or administrator), or to a team role they hold themselves. The caller

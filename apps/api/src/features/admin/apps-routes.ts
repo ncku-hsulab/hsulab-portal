@@ -18,8 +18,10 @@ import type { Config } from "../../lib/config.ts";
 import { linkable } from "../app-routes/sso-link.ts";
 import {
   canUseLabServices,
+  infraOwnerAllowed,
   isReservedApp,
   LAB_OWNER_ROLE,
+  lockAppOwnerPair,
   manageableAppsWhere,
   myAppsWhere,
   newAppOwner,
@@ -485,8 +487,8 @@ export function registerAdminAppRoutes({
       if (!(await requireAppAccess(db, config, auth, id)))
         return c.json({ error: "not_found" }, 404);
       let nextRole: { key: string; label: string; team: boolean } | null = null;
+      let next: NextOwner = null;
       if (owner !== undefined) {
-        let next: NextOwner = null;
         if ("personId" in owner) {
           const person = await db.user.findUnique({
             where: { id: owner.personId },
@@ -535,12 +537,30 @@ export function registerAdminAppRoutes({
       // A route's address and access rules belong to the route; the gateway serves them.
       if (managed && (fields.url !== undefined || roles !== undefined))
         return c.json({ error: "managed_by_app_route" }, 409);
-      const updated = await db.$transaction(async (tx) => {
+      const outcome = await db.$transaction(async (tx) => {
+        if (owner !== undefined) {
+          // Both halves of a route's pair are locked, in id order, before either owner changes;
+          // the caller and the zone are read again under the lock.
+          await lockAppOwnerPair(tx, id);
+          const current = await requireAppAccess(tx, config, auth, id, {
+            appRoute: { select: { zone: true } },
+            ssoRoute: { select: { zone: true } },
+          });
+          if (!current) return { kind: "not_found" } as const;
+          // INFRA routes stay with administrators (2026-12-08): only an administrator or the
+          // 管理員 role may own the app or its sign-in app.
+          const infra = current.appRoute?.zone === "INFRA" || current.ssoRoute?.zone === "INFRA";
+          const allowed =
+            next?.kind === "person"
+              ? next.status === "ACTIVE" && infraOwnerAllowed({ roles: next.roles })
+              : next?.kind === "role" && infraOwnerAllowed({ roleKey: next.key });
+          if (infra && !allowed) return { kind: "error", error: "infra_owner_admin_only" } as const;
+        }
         const existing = await tx.application.findUnique({
           where: { id },
           include: { ssoRoute: { select: { application: { select: { id: true, name: true } } } } },
         });
-        if (!existing) return null;
+        if (!existing) return { kind: "not_found" } as const;
         const record = await tx.application.update({
           where: { id },
           data: {
@@ -599,11 +619,11 @@ export function registerAdminAppRoutes({
             data: { name: entry.name, ...(nextRole ? { team: roleName(nextRole) } : {}) },
             dedupeKey: `membership.app_owner_transferred:${entry.id}:${record.updatedAt.getTime()}`,
           });
-        return record;
+        return { kind: "ok", record } as const;
       });
-      return updated
-        ? c.json(adminView(updated, config, auth), 200)
-        : c.json({ error: "not_found" }, 404);
+      if (outcome.kind === "error") return c.json({ error: outcome.error }, 409);
+      if (outcome.kind === "not_found") return c.json({ error: "not_found" }, 404);
+      return c.json(adminView(outcome.record, config, auth), 200);
     },
   );
 

@@ -241,14 +241,29 @@ try {
   assert.ok(kept, "the sign-in app stays");
   assert.ok((await directory(memberCookie)).includes("grafana"), "and is listed on its own again");
 
-  // An admin links a sign-in app to a member's route: the pair has one owner, the route's
-  // (2026-12-08), so the member now manages both and may delete them together.
+  // An admin links a sign-in app to a member's route. Linking never moves ownership: the two
+  // owners must already be the same (2026-12-08), so a mismatch is refused, and the sign-in app is
+  // handed to the route's owner first. The member then manages both and may delete them together.
   assert.equal((await call(`/admin/app-routes/${memberRoute.id}/sso/unlink`, {})).status, 200);
+  const mismatch = await link(memberRoute.id, grafana.id);
+  assert.equal(mismatch.status, 409);
+  assert.equal(await error(mismatch), "sso_owner_mismatch");
+  const handOff = await app.request(`/api/v1/admin/apps/${grafana.id}`, {
+    method: "PATCH",
+    headers: {
+      cookie: adminCookie,
+      origin,
+      "x-requested-with": "XMLHttpRequest",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ owner: { personId: memberUser.id } }),
+  });
+  assert.equal(handOff.status, 200);
   assert.equal((await link(memberRoute.id, grafana.id)).status, 200);
   assert.equal(
     (await db.application.findUniqueOrThrow({ where: { id: grafana.id } })).ownerId,
     memberUser.id,
-    "linking hands the sign-in app to the route's owner",
+    "both halves share the route's owner",
   );
   assert.equal(
     (await call(`/admin/app-routes/${memberRoute.id}/delete`, { deleteSso: true }, memberCookie))

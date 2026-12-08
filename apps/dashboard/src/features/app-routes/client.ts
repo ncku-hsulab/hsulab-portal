@@ -274,6 +274,7 @@ export const routeErrors: Record<string, string> = {
   reserved_application: "網站、NAS 和 Portal 的登入不能附加到路由。",
   sso_already_linked: "這個單一登入已經附加在另一條路由上。",
   route_has_sso: "這條路由已經有單一登入，先解除再換。",
+  sso_owner_mismatch: "兩個應用的負責人不同；請先把其中一個交給同一位負責人。",
   sso_not_manageable: "附加的單一登入不是你管理的，只能刪除路由並保留它。",
   invalid_target: "請選一種目的服務：IP 位址或機器上的服務。",
   service_not_public: "這個服務還沒在機器政策開放公開路由",
