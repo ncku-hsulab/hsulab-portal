@@ -264,7 +264,20 @@ try {
   assert.equal((await request(0, "POST", undefined, png)).status, 400);
   assert.equal((await request(0, "POST", null, Buffer.alloc(2_097_153))).status, 413);
   assert.equal((await request(0, "POST", null, Buffer.from("<svg/>"))).status, 400);
-  assert.equal((await request(0, "POST", null, png)).status, 200);
+  // The image's own type works as well as a byte stream; anything else is refused.
+  const typed = (type: string) =>
+    api.request(`/api/v1/admin/apps/${appId}/icon`, {
+      method: "POST",
+      headers: {
+        origin: config.PUBLIC_ORIGIN,
+        cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${tokens[0]}`,
+        "if-match": "none",
+        "content-type": type,
+      },
+      body: new Uint8Array(png),
+    });
+  assert.equal((await typed("text/plain")).status, 415);
+  assert.equal((await typed("image/png")).status, 200, "image/png uploads");
   const initial = (await current())!;
   const read = await request(1);
   assert.equal(read.status, 200);

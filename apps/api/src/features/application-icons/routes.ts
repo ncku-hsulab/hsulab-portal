@@ -41,10 +41,18 @@ export const iconPresetInputSchema = z
   })
   .strict()
   .openapi("ApplicationIconPreset");
+/** Upload body types: the image's own type or a plain byte stream; the bytes decide either way. */
+const UPLOAD_TYPES = ["application/octet-stream", "image/png", "image/jpeg", "image/webp"] as const;
+const binary = { schema: z.string().openapi({ format: "binary" }) };
 const binaryBody = {
   required: true,
-  content: { "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) } },
+  content: Object.fromEntries(UPLOAD_TYPES.map((type) => [type, binary])) as Record<
+    (typeof UPLOAD_TYPES)[number],
+    typeof binary
+  >,
 } as const;
+const uploadType = (header: string | undefined) =>
+  (UPLOAD_TYPES as readonly string[]).includes(header?.split(";")[0]?.trim().toLowerCase() ?? "");
 const imageResponse = {
   description: "Private processed icon (128 × 128 WebP)",
   content: { "image/webp": { schema: z.string().openapi({ format: "binary" }) } },
@@ -186,7 +194,7 @@ export function registerIconRoutes(
     if (!access.auth) return access.response;
     const { auth } = access;
     if (!storage) return c.json({ error: "icon_storage_unavailable" }, 503);
-    if (source.kind === "upload" && c.req.header("content-type") !== "application/octet-stream")
+    if (source.kind === "upload" && !uploadType(c.req.header("content-type")))
       return c.json({ error: "unsupported_icon" }, 415);
     const iconId = expected === "none" ? null : expected;
     if (!(await hasCurrent(db, target, iconId)))

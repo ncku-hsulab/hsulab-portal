@@ -3,7 +3,7 @@ import { DelayedFallback, LoadError } from "@ncku-hsulab/ui/loading";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import { ActionRow, Footnote, Section } from "@ncku-hsulab/ui/list";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
-import { ImageUp, Trash2 } from "lucide-react";
+import { ImageUp, Loader2, Trash2 } from "lucide-react";
 import { Component, lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { ICON_SWATCHES } from "@/lib/icon-colors";
 import { timedImport } from "@/lib/slow-requests";
@@ -101,7 +101,13 @@ export function IconPicker({
           <Suspense
             fallback={
               <DelayedFallback>
-                <div className="h-[min(60dvh,480px)]" aria-busy />
+                <div
+                  aria-busy
+                  className="flex h-[min(60dvh,480px)] items-center justify-center gap-2 text-[15px] text-muted-foreground"
+                >
+                  <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+                  載入圖示
+                </div>
               </DelayedFallback>
             }
           >

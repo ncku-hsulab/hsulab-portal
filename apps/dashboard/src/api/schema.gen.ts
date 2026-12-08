@@ -14177,6 +14177,9 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/octet-stream": string;
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
                 };
             };
             responses: {
@@ -14541,6 +14544,9 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/octet-stream": string;
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
                 };
             };
             responses: {
