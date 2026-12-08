@@ -1,7 +1,15 @@
 import { useState } from "react";
-import { Monitor, SquareTerminal } from "lucide-react";
+import { Ellipsis, LogOut, Monitor, Server, ShieldMinus, SquareTerminal } from "lucide-react";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
-import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@ncku-hsulab/ui/dropdown-menu";
+import { Row, Section } from "@ncku-hsulab/ui/list";
+import { NavIconButton } from "@ncku-hsulab/ui/nav-actions";
+import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import { EmptyState, Notice, PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
@@ -75,40 +83,53 @@ export function CliSessionsPage() {
   return (
     <>
       {error && <Notice tone="error">{error}</Notice>}
-      {sessions.value.map((session) => (
-        <Section
-          key={session.id}
-          caption={cliSessionName(session)}
-          footer={session.current ? "這台電腦目前正在使用這個登入。" : undefined}
-        >
-          <ValueRow icon={Monitor} label="權限" value={cliScopeLabel[session.scope]} />
-          <ValueRow
-            label="機器"
-            value={session.machineId ? (names.get(session.machineId) ?? "其他機器") : "未綁定機器"}
-          />
-          <ValueRow
-            label="最近使用"
-            value={session.lastUsedAt ? formatShortDate(session.lastUsedAt) : "尚未使用"}
-          />
-          {session.scope === "full" && (
-            <ActionRow
-              label="只保留 Connect"
-              busy={working}
-              onClick={() =>
-                act(
-                  () => keepCliConnectOnly(session.id),
-                  "暫時無法調整權限，這個登入沒有任何變更。",
-                )
+      <Section footer="只保留 Connect 的登入不能管理帳號或發佈內容，適合共用伺服器。">
+        {sessions.value.map((session) => {
+          const machine = session.machineId ? (names.get(session.machineId) ?? "其他機器") : null;
+          const used = session.lastUsedAt ? formatShortDate(session.lastUsedAt) : "尚未使用";
+          return (
+            <Row
+              key={session.id}
+              icon={machine ? Server : Monitor}
+              label={deviceName(session)}
+              badges={session.current ? <StatusBadge label="這台電腦" tone="neutral" /> : undefined}
+              detail={machine ? `${machine} · ${used}` : used}
+              value={cliScopeLabel[session.scope]}
+              trailing={
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <NavIconButton icon={Ellipsis} label={`${deviceName(session)} 的選項`} />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-52">
+                    {session.scope === "full" && (
+                      <DropdownMenuItem
+                        disabled={working}
+                        onSelect={() =>
+                          void act(
+                            () => keepCliConnectOnly(session.id),
+                            "暫時無法調整權限，這個登入沒有任何變更。",
+                          )
+                        }
+                      >
+                        <ShieldMinus aria-hidden />
+                        只保留 Connect
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem variant="destructive" onSelect={() => setPending(session)}>
+                      <LogOut aria-hidden />
+                      登出
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               }
             />
-          )}
-          <ActionRow label="登出" destructive onClick={() => setPending(session)} />
-        </Section>
-      ))}
+          );
+        })}
+      </Section>
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}
-        title={`登出 ${pending ? cliSessionName(pending) : ""}？`}
+        title={`登出 ${pending ? deviceName(pending) : ""}？`}
         description="登出後，這台電腦的 hsulab CLI 需要重新登入才能使用。"
         confirmLabel="登出"
         destructive
@@ -124,4 +145,10 @@ export function CliSessionsPage() {
       />
     </>
   );
+}
+
+/** 「HsuLab CLI (lab-gpu-01)」 reads as just the device: the page already says these are CLI sign-ins. */
+function deviceName(session: CliSession): string {
+  const name = cliSessionName(session);
+  return /^HsuLab CLI \((.+)\)$/.exec(name)?.[1] ?? name;
 }

@@ -27,6 +27,8 @@ const previousOptions = [
  */
 export function HandoverPage({ machine, nav, reload }: MachineProps) {
   const refresh = useConnectRefresh();
+  // A lab machine can only go to a member; it has no owner to keep or remove.
+  const fromLab = machine.kind === "LAB";
   const [target, setTarget] = useState<Target>("user");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<{ id: string; username: string; name: string } | null>(null);
@@ -69,6 +71,7 @@ export function HandoverPage({ machine, nav, reload }: MachineProps) {
   return (
     <>
       {back}
+      {!fromLab && (
       <Section
         caption="移交給"
         footer={
@@ -86,13 +89,27 @@ export function HandoverPage({ machine, nav, reload }: MachineProps) {
           }}
           options={[
             { value: "user", label: "成員", hint: "交給一位成員", icon: UserRound },
-            { value: "lab", label: "實驗室", hint: "成為實驗室機器", icon: Building2 },
+            ...(fromLab
+              ? []
+              : [
+                  {
+                    value: "lab" as const,
+                    label: "實驗室",
+                    hint: "成為實驗室機器",
+                    icon: Building2,
+                  },
+                ]),
           ]}
         />
       </Section>
+      )}
 
       {target === "user" && (
-        <Section caption="成員" info="用帳號或名字搜尋。">
+        <Section
+          caption={fromLab ? "移交給成員" : "成員"}
+          info="用帳號或名字搜尋。"
+          footer={fromLab ? "對方接受後，由一位管理員用 Passkey 完成移交。" : undefined}
+        >
           <FieldRow id="handover-search" label="搜尋">
             <input
               id="handover-search"
@@ -124,21 +141,23 @@ export function HandoverPage({ machine, nav, reload }: MachineProps) {
         </Section>
       )}
 
-      <Section
-        caption="原擁有者"
-        footer={
-          previous === "keep"
-            ? "原擁有者仍能用它，權限與 SSH 帳號不變。"
-            : "原擁有者的所有分享與 SSH 帳號會被移除。"
-        }
-      >
-        <ChoiceRows
-          name="handover-previous"
-          value={previous}
-          onChange={setPrevious}
-          options={previousOptions}
-        />
-      </Section>
+      {!fromLab && (
+        <Section
+          caption="原擁有者"
+          footer={
+            previous === "keep"
+              ? "原擁有者仍能用它，權限與 SSH 帳號不變。"
+              : "原擁有者的所有分享與 SSH 帳號會被移除。"
+          }
+        >
+          <ChoiceRows
+            name="handover-previous"
+            value={previous}
+            onChange={setPrevious}
+            options={previousOptions}
+          />
+        </Section>
+      )}
 
       {error && <Notice tone="error">{error}</Notice>}
       <Section>
