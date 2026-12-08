@@ -60,6 +60,7 @@ function app(overrides: Partial<AdminApp>): AdminApp {
     directoryRoles: ["member"],
     sortOrder: 0,
     iconId: null,
+    iconPreset: null,
     owner: null,
     maintenance: null,
     links: [],

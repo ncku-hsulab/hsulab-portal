@@ -117,6 +117,7 @@ test.skipIf(!chrome)(
         directoryRoles: [],
         sortOrder: 0,
         iconId: null,
+        iconPreset: null,
         owner: null,
         section: "uncategorized",
         maintenance: null,

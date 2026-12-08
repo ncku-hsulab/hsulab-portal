@@ -10,7 +10,7 @@ import {
 import { AppWindow, ArrowUpRight, UsersRound } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import type { AdminApp } from "@/api/contract";
-import type { CreateApplicationInput } from "@/api/client";
+import type { CreateApplicationInput, IconPresetInput } from "@/api/client";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
 import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
@@ -157,6 +157,7 @@ export function EntryScreen({
   reload,
   onSave,
   onIconUpload,
+  onIconPreset,
   onIconRemove,
   onEnable,
   onDisable,
@@ -186,6 +187,7 @@ export function EntryScreen({
   reload: () => void;
   onSave: (target: AdminApp, changes: AppChanges) => Promise<boolean>;
   onIconUpload: (file: File) => Promise<boolean>;
+  onIconPreset: (choice: IconPresetInput) => Promise<boolean>;
   onIconRemove: () => Promise<boolean>;
   onEnable: () => Promise<boolean>;
   onDisable: () => Promise<boolean>;
@@ -268,6 +270,7 @@ export function EntryScreen({
           back={toParent}
           onSave={save(app)}
           onIconUpload={onIconUpload}
+          onIconPreset={onIconPreset}
           onIconRemove={onIconRemove}
         />
       ),
@@ -307,6 +310,7 @@ export function EntryScreen({
           back={() => nav.back(at("access"))}
           onSave={save(linkedSso)}
           onIconUpload={() => Promise.resolve(false)}
+          onIconPreset={() => Promise.resolve(false)}
           onIconRemove={() => Promise.resolve(false)}
         />
       ) : (
@@ -545,6 +549,7 @@ export function EntryScreen({
             back={() => undefined}
             onSave={save(app)}
             onIconUpload={onIconUpload}
+            onIconPreset={onIconPreset}
             onIconRemove={onIconRemove}
           />
         );

@@ -12,6 +12,7 @@ import {
   updateApplication,
   getApps,
   setAppPosition,
+  applyIconPreset,
   uploadApplicationIcon,
   type CreateApplicationInput,
 } from "@/api/client";
@@ -436,6 +437,13 @@ export function CatalogPage({
               () => uploadApplicationIcon(app.id, file, app.iconId),
               "圖示已更新",
               "圖示上傳失敗。",
+            )
+          }
+          onIconPreset={(choice) =>
+            run(
+              () => applyIconPreset({ appId: app.id }, choice, app.iconId),
+              "圖示已更新",
+              "圖示沒有套用，請再試一次。",
             )
           }
           onIconRemove={() =>

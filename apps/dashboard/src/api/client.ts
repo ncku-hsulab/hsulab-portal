@@ -625,13 +625,49 @@ export async function disableApplication(id: EnableApplicationId): Promise<void>
   parseOk(await post(`/admin/apps/${encodeURIComponent(id)}/disable`));
 }
 
-export async function uploadApplicationIcon(
-  id: EnableApplicationId,
+export const uploadApplicationIcon = (id: EnableApplicationId, file: File, iconId: string | null) =>
+  uploadIcon({ appId: id }, file, iconId);
+
+export const removeApplicationIcon = (id: EnableApplicationId, iconId: string) =>
+  removeIcon({ appId: id }, iconId);
+
+/** A 圖示庫 choice: a Hugeicons export name and the tile's #RRGGBB background. */
+export type IconPresetInput = components["schemas"]["ApplicationIconPreset"];
+const linkIconPath = (id: EnableApplicationId, linkId: string) =>
+  `/admin/apps/${encodeURIComponent(id)}/links/${encodeURIComponent(linkId)}/icon`;
+const appIconPath = (id: EnableApplicationId) => `/admin/apps/${encodeURIComponent(id)}/icon`;
+
+/** Where an icon is written: the app's own, or one of its links'. */
+export type IconTarget = { appId: EnableApplicationId; linkId?: string };
+const iconPath = ({ appId, linkId }: IconTarget) =>
+  linkId ? linkIconPath(appId, linkId) : appIconPath(appId);
+
+/** Sets an app's or a link's icon from 圖示庫; `iconId` is the current one (compare-and-swap). */
+export async function applyIconPreset(
+  target: IconTarget,
+  preset: IconPresetInput,
+  iconId: string | null,
+): Promise<void> {
+  parseOk(
+    await request(`${iconPath(target)}/preset`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        "If-Match": iconId ?? "none",
+      },
+      body: JSON.stringify(preset),
+    }),
+  );
+}
+
+export async function uploadIcon(
+  target: IconTarget,
   file: File,
   iconId: string | null,
 ): Promise<void> {
   parseOk(
-    await request(`/admin/apps/${encodeURIComponent(id)}/icon`, {
+    await request(iconPath(target), {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream", "If-Match": iconId ?? "none" },
       body: file,
@@ -639,12 +675,9 @@ export async function uploadApplicationIcon(
   );
 }
 
-export async function removeApplicationIcon(
-  id: EnableApplicationId,
-  iconId: string,
-): Promise<void> {
+export async function removeIcon(target: IconTarget, iconId: string): Promise<void> {
   parseOk(
-    await request(`/admin/apps/${encodeURIComponent(id)}/icon/remove`, {
+    await request(`${iconPath(target)}/remove`, {
       method: "POST",
       headers: { "If-Match": iconId },
     }),

@@ -3,6 +3,7 @@ import { ArrowUpRight, Star } from "lucide-react";
 import { useId } from "react";
 import type { DirectoryApp } from "@/api/contract";
 import { ApplicationIcon } from "@/components/application-icon";
+import { LinkIcon } from "@/components/link-icon";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 /** What an app is, in the three kinds members know (書籤 · 單一登入 · 自架服務), not protocols. */
@@ -58,7 +59,14 @@ export function AppRow({
   // The maintenance page's alternative first, then the app's other addresses.
   const extra = [
     ...(app.maintenance?.alternativeUrl
-      ? [{ id: "alternative", label: "替代入口", url: app.maintenance.alternativeUrl }]
+      ? [
+          {
+            id: "alternative",
+            label: "替代入口",
+            url: app.maintenance.alternativeUrl,
+            iconId: null,
+          },
+        ]
       : []),
     ...app.links,
   ];
@@ -110,6 +118,7 @@ export function AppRow({
                     title={hostOf(link.url)}
                     className="relative inline-flex h-7 max-w-full items-center gap-1 rounded-full bg-muted px-3 text-[13px] font-medium text-foreground transition-colors outline-none before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                   >
+                    <LinkIcon appId={app.id} link={link} className="-ml-1 mr-0.5" />
                     <span className="truncate">{link.label}</span>
                     <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                   </a>

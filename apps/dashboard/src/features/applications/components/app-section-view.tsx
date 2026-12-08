@@ -1,8 +1,10 @@
 import { useDelayedPending } from "@ncku-hsulab/ui/loading";
-import { ImageUp, Trash2 } from "lucide-react";
+import { Shapes, Trash2 } from "lucide-react";
 import { NumberInput } from "@ncku-hsulab/ui/number-input";
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
+import type { IconPresetInput } from "@/api/client";
+import { IconPicker, uploadHint } from "./icon-picker";
 import { ApplicationIcon } from "@/components/application-icon";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import {
@@ -43,7 +45,7 @@ export function sectionTitle(
 
 /** What a setting page is for, behind the ⓘ next to its title. */
 export const sectionInfo: Partial<Record<AppSection, string>> = {
-  icon: "PNG、JPEG 或 WebP，最多 2 MiB。不透明的方形圖會填滿圖示，透明的標誌會留白邊。",
+  icon: `從圖示庫選一個並配上底色，或上傳圖片：${uploadHint}`,
   listing: "在我的應用裡顯示與否和順序；不影響誰能登入。",
   maintenance: "成員會在我的應用看到原因與替代入口。",
 };
@@ -64,6 +66,7 @@ export function AppSectionView({
   back,
   onSave,
   onIconUpload,
+  onIconPreset,
   onIconRemove,
   signInOnly = false,
   admin = false,
@@ -75,6 +78,7 @@ export function AppSectionView({
   back: () => void;
   onSave: (changes: AppChanges) => Promise<boolean>;
   onIconUpload: (file: File) => Promise<boolean>;
+  onIconPreset: (choice: IconPresetInput) => Promise<boolean>;
   onIconRemove: () => Promise<boolean>;
   /** A route's sign-in app: only who may sign in (the route decides who sees the entry). */
   signInOnly?: boolean;
@@ -150,7 +154,15 @@ export function AppSectionView({
   }
 
   if (section === "icon")
-    return <IconSection app={app} busy={busy} onUpload={onIconUpload} onRemove={onIconRemove} />;
+    return (
+      <IconSection
+        app={app}
+        busy={busy}
+        onUpload={onIconUpload}
+        onPreset={onIconPreset}
+        onRemove={onIconRemove}
+      />
+    );
 
   return (
     <form onSubmit={(event) => void submit(event)}>
@@ -302,15 +314,17 @@ function IconSection({
   app,
   busy,
   onUpload,
+  onPreset,
   onRemove,
 }: {
   app: AdminApp;
   busy: boolean;
   onUpload: (file: File) => Promise<boolean>;
+  onPreset: (choice: IconPresetInput) => Promise<boolean>;
   onRemove: () => Promise<boolean>;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState("");
+  const [picking, setPicking] = useState(false);
+  const [session, setSession] = useState(0);
   const [confirming, setConfirming] = useState(false);
   // An upload or removal refuses another at once; the rows grey out only past 300 ms.
   const slow = useDelayedPending(busy);
@@ -321,28 +335,16 @@ function IconSection({
           <ApplicationIcon app={app} />
         </span>
       </div>
-      <input
-        ref={input}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden
-        onChange={async (event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (!file) return;
-          if (file.size > 2 * 1024 * 1024) return setError("圖片超過 2 MiB，請換一張較小的。");
-          setError("");
-          await onUpload(file);
-        }}
-      />
-      <Section label="圖示" footer={error || (app.iconId ? undefined : "未上傳時顯示名稱首字。")}>
+      <Section label="圖示" footer={app.iconId ? undefined : "沒有圖示時顯示名稱首字。"}>
         <ActionRow
-          icon={ImageUp}
-          label={app.iconId ? "更換圖示" : "上傳圖示"}
+          icon={Shapes}
+          label={app.iconId ? "更換圖示" : "選擇圖示"}
           disabled={slow}
-          onClick={() => !busy && input.current?.click()}
+          onClick={() => {
+            if (busy) return;
+            setSession((value) => value + 1);
+            setPicking(true);
+          }}
         />
         {app.iconId && (
           <ActionRow
@@ -354,6 +356,26 @@ function IconSection({
           />
         )}
       </Section>
+      {session > 0 && (
+        <IconPicker
+          key={session}
+          open={picking}
+          onOpenChange={setPicking}
+          title="應用圖示"
+          name={app.name}
+          preview="app"
+          current={{
+            source: app.iconId
+              ? `/api/v1/apps/${encodeURIComponent(app.id)}/icon?v=${app.iconId}`
+              : null,
+            preset: app.iconPreset,
+          }}
+          busy={busy}
+          onPreset={onPreset}
+          onUpload={onUpload}
+          onRemove={onRemove}
+        />
+      )}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

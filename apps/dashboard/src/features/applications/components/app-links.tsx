@@ -1,12 +1,17 @@
 import { useDelayedPending } from "@ncku-hsulab/ui/loading";
-import { ArrowDown, ArrowUp, Link2, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Link2, Plus, Shapes, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
+  applyIconPreset,
   createApplicationLink,
   deleteApplicationLink,
+  removeIcon,
   reorderApplicationLinks,
   updateApplicationLink,
+  uploadIcon,
 } from "@/api/client";
+import { LinkIcon, linkIconSource } from "@/components/link-icon";
+import { IconPicker } from "./icon-picker";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
@@ -36,6 +41,9 @@ export const hostOf = (url: string) => {
 export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run: Run }) {
   // undefined: closed; null: a new link.
   const [editing, setEditing] = useState<Link | null | undefined>(undefined);
+  // The link whose icon is being picked; the link's sheet closes meanwhile (one overlay at a time).
+  const [picking, setPicking] = useState<Link | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [session, setSession] = useState(0);
   const slow = useDelayedPending(busy);
   const links = app.links;
@@ -64,7 +72,9 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
       {links.map((link) => (
         <Row
           key={link.id}
-          icon={Link2}
+          {...(link.iconId
+            ? { leading: <LinkIcon appId={app.id} link={link} className="size-7" /> }
+            : { icon: Link2 })}
           label={link.label}
           detail={[hostOf(link.url), link.roles.length > 0 && roleText(link.roles)]
             .filter(Boolean)
@@ -97,7 +107,55 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
             : undefined
         }
         onOpenChange={(next) => !next && setEditing(undefined)}
+        onPickIcon={() => {
+          if (!editing) return;
+          setPicking(editing);
+          setPickerOpen(true);
+          setEditing(undefined);
+        }}
       />
+      {picking && (
+        <IconPicker
+          key={picking.id}
+          open={pickerOpen}
+          onOpenChange={(next) => {
+            setPickerOpen(next);
+            if (next) return;
+            // Back to the link's sheet, as it is now.
+            const link = links.find((item) => item.id === picking.id);
+            setPicking(null);
+            if (link) open(link);
+          }}
+          title="連結圖示"
+          name={picking.label}
+          preview="link"
+          current={{ source: linkIconSource(app.id, picking), preset: picking.iconPreset }}
+          busy={busy}
+          onPreset={(choice) =>
+            run(
+              () => applyIconPreset({ appId: app.id, linkId: picking.id }, choice, picking.iconId),
+              "圖示已更新",
+              "圖示沒有套用，請再試一次。",
+            )
+          }
+          onUpload={(file) =>
+            run(
+              () => uploadIcon({ appId: app.id, linkId: picking.id }, file, picking.iconId),
+              "圖示已更新",
+              "圖示上傳失敗。",
+            )
+          }
+          onRemove={() =>
+            picking.iconId
+              ? run(
+                  () => removeIcon({ appId: app.id, linkId: picking.id }, picking.iconId!),
+                  "圖示已移除",
+                  "暫時無法移除圖示。",
+                )
+              : Promise.resolve(false)
+          }
+        />
+      )}
     </Section>
   );
 }
@@ -110,6 +168,7 @@ function LinkSheet({
   run,
   onMove,
   onOpenChange,
+  onPickIcon,
 }: {
   app: AdminApp;
   link: Link | null;
@@ -119,6 +178,8 @@ function LinkSheet({
   /** Reordering, for an existing link among several. */
   onMove?: { up?: () => void; down?: () => void };
   onOpenChange: (open: boolean) => void;
+  /** An existing link: hand over to the icon picker. */
+  onPickIcon: () => void;
 }) {
   const [label, setLabel] = useState(link?.label ?? "");
   const [url, setUrl] = useState(link?.url ?? "");
@@ -203,6 +264,17 @@ function LinkSheet({
           />
           {!inherit && <RoleRows name="link-roles" value={roles} onChange={setRoles} />}
         </Section>
+        {link && (
+          <Section label="圖示">
+            <ActionRow
+              icon={Shapes}
+              label={link.iconId ? "更換圖示" : "選擇圖示"}
+              disabled={slow || changed}
+              detail={changed ? "先儲存變更" : undefined}
+              onClick={() => !busy && !changed && onPickIcon()}
+            />
+          </Section>
+        )}
         {link && (
           <Section label="管理連結">
             {onMove?.up && (

@@ -121,6 +121,7 @@ test("accepts current admin app and audit shapes", () => {
     directoryRoles: ["admin"],
     maintenance: null,
     iconId: null,
+    iconPreset: null,
     owner: null,
     section: "category",
     managedBy: null,
@@ -151,7 +152,12 @@ test("accepts current admin app and audit shapes", () => {
   expect(() => parseAdminApps([{ ...app, iconId: undefined }])).toThrow();
   expect(() => parseAdminApps([{ ...app, ssoApplicationId: "../x" }])).toThrow();
   expect(() =>
-    parseAdminApps([{ ...app, links: [{ id: "l", label: "x", url: "data:,x", roles: [] }] }]),
+    parseAdminApps([
+      {
+        ...app,
+        links: [{ id: "l", label: "x", url: "data:,x", roles: [], iconId: null, iconPreset: null }],
+      },
+    ]),
   ).toThrow("應用網址不安全");
   expect(() => parseAdminApps([{ ...app, directoryRoles: undefined }])).toThrow();
   expect(parseAdminApps([app])[0]?.maintenance).toBeNull();
