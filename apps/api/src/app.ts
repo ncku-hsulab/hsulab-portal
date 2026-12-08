@@ -90,6 +90,9 @@ import { GATEWAY_CHANNEL } from "./lib/change-listener.ts";
 import type { NotificationBus } from "./lib/realtime/bus.ts";
 import { EventHub, type HubOptions } from "./lib/realtime/hub.ts";
 import { registerRealtimeRoutes } from "./features/realtime/routes.ts";
+import { httpMetrics } from "./features/observability/http-metrics.ts";
+import { registerMetricsRoute } from "./features/observability/routes.ts";
+import { observeHub } from "./features/observability/runtime-metrics.ts";
 import type { Config } from "./lib/config.ts";
 import type { Db } from "./lib/db.ts";
 import type { Mailer } from "./lib/mail.ts";
@@ -149,6 +152,8 @@ export function createApp({
     },
   });
   const origin = new URL(config.PUBLIC_ORIGIN).origin;
+  // First, so the time and status include every other middleware's answer.
+  app.use("*", httpMetrics());
   app.use("*", secureHeaders());
   const normalLimit = bodyLimit({
     maxSize: 16_384,
@@ -330,8 +335,10 @@ export function createApp({
   registerGateway(app, config, db, guests, bus?.changes(GATEWAY_CHANNEL));
   const hub = bus ? new EventHub(db, bus, realtime) : null;
   hub?.start();
+  if (hub) observeHub(hub);
   registerRealtimeRoutes(context, hub);
   registerGuestSignInRoutes(app, db, config, guests, context.protection);
+  registerMetricsRoute(app, config);
   app.onError((error) =>
     error instanceof InvalidBearerToken
       ? new Response(JSON.stringify({ error: "invalid_token" }), {

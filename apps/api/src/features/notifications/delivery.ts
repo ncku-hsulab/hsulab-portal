@@ -21,6 +21,7 @@ import { adminRecipients, notify } from "./notify.ts";
 import { isStale, nextAttempt, quietUntil } from "./schedule.ts";
 import { isCategory, topicChannelEnabled, type Channel, type Topic } from "./topics.ts";
 import { createPushSender, pushPublicKey } from "./web-push.ts";
+import { metrics } from "../../lib/metrics.ts";
 
 /*
  * Delivery runs after the business transaction committed (the delivery row is the
@@ -37,6 +38,12 @@ const POLL_MS = 60_000;
 /** While the listener is down, new deliveries are found by polling this often. */
 const UNLISTENED_POLL_MS = 15_000;
 /** Notified by the `NotificationDelivery` insert trigger on the jobs channel. */
+const deliveries = metrics.counter(
+  "hsulab_portal_notification_deliveries_total",
+  "Notification deliveries settled, by channel (email, push) and state (sent, skipped, failed, retry, wait).",
+  ["channel", "state"],
+);
+
 export const DELIVERY_TOPIC = "notification-delivery";
 /** Deliveries sent at once in one pass (each may reach several devices). */
 export const DELIVERY_CONCURRENCY = 8;
@@ -315,7 +322,12 @@ export async function deliverNotifications(
     await Promise.all(
       pending.slice(start, start + concurrency).map(async (delivery) => {
         try {
-          await record(db, delivery, await attempt(db, delivery, now, options), now);
+          const settled = await attempt(db, delivery, now, options);
+          await record(db, delivery, settled, now);
+          deliveries.inc({
+            channel: delivery.channel.toLowerCase(),
+            state: settled.state.toLowerCase(),
+          });
           counts[delivery.channel === "EMAIL" ? "email" : "push"]++;
         } catch {
           // The lease runs out and the delivery is tried again; no addresses or content in logs.

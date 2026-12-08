@@ -163,7 +163,9 @@ export function sharedTraefik(base, publicService, image) {
             strategy: { type: "Recreate" },
             selector: { matchLabels: agentLabels },
             template: {
-              metadata: { labels: agentLabels },
+              // Prometheus (ScrapeConfig gateway-agent in infra-wan) scrapes pods carrying this
+              // annotation: the agent's own metrics listener, GATEWAY_METRICS_PORT (default 9464).
+              metadata: { labels: agentLabels, annotations: { "hsulab.net/metrics-port": "9464" } },
               spec: {
                 automountServiceAccountToken: false,
                 imagePullSecrets: [{ name: "ghcr-pull-secret" }],
@@ -238,6 +240,18 @@ export function sharedTraefik(base, publicService, image) {
                   },
                 ],
                 ports: [{ protocol: "TCP", port: 8082 }],
+              },
+              // Prometheus scrapes the metrics listener (Grafana › Services › Gateway).
+              {
+                from: [
+                  {
+                    namespaceSelector: {
+                      matchLabels: { "kubernetes.io/metadata.name": "monitoring" },
+                    },
+                    podSelector: { matchLabels: { "app.kubernetes.io/name": "prometheus" } },
+                  },
+                ],
+                ports: [{ protocol: "TCP", port: 9464 }],
               },
             ],
           },

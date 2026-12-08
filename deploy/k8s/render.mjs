@@ -481,6 +481,13 @@ const inventory = {
   },
 };
 deployment("portal", [api, inventory, dash, proxy("portal")], routes("portal"));
+// Prometheus scrapes each replica's API port (ScrapeConfig portal-api in infra, bearer
+// PROBE_SD_TOKEN); the annotation turns the job on, so older images are never targets.
+items.findLast(
+  (item) => item.kind === "Deployment" && item.metadata.name === "portal",
+).spec.template.metadata.annotations = {
+  "hsulab.net/metrics-port": "3001",
+};
 highlyAvailable("portal");
 service("portal", "portal", [{ port: 8080, targetPort: 8080 }], sticky);
 // Only the apps gateway agent reaches the API directly (signed config, access state, sign-in codes).
@@ -724,7 +731,8 @@ for (const project of ["web", "portal"]) {
       "networking.k8s.io/v1",
     );
 }
-// Prometheus reads the probe target list (bearer PROBE_SD_TOKEN) from the API port only.
+// Prometheus reads the probe target list and each replica's /api/v1/internal/metrics (bearer
+// PROBE_SD_TOKEN) from the API port only.
 add(
   "NetworkPolicy",
   "portal-api-prometheus",
@@ -733,6 +741,38 @@ add(
       podSelector: { matchLabels: { app: "portal" } },
       policyTypes: ["Ingress"],
       ingress: [{ from: [prometheusPods], ports: [{ protocol: "TCP", port: 3001 }] }],
+    },
+  },
+  "networking.k8s.io/v1",
+);
+// Postgres health: the monitoring namespace's postgres-exporter logs in as hsulab_monitor
+// (pg_monitor only) on both servers.
+add(
+  "NetworkPolicy",
+  "postgres-monitoring",
+  {
+    spec: {
+      podSelector: {
+        matchExpressions: [
+          { key: "app", operator: "In", values: ["portal-postgres", "web-postgres"] },
+        ],
+      },
+      policyTypes: ["Ingress"],
+      ingress: [
+        {
+          from: [
+            {
+              namespaceSelector: {
+                matchLabels: { "kubernetes.io/metadata.name": "monitoring" },
+              },
+              podSelector: {
+                matchLabels: { "app.kubernetes.io/name": "postgres-exporter" },
+              },
+            },
+          ],
+          ports: [{ protocol: "TCP", port: 5432 }],
+        },
+      ],
     },
   },
   "networking.k8s.io/v1",

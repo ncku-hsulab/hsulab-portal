@@ -8,7 +8,14 @@ import {
   SESSION_SECONDS,
   RECOVERY_SESSION_SECONDS,
 } from "../../lib/security.ts";
+import { metrics } from "../../lib/metrics.ts";
 import { noticeNewDevice } from "./new-device.ts";
+
+const sessionsCreated = metrics.counter(
+  "hsulab_portal_sessions_created_total",
+  "Portal sessions created (sign-ins completed), by method and whether recovery-only.",
+  ["method", "recovery"],
+);
 
 export const MFA_SECONDS = 300;
 export const mfaCookiePath = "/api/v1/auth/mfa";
@@ -54,6 +61,11 @@ export async function createSession(
     method: input.method,
     approvedFrom: input.approvedFrom ?? null,
     ...input.meta,
+  });
+  // Counted inside the transaction: a rollback after this is rare and only over-counts by one.
+  sessionsCreated.inc({
+    method: input.method.toLowerCase(),
+    recovery: user.mfaRecoveryRequired ? "yes" : "no",
   });
   return token;
 }

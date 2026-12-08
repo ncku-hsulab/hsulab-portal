@@ -42,6 +42,7 @@ import {
   type RoutingProjection,
 } from "./gateway-routing.ts";
 import { TraefikWriter } from "./traefik-writer.ts";
+import { recordCallback, recordCheck, serveAgentMetrics } from "./agent-metrics.ts";
 import { serviceResolver, type ServiceResolver } from "./cluster-dns.ts";
 import {
   probeBatchSchema,
@@ -97,6 +98,8 @@ const settingsSchema = z.object({
   // Legacy standalone defaults to loopback; independent deployment binds its private Service.
   GATEWAY_MAINTENANCE_BIND: z.string().default("127.0.0.1"),
   GATEWAY_MAINTENANCE_URL: z.url().optional(),
+  /** Prometheus metrics, on their own port (no visitor path reaches it); 0 turns it off. */
+  GATEWAY_METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(9464),
   /** Access check and sign-in callback, with a configurable local or private-Service URL. */
   GATEWAY_AUTH_PORT: z.coerce.number().int().min(1).max(65535).default(8082),
   GATEWAY_AUTH_URL: z.url().optional(),
@@ -1029,8 +1032,28 @@ export async function runAgent(settings: Settings) {
     // rewrite (dot segments, encoded dots) must not turn into `/check` or `/healthz`.
     if ((request.url ?? "/").split("?")[0] !== url.pathname)
       return send(response, 400, { "content-type": "text/plain" }, "ambiguous path");
-    if (url.pathname === "/check") return check(request, response, url);
-    if (url.pathname === "/_hsulab/auth/callback") return void callback(request, response, url);
+    if (url.pathname === "/check") {
+      const started = performance.now();
+      check(request, response, url);
+      recordCheck(
+        url.searchParams.get("route") ?? "",
+        response.statusCode,
+        (performance.now() - started) / 1000,
+      );
+      return;
+    }
+    if (url.pathname === "/_hsulab/auth/callback") {
+      response.once("finish", () =>
+        recordCallback(
+          response.statusCode === 303
+            ? "success"
+            : response.statusCode === 400
+              ? "refused"
+              : "error",
+        ),
+      );
+      return void callback(request, response, url);
+    }
     if (url.pathname.startsWith("/_hsulab/")) {
       const get = header(request);
       const forwarded = (get("x-forwarded-for") ?? "").split(",").map((part) => part.trim());
@@ -1068,6 +1091,20 @@ export async function runAgent(settings: Settings) {
   });
   auth.keepAliveTimeout = 65_000;
   auth.listen(settings.GATEWAY_AUTH_PORT, settings.GATEWAY_MAINTENANCE_BIND);
+  const metricsServer = settings.GATEWAY_METRICS_PORT
+    ? serveAgentMetrics(
+        {
+          applied: () => applied,
+          routedVersion: () => routedVersion,
+          access: () => access,
+          routeErrors: () => routeErrors,
+          portalReachable: () => !configOutage.lasting() && !accessOutage.lasting(),
+          ingressOk: () => !ingressError,
+        },
+        settings.GATEWAY_METRICS_PORT,
+        settings.GATEWAY_MAINTENANCE_BIND,
+      )
+    : null;
 
   let probesRunning = 0;
   /** Runs one queued probe in the background and posts its fixed-code result. */
@@ -1329,6 +1366,7 @@ export async function runAgent(settings: Settings) {
     clearInterval(usageTimer);
     server.close();
     auth.close();
+    metricsServer?.close();
     server.closeAllConnections();
     auth.closeAllConnections();
   };

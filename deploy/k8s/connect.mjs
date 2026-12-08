@@ -64,6 +64,16 @@ const dns = {
     { protocol: "TCP", port: 53 },
   ],
 };
+// kube-prometheus-stack's Prometheus (namespace monitoring).
+const prometheusSource = {
+  namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": "monitoring" } },
+  podSelector: {
+    matchLabels: {
+      "app.kubernetes.io/name": "prometheus",
+      "operator.prometheus.io/name": "kube-stack-prometheus-kube-prometheus",
+    },
+  },
+};
 const publicHttps = {
   to: [
     {
@@ -456,6 +466,8 @@ export function connectResources({ ns, image, acmeEmail }) {
         ],
       },
       { from: [{ podSelector: { matchLabels: { app: "connect-api" } } }], ports: [{ protocol: "TCP", port: 8443 }] },
+      // Prometheus scrapes the relay's metrics listener (HSULAB_RELAY_METRICS_ADDR).
+      { from: [prometheusSource], ports: [{ protocol: "TCP", port: 9100 }] },
     ],
   });
   // Portal's API accepts bridge calls from connect-api only (additive to portal-app).

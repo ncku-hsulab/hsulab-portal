@@ -20,15 +20,23 @@ import { startReleaseHoldNotices } from "./features/app-routes/release-holds.ts"
 import { startGatewayHousekeeping } from "./features/gateway/access-state.ts";
 import { startDirectoryUsage } from "./features/app-directory/routes.ts";
 import { startConnectHousekeeping } from "./features/connect-bridge/directory.ts";
+import {
+  observeBus,
+  observeMailer,
+  observeOidc,
+} from "./features/observability/runtime-metrics.ts";
 
 const config = readConfig();
 const db = createDb(config.DATABASE_URL);
-const mailer = createMailer(config);
+const mailer = observeMailer(createMailer(config));
 // One provider serves the OIDC port and resolves CLI access tokens for the API in-process.
 const oidcProvider = config.OIDC_ISSUER ? createOidcProvider(config, db) : null;
+if (oidcProvider) observeOidc(oidcProvider);
 // One LISTEN connection per process (each replica its own), so every replica's gateway agents,
 // realtime streams and background jobs wake; see docs/REALTIME.md.
-const bus = new PgBus(config.DATABASE_URL, [GATEWAY_CHANNEL, EVENTS_CHANNEL, JOBS_CHANNEL]);
+const channels = [GATEWAY_CHANNEL, EVENTS_CHANNEL, JOBS_CHANNEL];
+const bus = new PgBus(config.DATABASE_URL, channels);
+observeBus(bus, channels);
 bus.start();
 // Shared jobs run on one replica at a time (the bus session holds their locks) and the ones
 // with a topic wake on it from any replica.
