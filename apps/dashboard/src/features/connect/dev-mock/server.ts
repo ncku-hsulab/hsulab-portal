@@ -505,7 +505,8 @@ const machines: MockMachine[] = [
       portalCert: true,
       // 李老師 maps to "lab", which hsulabd reports missing (找不到).
       accountMap: [{ grantee: { type: "user", id: people.li.id }, accounts: ["lab"] }],
-      sharedServer: { enabled: true, groups: ["docker", "gpu"] },
+      // MOCK_AUTO_CREATE=off: gpu1 without 自動建立帳號 (the missing-account fixes).
+      sharedServer: { enabled: process.env.MOCK_AUTO_CREATE !== "off", groups: ["docker", "gpu"] },
     },
     signers: [
       { userId: me.id, name: "林小華" },
@@ -733,11 +734,17 @@ function sshFacts(m: MockMachine) {
       accounts:
         m.name === "lab-a100"
           ? []
-          : [me.username, "lab", ...m.grants.flatMap((g) => g.sshAccounts)]
+          : [
+              me.username,
+              "lab",
+              // 李老師's same-name account: hsulabd reports it missing on gpu1.
+              ...(m.name === "gpu1" ? ["li"] : []),
+              ...m.grants.flatMap((g) => g.sshAccounts),
+            ]
               .filter((name, index, all) => all.indexOf(name) === index)
               .map((username) => ({
                 username,
-                exists: username !== "lab",
+                exists: username !== "lab" && username !== "li",
                 system: m.name === "gpu1" && username === "chen",
               })),
       reportedAt: iso(),

@@ -164,8 +164,11 @@ export function accountChoices(
   known: readonly string[],
 ): { name: string; missing: boolean }[] {
   const logins = machine.sshd?.loginAccounts ?? null;
-  const missing = (name: string) =>
-    logins ? localAccountExists(machine, name) === false : Boolean(person?.missing.includes(name));
+  // The daemon's per-account report decides when it has one; otherwise the person's own facts.
+  const missing = (name: string) => {
+    const exists = localAccountExists(machine, name);
+    return exists === null ? Boolean(person?.missing.includes(name)) : exists === false;
+  };
   const names = [
     ...new Set([same, ...(person?.accounts ?? []), ...(logins ?? []), ...known].filter(Boolean)),
   ].filter((name) => name !== person?.system);

@@ -9,7 +9,7 @@ import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, granteeAccount, useReductions } from "./reductions";
 import { presenceWord } from "./ssh-accounts";
-import { accountChoices, sshPeople } from "./ssh-people";
+import { accountChoices, localAccountExists, sshPeople } from "./ssh-people";
 
 /** Not a POSIX account name, so it never collides with one. */
 const OTHER = "*other";
@@ -95,7 +95,9 @@ export function PersonPage({ machine, role, nav, userId }: MachineProps & { user
                     : choice.name === "root"
                       ? "root 能控制整台機器"
                       : choice.name === same
-                        ? "同名"
+                        ? localAccountExists(machine, choice.name) === null
+                          ? "同名 · 未回報"
+                          : "同名"
                         : undefined,
                 })),
                 { value: OTHER, label: "其他帳號…" },
@@ -154,16 +156,31 @@ export function PersonPage({ machine, role, nav, userId }: MachineProps & { user
               }
               tone="warn"
               trailing={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 rounded-full px-2 text-[13px] text-link"
-                  onClick={() =>
-                    document.getElementById("person-choice")?.scrollIntoView({ block: "center" })
-                  }
-                >
-                  改用其他帳號
-                </Button>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 rounded-full px-2 text-[13px] text-link"
+                    onClick={() =>
+                      document.getElementById("person-choice")?.scrollIntoView({ block: "center" })
+                    }
+                  >
+                    改用其他帳號
+                  </Button>
+                  {/* Only the same-name account is created by auto-create; the switch lives on SSH. */}
+                  {!autoCreate && selected === same && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 rounded-full px-2 text-[13px] text-link"
+                      onClick={() =>
+                        nav.go({ name: "machine", machine: machine.name, page: "ssh" })
+                      }
+                    >
+                      開啟自動建立帳號
+                    </Button>
+                  )}
+                </span>
               }
             />
           )}
