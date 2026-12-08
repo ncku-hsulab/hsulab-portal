@@ -91,7 +91,7 @@ export function registerConnectTokenRoutes(context: RouteContext, deps: BridgeDe
   const issuer = new URL(config.PUBLIC_ORIGIN).origin;
   // The fixed allowlist: Connect only.
   const resources = new Set([config.CONNECT_AUDIENCE]);
-  // Like other token issuance: a person rarely needs more than one a minute.
+  // Scripts and the CLI may ask often; the limit only stops a runaway loop.
   const perSession = LIMITS.connectToken;
 
   app.openapi(

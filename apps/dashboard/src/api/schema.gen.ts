@@ -2352,7 +2352,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器　**限流**：每分鐘 5 次（每人） */
+        /** @description **呼叫方式**：瀏覽器　**限流**：每分鐘 30 次（每人） */
         post: {
             parameters: {
                 query?: never;
@@ -7602,7 +7602,7 @@ export interface paths {
         /**
          * @description A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.
          *
-         *     **呼叫方式**：不需登入　**限流**：每分鐘 10 次（每人）
+         *     **呼叫方式**：不需登入　**限流**：每分鐘 30 次（每人）
          */
         post: {
             parameters: {
@@ -11157,7 +11157,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 20 次（每人） */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 120 次（每人） */
         post: {
             parameters: {
                 query?: never;
@@ -14083,7 +14083,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 5 次（每人）；每分鐘 20 次（全站） */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站） */
         post: {
             parameters: {
                 query?: never;
@@ -16418,7 +16418,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每 30 秒 1 次（每人） */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 5 次（每人） */
         post: {
             parameters: {
                 query?: never;
@@ -17696,7 +17696,7 @@ export interface paths {
         /**
          * @description P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 30 次（每人）
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 120 次（每人）
          */
         post: {
             parameters: {
@@ -18771,7 +18771,7 @@ export interface paths {
         /**
          * @description Asks the app's owner, or every holder of its owning role, for access (admins when it has neither).
          *
-         *     **呼叫方式**：外部人員　**限流**：每小時 5 次（每個來源 IP）
+         *     **呼叫方式**：外部人員　**限流**：每小時 20 次（每個來源 IP）
          */
         post: {
             parameters: {

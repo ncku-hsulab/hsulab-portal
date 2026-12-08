@@ -10,6 +10,7 @@ import {
   processIcon,
 } from "../src/features/application-icons/storage.ts";
 import { readConfig } from "../src/lib/config.ts";
+import { LIMITS } from "../src/lib/api-policy.ts";
 import { forgetKnownLimits } from "../src/lib/rate-limit.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
@@ -326,10 +327,10 @@ try {
     409,
   );
 
-  // Already used: 19 of everyone's 20, then 4 of one person's 5.
+  // Already used: all but one of everyone's budget, then of one person's.
   for (const key of ["icon-upload-all:all", `icon-upload:${users[0]}`]) {
     await resetBudget();
-    const seed = key.endsWith(":all") ? 19 : 4;
+    const seed = (key.endsWith(":all") ? LIMITS.iconUploadAll : LIMITS.iconUpload).limit - 1;
     await db.rateLimitBucket.create({ data: { key, count: seed, windowEnd: windowEnd() } });
     const version = (await current())!;
     const race = await Promise.all([

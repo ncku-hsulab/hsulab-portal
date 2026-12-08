@@ -56,7 +56,7 @@ export const LIMITS = {
   announcementSite: sending("announcement-post-all", 60, DAY, "site"),
   guestInvite: sending("guest-invite", 20, HOUR, "user", "policy"),
   guestInviteRoute: sending("guest-invite-route", 50, DAY, "route", "policy"),
-  accessRequest: sending("access-request", 5, HOUR, "ip"),
+  accessRequest: sending("access-request", 20, HOUR, "ip"),
   memberInvite: sending("member-invite", 20, HOUR, "user", "policy"),
   /** Administrator changes that notify the people affected (roles, owners, accounts, keys). */
   adminNotice: sending("admin-notice", 120, HOUR, "user", "policy"),
@@ -70,7 +70,7 @@ export const LIMITS = {
   signInApprovalMail: sending("signin-approval-mail", 30, 10 * MINUTE, "ip"),
   signInApprovalAsk: sending("signin-approval-ask", 30, 10 * MINUTE, "ip"),
   guestCheck: sending("guest-check", 30, 10 * MINUTE, "ip"),
-  notificationTest: sending("notification-test", 1, 30_000, "user"),
+  notificationTest: sending("notification-test", 5, MINUTE, "user"),
   cliDeviceAddress: sending("cli-device-address", 10, MINUTE, "ip"),
   cliDeviceSession: sending("cli-device-session", 10, MINUTE, "user"),
 
@@ -84,14 +84,14 @@ export const LIMITS = {
   notificationAct: limit("notification-act", 30, 10 * MINUTE, "ip"),
   notificationActAll: limit("notification-act-all", 600, 10 * MINUTE, "site"),
   notificationDelete: limit("notification-delete", 60, MINUTE, "user"),
-  iconUpload: limit("icon-upload", 5, MINUTE, "user"),
-  iconUploadAll: limit("icon-upload-all", 20, MINUTE, "site"),
+  iconUpload: limit("icon-upload", 60, MINUTE, "user"),
+  iconUploadAll: limit("icon-upload-all", 300, MINUTE, "site"),
   ssoRequest: limit("sso-request", 10, MINUTE, "user"),
   destination: limit("destination", 60, MINUTE, "ip"),
-  clientError: limit("client-error", 5, MINUTE, "user"),
-  connectToken: limit("connect-token", 30, MINUTE, "user"),
+  clientError: limit("client-error", 30, MINUTE, "user"),
+  connectToken: limit("connect-token", 120, MINUTE, "user"),
   nasRequest: limit("nas-request", 12, MINUTE, "user"),
-  nasStrength: limit("nas-strength", 20, MINUTE, "user"),
+  nasStrength: limit("nas-strength", 120, MINUTE, "user"),
   /** The new device waits on its request (long poll, up to 25 s each). */
   signInApprovalPoll: limit("signin-approval-poll", 600, 10 * MINUTE, "ip"),
   /** 輪替 and 立即撤銷舊密鑰, for every kind of token. */
@@ -101,7 +101,7 @@ export const LIMITS = {
   /** 重新檢查 a custom domain: each one asks public DNS resolvers. */
   customHostCheck: limit("custom-host-check", 30, MINUTE, "user", "policy"),
   /** Key sign-in challenges per automation test account (counted from the stored challenges). */
-  automationChallenge: limit("automation-challenge", 10, MINUTE, "user"),
+  automationChallenge: limit("automation-challenge", 30, MINUTE, "user"),
 
   // Stopped by a sending limit again and again: an audit event, then administrators are told.
   limitedAudit: limit("api-limited-audit", 20, 10 * MINUTE, "user", "policy"),

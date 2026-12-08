@@ -16547,7 +16547,7 @@
     },
     "/api/v1/cli/automation/challenge": {
       "post": {
-        "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：每分鐘 10 次（每人）",
+        "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：每分鐘 30 次（每人）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -16615,7 +16615,7 @@
         "x-hsulab-rate-limits": [
           {
             "name": "automation-challenge",
-            "limit": 10,
+            "limit": 30,
             "windowSeconds": 60,
             "per": "user"
           }
@@ -21087,12 +21087,12 @@
         "x-hsulab-rate-limits": [
           {
             "name": "nas-strength",
-            "limit": 20,
+            "limit": 120,
             "windowSeconds": 60,
             "per": "user"
           }
         ],
-        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 20 次（每人）"
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 120 次（每人）"
       }
     },
     "/api/v1/me/nas/password": {
@@ -24437,18 +24437,18 @@
         "x-hsulab-rate-limits": [
           {
             "name": "icon-upload",
-            "limit": 5,
+            "limit": 60,
             "windowSeconds": 60,
             "per": "user"
           },
           {
             "name": "icon-upload-all",
-            "limit": 20,
+            "limit": 300,
             "windowSeconds": 60,
             "per": "site"
           }
         ],
-        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 5 次（每人）；每分鐘 20 次（全站）"
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）"
       }
     },
     "/api/v1/admin/apps/{id}/icon/remove": {
@@ -27302,12 +27302,12 @@
         "x-hsulab-rate-limits": [
           {
             "name": "notification-test",
-            "limit": 1,
-            "windowSeconds": 30,
+            "limit": 5,
+            "windowSeconds": 60,
             "per": "user"
           }
         ],
-        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每 30 秒 1 次（每人）"
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 5 次（每人）"
       }
     },
     "/api/v1/announcements": {
@@ -28557,7 +28557,7 @@
         "tags": [
           "Connect 橋接"
         ],
-        "description": "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 30 次（每人）",
+        "description": "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 120 次（每人）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -28668,7 +28668,7 @@
         "x-hsulab-rate-limits": [
           {
             "name": "connect-token",
-            "limit": 30,
+            "limit": 120,
             "windowSeconds": 60,
             "per": "user"
           }

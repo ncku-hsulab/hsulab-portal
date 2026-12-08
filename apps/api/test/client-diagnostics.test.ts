@@ -77,9 +77,9 @@ test("client diagnostics require a session and origin, reject raw data and cap w
     (await request({ ...detail, asset: "https://attacker.example/payload.js" })).status,
     400,
   );
-  for (let index = 0; index < 5; index++) assert.equal((await request()).status, 200);
+  for (let index = 0; index < 30; index++) assert.equal((await request()).status, 200);
   assert.equal((await request()).status, 429);
-  assert.equal(stored.length, 5);
+  assert.equal(stored.length, 30);
   assert.equal(stored[0]?.actorId, actorId);
   assert.deepEqual(stored[0]?.detail, { ...detail, userAgent: "Test browser" });
 });
