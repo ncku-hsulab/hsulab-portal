@@ -44,7 +44,7 @@ import { loadWebterm, type WebtermHandle } from "./webterm-loader";
  * 2. the tab's keys and a hsulab.terminal-key/1 document for this machine, signed by the session
  *    key when its sign-in is under 10 minutes old, else after 確認是你本人 (one Passkey tap, which
  *    also renews the window for what follows);
- * 3. POST /terminal-keys, then an 8-hour certificate for the tab's SSH key;
+ * 3. POST /terminal-keys, then an 1-hour certificate for the tab's SSH key;
  * 4. the WASM client opens the relay WebSocket, proves the key, runs Noise and SSH.
  */
 

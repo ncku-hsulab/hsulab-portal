@@ -227,7 +227,7 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
         {
           text:
             newSsh.portalCert === true
-              ? `允許用 HsuLab 帳號登入 ${machine} 的 SSH（8 小時憑證，自動更新）。`
+              ? `允許用 HsuLab 帳號登入 ${machine} 的 SSH（1 小時憑證，自動更新）。`
               : `停止用 HsuLab 帳號登入 ${machine}。`,
         },
       ],

@@ -696,7 +696,7 @@ function Settings({
         />
         <ToggleRow
           label="用 HsuLab 帳號登入"
-          info="有權限的人用 hsulab ssh 免密碼登入，憑證 8 小時自動更新。"
+          info="有權限的人用 hsulab ssh 免密碼登入，憑證 1 小時自動更新。"
           checked={defaults.ssh && defaults.portalCert}
           disabled={!defaults.ssh}
           onChange={(value) => set({ portalCert: value })}

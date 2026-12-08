@@ -247,7 +247,7 @@ function PortalCertRow({
     <ToggleRow
       icon={BadgeCheck}
       label="用 HsuLab 帳號登入"
-      info="hsulab ssh 向入口取得 8 小時有效的 SSH 憑證並自動更新；這台機器信任入口簽發的憑證，所以不用密碼或金鑰。你自己的金鑰和密碼照常可用。開啟要簽署，關閉立即生效。"
+      info="hsulab ssh 向入口取得 1 小時有效的 SSH 憑證並自動更新；這台機器信任入口簽發的憑證，所以不用密碼或金鑰。你自己的金鑰和密碼照常可用。開啟要簽署，關閉立即生效。"
       detail={
         !effective.portalCert && !access.can("sign")
           ? "只有擁有者或簽署者可以開啟"

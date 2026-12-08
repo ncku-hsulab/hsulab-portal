@@ -6,7 +6,7 @@ import { toBase64Url } from "@/features/connect/signing/bytes";
  *
  * - `hello`: Ed25519, signs the relay hello; its key ID is the terminal key ID.
  * - `noise`: X25519, the Noise static key (DH happens in WebCrypto, called from the WASM client).
- * - `ssh`: Ed25519, the SSH user key that Connect certifies for 8 hours.
+ * - `ssh`: Ed25519, the SSH user key that Connect certifies for 1 hour.
  */
 export type TerminalKeys = {
   hello: CryptoKeyPair;
