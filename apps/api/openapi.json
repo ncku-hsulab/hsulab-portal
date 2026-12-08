@@ -11391,6 +11391,53 @@
           "notified"
         ]
       },
+      "ActiveAlerts": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "critical",
+                    "warning"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "since": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "severity",
+                "title",
+                "summary",
+                "count",
+                "since"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "BridgeCredentialList": {
         "type": "object",
         "properties": {
@@ -35562,6 +35609,58 @@
         "security": [],
         "x-hsulab-callers": [
           "webhook"
+        ]
+      }
+    },
+    "/api/v1/admin/alerts/active": {
+      "get": {
+        "description": "Alert groups that are still firing (系統告警 whose latest transition is firing); administrators only.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveAlerts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
         ]
       }
     },

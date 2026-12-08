@@ -94,7 +94,7 @@ test("NAS 帳號: tier and state filter, problems first unless sorted by name", 
   expect(normalizeNasQuery({ ...nasQueryDefaults, state: "x" as never }).state).toBe("all");
 });
 
-test("管理總覽: overdue backups, pending accounts and members without a passkey link to their fix", async () => {
+test("管理總覽: overdue backups and pending accounts link to their fix; members without a passkey do not", async () => {
   const { consoleAttention } = await import("../src/features/overview/model");
   const { backupAge } = await import("../src/features/operations/client");
   const now = Date.UTC(2026, 11, 2, 12);
@@ -110,9 +110,8 @@ test("管理總覽: overdue backups, pending accounts and members without a pass
     overdue: true,
   });
   const items = consoleAttention({
-    alerts: [],
+    firingAlerts: [],
     pendingUsers: 2,
-    passkeyless: 3,
     overdueBackups: [{ name: "每日備份", age: "30 小時前" }],
     sync: null,
     services: null,
@@ -120,6 +119,5 @@ test("管理總覽: overdue backups, pending accounts and members without a pass
   expect(items.map((item) => [item.id, item.href])).toEqual([
     ["backup-每日備份", "/admin/system"],
     ["pending-users", "/admin/users?status=PENDING"],
-    ["passkeyless", "/admin/users?status=ACTIVE&passkey=no"],
   ]);
 });

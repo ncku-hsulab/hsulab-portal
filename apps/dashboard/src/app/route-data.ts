@@ -23,6 +23,7 @@ import { loadMailboxAdmin } from "@/features/mailbox-admin/client";
 import { getMyNas, getNasOverview } from "@/features/nas/client";
 import type { RoutePath } from "./routes";
 import { loadAppRoutes } from "@/features/app-routes/client";
+import { loadActiveAlerts } from "@/features/overview/client";
 import { getTokens } from "@/features/access-tokens/client";
 import { getApiTokens } from "@/features/api-tokens/client";
 import { announcementKeys, getAnnouncements } from "@/features/announcements/client";
@@ -117,9 +118,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
     }
     case "/admin":
       reads.push(
-        prepare([...inboxKey, "overview", "alerts"], (signal) =>
-          getInbox({ category: "alerts" }, signal),
-        ),
+        prepare(["admin", "alerts", "active"], loadActiveAlerts),
         prepare(["admin", "users", "count", "pending"], (signal) =>
           countUsers({ status: "PENDING" }, signal),
         ),
@@ -130,6 +129,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
         prepare(["admin", "status", "backups"], loadBackups),
         prepare(["admin", "app-routes"], loadAppRoutes),
         prepare(["admin", "apps"], getAdminApps),
+        prepare(["admin", "mailboxes"], loadMailboxAdmin),
         prepare(["status", "monitoring"], loadMonitoring),
       );
       break;

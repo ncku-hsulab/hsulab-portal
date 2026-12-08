@@ -1,7 +1,8 @@
-import type { DirectoryApp } from "@/api/contract";
+import type { AuditEvent, DirectoryApp } from "@/api/contract";
 import type { AccessToken } from "@/features/access-tokens/client";
 import type { GatewaySync } from "@/features/app-routes/client";
-import type { InboxItem } from "@/features/notifications/client";
+import { backupAge } from "@/features/operations/client";
+import type { ActiveAlert } from "./client";
 import type { ServiceSummary } from "@/features/operations/status/client";
 
 /**
@@ -104,12 +105,10 @@ export function expiringCertificates(
 
 export function consoleAttention(
   input: {
-    /** Unread notifications of the `alerts` category: firing system alerts. */
-    alerts: readonly InboxItem[] | null;
+    /** Alert groups whose latest transition is still firing (系統告警). */
+    firingAlerts: readonly ActiveAlert[] | null;
     /** Accounts waiting for their first sign-in (待啟用), counted by the API. */
     pendingUsers: number | null;
-    /** Active accounts without a passkey (they sign in by email code only). */
-    passkeyless?: number | null;
     /** Backup schedules overdue or never successful, by their zh-Hant names. */
     overdueBackups?: readonly { name: string; age: string }[] | null;
     sync: GatewaySync | null;
@@ -118,13 +117,13 @@ export function consoleAttention(
   now = Date.now(),
 ): Attention[] {
   const items: Attention[] = [];
-  for (const alert of input.alerts ?? [])
+  for (const alert of input.firingAlerts ?? [])
     items.push({
       id: `alert-${alert.id}`,
-      tone: "bad",
-      title: alert.title,
-      detail: alert.body,
-      href: alert.url || "/status",
+      tone: alert.severity === "critical" ? "bad" : "warn",
+      title: alert.count > 1 ? `${alert.title}等 ${alert.count} 項` : alert.title,
+      detail: alert.summary || undefined,
+      href: "/status",
       action: "查看",
     });
   if (input.sync) {
@@ -174,13 +173,111 @@ export function consoleAttention(
       href: "/admin/users?status=PENDING",
       action: "查看成員",
     });
-  if (input.passkeyless)
-    items.push({
-      id: "passkeyless",
-      tone: "info",
-      title: `${input.passkeyless} 位成員還沒有 Passkey`,
-      href: "/admin/users?status=ACTIVE&passkey=no",
-      action: "查看成員",
-    });
   return items;
+}
+
+/**
+ * The audit events a lab admin checks once a day (管理總覽's 最近活動): sign-in approvals,
+ * permission, account, app and route changes, and every failure. Routine sign-ins and the
+ * dashboard's own noise (slow requests, page errors, rate limits) are left out.
+ */
+const changeAreas = [
+  "auth.device_approval",
+  "account.device_approval",
+  "session.",
+  "passkey.",
+  "identity.",
+  "mfa.",
+  "admin.",
+  "user.",
+  "application.",
+  "app_route.",
+  "proxy_route_draft.",
+  "gateway.",
+  "access_token.",
+  "api_token.",
+  "sign_in.",
+  "automation.",
+  "mailbox.",
+  "nas.",
+  "github.",
+  "inventory.",
+  "connect_bridge.",
+  "connect.",
+  "operator.",
+  "bootstrap.",
+  "personal_prefix.",
+];
+const noise = ["dashboard.", "api.rate_limited"];
+
+export function isImportantEvent(event: Pick<AuditEvent, "action" | "outcome">): boolean {
+  if (noise.some((prefix) => event.action.startsWith(prefix))) return false;
+  if (event.outcome === "failure") return true;
+  return changeAreas.some((prefix) => event.action.startsWith(prefix));
+}
+
+/** The newest important events, in their order (newest first), at most `limit`. */
+export function importantActivity<T extends Pick<AuditEvent, "action" | "outcome">>(
+  events: readonly T[],
+  limit = 4,
+): T[] {
+  return events.filter(isImportantEvent).slice(0, limit);
+}
+
+/** What a health tile shows: a number or short word, one unit, a quiet line, and a problem tone. */
+export type HealthTile = {
+  value: string;
+  unit?: string;
+  footnote?: string;
+  tone?: "quiet" | "bad";
+};
+
+/** 服務: how many are monitored, and whether any is down (the only status colour). */
+export function serviceTile(read: {
+  status: "loading" | "error" | "ready";
+  services: readonly { state: string }[] | null;
+}): HealthTile {
+  if (read.status === "loading") return { value: "…" };
+  if (read.status === "error") return { value: "—", footnote: "暫時無法載入" };
+  if (!read.services) return { value: "—", footnote: "尚未設定服務監控" };
+  const down = read.services.filter((service) => service.state === "down").length;
+  return {
+    value: `${read.services.length}`,
+    unit: "個服務",
+    footnote: down ? `${down} 個無法連線` : read.services.length ? "全部正常" : undefined,
+    tone: down ? "bad" : "quiet",
+  };
+}
+
+const backupLabel = (name: string) =>
+  name === "hourly" ? "每小時" : name === "daily" ? "每日" : name;
+
+/**
+ * 備份: the daily copy's last success (the one that matters most) and the hourly one. Any
+ * schedule past its limit (or never successful) turns the tile to the problem tone, and the
+ * overdue one is named, so the warning says which copy is stale.
+ */
+export function backupTile(
+  read: {
+    status: "loading" | "error" | "ready";
+    schedules: readonly { name: string; lastSuccessAt: string | null }[] | null;
+  },
+  now = Date.now(),
+): HealthTile {
+  if (read.status === "loading") return { value: "…" };
+  if (read.status === "error") return { value: "—", footnote: "暫時無法載入" };
+  if (!read.schedules) return { value: "—", footnote: "尚未設定監控" };
+  if (!read.schedules.length) return { value: "—", footnote: "監控中找不到備份排程" };
+  const ages = read.schedules.map((schedule) => ({
+    label: backupLabel(schedule.name),
+    name: schedule.name,
+    ...backupAge(schedule, now),
+  }));
+  const stale = ages.filter((age) => age.overdue);
+  const shown = stale[0] ?? ages.find((age) => age.name === "daily") ?? ages[0]!;
+  return {
+    value: shown.text,
+    footnote: ages.map((age) => `${age.label} ${age.text}`).join(" · "),
+    tone: stale.length ? "bad" : "quiet",
+  };
 }

@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { NavigationRow, Section, sectionSurface, ValueRow } from "@ncku-hsulab/ui/list";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { RowSkeleton, rowSkeletonShapes } from "@ncku-hsulab/ui/skeleton";
 import { statusDot, type StatusTone } from "@ncku-hsulab/ui/status-text";
@@ -82,35 +82,69 @@ export function OverviewNote({ children }: { children: ReactNode }) {
 
 const toneOf: Record<Attention["tone"], StatusTone> = { bad: "bad", warn: "warn", info: "pending" };
 
-/** 需要處理: each item says what and leads to where it is fixed. */
-export function AttentionList({
-  items,
-  loading,
-  empty,
+/** 需要處理 rows: each item says what and leads to where it is fixed. */
+export function AttentionRows({ items }: { items: Attention[] }) {
+  return items.map((item) => (
+    <OverviewRow
+      key={item.id}
+      href={item.href}
+      tone={toneOf[item.tone]}
+      title={item.title}
+      detail={item.detail}
+      trailing={<span className="hidden sm:inline">{item.action}</span>}
+    />
+  ));
+}
+
+/**
+ * A health tile: one number that says how much there is, a quiet line under it, and the whole
+ * tile leads to the page that has it. Colour only for a problem (`tone`), never for "all well".
+ */
+export function HealthTile({
+  href,
+  label,
+  value,
+  unit,
+  footnote,
+  tone = "quiet",
 }: {
-  items: Attention[];
-  /** Some reads have not answered yet: show a quiet placeholder instead of "nothing to do". */
-  loading: boolean;
-  empty: string;
+  href: string;
+  label: string;
+  /** A number, or a short word; "…" while it loads, "—" when not set up. */
+  value: string;
+  unit?: string;
+  footnote?: string;
+  tone?: "quiet" | "bad" | "warn";
 }) {
-  // Items can arrive before every read has answered: they show as soon as there are any.
   return (
-    <SectionState status={loading && !items.length ? "loading" : "ready"} error="">
-      {items.length === 0 ? (
-        <OverviewNote>{empty}</OverviewNote>
-      ) : (
-        items.map((item) => (
-          <OverviewRow
-            key={item.id}
-            href={item.href}
-            tone={toneOf[item.tone]}
-            title={item.title}
-            detail={item.detail}
-            trailing={<span className="hidden sm:inline">{item.action}</span>}
-          />
-        ))
+    <AppLink
+      href={href}
+      className={cn(
+        sectionSurface,
+        "group flex min-h-[120px] flex-col gap-1.5 p-4 transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-inset",
       )}
-    </SectionState>
+    >
+      <span className="text-[13px] font-medium text-muted-foreground">{label}</span>
+      <span
+        className={cn(
+          "mt-auto flex items-baseline gap-1 text-[30px] leading-none font-semibold tabular-nums",
+          tone === "bad" && "text-destructive",
+          tone === "warn" && "text-warning",
+        )}
+      >
+        {value}
+        {unit && <span className="text-[15px] font-normal text-muted-foreground">{unit}</span>}
+      </span>
+      <span
+        className={cn(
+          "min-h-[18px] text-[13px] text-muted-foreground",
+          tone === "bad" && "text-destructive",
+          tone === "warn" && "text-warning",
+        )}
+      >
+        {footnote ?? ""}
+      </span>
+    </AppLink>
   );
 }
 

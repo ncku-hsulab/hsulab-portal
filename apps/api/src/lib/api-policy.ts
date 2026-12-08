@@ -558,6 +558,7 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/admin/status": p("管理", S),
   "GET /api/v1/admin/status/cluster": p("管理", S),
   "GET /api/v1/admin/status/backups": p("管理", S),
+  "GET /api/v1/admin/alerts/active": p("管理", S),
   "GET /api/v1/admin/sync-jobs": p("管理", S),
   "GET /api/v1/admin/sync": p("管理", S),
   "GET /api/v1/admin/sync/github/people": p("管理", S),

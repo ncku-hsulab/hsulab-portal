@@ -10,6 +10,7 @@ const AccessTokenRoute = z.looseObject({ "id": z.string(), "name": z.string(), "
 const AccessToken = z.looseObject({ "id": z.string(), "name": z.string(), "prefix": z.string(), "kind": z.enum(["PERSONAL", "SERVICE"]), "owner": z.nullable(z.looseObject({ "id": z.string(), "displayName": z.string(), "username": z.string() })), "routes": z.array(AccessTokenRoute), "scopes": z.array(z.enum(["GATEWAY", "DIRECTORY"])), "rateLimit": z.nullable(z.int()), "directoryRateLimit": z.nullable(z.int()), "expiresAt": z.nullable(z.string()), "revokedAt": z.nullable(z.string()), "lastUsedAt": z.nullable(z.string()), "useCount": z.int(), "rotatedAt": z.nullable(z.string()), "previousValidUntil": z.nullable(z.string()), "createdAt": z.string() });
 const AccessTokenLimit = z.looseObject({ "rateLimit": z.nullable(z.int()) });
 const AccessTokenList = z.looseObject({ "routes": z.array(AccessTokenRoute), "items": z.array(AccessToken) });
+const ActiveAlerts = z.looseObject({ "items": z.array(z.looseObject({ "id": z.string(), "severity": z.enum(["critical", "warning"]), "title": z.string(), "summary": z.string(), "count": z.int(), "since": z.string() })) });
 const AddRouteGuests = z.looseObject({ "emails": z.array(z.string()), "expiresAt": z.nullable(z.string()), "notify": z.boolean(), "note": z.optional(z.nullable(z.string())) });
 const AppOwner = z.union([z.looseObject({ "kind": z.enum(["person"]), "id": z.string(), "name": z.string() }), z.looseObject({ "kind": z.enum(["role"]), "id": z.string(), "key": z.string(), "name": z.string() })]);
 const Application = z.looseObject({ "id": z.string(), "slug": z.string(), "name": z.string(), "description": z.string(), "category": z.string(), "type": z.enum(["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]), "url": z.string() });
@@ -287,6 +288,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   AccessTokenLimit,
   AccessTokenList,
   AccessTokenRoute,
+  ActiveAlerts,
   AddRouteGuests,
   AdminApplication,
   AdminMailbox,

@@ -18627,6 +18627,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/alerts/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Alert groups that are still firing (系統告警 whose latest transition is firing); administrators only.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ActiveAlerts"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/connect-bridge/credentials": {
         parameters: {
             query?: never;
@@ -22995,6 +23053,18 @@ export interface components {
             received: number;
             ignored: number;
             notified: number;
+        };
+        ActiveAlerts: {
+            items: {
+                id: string;
+                /** @enum {string} */
+                severity: "critical" | "warning";
+                title: string;
+                summary: string;
+                count: number;
+                /** Format: date-time */
+                since: string;
+            }[];
         };
         BridgeCredentialList: {
             items: components["schemas"]["BridgeCredential"][];

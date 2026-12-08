@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { activeAlertGroups } from "../src/features/alerts/active.ts";
 import { describeAlert } from "../src/features/alerts/copy.ts";
 import { systemAlert, type SystemAlertData } from "../src/features/alerts/topic.ts";
 import { MAX_ALERTS, severityOf, webhookSchema } from "../src/features/alerts/webhook.ts";
@@ -183,4 +184,56 @@ test("系統告警 is an administrator category: inbox and push on, email opt-in
     ),
     "alerts:abc",
   );
+});
+
+test("需要處理: a group is active only while its latest transition is firing", () => {
+  const entry = (status: "firing" | "resolved", startsAt: string, title = "每日備份沒有成功") => ({
+    status,
+    severity: "critical",
+    count: 1,
+    alerts: [
+      {
+        title,
+        summary: "上次成功是 3 天前。",
+        hint: "",
+        startsAt,
+        endsAt: status === "resolved" ? "2026-12-08T03:00:00.000Z" : null,
+      },
+    ],
+  });
+  const rows = [
+    // Newest first: group A fired, then resolved, so it is no longer active.
+    { subjectId: "A", data: entry("resolved", "2026-12-07T01:00:00.000Z") },
+    { subjectId: "A", data: entry("firing", "2026-12-07T01:00:00.000Z") },
+    // Group B's latest is firing, and its older copy is ignored.
+    {
+      subjectId: "B",
+      data: entry("firing", "2026-12-08T10:00:00.000Z", "每小時備份超過 2 小時沒有成功"),
+    },
+    { subjectId: "B", data: entry("resolved", "2026-12-06T10:00:00.000Z") },
+    // Malformed data is skipped, never guessed at.
+    { subjectId: "C", data: { status: "firing" } },
+  ];
+  const active = activeAlertGroups(rows);
+  assert.deepEqual(
+    active.map((item) => [item.id, item.title, item.since]),
+    [["B", "每小時備份超過 2 小時沒有成功", "2026-12-08T10:00:00.000Z"]],
+  );
+  assert.equal(active[0]!.severity, "critical");
+});
+
+test("需要處理: the earliest start of a group is when it began", () => {
+  const data = {
+    status: "firing",
+    severity: "warning",
+    count: 2,
+    alerts: [
+      { title: "新的", summary: "", hint: "", startsAt: "2026-12-08T10:00:00.000Z", endsAt: null },
+      { title: "舊的", summary: "", hint: "", startsAt: "2026-12-07T09:00:00.000Z", endsAt: null },
+    ],
+  };
+  const [item] = activeAlertGroups([{ subjectId: "G", data }]);
+  assert.equal(item?.since, "2026-12-07T09:00:00.000Z");
+  assert.equal(item?.count, 2);
+  assert.equal(item?.title, "新的");
 });
