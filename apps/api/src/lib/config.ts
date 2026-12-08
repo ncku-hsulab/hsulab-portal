@@ -136,6 +136,15 @@ const envSchema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/))),
+  // Personal address prefixes (個人網址): Portal writes `*.<prefix>.<suffix>` wildcard records with
+  // this token (Zone · DNS · Edit on the one zone, nothing else; see deploy/k8s/README.md). Unset:
+  // no records, and member addresses wait for per-host certificates. Never logged.
+  CLOUDFLARE_DNS_TOKEN: z.string().min(20).optional(),
+  // The zone the records go into, by name. Unset: the zone that holds APP_ROUTE_SUFFIX.
+  CLOUDFLARE_DNS_ZONE: z
+    .string()
+    .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
+    .optional(),
   GATEWAY_CONFIG_SIGNING_KEY: z.string().min(40).optional(),
   GATEWAY_AGENT_TOKEN: z.string().min(32).optional(),
   GATEWAY_WAN_ADDRESS: z
@@ -371,6 +380,17 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
       )
         throw new Error(
           "APP_ROUTE_INFRA_SUFFIX must not equal or overlap APP_ROUTE_SUFFIX or APP_ROUTE_INTERNAL_SUFFIX",
+        );
+    }
+  }
+  // The DNS zone must hold the route suffixes: its records are the suffixes' wildcards.
+  if (config.CLOUDFLARE_DNS_TOKEN) {
+    if (!config.APP_ROUTE_SUFFIX) throw new Error("CLOUDFLARE_DNS_TOKEN requires APP_ROUTE_SUFFIX");
+    const zone = config.CLOUDFLARE_DNS_ZONE ?? null;
+    for (const suffix of [config.APP_ROUTE_SUFFIX, config.APP_ROUTE_INTERNAL_SUFFIX]) {
+      if (suffix && zone && suffix !== zone && !suffix.endsWith(`.${zone}`))
+        throw new Error(
+          "CLOUDFLARE_DNS_ZONE must contain APP_ROUTE_SUFFIX and APP_ROUTE_INTERNAL_SUFFIX",
         );
     }
   }

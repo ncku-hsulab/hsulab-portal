@@ -23,6 +23,8 @@ export type RoutingProjection = {
   suffix: string;
   internalSuffix?: string;
   infraSuffix?: string;
+  /** Member prefix names `<prefix>.<suffix>` whose wildcard DNS records exist (個人網址). */
+  memberWildcards?: string[];
   routes: RoutingRoute[];
 };
 
@@ -55,6 +57,7 @@ export function routingProjection(
     suffix: config.suffix,
     ...(config.internalSuffix !== undefined ? { internalSuffix: config.internalSuffix } : {}),
     ...(config.infraSuffix !== undefined ? { infraSuffix: config.infraSuffix } : {}),
+    ...(config.memberWildcards?.length ? { memberWildcards: config.memberWildcards } : {}),
     routes: config.routes.filter((route) => !skip.has(route.id)).map(routingFields),
   };
 }
@@ -128,14 +131,31 @@ export function renderTraefik(projection: RoutingProjection, options: RenderOpti
   // the infrastructure one. A custom domain gets a certificate of its own: by DNS-01 when it is
   // in one of our zones, else by HTTP-01 (its DNS already points at the public address, whose
   // port 80 answers the challenge).
+  const members = new Set(projection.memberWildcards ?? []);
   const tlsFor = (route: RoutingRoute) => {
     const suffix = configSuffix(projection, route.ingress);
     const parent = route.host.slice(route.host.indexOf(".") + 1);
+    // A LAB name `<label>.<suffix>` and an INFRA name `<label>.<infraSuffix>` share the zone's
+    // wildcard.
     if (
-      route.host.endsWith(`.${suffix}`) ||
+      (route.host.endsWith(`.${suffix}`) && parent === suffix) ||
       (route.ingress === "WAN" && projection.infraSuffix && parent === projection.infraSuffix)
     )
       return { certResolver: options.certResolver, domains: [{ main: `*.${parent}` }] };
+    // A member name `<label>.<prefix>.<suffix>` (個人網址) shares its prefix's wildcard, once the
+    // wildcard's DNS records exist (personal-prefix-dns.ts).
+    if (route.host.endsWith(`.${suffix}`) && members.has(parent))
+      return { certResolver: options.certResolver, domains: [{ main: `*.${parent}` }] };
+    // A member name whose prefix has no DNS yet: a certificate for the host alone. WAN proves it
+    // over HTTP-01 (port 80 answers); INTERNAL has no HTTP path, so DNS-01 proves it.
+    if (route.host.endsWith(`.${suffix}`))
+      return {
+        certResolver:
+          route.ingress === "WAN"
+            ? (options.httpCertResolver ?? options.certResolver)
+            : options.certResolver,
+        domains: [{ main: route.host }],
+      };
     const byDns =
       !options.httpCertResolver ||
       (options.dnsCertDomains ?? []).some(

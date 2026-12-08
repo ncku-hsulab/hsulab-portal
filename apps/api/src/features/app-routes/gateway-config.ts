@@ -459,6 +459,13 @@ export const gatewayConfigSchema = z
      * Only sent when there are any, so agents without the field keep accepting the config.
      */
     customHosts: z.array(z.string().max(253)).max(500).optional(),
+    /**
+     * Member prefix names `<prefix>.<suffix>` whose wildcard DNS records exist (個人網址): a member
+     * route under one is served with that wildcard's certificate (DNS-01). Other member routes get
+     * a certificate per host. Only sent when there are any, so agents without the field keep
+     * accepting the config (its release is gated by gateway-agent-minimum.json).
+     */
+    memberWildcards: z.array(z.string().max(253)).max(1000).optional(),
     networks: z.array(z.string().max(49)).max(256),
     allowAnyUpstream: z.boolean(),
     routes: z.array(routeSchema).max(500),
@@ -537,8 +544,20 @@ export function legacyConfig(config: GatewayConfig): GatewayConfigV1 | null {
       !route.access.externals &&
       route.rules.every((rule) => rule.audience === "ANY"),
   );
-  if (!expressible || config.customHosts?.length || config.infraSuffix) return null;
-  const { internalSuffix, customHosts: _customHosts, infraSuffix: _infra, ...rest } = config;
+  if (
+    !expressible ||
+    config.customHosts?.length ||
+    config.infraSuffix ||
+    config.memberWildcards?.length
+  )
+    return null;
+  const {
+    internalSuffix,
+    customHosts: _customHosts,
+    infraSuffix: _infra,
+    memberWildcards: _members,
+    ...rest
+  } = config;
   return {
     ...rest,
     ...(internalSuffix !== undefined ? { internalSuffix } : {}),
@@ -613,7 +632,13 @@ export type RouteIssue = { routeId: string; code: RouteIssueCode; message: strin
 export function configIssues(
   config: Pick<
     GatewayConfig,
-    "suffix" | "internalSuffix" | "infraSuffix" | "customHosts" | "networks" | "allowAnyUpstream"
+    | "suffix"
+    | "internalSuffix"
+    | "infraSuffix"
+    | "customHosts"
+    | "memberWildcards"
+    | "networks"
+    | "allowAnyUpstream"
   > & {
     routes: Pick<
       GatewayRoute,
@@ -641,6 +666,16 @@ export function configIssues(
       )
         global.push("infraSuffix: equal to or overlapping a route suffix");
   const customHosts = new Set(config.customHosts ?? []);
+  // A member wildcard name is `<prefix>.<route suffix>`: exactly one label below a suffix. The
+  // agent refuses anything else, so Portal never signs it.
+  for (const name of config.memberWildcards ?? []) {
+    const parent = [config.suffix, config.internalSuffix].find(
+      (suffix): suffix is string => suffix !== undefined && name.endsWith(`.${suffix}`),
+    );
+    const label = parent === undefined ? "" : name.slice(0, -(parent.length + 1));
+    if (!parent || !HOSTNAME_LABEL.test(label) || !CUSTOM_HOST.test(name))
+      global.push("memberWildcards: not a prefix under a route suffix");
+  }
   const suffixes = [
     config.suffix,
     ...(config.internalSuffix ? [config.internalSuffix] : []),

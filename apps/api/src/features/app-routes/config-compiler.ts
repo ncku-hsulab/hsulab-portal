@@ -23,6 +23,7 @@ import {
 import { machineConfirmations, machineWait, type MachineConfirmations } from "./machine-target.ts";
 import { serviceResolver, type ServiceResolver } from "./cluster-dns.ts";
 import { routeAddress, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
+import { memberWildcardNames } from "./personal-prefix.ts";
 
 /**
  * The gateway configuration follows the database: a change commits its rows (and a
@@ -135,14 +136,20 @@ export async function desiredConfig(
   allowAnyUpstream = false,
   only?: readonly string[],
 ): Promise<Desired> {
-  const [networks, stored] = await Promise.all([
+  const [networks, stored, readyPrefixes] = await Promise.all([
     db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" }, select: { cidr: true } }),
     db.appRoute.findMany({
       ...(only ? { where: { id: { in: [...only] } } } : {}),
       orderBy: { hostnameLabel: "asc" },
       include: { rules: { orderBy: { position: "asc" } } },
     }),
+    // Personal prefixes whose wildcard DNS records exist (個人網址, personal-prefix-dns.ts).
+    db.personalPrefix.findMany({ where: { dnsState: "READY" }, select: { prefix: true } }),
   ]);
+  const memberWildcards = memberWildcardNames(
+    readyPrefixes.map((row) => row.prefix),
+    suffixes,
+  );
   // D12: a machine route is served only while its service's current policy allows public
   // routes (and, when it was attached before Portal knew the machine, its owner is the member
   // who attached it). Others wait (kept in the database; the route and the sync status say
@@ -169,6 +176,8 @@ export async function desiredConfig(
     // The custom domains routes use, only when there are any (agents before the field reject
     // it). The agent serves a host outside the suffixes only when it is on this list.
     ...(inUse.length ? { customHosts: inUse } : {}),
+    // Only when there are some (agents without the field reject it; see gateway-config.ts).
+    ...(memberWildcards.length ? { memberWildcards } : {}),
     allowAnyUpstream,
     networks: networks.map((network) => network.cidr),
     routes: routes.map(({ route, host }): GatewayRoute => ({

@@ -22,6 +22,7 @@ import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { useResource } from "@/hooks/use-resource";
 import { backupAge, backupScheduleLabel, loadBackups, loadServiceStatus } from "../client";
+import { loadPersonalPrefixOverview } from "@/features/account/personal-prefix/client";
 import { RolesList, RoleView } from "../roles/roles-view";
 import { SignInProtectionView } from "../sign-in-protection/sign-in-protection-view";
 
@@ -143,6 +144,7 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
           info="Portal 本身的元件與備份，以及各項實驗室設定的位置。"
         />
         <Dependencies />
+        <MemberAddresses />
         <Backups />
         <Section caption="設定">{settings.map(place)}</Section>
         <Section caption="紀錄">{records.map(place)}</Section>
@@ -285,6 +287,53 @@ function Dependencies() {
               );
             })
           ))}
+      </PageState>
+    </Section>
+  );
+}
+
+/**
+ * 個人網址 DNS: quiet when every member's wildcard is in place. Without a Cloudflare token (or
+ * with failures) it says what that means for WAN and internal addresses; the detail sits behind ⓘ.
+ */
+function MemberAddresses() {
+  const [resource, reload] = useResource(
+    loadPersonalPrefixOverview,
+    ["admin", "personal-prefixes"],
+    true,
+  );
+  const overview = resource.status === "ready" ? resource.value : null;
+  const broken = overview ? overview.counts.error > 0 : false;
+  const unset = overview ? !overview.dnsConfigured : false;
+  return (
+    <Section
+      caption="個人網址"
+      info="每位成員的 *.<名稱>.apps.hsulab.net 與 *.<名稱>.int.hsulab.net 由 Cloudflare DNS 自動建立。未設定或失敗時，WAN 網址改用逐站憑證，內部網址可能無法簽發；設定方式見部署文件。"
+    >
+      <PageState
+        status={resource.status}
+        message="暫時無法檢查個人網址。"
+        onRetry={reload}
+        skeleton={<GroupSkeleton rows={1} />}
+      >
+        {overview && (
+          <ValueRow
+            label={
+              unset
+                ? "成員網址的 DNS 未設定：WAN 改用逐站憑證，內部網址可能無法簽發"
+                : "成員網址的 DNS"
+            }
+            trailing={
+              unset ? (
+                <StatusText label="未設定" tone="warn" />
+              ) : broken ? (
+                <StatusText label={`${overview.counts.error} 個失敗`} tone="bad" />
+              ) : (
+                <StatusText label="正常" tone="quiet" />
+              )
+            }
+          />
+        )}
       </PageState>
     </Section>
   );

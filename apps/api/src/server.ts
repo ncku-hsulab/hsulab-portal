@@ -20,6 +20,8 @@ import { startReleaseHoldNotices } from "./features/app-routes/release-holds.ts"
 import { startGatewayHousekeeping } from "./features/gateway/access-state.ts";
 import { startDirectoryUsage } from "./features/app-directory/routes.ts";
 import { startConnectHousekeeping } from "./features/connect-bridge/directory.ts";
+import { startPersonalPrefixDns } from "./features/app-routes/personal-prefix-dns.ts";
+import { cloudflareDnsProvider } from "./features/app-routes/dns-provider.ts";
 import {
   observeBus,
   observeMailer,
@@ -67,6 +69,13 @@ const jobs = [
   // Per process: it writes what this replica collected in memory.
   startDirectoryUsage(db),
   startConnectHousekeeping(db, config, coordination),
+  // Personal address DNS (個人網址); does nothing without CLOUDFLARE_DNS_TOKEN.
+  startPersonalPrefixDns(
+    db,
+    config,
+    cloudflareDnsProvider(config.CLOUDFLARE_DNS_TOKEN ?? ""),
+    coordination,
+  ),
 ];
 const api = serve({ fetch: app.fetch, port: config.PORT, hostname: config.HOST }, (info) => {
   process.stdout.write(`Portal API listening on http://${config.HOST}:${info.port}\n`);

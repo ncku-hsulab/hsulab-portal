@@ -39,7 +39,36 @@ export type GatewaySync = {
     outdated: boolean;
   }[];
   notServed: { routeId: string; code: string }[];
+  /**
+   * Served, but with a known gap: an INTERNAL member route whose prefix has no DNS records yet
+   * (`member_dns_pending`); it gets a per-host certificate by DNS-01 until they exist.
+   */
+  warnings: { routeId: string; code: string }[];
 };
+
+/** INTERNAL member routes whose prefix is not READY in DNS (個人網址) among the visible routes. */
+async function memberDnsWarnings(db: Db, visibleRouteIds: readonly string[]) {
+  if (!visibleRouteIds.length) return [];
+  const routes = await db.appRoute.findMany({
+    where: { id: { in: [...visibleRouteIds] }, zone: "MEMBER", ingress: "INTERNAL" },
+    select: { id: true, namespace: true },
+  });
+  if (!routes.length) return [];
+  const ready = new Set(
+    (
+      await db.personalPrefix.findMany({
+        where: {
+          prefix: { in: [...new Set(routes.map((route) => route.namespace))] },
+          dnsState: "READY",
+        },
+        select: { prefix: true },
+      })
+    ).map((row) => row.prefix),
+  );
+  return routes
+    .filter((route) => !ready.has(route.namespace))
+    .map((route) => ({ routeId: route.id, code: "member_dns_pending" }));
+}
 
 /** How long one `GET …/sync?since=` waits for a change. */
 export const SYNC_WAIT_MS = 20_000;
@@ -149,13 +178,14 @@ export async function gatewaySync(
   now = Date.now(),
 ): Promise<GatewaySync> {
   const visible = new Set(visibleRouteIds);
-  const [latest, generation, reports] = await Promise.all([
+  const [latest, generation, reports, warnings] = await Promise.all([
     db.gatewayConfigVersion.findFirst({
       orderBy: { version: "desc" },
       select: { version: true, body: true, createdAt: true },
     }),
     currentGeneration(db),
     db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
+    memberDnsWarnings(db, visibleRouteIds),
   ]);
   let served: GatewayConfig | null = null;
   if (latest)
@@ -180,6 +210,7 @@ export async function gatewaySync(
       outdated: !agentCurrent(report),
     })),
     notServed: served ? await notServed(db, visibleRouteIds, served) : [],
+    warnings,
   };
   // lastSeenAt moves with every ack; only what a status page shows decides the cursor.
   const cursor = createHash("sha256")

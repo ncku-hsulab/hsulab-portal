@@ -49,6 +49,7 @@ const data: AppRoutesOverview = {
     generation: 0,
     agents: [],
     notServed: [],
+    warnings: [],
   },
 };
 const draft: Draft = {

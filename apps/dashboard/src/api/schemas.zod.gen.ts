@@ -60,7 +60,7 @@ const AppRouteRevision = z.looseObject({ "revision": z.int(), "changed": z.array
 const AppRouteHistory = z.looseObject({ "revisions": z.array(AppRouteRevision), "nextCursor": z.nullable(z.int()) });
 const AppRouteInput = z.looseObject({ "name": z.string(), "hostnameLabel": z.string(), "ingress": z._default(z.enum(["INTERNAL", "WAN"]), "WAN"), "zone": z.optional(z.enum(["LAB", "INFRA", "MEMBER"])), "customHost": z.optional(z.nullable(z.string())), "upstream": AppRouteUpstream, "machine": z.optional(z.union([AppRouteMachineTarget, z.null()])), "enabled": z.boolean(), "accessPolicy": z.optional(AppRouteAccessPolicy), "access": z.optional(z.enum(["PUBLIC", "SSO", "SSO_ROLES"])), "accessRoles": z.array(z.string()), "sourceAllowlist": z.array(z.string()), "listed": z.boolean(), "directoryRoles": z.array(z.string()), "category": z._default(z.string(), "未分類"), "rules": z.optional(z.array(AppRouteRule)), "tokenHeader": z.optional(z.nullable(z.string())), "lease": z.optional(z.enum(["temporary", "service"])), "leaseDevice": z.optional(z.string()) });
 const GatewayAgent = z.looseObject({ "agentId": z.string(), "appliedVersion": z.nullable(z.int()), "lastSeenAt": z.string(), "lastError": z.nullable(z.string()), "certificateNotAfter": z.nullable(z.string()), "online": z.boolean(), "agentVersion": z.nullable(z.string()), "outdated": z.boolean() });
-const GatewaySync = z.looseObject({ "cursor": z.string(), "configVersion": z.nullable(z.int()), "configAt": z.nullable(z.string()), "generation": z.int(), "agents": z.array(z.looseObject({ "agentId": z.string(), "online": z.boolean(), "appliedVersion": z.nullable(z.int()), "accessGeneration": z.nullable(z.int()), "lastSeenAt": z.string(), "lastError": z.nullable(z.string()), "routeErrors": z.array(z.looseObject({ "routeId": z.string(), "code": z.string() })), "agentVersion": z.nullable(z.string()), "outdated": z.boolean() })), "notServed": z.array(z.looseObject({ "routeId": z.string(), "code": z.string() })) });
+const GatewaySync = z.looseObject({ "cursor": z.string(), "configVersion": z.nullable(z.int()), "configAt": z.nullable(z.string()), "generation": z.int(), "agents": z.array(z.looseObject({ "agentId": z.string(), "online": z.boolean(), "appliedVersion": z.nullable(z.int()), "accessGeneration": z.nullable(z.int()), "lastSeenAt": z.string(), "lastError": z.nullable(z.string()), "routeErrors": z.array(z.looseObject({ "routeId": z.string(), "code": z.string() })), "agentVersion": z.nullable(z.string()), "outdated": z.boolean() })), "notServed": z.array(z.looseObject({ "routeId": z.string(), "code": z.string() })), "warnings": z.array(z.looseObject({ "routeId": z.string(), "code": z.string() })) });
 const UpstreamNetwork = z.looseObject({ "id": z.string(), "cidr": z.string(), "label": z.string(), "routes": z.int() });
 const AppRoutesOverview = z.looseObject({ "configured": z.boolean(), "wanAddress": z.nullable(z.string()), "wanConfigured": z.boolean(), "allowAnyUpstream": z.boolean(), "suffix": z.nullable(z.string()), "internalSuffix": z.nullable(z.string()), "infraSuffix": z.nullable(z.string()), "namespace": z.string(), "zonesAllowed": z.boolean(), "labDomains": z.array(z.string()), "labDomainsAllowed": z.boolean(), "roles": z.array(z.looseObject({ "key": z.string(), "label": z.string() })), "networks": z.array(UpstreamNetwork), "routes": z.array(AppRoute), "gateways": z.array(GatewayAgent), "sync": GatewaySync });
 const ApplicationCategories = z.looseObject({ "categories": z.array(z.string()) });
@@ -194,6 +194,11 @@ const PasskeyProvider = z.nullable(z.looseObject({ "name": z.string(), "kind": z
 const Passkey = z.looseObject({ "id": z.string(), "nickname": z.nullable(z.string()), "provider": PasskeyProvider, "deviceType": z.string(), "backedUp": z.boolean(), "createdAt": z.string(), "lastUsedAt": z.nullable(z.string()), "credentialId": z.string(), "publicKey": z.string(), "canSign": z.boolean() });
 const PasskeyAssertion = z.looseObject({ "challengeId": z.string(), "credential": z.looseObject({ "id": z.string(), "rawId": z.string(), "type": z.enum(["public-key"]), "response": z.looseObject({ "clientDataJSON": z.string(), "attestationObject": z.optional(z.string()), "authenticatorData": z.optional(z.string()), "signature": z.optional(z.string()), "transports": z.optional(z.array(z.string())) }), "clientExtensionResults": z.record(z.string(), z.unknown()) }), "sessionKey": z.optional(z.string()) });
 const PasskeyOptions = z.looseObject({ "challengeId": z.string(), "options": z.looseObject({ "challenge": z.string() }) });
+const PersonalPrefix = z.looseObject({ "prefix": z.string(), "suffixes": z.array(z.string()), "wildcards": z.array(z.string()), "routes": z.int() });
+const PersonalPrefixChange = z.looseObject({ "prefix": z.string(), "expectedPrefix": z.string() });
+const PersonalPrefixChanged = z.looseObject({ "prefix": z.string(), "from": z.string(), "routes": z.array(z.looseObject({ "id": z.string(), "hostname": z.string(), "newHostname": z.string() })), "receipt": z.looseObject({ "change": z.nullable(z.int()), "configVersion": z.nullable(z.int()), "generation": z.int() }) });
+const PersonalPrefixOverview = z.looseObject({ "dnsConfigured": z.boolean(), "counts": z.looseObject({ "pending": z.int(), "ready": z.int(), "error": z.int() }), "errors": z.array(z.looseObject({ "prefix": z.string(), "code": z.string(), "at": z.nullable(z.string()) })), "reserved": z.array(z.looseObject({ "prefix": z.string(), "createdAt": z.string() })) });
+const PersonalPrefixPreview = z.looseObject({ "from": z.string(), "to": z.string(), "problem": z.nullable(z.string()), "routes": z.array(z.looseObject({ "id": z.string(), "hostname": z.string(), "newHostname": z.string() })) });
 const PortalVersion = z.looseObject({ "version": z.nullable(z.string()) });
 const PreviewProxyRouteDraft = z.looseObject({ "name": z.string(), "hostnameLabel": z.string(), "suffix": z.string(), "upstreamKey": z.string(), "id": z.optional(z.string()) });
 const ProbeTargets = z.array(z.looseObject({ "targets": z.array(z.string()), "labels": z.record(z.string(), z.string()) }));
@@ -458,6 +463,11 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   PasskeyAssertion,
   PasskeyOptions,
   PasskeyProvider,
+  PersonalPrefix,
+  PersonalPrefixChange,
+  PersonalPrefixChanged,
+  PersonalPrefixOverview,
+  PersonalPrefixPreview,
   PortalVersion,
   PreviewProxyRouteDraft,
   ProbeTargets,

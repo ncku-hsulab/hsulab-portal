@@ -1,4 +1,5 @@
-import { BadgeCheck, Hash, Mail, Shield, UserRound } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { BadgeCheck, Globe, Hash, Mail, Shield, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
@@ -9,6 +10,11 @@ import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { roleText } from "@/lib/roles";
 import { UsernameEditor } from "../components/username-editor";
 import { EmailEditor } from "../email/email-editor";
+import { PrefixEditor } from "../components/prefix-editor";
+import { getMyPersonalPrefix } from "../personal-prefix/client";
+
+const prefixSuffix = (suffixes: string[]) =>
+  suffixes.find((suffix) => suffix.startsWith("apps.")) ?? suffixes[0] ?? "";
 
 const statusLabels: Record<Me["status"], string> = {
   ACTIVE: "啟用",
@@ -29,7 +35,11 @@ export function AccountPage({
   goTo: (path: RoutePath) => void;
   onMeChanged: () => Promise<void>;
 }) {
-  const [editing, setEditing] = useState<"username" | "email" | null>(null);
+  const [editing, setEditing] = useState<"username" | "email" | "prefix" | null>(null);
+  const prefixQuery = useQuery({
+    queryKey: ["me", "personal-prefix"],
+    queryFn: ({ signal }) => getMyPersonalPrefix(signal),
+  });
   const wide = useMediaQuery(DRILL_IN_QUERY);
   const settings = useRef<HTMLDivElement>(null);
   function closeEditor() {
@@ -73,6 +83,19 @@ export function AccountPage({
           />
           <CopyRow icon={Hash} label="帳號 ID" value={me.id} />
         </Section>
+        <Section caption="網址" info="個人網址是你的應用的網址開頭；更改後，舊網址立即失效。">
+          <NavigationRow
+            icon={Globe}
+            title="個人網址"
+            value={
+              prefixQuery.data
+                ? `*.${prefixQuery.data.prefix}.${prefixSuffix(prefixQuery.data.suffixes)}`
+                : undefined
+            }
+            href="#prefix"
+            onNavigate={() => setEditing("prefix")}
+          />
+        </Section>
         <Section caption="權限" info="角色由入口平台管理；各應用內的資料權限依該應用設定。">
           <ValueRow
             icon={BadgeCheck}
@@ -99,6 +122,17 @@ export function AccountPage({
           closeEditor();
         }}
       />
+      {prefixQuery.data && (
+        <PrefixEditor
+          open={editing === "prefix"}
+          prefix={prefixQuery.data.prefix}
+          suffix={prefixSuffix(prefixQuery.data.suffixes)}
+          onClose={closeEditor}
+          onChanged={async () => {
+            await prefixQuery.refetch();
+          }}
+        />
+      )}
       <EmailEditor
         open={editing === "email"}
         email={me.email}

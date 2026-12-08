@@ -71,6 +71,8 @@ import { agentCurrent } from "./agent-release.ts";
 import { AGENT_ONLINE_MS, registerProbeRoutes } from "./probe.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 import { customHostInputProblem, normalizeInput, routeInclude, routeView } from "./store.ts";
+import { registerPersonalPrefixRoutes } from "./personal-prefix-routes.ts";
+import { ensurePrefix } from "./personal-prefix.ts";
 import {
   checkHostDns,
   labHost,
@@ -101,6 +103,7 @@ export function registerAppRouteRoutes(
   const publishable = compilable(config);
   const wanConfigured = Boolean(config.GATEWAY_WAN_ENABLED && config.GATEWAY_WAN_ADDRESS);
   const changes = createRouteChanges(db, config, machineServices, lookup);
+  registerPersonalPrefixRoutes(context, changes);
 
   async function admin(c: Context) {
     const auth = await authenticateRequest(c);
@@ -203,7 +206,8 @@ export function registerAppRouteRoutes(
           suffix: suffixes?.wan ?? null,
           internalSuffix: suffixes?.internal ?? null,
           infraSuffix: suffixes?.infra ?? null,
-          namespace: (auth.user.username ?? "").toLowerCase(),
+          // The member's personal address prefix (個人網址): their MEMBER addresses sit under it.
+          namespace: await ensurePrefix(db, auth.user.id),
           zonesAllowed: hasAdminRole(auth),
           labDomains: config.APP_ROUTE_LAB_DOMAINS,
           labDomainsAllowed: hasAdminRole(auth),

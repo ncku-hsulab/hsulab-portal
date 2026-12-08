@@ -33,6 +33,8 @@ import { UsernameEditor } from ${JSON.stringify(join(dashboard, "src/features/ac
 import { AccountPage } from ${JSON.stringify(join(dashboard, "src/features/account/pages/account-page.tsx"))};
 import { ReauthProvider } from ${JSON.stringify(join(dashboard, "src/features/account/reauth/reauth-context.tsx"))};
 import { TooltipProvider } from ${JSON.stringify(Bun.resolveSync("@ncku-hsulab/ui/tooltip", dashboard))};
+import { QueryClient, QueryClientProvider } from ${JSON.stringify(Bun.resolveSync("@tanstack/react-query", dashboard))};
+const queryClient = new QueryClient();
 function Fixture() {
   const [label, setLabel] = useState("member");
   const account = new URLSearchParams(location.search).has("account");
@@ -41,11 +43,11 @@ function Fixture() {
     if (!response.ok) throw new Error("refresh failed");
     setLabel((await response.json()).username);
   };
-  return <TooltipProvider><ReauthProvider userId="test-user">
+  return <QueryClientProvider client={queryClient}><TooltipProvider><ReauthProvider userId="test-user">
     {account ? <AccountPage me={{ id: "test-user", username: label, displayName: "Member", email: "member@example.test", status: "ACTIVE", roles: ["member"], recoveryRequired: false }} goTo={() => { throw new Error("Unexpected navigation"); }} onMeChanged={refresh} /> : <>
     <button id="stable-focus">Focus anchor</button><output>{label}</output>
     <UsernameEditor username="member" onChanged={refresh} /></>}
-  </ReauthProvider></TooltipProvider>;
+  </ReauthProvider></TooltipProvider></QueryClientProvider>;
 }
 const root = document.getElementById("root");
 createRoot(root).render(<Fixture />);

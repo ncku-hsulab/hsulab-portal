@@ -17,6 +17,13 @@ import {
 } from "./machine-target.ts";
 import { deleteApplicationRecord } from "./sso-link.ts";
 import {
+  enqueuePrefixDns,
+  ensurePrefixIn,
+  prefixFormatProblem,
+  prefixIsFree,
+  type PrefixProblem,
+} from "./personal-prefix.ts";
+import {
   changedFields,
   mergePatch,
   parseSnapshot,
@@ -108,6 +115,18 @@ export type ChangeFailure =
 export type ChangeResult =
   | { ok: true; route: RouteRecord; receipt: Receipt; wait: MachineWait | null }
   | (ChangeFailure & { ok: false });
+/** A personal prefix change (個人網址): the routes that moved, and the change's receipt. */
+export type PrefixMoveResult =
+  | {
+      ok: true;
+      from: string;
+      to: string;
+      moved: { id: string; hostname: string; newHostname: string }[];
+      receipt: { change: number | null; configVersion: number | null; generation: number };
+    }
+  | { ok: false; kind: "invalid"; problem: InputProblem }
+  | { ok: false; kind: "not_found" }
+  | { ok: false; kind: "config_invalid"; problem: string; routeId: string | null };
 /**
  * Fields to change; undefined leaves a field as it is (null is a value). `legacyAccess` is an
  * older client's single value, applied over the current policy.
@@ -198,6 +217,8 @@ export function createRouteChanges(
   lookup: HostLookup = publicDnsLookup,
 ) {
   const suffixes = routeSuffixes(config);
+  // Whether the DNS job runs (its wildcard records need the Cloudflare token).
+  const dnsEnabled = Boolean(config.CLOUDFLARE_DNS_TOKEN);
   const portalHost = new URL(config.PUBLIC_ORIGIN).hostname;
   const reserved = reservedHosts(config);
   const checkOptions = (s: RouteSuffixes) => ({
@@ -299,13 +320,13 @@ export function createRouteChanges(
 
   /**
    * Puts the input in its zone: only administrators choose LAB or INFRA (or move a route between
-   * zones); INFRA is always WAN; a MEMBER route lives under its app owner's username, fixed when
-   * it enters the zone (`ownerId`: the app's owner person, null for none or a role).
+   * zones); INFRA is always WAN; a MEMBER route lives under its app owner's personal prefix
+   * (個人網址), fixed when it enters the zone (`ownerPrefix`: null for no person owner).
    */
   async function placeInZone<T extends RouteInput>(
     input: T,
     previous: Zone | null,
-    ownerName: () => Promise<string | null>,
+    ownerPrefix: () => Promise<string | null>,
     actor: Actor,
   ): Promise<T> {
     const zone = input.zone ?? "LAB";
@@ -314,9 +335,22 @@ export function createRouteChanges(
     if (zone === "INFRA") return { ...input, zone, ingress: "WAN", namespace: "" };
     if (zone !== "MEMBER") return { ...input, zone, namespace: "" };
     if (zone === previous && input.namespace) return input;
-    const username = await ownerName();
-    if (!username) throw new Refused({ kind: "invalid", problem: "zone_needs_owner" });
-    return { ...input, zone, namespace: username.toLowerCase() };
+    const prefix = await ownerPrefix();
+    if (!prefix) throw new Refused({ kind: "invalid", problem: "zone_needs_owner" });
+    return { ...input, zone, namespace: prefix };
+  }
+
+  /**
+   * A LAB label may not equal a member's personal prefix: its name would sit under the member's
+   * wildcard (label_is_prefix).
+   */
+  async function refuseLabelIsPrefix(tx: Tx, zone: Zone, label: string) {
+    if (zone !== "LAB") return;
+    const held = await tx.personalPrefix.findUnique({
+      where: { prefix: label },
+      select: { prefix: true },
+    });
+    if (held) throw new Refused({ kind: "invalid", problem: "label_is_prefix" });
   }
 
   /** A name under the lab's domains is an administrator's to give or take (either side). */
@@ -423,14 +457,14 @@ export function createRouteChanges(
   ): Promise<{ record: RouteRecord; revision: number }> {
     if (!suffixes) throw new Refused({ kind: "invalid", problem: "invalid_hostname" });
     // A route entering MEMBER lives under its app owner's username (a person, not a role).
-    const ownerName = async () => {
+    const ownerPrefix = async () => {
       const app = await tx.application.findUnique({
         where: { id: route.applicationId },
-        select: { owner: { select: { username: true } } },
+        select: { ownerId: true },
       });
-      return app?.owner?.username ?? null;
+      return app?.ownerId ? ensurePrefixIn(tx, app.ownerId) : null;
     };
-    const input = await placeInZone(snapshotInput(next), route.zone, ownerName, actor);
+    const input = await placeInZone(snapshotInput(next), route.zone, ownerPrefix, actor);
     // A LAB or INFRA route's name and address are the lab's: only an administrator changes them.
     if (
       !actor.admin &&
@@ -440,6 +474,8 @@ export function createRouteChanges(
       throw new Refused({ kind: "invalid", problem: "zone_admin_only" });
     const hostChanged = changed.includes("customHost");
     if (hostChanged) requireAdminFor(input.customHost ?? null, route.customHost, actor);
+    if (changed.includes("hostnameLabel") || changed.includes("zone"))
+      await refuseLabelIsPrefix(tx, input.zone ?? "LAB", input.hostnameLabel);
     const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
     if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
     if (input.zone === "INFRA" && route.zone !== "INFRA") {
@@ -535,12 +571,13 @@ export function createRouteChanges(
         const routeId = randomUUID();
         // Whoever creates it owns it, in any zone; an administrator may hand it on later.
         const owner = newAppOwner(actor.id);
-        const ownerName = async () =>
-          actor.username ??
-          (await tx.user.findUnique({ where: { id: actor.id }, select: { username: true } }))
-            ?.username ??
-          null;
-        const input = await placeInZone({ ...sent, zone }, null, ownerName, actor);
+        const input = await placeInZone(
+          { ...sent, zone },
+          null,
+          () => ensurePrefixIn(tx, actor.id),
+          actor,
+        );
+        await refuseLabelIsPrefix(tx, zone, input.hostnameLabel);
         requireAdminFor(input.customHost ?? null, null, actor);
         const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
         if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
@@ -710,6 +747,203 @@ export function createRouteChanges(
         });
         return { route: written.record, revision: written.revision, change };
       });
+    },
+
+    /**
+     * Changes a member's personal prefix (個人網址) in one transaction: their prefix moves to `to`,
+     * the old one is released (not reserved), and every MEMBER route under the old prefix moves with
+     * it, including routes handed to someone else (the name is the member's, and a released name
+     * must not stay in use). Each route gets a revision; the change is one GatewayConfigChange,
+     * and the DNS job reconciles both prefixes afterwards.
+     */
+    async movePrefix(
+      actor: Actor & { id: string },
+      userId: string,
+      to: string,
+    ): Promise<PrefixMoveResult> {
+      try {
+        const outcome = await db.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('personal_prefix'))::text`;
+            const from = await ensurePrefixIn(tx, userId);
+            if (from === to) return { from, moved: [] as RouteRecord[], change: null };
+            const formatProblem: PrefixProblem | null = prefixFormatProblem(to);
+            if (formatProblem) throw new Refused({ kind: "invalid", problem: formatProblem });
+            const [held, lab, member] = await Promise.all([
+              tx.personalPrefix.findUnique({ where: { prefix: to }, select: { prefix: true } }),
+              tx.appRoute.findFirst({
+                where: { zone: "LAB", hostnameLabel: to },
+                select: { id: true },
+              }),
+              tx.appRoute.findFirst({
+                where: { zone: "MEMBER", namespace: to },
+                select: { id: true },
+              }),
+            ]);
+            if (lab) throw new Refused({ kind: "invalid", problem: "prefix_is_lab_label" });
+            if (held || member) throw new Refused({ kind: "invalid", problem: "prefix_taken" });
+            if (!(await prefixIsFree(tx, to)))
+              throw new Refused({ kind: "invalid", problem: "prefix_taken" });
+            await tx.personalPrefix.delete({ where: { prefix: from } });
+            await tx.personalPrefix.create({ data: { prefix: to, userId } });
+            const routes = await tx.appRoute.findMany({
+              where: { zone: "MEMBER", namespace: from },
+              orderBy: { hostnameLabel: "asc" },
+              include: routeInclude,
+            });
+            const moved: RouteRecord[] = [];
+            for (const route of routes) {
+              const revision = route.revision + 1;
+              const record = await tx.appRoute.update({
+                where: { id: route.id },
+                data: { namespace: to, revision },
+                include: routeInclude,
+              });
+              await recordRevision(
+                tx,
+                route.id,
+                revision,
+                snapshotOf(record),
+                ["namespace"],
+                actor,
+              );
+              moved.push(record);
+            }
+            const change = await compileLater(
+              tx,
+              moved.map((route) => route.id),
+            );
+            await enqueuePrefixDns(tx, from, dnsEnabled);
+            await enqueuePrefixDns(tx, to, dnsEnabled);
+            const hostOf = (record: RouteRecord, namespace: string) =>
+              suffixes
+                ? routeHost(suffixes, {
+                    hostnameLabel: record.hostnameLabel,
+                    ingress: record.ingress,
+                    customHost: record.customHost,
+                    zone: "MEMBER",
+                    namespace,
+                  })
+                : "";
+            for (const record of moved)
+              await audit(tx, actor, "app_route.update", record.id, {
+                revision: record.revision,
+                changed: ["namespace"],
+                reason: "personal_prefix",
+                from,
+                to,
+                source: actor.source,
+                change,
+              });
+            await tx.auditEvent.create({
+              data: {
+                actorId: actor.id,
+                action: "personal_prefix.change",
+                targetType: "user",
+                targetId: userId,
+                outcome: "success",
+                detail: {
+                  from,
+                  to,
+                  routes: moved.length,
+                  hostnames: moved.map((record) => ({
+                    from: hostOf(record, from),
+                    to: hostOf(record, to),
+                  })),
+                  change,
+                  source: actor.source,
+                },
+              },
+            });
+            return { from, moved, change };
+          },
+          { timeout: 15_000 },
+        );
+        const settled =
+          outcome.change === null
+            ? { configVersion: await latestVersion(db) }
+            : await settleChange(db, config, outcome.change, { actorId: actor.id });
+        return {
+          ok: true,
+          from: outcome.from,
+          to,
+          moved: outcome.moved.map((record) => ({
+            id: record.id,
+            hostname: suffixes ? routeHost(suffixes, record) : "",
+            newHostname: suffixes ? routeHost(suffixes, { ...record, namespace: to }) : "",
+          })),
+          receipt: {
+            change: outcome.change,
+            configVersion: settled.configVersion,
+            generation: await currentGeneration(db),
+          },
+        };
+      } catch (error) {
+        if (error instanceof Refused)
+          return {
+            ok: false,
+            kind: "invalid",
+            problem: error.failure.kind === "invalid" ? error.failure.problem : "prefix_taken",
+          };
+        if (error instanceof ConfigInvalidError)
+          return {
+            ok: false,
+            kind: "config_invalid",
+            problem: error.problem,
+            routeId: error.routeId,
+          };
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+          return { ok: false, kind: "invalid", problem: "prefix_taken" };
+        throw error;
+      }
+    },
+
+    /**
+     * Releases a reserved prefix (a deleted member's, kept so nobody else takes it): its row goes
+     * and the DNS job removes its records. A prefix with a member is not released here.
+     */
+    async releaseReserved(
+      actor: Actor & { id: string },
+      prefix: string,
+    ): Promise<
+      | { ok: true; configVersion: number | null; generation: number }
+      | { ok: false; kind: "not_found" | "prefix_taken" }
+    > {
+      try {
+        const { configVersion, generation } = await commitRemoval(
+          db,
+          config,
+          actor.id,
+          async (tx) => {
+            const row = await tx.personalPrefix.findUnique({
+              where: { prefix },
+              select: { userId: true },
+            });
+            if (!row) throw new Refused({ kind: "not_found" });
+            if (row.userId) throw new Refused({ kind: "invalid", problem: "prefix_taken" });
+            await tx.personalPrefix.delete({ where: { prefix } });
+            await enqueuePrefixDns(tx, prefix, dnsEnabled);
+            await tx.auditEvent.create({
+              data: {
+                actorId: actor.id,
+                action: "personal_prefix.release",
+                targetType: "personal_prefix",
+                targetId: prefix,
+                outcome: "success",
+                detail: { prefix, source: actor.source },
+              },
+            });
+          },
+        );
+        return { ok: true, configVersion, generation };
+      } catch (error) {
+        if (error instanceof Refused)
+          return {
+            ok: false,
+            kind: error.failure.kind === "not_found" ? "not_found" : "prefix_taken",
+          };
+        throw error;
+      }
     },
 
     /**

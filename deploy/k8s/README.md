@@ -333,6 +333,23 @@ sudo -n kubectl -n monitoring logs alertmanager-kube-stack-prometheus-kube-alert
 
 A 401 in the Alertmanager log means the two secret values differ; 404 means Portal has no token (restart `deployment/portal` after patching). Without any administrator with an active account nothing is delivered.
 
+## Personal addresses DNS (Cloudflare)
+
+Each member's prefix (個人網址) gets two wildcard records, `*.<prefix>.apps.hsulab.net` and `*.<prefix>.int.hsulab.net`, written by a Portal job in the Cloudflare zone `hsulab.net`. Without the token nothing is written: the admin status row says 未設定 and WAN member addresses fall back to per-host certificates, which internal ones may not get.
+
+- Create the API token once in the Cloudflare dashboard (user step; never in Git or chat). Permissions: **Zone · DNS · Edit**, and **Zone Resources: Include · Specific zone · hsulab.net**. Nothing else: no account, zone-settings, or other zone permissions.
+- Store it under the key `CLOUDFLARE_DNS_TOKEN` in the `portal-runtime` Secret (read through `envFrom`, the same way as the Turnstile keys), and set `CLOUDFLARE_DNS_ZONE` to `hsulab.net`. The token needs `APP_ROUTE_SUFFIX` to be set; the zone must contain both route suffixes.
+- Patch without printing the value:
+
+```sh
+printf '{"stringData":{"CLOUDFLARE_DNS_TOKEN":"%s","CLOUDFLARE_DNS_ZONE":"hsulab.net"}}' "$token" |
+  sudo -n kubectl -n hsulab-production patch secret portal-runtime --type merge --patch-file /dev/stdin
+sudo -n kubectl -n hsulab-production rollout restart deployment/portal
+```
+
+- Records are marked with Portal's comment; Portal changes only records it marked and refuses to take over a name someone else owns (that prefix is marked with the `record_foreign` error). Reconciliation runs every 30 minutes, and a failing prefix retries with back-off (30 s, 2 min, 10 min, 30 min, then 1 h).
+- Rotating the token: create a new one with the same permissions, patch the key, restart `deployment/portal`, then revoke the old token in Cloudflare.
+
 ## HsuLab Connect
 
 Project `connect` is a release of the Connect repository (`ghcr.io/ncku-hsulab/hsulab-connect`, one image, roles `api` and `relay`). Production namespace: `hsulab-production` (final). Same Flux, receiver and backup model; Postgres is reached through NetworkPolicy.

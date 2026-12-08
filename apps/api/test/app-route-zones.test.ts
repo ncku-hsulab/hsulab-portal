@@ -163,6 +163,7 @@ test("an INFRA route without its suffix is left out of the signed configuration"
   const record = h.record()!;
   const db = {
     upstreamNetwork: { findMany: async () => [{ cidr: "10.71.0.0/16" }] },
+    personalPrefix: { findMany: async () => [] },
     appRoute: { findMany: async () => [record] },
   } as never;
   const served = await desiredConfig(db, { ...withInfra, internal: withInfra.internal });
@@ -224,7 +225,7 @@ test("a member's own MEMBER route keeps its name in the owner's hands", async ()
     "PATCH",
   );
   assert.equal(renamed.status, 200);
-  assert.equal((await renamed.json()).hostname, "notes.admin.apps.hsulab.test");
+  assert.equal((await renamed.json()).hostname, "notes.admin-2.apps.hsulab.test");
 });
 
 test("slugs: LAB keeps route-<label>; a MEMBER route gets a route-id slug; a clash is slug_exists", async () => {
@@ -339,6 +340,7 @@ test("the signed configuration never carries an empty host", async () => {
   for (const routeSuffixes of [plain, withInfra]) {
     const db = {
       upstreamNetwork: { findMany: async () => [{ cidr: "10.71.0.0/16" }] },
+      personalPrefix: { findMany: async () => [] },
       appRoute: { findMany: async () => [record] },
     } as never;
     const config = await desiredConfig(db, { ...routeSuffixes, internal: routeSuffixes.internal });

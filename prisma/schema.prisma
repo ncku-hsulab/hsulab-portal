@@ -164,6 +164,8 @@ model User {
   announcementReads     AnnouncementRead[]
   announcementAudience  AnnouncementPerson[]
   signInRequests        SignInRequest[]
+  /// The member's personal address prefix (個人網址); null for a reserved prefix kept after deletion.
+  personalPrefix        PersonalPrefix?
 }
 
 enum OnboardingOutcome {
@@ -977,6 +979,46 @@ model AppRoute {
 
   @@index([leaseExpiresAt])
   @@unique([zone, namespace, hostnameLabel])
+}
+
+enum PersonalPrefixDnsState {
+  /// Records not (yet) written, or no DNS token configured.
+  PENDING
+  /// Both wildcard records `*.<prefix>.<suffix>` exist and carry this Portal's marker.
+  READY
+  /// The last attempt failed (dnsErrorCode says why); retried with back-off.
+  ERROR
+}
+
+/// A member's personal address prefix (個人網址): `*.<prefix>.<suffix>`, one active per user.
+/// Without a user (userId NULL) the prefix is reserved: its DNS records stay so no one else can
+/// take the name. A released prefix (changed away from) has no row at all.
+model PersonalPrefix {
+  /// The DNS label used in member addresses (`<label>.<prefix>.<suffix>`).
+  prefix       String                 @id @db.VarChar(63)
+  userId       String?                @unique @db.Uuid
+  user         User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  dnsState     PersonalPrefixDnsState @default(PENDING)
+  /// A short code (never a provider message) for the last DNS problem; null when none.
+  dnsErrorCode String?                @db.VarChar(60)
+  dnsErrorAt   DateTime?
+  /// When the records were first seen complete (READY).
+  dnsReadyAt   DateTime?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+}
+
+/// A prefix whose DNS records must be reconciled (created, changed, released or repaired). One
+/// row per prefix; the job reads the prefix's current state rather than a recorded intent, so a
+/// retry or a duplicate is harmless.
+model PersonalPrefixDnsTask {
+  prefix        String    @id @db.VarChar(63)
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  lastErrorCode String?   @db.VarChar(60)
+  createdAt     DateTime  @default(now())
+
+  @@index([nextAttemptAt])
 }
 
 /// Where a route change came from.

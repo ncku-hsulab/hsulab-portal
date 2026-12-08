@@ -92,12 +92,20 @@ export function harness(
     async findUnique() {
       return record;
     },
-    async findFirst({ where }: { where?: { customHost?: string; id?: { not?: string } } } = {}) {
+    async findFirst({ where }: { where?: Record<string, unknown> } = {}) {
       // Another route with this custom domain: only the one route can have it.
-      if (where && "customHost" in where)
-        return record && record.customHost === where.customHost && record.id !== where.id?.not
+      if (where && "customHost" in where) {
+        const id = where.id as { not?: string } | undefined;
+        return record && record.customHost === where.customHost && record.id !== id?.not
           ? record
           : null;
+      }
+      // A zone, namespace or label filter (the prefix checks) matches only the route that has them.
+      if (where && ("zone" in where || "namespace" in where || "hostnameLabel" in where)) {
+        if (!record) return null;
+        const fields = record as unknown as Record<string, unknown>;
+        return Object.entries(where).every(([key, value]) => fields[key] === value) ? record : null;
+      }
       return record;
     },
     async findUniqueOrThrow() {
@@ -133,8 +141,93 @@ export function harness(
       record = { ...record, ...fields } as RouteRecord;
     },
   };
+  /** Personal prefixes the harness knows: matched on the fields the code asks for. */
+  const prefixRows: Record<string, unknown>[] = [];
+  const matches = (row: Record<string, unknown>, where: Record<string, unknown> = {}) =>
+    Object.entries(where).every(([key, value]) => {
+      if (value && typeof value === "object" && "in" in value)
+        return (value as { in: unknown[] }).in.includes(row[key]);
+      return row[key] === value;
+    });
+  const personalPrefix = {
+    async findUnique({ where }: { where: Record<string, unknown> }) {
+      return prefixRows.find((row) => matches(row, where)) ?? null;
+    },
+    async findFirst({ where }: { where?: Record<string, unknown> } = {}) {
+      return prefixRows.find((row) => matches(row, where)) ?? null;
+    },
+    async findUniqueOrThrow({ where }: { where: Record<string, unknown> }) {
+      const row = prefixRows.find((item) => matches(item, where));
+      assert.ok(row, "a personal prefix row exists");
+      return row;
+    },
+    async findMany({ where }: { where?: Record<string, unknown> } = {}) {
+      return prefixRows.filter((row) => matches(row, where));
+    },
+    async count({ where }: { where?: Record<string, unknown> } = {}) {
+      return prefixRows.filter((row) => matches(row, where)).length;
+    },
+    async create({ data }: { data: Record<string, unknown> }) {
+      assert.ok(!prefixRows.some((row) => row.prefix === data.prefix), "prefix is unique");
+      const row = {
+        dnsState: "PENDING",
+        dnsErrorCode: null,
+        dnsErrorAt: null,
+        dnsReadyAt: null,
+        userId: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...data,
+      };
+      prefixRows.push(row);
+      return row;
+    },
+    async update({
+      where,
+      data,
+    }: {
+      where: Record<string, unknown>;
+      data: Record<string, unknown>;
+    }) {
+      const row = prefixRows.find((item) => matches(item, where));
+      assert.ok(row, "a personal prefix row exists");
+      Object.assign(row, data, { updatedAt: new Date() });
+      return row;
+    },
+    async delete({ where }: { where: Record<string, unknown> }) {
+      const index = prefixRows.findIndex((row) => matches(row, where));
+      assert.ok(index >= 0, "a personal prefix row exists");
+      return prefixRows.splice(index, 1)[0];
+    },
+    async deleteMany({ where }: { where?: Record<string, unknown> } = {}) {
+      const kept = prefixRows.filter((row) => !matches(row, where));
+      const count = prefixRows.length - kept.length;
+      prefixRows.splice(0, prefixRows.length, ...kept);
+      return { count };
+    },
+  };
+  const dnsTasks: Record<string, unknown>[] = [];
+  const personalPrefixDnsTask = {
+    async upsert({
+      where,
+      create,
+      update,
+    }: {
+      where: { prefix: string };
+      create: Record<string, unknown>;
+      update: Record<string, unknown>;
+    }) {
+      const row = dnsTasks.find((item) => item.prefix === where.prefix);
+      if (row) return Object.assign(row, update);
+      const created = { attempts: 0, nextAttemptAt: new Date(), ...create };
+      dnsTasks.push(created);
+      return created;
+    },
+  };
   const tx = {
     appRoute,
+    personalPrefix,
+    personalPrefixDnsTask,
     gatewayConfigChange: fakeConfigChanges(),
     async $queryRaw() {
       assert.equal(inTransaction, true, "locks are taken inside the transaction");
@@ -211,6 +304,10 @@ export function harness(
           status: "ACTIVE",
           roles: actor ? [{ role: { key: actor } }] : [],
         };
+      },
+      async findUniqueOrThrow({ where }: { where: { id: string } }) {
+        if (where.id !== userId) throw new Error("user not found");
+        return { username: "admin" };
       },
     },
     gatewayAgentReport: {

@@ -466,9 +466,9 @@ test("zones: members' routes live under their username; only administrators choo
   assert.equal(mine.status, 200);
   const route = await mine.json();
   assert.equal(route.zone, "MEMBER");
-  assert.equal(route.hostname, "example.admin.apps.hsulab.test");
+  assert.equal(route.hostname, "example.admin-2.apps.hsulab.test");
   const overview = await (await member.call()).json();
-  assert.equal(overview.namespace, "admin");
+  assert.equal(overview.namespace, "admin-2");
   assert.equal(overview.zonesAllowed, false);
   const lab = await harness(wan, "member").call("", { ...input, zone: "LAB" });
   assert.equal(lab.status, 403);

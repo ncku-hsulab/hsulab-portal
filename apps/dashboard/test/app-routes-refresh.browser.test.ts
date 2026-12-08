@@ -41,6 +41,7 @@ test.skipIf(!chrome)(
         },
       ],
       notServed: [],
+      warnings: [],
     });
     const data: AppRoutesOverview = {
       configured: true,

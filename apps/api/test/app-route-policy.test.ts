@@ -14,6 +14,20 @@ import {
 import { desiredConfig, settle } from "../src/features/app-routes/config-compiler.ts";
 
 const db = {
+  personalPrefix: {
+    async findMany() {
+      return [];
+    },
+    async findUnique() {
+      return { prefix: "policy-test" };
+    },
+  },
+  async $transaction(run: (tx: unknown) => Promise<unknown>) {
+    return run(db);
+  },
+  async $queryRaw() {
+    return [];
+  },
   upstreamNetwork: {
     async findMany() {
       return [];
@@ -185,6 +199,9 @@ test("overview exposes the deployment policy without claiming activation", async
     },
     async $transaction(run: (tx: unknown) => Promise<unknown>) {
       return run({
+        personalPrefix: db.personalPrefix,
+        $queryRaw: async () => [],
+        user: { findUniqueOrThrow: async () => ({ username: "admin" }) },
         gatewayConfigVersion: {
           async findFirst() {
             return null;
@@ -197,9 +214,6 @@ test("overview exposes the deployment policy without claiming activation", async
         },
         auditEvent: { async create() {} },
         gatewayConfigChange: changes,
-        async $queryRaw() {
-          return [{ locked: true }];
-        },
       });
     },
   } as unknown as Db;

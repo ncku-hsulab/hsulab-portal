@@ -387,6 +387,11 @@ export const gatewaySyncSchema = z
     ),
     /** This viewer's routes left out of the newest configuration, and why. */
     notServed: z.array(z.object({ routeId: z.uuid(), code: z.string() })),
+    /**
+     * Served, with a known gap: `member_dns_pending` for an INTERNAL personal-address route whose
+     * prefix has no DNS records yet (個人網址).
+     */
+    warnings: z.array(z.object({ routeId: z.uuid(), code: z.string() })),
   })
   .openapi("GatewaySync");
 
@@ -432,7 +437,10 @@ export const appRoutesOverviewSchema = z
     internalSuffix: z.string().nullable(),
     /** INFRA routes live under it (administrators only); null when no INFRA zone is set up. */
     infraSuffix: z.string().nullable(),
-    /** The caller's username: their MEMBER routes are `<label>.<namespace>.<suffix>`. */
+    /**
+     * The caller's personal address prefix (個人網址, field name kept): their MEMBER routes are
+     * `<label>.<namespace>.<suffix>`.
+     */
     namespace: z.string(),
     /** Whether the caller may choose LAB or INFRA (administrators). */
     zonesAllowed: z.boolean(),

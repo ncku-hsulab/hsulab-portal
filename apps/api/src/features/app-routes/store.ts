@@ -1,6 +1,7 @@
 import type { z } from "@hono/zod-openapi";
 import { inputAddress, routeAddress, routeHost, routeUrl, type RouteSuffixes } from "./suffixes.ts";
 import { customHostProblem, type CustomHostProblem } from "./custom-hosts.ts";
+import type { PrefixProblem } from "./personal-prefix.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import type { accessPolicySchema, appRouteInputSchema, legacyAccessSchema } from "./contracts.ts";
@@ -21,7 +22,7 @@ import type { MachineWait } from "./machine-target.ts";
 
 export type AccessPolicy = z.infer<typeof accessPolicySchema>;
 export type LegacyAccess = z.infer<typeof legacyAccessSchema>;
-type RawInput = Omit<z.infer<typeof appRouteInputSchema>, "lease" | "leaseDevice">;
+export type RawInput = Omit<z.infer<typeof appRouteInputSchema>, "lease" | "leaseDevice">;
 /** A route as stored and validated: `access` is always the policy object. */
 export type RouteInput = Omit<RawInput, "access" | "accessPolicy"> & {
   access: AccessPolicy;
@@ -200,6 +201,10 @@ export type InputProblem =
   | "zone_unavailable"
   | "zone_admin_only"
   | "zone_needs_owner"
+  /** Personal prefix (個人網址) rules, personal-prefix.ts: its format, reserved names, holders. */
+  | PrefixProblem
+  /** A LAB route's label is some member's personal prefix (creating or renaming it). */
+  | "label_is_prefix"
   /** Moving a route into INFRA (or creating one there): its app's owner is not an administrator. */
   | "infra_owner_admin_only"
   | "infra_needs_sign_in"
