@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { ActionRow, Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
+import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import type { MachineDetail } from "../api/types";
 import { left, sshAddress } from "../lib/format";
 import { Terminal } from "../lib/ui";
@@ -21,6 +22,7 @@ import {
 } from "@/features/terminal/launch";
 import { AutoCreateRow } from "./accounts";
 import { MachineHeader, type MachineProps } from "./machine-screen";
+import { HowTheyLogIn, personState } from "./ssh-accounts";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
 import { sshdProblems, sshPeople } from "./ssh-people";
@@ -31,7 +33,7 @@ import { sshdProblems, sshPeople } from "./ssh-people";
  * for people who no longer have access); and how to connect. Everything that depends on SSH is
  * greyed out with the reason while it is off.
  */
-export function SshPage({ machine, role, nav }: MachineProps) {
+export function SshPage({ machine, role, nav, viewer }: MachineProps) {
   const signer = usePolicySigner(machine);
   const reducer = useReductions(machine);
   const effective = effectivePolicy(machine);
@@ -93,7 +95,7 @@ export function SshPage({ machine, role, nav }: MachineProps) {
         )}
       </Section>
 
-      {on && problems.length > 0 && (
+      {role.manage && on && problems.length > 0 && (
         <Section label="需要處理">
           {problems.map((problem) => (
             <Row
@@ -150,11 +152,14 @@ export function SshPage({ machine, role, nav }: MachineProps) {
         </div>
       )}
 
-      {/* The grantee's own login (not for managers, who see every person above). */}
-      {role.grantee && mine && on && (
-        <Section label="我的存取">
-          <MyLogin machine={machine} granted={mine.sshAccounts} />
-          {mine.expiresAt && <ValueRow icon={Clock} label="到期" value={left(mine.expiresAt)} />}
+      {/* A member sees only their own login, never the people list (managers see every person above). */}
+      {!role.manage && on && (
+        <Section
+          caption="你的登入"
+          footer={`要更改請找擁有者（${machine.ownerName ?? "擁有者"}）。`}
+        >
+          <MyLogin machine={machine} viewer={viewer} />
+          {mine?.expiresAt && <ValueRow icon={Clock} label="到期" value={left(mine.expiresAt)} />}
         </Section>
       )}
 
@@ -262,34 +267,31 @@ function PortalCertRow({
   );
 }
 
-/** The caller's own login account (`sshLogin`), with whether it exists on the machine. */
-function MyLogin({ machine, granted }: { machine: MachineDetail; granted: string[] }) {
-  const login = machine.sshLogin;
-  // Connect before 2026-12-07 has no sshLogin: the grant's accounts are the best we know.
-  const accounts = login?.accounts ?? granted;
-  const missing = accounts.some((name) => missingAccount(machine, name));
-  return (
-    <ValueRow
-      icon={UserRound}
-      label="本機帳號"
-      info="用 hsulab ssh 登入時，你以這個帳號進入這台機器。"
-      value={accounts.length ? accounts.join("、") : "不能登入"}
-      mono={accounts.length > 0}
-      detail={
-        missing
-          ? "找不到"
-          : login?.sameNameDefault && accounts.length
-            ? "預設：與你的 HsuLab 帳號同名"
-            : undefined
-      }
-      tone={missing ? "warn" : accounts.length ? "default" : "muted"}
-    />
+/**
+ * A member's own login (「你的登入」): the same sentence the people list gives each person, so a
+ * member reads the same thing the manager sees for them. Only the viewer's row, never the list.
+ */
+function MyLogin({ machine, viewer }: Pick<MachineProps, "machine" | "viewer">) {
+  const person = sshPeople(machine, effectivePolicy(machine)).find(
+    (item) => item.userId === viewer.id,
   );
-}
-
-function missingAccount(machine: MachineDetail, name: string) {
-  return sshPeople(machine, effectivePolicy(machine)).some((person) =>
-    person.missing.includes(name),
+  const account = person?.accounts[0];
+  const name = person?.username || viewer.username;
+  const state = personState(person?.presence ?? null, account, false);
+  return (
+    <Row
+      icon={UserRound}
+      label={name}
+      detail={
+        <HowTheyLogIn
+          account={account}
+          sameName={account === name}
+          state={state}
+          homeBytes={null}
+        />
+      }
+      trailing={state.pill ? <StatusBadge label={state.pill} tone={state.tone} /> : undefined}
+    />
   );
 }
 

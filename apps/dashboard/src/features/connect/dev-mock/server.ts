@@ -666,6 +666,38 @@ const machines: MockMachine[] = [
     permissions: [],
     signers: [{ userId: people.li.id, name: "李老師" }],
   }),
+  // 王小明's own personal machine, shared with the mock administrator (lin): opened from 分享給我
+  // it is the member view (no management, no other people); opened from 管理主控台 it is the
+  // administrator's view (manage, with the 以管理員身分檢視 note). Signers: 王小明 only.
+  machine({
+    id: "c4f7a2d1-8b3e-4d6a-9f10-2e5b7c9a1d43",
+    name: "xiaoming-pc",
+    owner: people.wang as typeof people.me,
+    os: "Ubuntu 22.04",
+    permissions: ["VIEW", "SSH"],
+    ssh: {
+      enabled: true,
+      portalCert: true,
+      accountMap: [],
+      sharedServer: { enabled: false, groups: [] },
+    },
+    signers: [{ userId: people.wang.id, name: "王小明" }],
+    addresses: ["10.70.20.31"],
+    services: [{ name: "notebook", protocol: "HTTP", port: 8888, publicRoute: false }],
+    grants: [
+      {
+        id: randomUUID(),
+        grantee: { type: "user", id: me.id },
+        granteeName: "林小華",
+        permissions: ["VIEW", "SSH"],
+        sshAccounts: ["lin"],
+        expiresAt: null,
+        createdAt: iso(-HOUR),
+        revokedAt: null,
+        policyVersion: 3,
+      },
+    ],
+  }),
 ];
 const aliases: Record<string, string> = { "old-gpu": "gpu1" };
 

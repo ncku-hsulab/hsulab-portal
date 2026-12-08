@@ -10,7 +10,7 @@ import {
 import { useEffect } from "react";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { Button } from "@ncku-hsulab/ui/button";
-import { EmptyState, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { EmptyState, Notice, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
 import { NavLevel } from "@ncku-hsulab/ui/navigation/nav-level";
 import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
@@ -31,7 +31,6 @@ import { OverviewPage } from "./overview";
 import { ServicePage, ServicesPage } from "./services";
 import { SettingsPage } from "./settings";
 import { SshPage } from "./ssh";
-import { machineRelation } from "./relation";
 import { machineSummaries } from "./summaries";
 import { effectivePolicy } from "./reductions";
 import { openTerminalHere, terminalBlockedReason } from "@/features/terminal/launch";
@@ -40,27 +39,8 @@ import { PersonPage } from "./person-page";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 
-/** What the viewer may do on this machine; the server enforces the same rules. */
-export type Role = {
-  /** May sign increases (owner of a personal machine, or a signer of a lab machine). */
-  sign: boolean;
-  /** Owner, signer or administrator: sees every detail (rev. 4) and may reduce access. */
-  manage: boolean;
-  /** Holds a grant on someone else's machine. */
-  grantee: boolean;
-};
-
-export function roleOf(machine: MachineDetail, viewer: Viewer): Role {
-  // Connect says whether the viewer's chain is pinned; else read it from the signer list
-  // (lab machines pin every admin's chain).
-  const pinned = machine.policy?.signers.some((signer) => signer.userId === viewer.id);
-  const sign = machine.canSign ?? pinned ?? machine.mine;
-  return {
-    sign,
-    manage: sign || machine.mine || viewer.isAdmin,
-    grantee: machineRelation(machine) === "shared",
-  };
-}
+export { roleOf, type Role } from "./role";
+import { memberFallback, roleOf, type Role } from "./role";
 
 export function namesFor(machine: MachineDetail): Names {
   return {
@@ -163,6 +143,11 @@ export function MachineScreen({
   }, [current, name, page, cid, service, nav]);
 
   const machine = detail.status === "ready" ? detail.value : null;
+  // A member's view has no management pages; their addresses open the page the member has.
+  const memberPage = machine ? memberFallback(page, roleOf(machine, viewer, nav.scope)) : null;
+  useEffect(() => {
+    if (memberPage) nav.replace({ name: "machine", machine: current, page: memberPage });
+  }, [memberPage, current, nav]);
   const list: ConnectView = {
     name: "machines",
     scope: machine && !machine.mine ? "shared" : "mine",
@@ -222,7 +207,7 @@ export function MachineScreen({
       </>
     );
   }
-  const role = roleOf(machine, viewer);
+  const role = roleOf(machine, viewer, nav.scope);
   const props: MachineProps = { machine, role, viewer, nav, reload };
   const state = presence(machine);
   // 「個人機器」 or 「實驗室機器」; 「<username> 分享」 when someone else's machine is shared with you.
@@ -309,13 +294,24 @@ export function MachineScreen({
       }
     />
   );
+  // Shown under the header on every tab and sub-page of an administrator's view (see roleOf).
+  const shown = (
+    <>
+      {role.administering && (
+        <Notice className="mb-4" tone="info">
+          以管理員身分檢視
+        </Notice>
+      )}
+      {content}
+    </>
+  );
   const pending = machine.pendingRequestCount ?? 0;
   const summaries = machineSummaries(machine, role.manage, viewer.id);
   const tabbed =
     tabs.length === 0 ? (
       <>
         {header}
-        {content}
+        {shown}
       </>
     ) : (
       <SectionLayout
@@ -340,13 +336,13 @@ export function MachineScreen({
           tone: summaries[value]?.tone,
         }))}
       >
-        {content}
+        {shown}
       </SectionLayout>
     );
   return (
     <NavLevel open={deep ? `${page}/${service ?? cid ?? ""}` : null} list={tabbed}>
       <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={deepTitle} />
-      {content}
+      {shown}
     </NavLevel>
   );
 }

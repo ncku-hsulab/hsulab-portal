@@ -67,7 +67,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
               subtitle={[
                 `${service.protocol} ${service.port}`,
                 role.manage && `${service.users} 人可使用`,
-                service.routes.length > 0 && `${service.routes.length} 個自架服務`,
+                role.manage && service.routes.length > 0 && `${service.routes.length} 個自架服務`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -128,7 +128,8 @@ export function ServicePage({
         <ValueRow label="協定" value={service.protocol} />
         {role.manage && <ValueRow label="可使用" value={`${service.users} 人`} />}
       </Section>
-      {(service.routes.length > 0 || (role.manage && service.protocol === "HTTP")) && (
+      {/* Public addresses are a manager's detail: a member sees the service, not where it is routed. */}
+      {role.manage && (service.routes.length > 0 || service.protocol === "HTTP") && (
         <Section
           caption="自架服務"
           info={
@@ -166,17 +167,18 @@ export function ServicePage({
               }
             />
           )}
-          {service.routes.map((route) => (
-            <ValueRow
-              key={route.host}
-              icon={Route}
-              label={
-                <ValueText truncate="middle" mono>
-                  {route.host}
-                </ValueText>
-              }
-            />
-          ))}
+          {role.manage &&
+            service.routes.map((route) => (
+              <ValueRow
+                key={route.host}
+                icon={Route}
+                label={
+                  <ValueText truncate="middle" mono>
+                    {route.host}
+                  </ValueText>
+                }
+              />
+            ))}
         </Section>
       )}
       {role.grantee && (

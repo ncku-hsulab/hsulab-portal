@@ -103,10 +103,10 @@ export function PersonRows({
   );
 }
 
-type State = { pill?: string; tone: "warn" | "neutral" };
+export type State = { pill?: string; tone: "warn" | "neutral" };
 
 /** Only what needs attention gets a pill; a working login has none (DESIGN.md §6). */
-function personState(
+export function personState(
   presence: AccountPresence | null,
   account: string | undefined,
   createdHere: boolean,
@@ -119,7 +119,7 @@ function personState(
 }
 
 /** The second line: how this person gets in, as a sentence. */
-function HowTheyLogIn({
+export function HowTheyLogIn({
   account,
   sameName,
   state,
