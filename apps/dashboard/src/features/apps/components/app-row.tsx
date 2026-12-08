@@ -28,7 +28,7 @@ const trailingButton =
 /**
  * One app as a row of the launcher's groups (docs/UI-PATTERNS.md §3, §7): icon · name · one
  * short line · star · open. The whole row is a normal new-tab link; the star is a separate button
- * on top of it. Other addresses (and a maintenance alternative) follow as rows of their own.
+ * on top of it. Other addresses (and a maintenance alternative) are shortcuts under its line.
  */
 export function AppRow({
   app,
@@ -93,6 +93,29 @@ export function AppRow({
                   .join(" · ")}
               </span>
             )}
+            {/* Other addresses stay in view: small shortcuts under the line, above the row's link. */}
+            {extra.length > 0 && (
+              <span
+                role="list"
+                aria-label={`${app.name}的其他連結`}
+                className="relative z-10 mt-1.5 flex flex-wrap gap-1.5"
+              >
+                {extra.map((link) => (
+                  <a
+                    key={link.id}
+                    role="listitem"
+                    href={link.url}
+                    {...open}
+                    aria-label={`開啟${app.name}的${link.label}（新分頁）`}
+                    title={hostOf(link.url)}
+                    className="relative inline-flex h-7 max-w-full items-center gap-1 rounded-full bg-muted px-3 text-[13px] font-medium text-foreground transition-colors outline-none before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                  >
+                    <span className="truncate">{link.label}</span>
+                    <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  </a>
+                ))}
+              </span>
+            )}
           </span>
           <button
             type="button"
@@ -111,29 +134,6 @@ export function AppRow({
           {opener}
         </span>
       </div>
-      {/* Other addresses stay in view, as rows under the app lined up with its name. */}
-      {extra.length > 0 && (
-        <ul aria-label={`${app.name}的其他連結`}>
-          {extra.map((link) => (
-            <li key={link.id} className="pl-[4.25rem]">
-              <a
-                href={link.url}
-                {...open}
-                className="group/open flex min-h-11 items-center gap-3 border-t border-border/80 pr-2 transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              >
-                <span className="flex min-w-0 flex-1 items-baseline gap-2 py-2">
-                  <span className="shrink-0 text-[14px] font-medium">{link.label}</span>
-                  <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">
-                    {hostOf(link.url)}
-                  </span>
-                </span>
-                <span className="sr-only">（新分頁）</span>
-                {opener}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
     </li>
   );
 }
