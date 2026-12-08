@@ -35,6 +35,9 @@ type Route = {
   hostnameLabel: string;
   ingress: "INTERNAL" | "WAN";
   customHost?: string | null;
+  /** LAB when unset (the seeded routes). */
+  zone?: "LAB" | "INFRA" | "MEMBER";
+  namespace?: string;
   upstream: { scheme: string; host: string; port: number; insecure: boolean } | null;
   machine: {
     machineId: string;
@@ -72,6 +75,7 @@ type Revision = {
 
 const SUFFIX = "apps.example.test";
 const INTERNAL_SUFFIX = "lab.example.test";
+const INFRA_SUFFIX = "infra.example.test";
 /** APP_ROUTE_LAB_DOMAINS: custom domains under these are administrators' to set. */
 const LAB_DOMAINS = ["example.test"];
 const WAN_ADDRESS = "203.0.113.10";
@@ -131,9 +135,16 @@ function customHostRefusal(
   const { ok: points, ...check } = mockDns(host);
   return points ? null : ok({ error: "custom_host_dns", ...check }, 422);
 }
-const hostOf = (route: Pick<Route, "hostnameLabel" | "ingress" | "customHost">) =>
-  route.customHost ??
-  `${route.hostnameLabel}.${route.ingress === "WAN" ? SUFFIX : INTERNAL_SUFFIX}`;
+const hostOf = (
+  route: Pick<Route, "hostnameLabel" | "ingress" | "customHost" | "zone" | "namespace">,
+) => {
+  if (route.customHost) return route.customHost;
+  if (route.zone === "INFRA") return `${route.hostnameLabel}.${INFRA_SUFFIX}`;
+  const suffix = route.ingress === "WAN" ? SUFFIX : INTERNAL_SUFFIX;
+  return route.zone === "MEMBER" && route.namespace
+    ? `${route.hostnameLabel}.${route.namespace}.${suffix}`
+    : `${route.hostnameLabel}.${suffix}`;
+};
 
 /** Fixed app IDs, so a route's entry page has a stable URL (/admin/routes/a/<applicationId>). */
 export const routeAppIds = {
@@ -339,6 +350,8 @@ const routeJson = (route: Route) => ({
   access: legacyOf(route.accessPolicy),
   rules: route.rules.map((rule) => ({ ...rule, audience: rule.audience ?? "ANY" })),
   customHost: route.customHost ?? null,
+  zone: route.zone ?? "LAB",
+  namespace: route.namespace ?? "",
   hostname: hostOf(route),
 });
 const saved = (route: Route) => ({
@@ -425,6 +438,9 @@ export async function adminRoutesMock(
       allowAnyUpstream: false,
       suffix: SUFFIX,
       internalSuffix: INTERNAL_SUFFIX,
+      infraSuffix: INFRA_SUFFIX,
+      namespace: context.me.username,
+      zonesAllowed: context.me.roles.includes("admin"),
       labDomains: LAB_DOMAINS,
       labDomainsAllowed: context.me.roles.includes("admin"),
       roles: [
@@ -466,8 +482,14 @@ export async function adminRoutesMock(
       null,
     );
     if (refused) return refused;
+    const admin = context.me.roles.includes("admin");
+    const zone = input.zone ?? (admin ? "LAB" : "MEMBER");
+    if (zone !== "MEMBER" && !admin) return ok({ error: "zone_admin_only" }, 403);
     const route: Route = {
       ...(input as Route),
+      zone,
+      namespace: zone === "MEMBER" ? context.me.username : "",
+      ...(zone === "INFRA" ? { ingress: "WAN" as const } : {}),
       accessPolicy:
         input.accessPolicy ??
         policy(access === "PUBLIC" ? "PUBLIC" : "SIGN_IN", access === "SSO_ROLES"),

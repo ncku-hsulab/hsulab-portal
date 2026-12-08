@@ -65,6 +65,8 @@ export async function resolveDestination(
       select: {
         enabled: true,
         hostnameLabel: true,
+        zone: true,
+        namespace: true,
         ingress: true,
         customHost: true,
         application: { select: shown },

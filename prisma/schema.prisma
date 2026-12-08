@@ -830,6 +830,15 @@ enum AppRouteIngress {
   WAN
 }
 
+/// Where a route's name lives (2026-12-08): LAB `<label>.apps|int.hsulab.net` (official lab apps),
+/// INFRA `<label>.infra.hsulab.net` (infrastructure, administrators only, WAN), MEMBER
+/// `<label>.<namespace>.apps|int.hsulab.net` (a person's own services).
+enum AppRouteZone {
+  LAB
+  INFRA
+  MEMBER
+}
+
 /// A route's own requirement: open to anyone (sign-in optional) or sign-in required.
 enum AppRouteAccessMode {
   PUBLIC
@@ -852,8 +861,12 @@ enum AppRouteLeaseKind {
 /// `<label>.<suffix>` served by the apps gateway and forwarded to one approved private IP.
 model AppRoute {
   id                     String                  @id @default(uuid()) @db.Uuid
-  hostnameLabel          String                  @unique @db.VarChar(63)
+  hostnameLabel          String                  @db.VarChar(63)
   ingress                AppRouteIngress         @default(INTERNAL)
+  zone                   AppRouteZone            @default(LAB)
+  /// MEMBER routes: the owner's username when the route entered the zone (kept when the app
+  /// changes hands, so its address never moves by itself). Empty for LAB and INFRA.
+  namespace              String                  @default("") @db.VarChar(63)
   /// A custom domain: served at this exact host (lowercase) instead of `<label>.<suffix>`,
   /// e.g. docs.hsulab.net. Its DNS points at GATEWAY_WAN_ADDRESS; names under
   /// APP_ROUTE_LAB_DOMAINS only administrators set. Null for most.
@@ -920,6 +933,7 @@ model AppRoute {
   updatedAt              DateTime                @updatedAt
 
   @@index([leaseExpiresAt])
+  @@unique([zone, namespace, hostnameLabel])
 }
 
 /// Where a route change came from.

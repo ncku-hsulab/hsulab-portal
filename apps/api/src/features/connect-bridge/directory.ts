@@ -162,6 +162,8 @@ export async function directoryIn(
     select: {
       id: true,
       hostnameLabel: true,
+      zone: true,
+      namespace: true,
       customHost: true,
       ingress: true,
       machineId: true,

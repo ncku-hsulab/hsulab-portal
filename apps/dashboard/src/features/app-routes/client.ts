@@ -278,26 +278,68 @@ export const routeErrors: Record<string, string> = {
   invalid_target: "請選一種目的服務：IP 位址或機器上的服務。",
   service_not_public: "這個服務還沒在機器政策開放公開路由",
   machine_owner_required: "只有機器擁有者或管理員可以把路由接到這台機器",
+  zone_admin_only: "只有管理員可以把路由放在實驗室或基礎建設。",
+  zone_needs_owner: "個人服務需要一位負責人（人員），先在設定指定負責人。",
+  zone_unavailable: "伺服器尚未設定這個網域。",
+  infra_needs_sign_in: "基礎建設必須登入才能開啟，不能設為免登入。",
   invalid_token_header:
     "自訂標頭需以 X- 開頭，例如 X-Api-Key（不能用 X-Forwarded-、X-Auth-Request-、X-HsuLab-）。",
 };
 
-/** WAN routes live under `suffix`; internal ones under `internalSuffix` (same when unset). */
-export function routeSuffixes(data: { suffix: string | null; internalSuffix: string | null }) {
+export type RouteZone = "LAB" | "INFRA" | "MEMBER";
+/** What the overview says about names: the suffixes, the INFRA zone and the caller's namespace. */
+type NameData = {
+  suffix: string | null;
+  internalSuffix: string | null;
+  infraSuffix?: string | null | undefined;
+  namespace?: string | undefined;
+  zonesAllowed?: boolean | undefined;
+};
+
+/**
+ * WAN routes live under `suffix`, internal ones under `internalSuffix` (same when unset).
+ * Zones: a person's own service is `<label>.<namespace>.<suffix>`, infrastructure
+ * `<label>.<infraSuffix>`; only administrators (`zonesAllowed`) choose other than MEMBER.
+ */
+export function routeSuffixes(data: NameData) {
   const wan = data.suffix ?? "apps.hsulab.net";
-  return { wan, internal: data.internalSuffix ?? wan };
+  return {
+    wan,
+    internal: data.internalSuffix ?? wan,
+    infra: data.infraSuffix ?? null,
+    namespace: data.namespace ?? "",
+    zonesAllowed: data.zonesAllowed ?? false,
+  };
 }
+export type RouteSuffixes = ReturnType<typeof routeSuffixes>;
 export const suffixOf = (
   suffixes: { wan: string; internal: string },
   ingress: "INTERNAL" | "WAN" | undefined,
 ) => (ingress === "WAN" ? suffixes.wan : suffixes.internal);
 
-/** Where a route is served: its custom host, or `<label>.<suffix>` (as the server says). */
+/** The name a route's label sits under (`namespace`: the route's own; else the caller's). */
+export function parentOf(
+  suffixes: RouteSuffixes,
+  route: {
+    ingress?: "INTERNAL" | "WAN" | undefined;
+    zone?: RouteZone | undefined;
+    namespace?: string | undefined;
+  },
+) {
+  if (route.zone === "INFRA" && suffixes.infra) return suffixes.infra;
+  const suffix = suffixOf(suffixes, route.zone === "INFRA" ? "WAN" : route.ingress);
+  const namespace = route.namespace || suffixes.namespace;
+  return route.zone === "MEMBER" && namespace ? `${namespace}.${suffix}` : suffix;
+}
+
+/** Where a route is served: its custom host, or `<label>.<parent>` (as the server says). */
 export const hostOf = (
-  data: { suffix: string | null; internalSuffix: string | null },
+  data: NameData,
   route: {
     hostnameLabel: string;
     ingress?: "INTERNAL" | "WAN" | undefined;
     customHost?: string | null | undefined;
+    zone?: RouteZone | undefined;
+    namespace?: string | undefined;
   },
-) => route.customHost ?? `${route.hostnameLabel}.${suffixOf(routeSuffixes(data), route.ingress)}`;
+) => route.customHost ?? `${route.hostnameLabel}.${parentOf(routeSuffixes(data), route)}`;

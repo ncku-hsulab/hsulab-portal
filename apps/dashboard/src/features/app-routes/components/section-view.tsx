@@ -23,6 +23,8 @@ export const draftOf = (route: AppRoute): Draft => ({
   hostnameLabel: route.hostnameLabel,
   customHost: route.customHost,
   ingress: route.ingress,
+  zone: route.zone,
+  namespace: route.namespace,
   upstream: route.upstream,
   machine: route.machine && {
     machineId: route.machine.machineId,

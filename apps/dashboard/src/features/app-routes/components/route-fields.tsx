@@ -15,9 +15,11 @@ import {
 import {
   checkCustomHost,
   customHostDnsText,
+  parentOf,
   routeErrors,
-  suffixOf,
   type CustomHostCheck,
+  type RouteSuffixes,
+  type RouteZone,
 } from "../client";
 import { routeErrorMessage } from "./shared";
 import { CategoryField } from "@/components/category-field";
@@ -57,11 +59,13 @@ const MachinePicker = lazy(() =>
  */
 export type Draft = Omit<AppRouteInput, "sourceAllowlist" | "access" | "accessPolicy"> & {
   allowlistText: string;
+  /** A MEMBER route's username (shown, never sent: the server keeps it). */
+  namespace?: string;
   access: RouteAccess;
 };
 
 export const toInput = (draft: Draft): AppRouteInput => {
-  const { allowlistText, ...rest } = draft;
+  const { allowlistText, namespace: _namespace, ...rest } = draft;
   return {
     ...rest,
     sourceAllowlist: allowlistText
@@ -74,7 +78,7 @@ export const toInput = (draft: Draft): AppRouteInput => {
 type Props = {
   draft: Draft;
   set: (patch: Partial<Draft>) => void;
-  suffixes: { wan: string; internal: string };
+  suffixes: RouteSuffixes;
   /** Custom domains under these only administrators set (`labDomainsAllowed`). */
   labDomains?: string[];
   labDomainsAllowed?: boolean;
@@ -106,26 +110,68 @@ const insetText =
 export function GeneralFields(props: Props) {
   const { draft, set } = props;
   return (
-    <Section label="名稱與網址" footer="名稱也顯示在應用目錄。">
-      <FieldRow id="route-name" label="名稱">
-        <input
-          id="route-name"
-          value={draft.name}
-          onChange={(event) => set({ name: event.target.value })}
-          required
-          maxLength={120}
-          placeholder="Jupyter"
-          className={insetControl}
-        />
-      </FieldRow>
-      <HostRow {...props} />
+    <>
+      <ZoneRows {...props} />
+      <Section label="名稱與網址" footer="名稱也顯示在應用目錄。">
+        <FieldRow id="route-name" label="名稱">
+          <input
+            id="route-name"
+            value={draft.name}
+            onChange={(event) => set({ name: event.target.value })}
+            required
+            maxLength={120}
+            placeholder="Jupyter"
+            className={insetControl}
+          />
+        </FieldRow>
+        <HostRow {...props} />
+      </Section>
+    </>
+  );
+}
+
+/**
+ * 歸屬 (administrators only): a person's own service under their username, an official lab
+ * app, or infrastructure (always public entrance, always signed in).
+ */
+export function ZoneRows({ draft, set, suffixes }: Props) {
+  if (!suffixes.zonesAllowed) return null;
+  const zone: RouteZone = draft.zone ?? "MEMBER";
+  const label = draft.hostnameLabel || "名稱";
+  const at = (next: RouteZone) =>
+    `${label}.${parentOf(suffixes, { ...draft, zone: next, namespace: draft.namespace })}`;
+  return (
+    <Section
+      caption="歸屬"
+      info="個人服務放在負責人的帳號底下；實驗室應用與基礎建設只有管理員能設定。基礎建設一律經公開入口並需登入。"
+    >
+      <ChoiceRows
+        name="route-zone"
+        value={zone}
+        onChange={(value) => {
+          const next = value as RouteZone;
+          set({
+            zone: next,
+            ...(next === "INFRA"
+              ? { ingress: "WAN" as const, ...(draft.access === "PUBLIC" ? { access: "SSO" } : {}) }
+              : {}),
+          });
+        }}
+        options={[
+          { value: "MEMBER", label: "個人服務", hint: at("MEMBER") },
+          { value: "LAB", label: "實驗室應用", hint: at("LAB") },
+          ...(suffixes.infra || zone === "INFRA"
+            ? [{ value: "INFRA", label: "基礎建設", hint: at("INFRA") }]
+            : []),
+        ]}
+      />
     </Section>
   );
 }
 
 function HostRow({ draft, set, suffixes }: Props) {
-  // The address follows the entrance: public under one wildcard, internal under another.
-  const suffix = suffixOf(suffixes, draft.ingress);
+  // The address follows the zone and the entrance: `<label>.<parent>`.
+  const suffix = parentOf(suffixes, draft);
   return (
     <FieldRow id="route-host" label="網址" stacked>
       <div data-tour="route-host" className="flex min-h-9 items-center gap-0.5 font-mono">
@@ -175,6 +221,7 @@ export function HostFields(props: Props) {
   const label = draft.hostnameLabel || "名稱";
   return (
     <>
+      <ZoneRows {...props} />
       <Section caption="網域">
         <ChoiceRows
           name="route-domain"
@@ -186,9 +233,7 @@ export function HostFields(props: Props) {
           options={[
             {
               value: "default",
-              label: (
-                <span className={mono}>{`${label}.${suffixOf(suffixes, draft.ingress)}`}</span>
-              ),
+              label: <span className={mono}>{`${label}.${parentOf(suffixes, draft)}`}</span>,
               hint: "預設",
             },
             { value: "custom", label: "自訂網域", hint: "使用自己的網域" },
@@ -309,6 +354,8 @@ export function IngressFields({
   wanConfigured = false,
   wanAddress = null,
 }: Pick<Props, "draft" | "set" | "wanConfigured" | "wanAddress">) {
+  // Infrastructure is always on the public entrance (signed in), so there is nothing to pick.
+  if (draft.zone === "INFRA") return null;
   return (
     <div data-tour="route-ingress">
       <Section
@@ -680,12 +727,10 @@ export function AccessFields({ draft, set, roles }: Props) {
           name="route-access"
           value={draft.access}
           onChange={(access) => set({ access })}
-          options={accessOptions.map(({ value, label, hint, icon }) => ({
-            value,
-            label,
-            hint,
-            icon,
-          }))}
+          // Infrastructure always asks for a sign-in.
+          options={accessOptions
+            .filter(({ value }) => draft.zone !== "INFRA" || value !== "PUBLIC")
+            .map(({ value, label, hint, icon }) => ({ value, label, hint, icon }))}
         />
       </Section>
       {draft.access === "SSO_ROLES" && (

@@ -230,7 +230,13 @@ export async function adminAppsMock(
   if (path === "/admin/apps" && method === "GET")
     return ok(
       [...apps, ...mockRouteApps(context)].map((app) => ({
+        iconPreset: null,
         ...app,
+        links: ((app.links ?? []) as Record<string, unknown>[]).map((link) => ({
+          iconId: null,
+          iconPreset: null,
+          ...link,
+        })),
         section: mockSection(app.category, app.owner as AppOwner, context),
       })),
     );

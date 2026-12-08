@@ -449,6 +449,12 @@ export const gatewayConfigSchema = z
     suffix: z.string().max(200),
     internalSuffix: z.string().max(200).optional(),
     /**
+     * INFRA routes are `<label>.<infraSuffix>` (WAN only). Only sent when set (2026-12-08), so
+     * agents without the field keep accepting the config. MEMBER routes need no field: they are
+     * `<label>.<namespace>.<suffix>`, two labels under a route suffix.
+     */
+    infraSuffix: z.string().max(200).optional(),
+    /**
      * The custom domains routes use instead of `<label>.<suffix>` (one per route at most).
      * Only sent when there are any, so agents without the field keep accepting the config.
      */
@@ -531,8 +537,8 @@ export function legacyConfig(config: GatewayConfig): GatewayConfigV1 | null {
       !route.access.externals &&
       route.rules.every((rule) => rule.audience === "ANY"),
   );
-  if (!expressible || config.customHosts?.length) return null;
-  const { internalSuffix, customHosts: _customHosts, ...rest } = config;
+  if (!expressible || config.customHosts?.length || config.infraSuffix) return null;
+  const { internalSuffix, customHosts: _customHosts, infraSuffix: _infra, ...rest } = config;
   return {
     ...rest,
     ...(internalSuffix !== undefined ? { internalSuffix } : {}),
@@ -563,6 +569,27 @@ export function legacyConfig(config: GatewayConfig): GatewayConfigV1 | null {
   };
 }
 
+/**
+ * Whether a host is a zone name: `<label>.<suffix>` (LAB, label not reserved),
+ * `<label>.<namespace>.<suffix>` (MEMBER) or, for WAN, `<label>.<infraSuffix>` (INFRA).
+ */
+function zoneHost(
+  host: string,
+  ingress: "INTERNAL" | "WAN",
+  suffix: string,
+  config: Pick<GatewayConfig, "infraSuffix">,
+): boolean {
+  const under = (parent: string) =>
+    host.endsWith(`.${parent}`) ? host.slice(0, -parent.length - 1).split(".") : null;
+  const infra = ingress === "WAN" && config.infraSuffix ? under(config.infraSuffix) : null;
+  if (infra)
+    return infra.length === 1 && HOSTNAME_LABEL.test(infra[0]!) && !RESERVED_LABELS.has(infra[0]!);
+  const labels = under(suffix);
+  if (!labels || labels.length > 2 || !labels.every((label) => HOSTNAME_LABEL.test(label)))
+    return false;
+  return labels.length === 2 || !RESERVED_LABELS.has(labels[0]!);
+}
+
 /** The suffix a route of this ingress lives under in a signed configuration. */
 export const configSuffix = (
   config: Pick<GatewayConfig, "suffix" | "internalSuffix">,
@@ -586,7 +613,7 @@ export type RouteIssue = { routeId: string; code: RouteIssueCode; message: strin
 export function configIssues(
   config: Pick<
     GatewayConfig,
-    "suffix" | "internalSuffix" | "customHosts" | "networks" | "allowAnyUpstream"
+    "suffix" | "internalSuffix" | "infraSuffix" | "customHosts" | "networks" | "allowAnyUpstream"
   > & {
     routes: Pick<
       GatewayRoute,
@@ -603,7 +630,11 @@ export function configIssues(
     global.push("networks: invalid or blocked");
   const approved = networks.filter((network): network is Cidr => Boolean(network));
   const customHosts = new Set(config.customHosts ?? []);
-  const suffixes = [config.suffix, ...(config.internalSuffix ? [config.internalSuffix] : [])];
+  const suffixes = [
+    config.suffix,
+    ...(config.internalSuffix ? [config.internalSuffix] : []),
+    ...(config.infraSuffix ? [config.infraSuffix] : []),
+  ];
   for (const host of customHosts)
     if (
       !CUSTOM_HOST.test(host) ||
@@ -615,9 +646,8 @@ export function configIssues(
     const issue = (code: RouteIssueCode, message: string = code) =>
       routes.push({ routeId: route.id, code, message });
     const suffix = configSuffix(config, route.ingress);
-    const label = route.host.endsWith(`.${suffix}`) ? route.host.slice(0, -suffix.length - 1) : "";
-    if (!customHosts.has(route.host) && (!HOSTNAME_LABEL.test(label) || RESERVED_LABELS.has(label)))
-      issue("host_invalid", `host must be one label under ${suffix} or a custom host`);
+    if (!customHosts.has(route.host) && !zoneHost(route.host, route.ingress, suffix, config))
+      issue("host_invalid", `host must be <label>[.<namespace>].${suffix} or a custom host`);
     if (hosts.has(route.host)) issue("duplicate_host", "duplicate host");
     hosts.add(route.host);
     // A machine's direct candidate never fails the route: without it the relay still serves

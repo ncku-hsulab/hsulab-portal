@@ -150,13 +150,14 @@ export function registerAppRouteRoutes(
 
   /** Who saved a change: the CLI (bearer token), a script (API token) or the web. */
   const actorOf = (auth: {
-    user: { id: string };
+    user: { id: string; username?: string | null };
     via: Authenticated["via"];
     roles: readonly string[];
   }): Actor => ({
     id: auth.user.id,
     source: auth.via === "bearer" ? "CLI" : auth.via === "api_token" ? "API" : "WEB",
     admin: hasAdminRole(auth),
+    username: auth.user.username ?? null,
   });
 
   const changeResponse = (c: Context, result: ChangeResult) => answerChange(c, result, suffixes);
@@ -201,6 +202,9 @@ export function registerAppRouteRoutes(
           allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
           suffix: suffixes?.wan ?? null,
           internalSuffix: suffixes?.internal ?? null,
+          infraSuffix: suffixes?.infra ?? null,
+          namespace: (auth.user.username ?? "").toLowerCase(),
+          zonesAllowed: hasAdminRole(auth),
           labDomains: config.APP_ROUTE_LAB_DOMAINS,
           labDomainsAllowed: hasAdminRole(auth),
           roles,
@@ -569,6 +573,8 @@ export function registerAppRouteRoutes(
         select: {
           id: true,
           hostnameLabel: true,
+          zone: true,
+          namespace: true,
           customHost: true,
           ingress: true,
           upstreamHost: true,

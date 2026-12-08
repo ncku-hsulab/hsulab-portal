@@ -363,7 +363,7 @@ async function changeAndPoll(change: () => Promise<unknown>, expectBump = true) 
     "jupyter-gpu1.apps.hsulab.test",
   );
 }
-const route = await db.appRoute.findUniqueOrThrow({ where: { hostnameLabel: "jupyter-gpu1" } });
+const route = await db.appRoute.findFirstOrThrow({ where: { hostnameLabel: "jupyter-gpu1" } });
 // Trigger coverage.
 content = (await changeAndPoll(() =>
   db.appRoute.update({ where: { id: route.id }, data: { machineMode: "TUNNEL" } }),

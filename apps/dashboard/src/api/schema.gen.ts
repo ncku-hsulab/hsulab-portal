@@ -19869,6 +19869,9 @@ export interface components {
             allowAnyUpstream: boolean;
             suffix: string | null;
             internalSuffix: string | null;
+            infraSuffix: string | null;
+            namespace: string;
+            zonesAllowed: boolean;
             labDomains: string[];
             labDomainsAllowed: boolean;
             roles: {
@@ -19899,6 +19902,9 @@ export interface components {
             customHost: string | null;
             /** @enum {string} */
             ingress: "INTERNAL" | "WAN";
+            /** @enum {string} */
+            zone: "LAB" | "INFRA" | "MEMBER";
+            namespace: string;
             upstream: components["schemas"]["AppRouteUpstream"];
             machine: components["schemas"]["AppRouteMachine"] | null;
             enabled: boolean;
@@ -20046,6 +20052,8 @@ export interface components {
              * @enum {string}
              */
             ingress: "INTERNAL" | "WAN";
+            /** @enum {string} */
+            zone?: "LAB" | "INFRA" | "MEMBER";
             customHost?: string | null;
             upstream: components["schemas"]["AppRouteUpstream"];
             machine?: components["schemas"]["AppRouteMachineTarget"] | null;
@@ -20095,6 +20103,8 @@ export interface components {
             hostnameLabel?: string;
             /** @enum {string} */
             ingress?: "INTERNAL" | "WAN";
+            /** @enum {string} */
+            zone?: "LAB" | "INFRA" | "MEMBER";
             customHost?: string | null;
             upstream?: components["schemas"]["AppRouteUpstream"];
             machine?: components["schemas"]["AppRouteMachineTarget"] | null;
@@ -20256,6 +20266,13 @@ export interface components {
             ingress: "INTERNAL" | "WAN";
             /** @default null */
             customHost: string | null;
+            /**
+             * @default LAB
+             * @enum {string}
+             */
+            zone: "LAB" | "INFRA" | "MEMBER";
+            /** @default  */
+            namespace: string;
             upstream: components["schemas"]["AppRouteUpstream"];
             /** @default null */
             machine: components["schemas"]["AppRouteMachineTarget"] | null;

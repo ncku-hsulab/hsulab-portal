@@ -159,6 +159,8 @@ export async function desiredConfig(
     suffix: suffixes.wan,
     // Sent only when it differs, so agents without the field keep accepting the config.
     ...(suffixes.internal !== suffixes.wan ? { internalSuffix: suffixes.internal } : {}),
+    // INFRA routes (2026-12-08), only when the zone is set up (agents before it reject it).
+    ...(suffixes.infra ? { infraSuffix: suffixes.infra } : {}),
     // The custom domains routes use, only when there are any (agents before the field reject
     // it). The agent serves a host outside the suffixes only when it is on this list.
     ...(inUse.length ? { customHosts: inUse } : {}),

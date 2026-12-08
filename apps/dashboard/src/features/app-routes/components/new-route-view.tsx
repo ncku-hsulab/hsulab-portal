@@ -1,6 +1,6 @@
 import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
-import { routeSuffixes, suffixOf } from "../client";
+import { hostOf, routeSuffixes } from "../client";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useFlowDialog } from "@ncku-hsulab/ui/flow-dialog";
@@ -63,7 +63,7 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
   const input = toInput(draft);
   const rows: [string, string][] = [
     ["名稱", input.name],
-    ["網址", `${input.hostnameLabel}.${suffixOf(routeSuffixes(data), input.ingress)}`],
+    ["網址", hostOf(data, input)],
     ["入口", ingressLabel[input.ingress ?? "WAN"]],
     [
       "連線",
@@ -122,6 +122,8 @@ export function NewRouteView({
     hostnameLabel: "",
     // New routes are public by default (the CLI's `--ingress wan` too).
     ingress: "WAN",
+    // One's own service under one's username; administrators may pick the lab or infrastructure.
+    zone: "MEMBER",
     // Without approved networks only HsuLab Connect can reach a service.
     ...(via !== "machine" && (data.allowAnyUpstream || data.networks.length > 0)
       ? { upstream: { scheme: "http", host: "", port: 0, insecure: false }, machine: null }

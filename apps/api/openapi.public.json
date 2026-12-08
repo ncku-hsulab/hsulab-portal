@@ -622,6 +622,18 @@
               "null"
             ]
           },
+          "infraSuffix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "zonesAllowed": {
+            "type": "boolean"
+          },
           "labDomains": {
             "type": "array",
             "items": {
@@ -678,6 +690,9 @@
           "allowAnyUpstream",
           "suffix",
           "internalSuffix",
+          "infraSuffix",
+          "namespace",
+          "zonesAllowed",
           "labDomains",
           "labDomainsAllowed",
           "roles",
@@ -747,6 +762,17 @@
               "INTERNAL",
               "WAN"
             ]
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "LAB",
+              "INFRA",
+              "MEMBER"
+            ]
+          },
+          "namespace": {
+            "type": "string"
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
@@ -863,6 +889,8 @@
           "hostname",
           "customHost",
           "ingress",
+          "zone",
+          "namespace",
           "upstream",
           "machine",
           "enabled",
@@ -1422,6 +1450,14 @@
             ],
             "default": "WAN"
           },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "LAB",
+              "INFRA",
+              "MEMBER"
+            ]
+          },
           "customHost": {
             "type": [
               "string",
@@ -1654,6 +1690,14 @@
             "enum": [
               "INTERNAL",
               "WAN"
+            ]
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "LAB",
+              "INFRA",
+              "MEMBER"
             ]
           },
           "customHost": {
@@ -2278,6 +2322,19 @@
               "null"
             ],
             "default": null
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "LAB",
+              "INFRA",
+              "MEMBER"
+            ],
+            "default": "LAB"
+          },
+          "namespace": {
+            "type": "string",
+            "default": ""
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"

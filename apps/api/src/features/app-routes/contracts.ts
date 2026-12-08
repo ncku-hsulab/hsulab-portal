@@ -7,6 +7,8 @@ const roleKeys = z.array(z.string().min(1).max(64)).max(32);
 /** The 我的應用 category the route's app is listed under. */
 const category = z.string().trim().min(1).max(80);
 
+/** Route name zones (suffixes.ts). */
+export const ROUTE_ZONES = ["LAB", "INFRA", "MEMBER"] as const;
 export const upstreamSchema = z
   .object({
     scheme: z.enum(["http", "https"]),
@@ -85,6 +87,10 @@ export const routeSnapshotSchema = z
     ingress: z.enum(["INTERNAL", "WAN"]),
     /** Added with custom hosts; older revisions read as null. */
     customHost: z.string().nullable().default(null),
+    /** Added with zones (2026-12-08); older revisions read as LAB. */
+    zone: z.enum(ROUTE_ZONES).default("LAB"),
+    /** MEMBER: the owner's username when the route entered the zone; empty otherwise. */
+    namespace: z.string().default(""),
     /** Null when the route points at a machine. */
     upstream: upstreamSchema.nullable(),
     /** Added with machine routes; older revisions read as null. */
@@ -116,6 +122,15 @@ export const appRouteInputSchema = z
     hostnameLabel: z.string().trim().toLowerCase().min(1).max(63),
     /** New routes are public (WAN) unless asked otherwise; existing routes keep theirs. */
     ingress: z.enum(["INTERNAL", "WAN"]).default("WAN"),
+    /**
+     * Where the name lives: MEMBER `<label>.<username>.<suffix>` (a person's own service, the
+     * default for members and for `hsulab expose`), LAB `<label>.<suffix>` (official lab apps,
+     * the default for administrators by hand) or INFRA `<label>.<infraSuffix>` (infrastructure:
+     * always WAN and signed in). Only administrators choose LAB or INFRA (403
+     * `zone_admin_only`). A MEMBER route lives under its app owner's username, fixed when it
+     * enters the zone.
+     */
+    zone: z.enum(ROUTE_ZONES).optional(),
     /**
      * A custom domain: serve the route at this exact host instead of `<label>.<suffix>`; null
      * for none. Any domain outside the route suffixes and the platform's own hosts; the route
@@ -197,6 +212,9 @@ export const appRouteSchema = z
     hostname: z.string(),
     customHost: z.string().nullable(),
     ingress: z.enum(["INTERNAL", "WAN"]),
+    zone: z.enum(ROUTE_ZONES),
+    /** MEMBER: the username the name lives under; empty otherwise. */
+    namespace: z.string(),
     /** Null when the route points at a machine. */
     upstream: upstreamSchema.nullable(),
     machine: z.union([appRouteMachineSchema, z.null()]),
@@ -411,6 +429,12 @@ export const appRoutesOverviewSchema = z
     suffix: z.string().nullable(),
     /** Suffix for INTERNAL routes; equals `suffix` when no separate one is configured. */
     internalSuffix: z.string().nullable(),
+    /** INFRA routes live under it (administrators only); null when no INFRA zone is set up. */
+    infraSuffix: z.string().nullable(),
+    /** The caller's username: their MEMBER routes are `<label>.<namespace>.<suffix>`. */
+    namespace: z.string(),
+    /** Whether the caller may choose LAB or INFRA (administrators). */
+    zonesAllowed: z.boolean(),
     /** Custom domains under these only administrators set (APP_ROUTE_LAB_DOMAINS). */
     labDomains: z.array(z.string()),
     /** Whether this person may set or change a custom domain under `labDomains`. */

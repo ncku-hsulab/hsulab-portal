@@ -40,7 +40,14 @@ import {
   type RouteInput,
   type RouteRecord,
 } from "./store.ts";
-import { inputAddress, routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
+import {
+  inputAddress,
+  routeHost,
+  routeSlug,
+  routeSuffixes,
+  type RouteSuffixes,
+  type Zone,
+} from "./suffixes.ts";
 import {
   checkHostDns,
   labHost,
@@ -63,7 +70,13 @@ export const KEPT_REVISIONS = 50;
 
 export type Source = "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MACHINE" | "API";
 /** `admin`: a Portal administrator, the only one who may set or change a lab-domain host. */
-export type Actor = { id: string | null; source: Source; admin?: boolean };
+export type Actor = {
+  id: string | null;
+  source: Source;
+  admin?: boolean;
+  /** The person's username: their new MEMBER routes live under it. */
+  username?: string | null;
+};
 export type Receipt = {
   revision: number;
   /** The configuration version that contains the change (null: not configured or still compiling). */
@@ -222,6 +235,28 @@ export function createRouteChanges(
     return { machineDirectCandidate: sibling?.machineDirectCandidate ?? null, machineClaimedBy };
   }
 
+  /**
+   * Puts the input in its zone: only administrators choose LAB or INFRA (or move a route between
+   * zones); INFRA is always WAN; a MEMBER route lives under its app owner's username, fixed when
+   * it enters the zone (`ownerId`: the app's owner person, null for none or a role).
+   */
+  async function placeInZone<T extends RouteInput>(
+    input: T,
+    previous: Zone | null,
+    ownerName: () => Promise<string | null>,
+    actor: Actor,
+  ): Promise<T> {
+    const zone = input.zone ?? "LAB";
+    if (zone !== previous && !actor.admin && (zone !== "MEMBER" || previous !== null))
+      throw new Refused({ kind: "invalid", problem: "zone_admin_only" });
+    if (zone === "INFRA") return { ...input, zone, ingress: "WAN", namespace: "" };
+    if (zone !== "MEMBER") return { ...input, zone, namespace: "" };
+    if (zone === previous && input.namespace) return input;
+    const username = await ownerName();
+    if (!username) throw new Refused({ kind: "invalid", problem: "zone_needs_owner" });
+    return { ...input, zone, namespace: username.toLowerCase() };
+  }
+
   /** A name under the lab's domains is an administrator's to give or take (either side). */
   function requireAdminFor(host: string | null, previous: string | null, actor: Actor) {
     const domains = config.APP_ROUTE_LAB_DOMAINS;
@@ -325,7 +360,15 @@ export function createRouteChanges(
     actor: Actor,
   ): Promise<{ record: RouteRecord; revision: number }> {
     if (!suffixes) throw new Refused({ kind: "invalid", problem: "invalid_hostname" });
-    const input = snapshotInput(next);
+    // A route entering MEMBER lives under its app owner's username (a person, not a role).
+    const ownerName = async () => {
+      const app = await tx.application.findUnique({
+        where: { id: route.applicationId },
+        select: { owner: { select: { username: true } } },
+      });
+      return app?.owner?.username ?? null;
+    };
+    const input = await placeInZone(snapshotInput(next), route.zone, ownerName, actor);
     const hostChanged = changed.includes("customHost");
     if (hostChanged) requireAdminFor(input.customHost ?? null, route.customHost, actor);
     const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
@@ -339,6 +382,8 @@ export function createRouteChanges(
         hostnameLabel: input.hostnameLabel,
         ingress: input.ingress,
         customHost: input.customHost ?? null,
+        zone: input.zone ?? "LAB",
+        namespace: input.namespace ?? "",
         ...targetColumns(input),
         ...attached,
         enabled: input.enabled,
@@ -353,7 +398,7 @@ export function createRouteChanges(
       where: { id: route.applicationId },
       data: {
         ...applicationData(input, suffixes),
-        slug: `route-${input.hostnameLabel}`,
+        slug: routeSlug(inputAddress(input)),
         ...(changed.includes("accessRoles") ? { roles: replaceRoleLinks(input.accessRoles) } : {}),
         ...(changed.includes("directoryRoles")
           ? { directoryRoles: replaceRoleLinks(input.directoryRoles) }
@@ -389,13 +434,22 @@ export function createRouteChanges(
     create(
       actor: Actor,
       ownerId: string,
-      input: RouteInput & {
+      sent: RouteInput & {
         lease?: "temporary" | "service" | undefined;
         leaseDevice?: string | undefined;
       },
     ): Promise<ChangeResult> {
       return run(actor, async (tx) => {
         if (!suffixes) throw new Refused({ kind: "invalid", problem: "invalid_hostname" });
+        // Members' routes, and what `hsulab expose` publishes, are the owner's own (MEMBER);
+        // an administrator's route by hand is the lab's unless they say otherwise.
+        const zone: Zone = sent.zone ?? (actor.admin && !sent.lease ? "LAB" : "MEMBER");
+        const ownerName = async () =>
+          ownerId === actor.id && actor.username
+            ? actor.username
+            : ((await tx.user.findUnique({ where: { id: ownerId }, select: { username: true } }))
+                ?.username ?? null);
+        const input = await placeInZone({ ...sent, zone }, null, ownerName, actor);
         requireAdminFor(input.customHost ?? null, null, actor);
         const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
         if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
@@ -403,7 +457,7 @@ export function createRouteChanges(
         const application = await tx.application.create({
           data: {
             ...applicationData(input, suffixes),
-            slug: `route-${input.hostnameLabel}`,
+            slug: routeSlug(inputAddress(input)),
             ownerId,
             roles: roleLinks(input.accessRoles),
             directoryRoles: roleLinks(input.directoryRoles),
@@ -415,6 +469,8 @@ export function createRouteChanges(
             hostnameLabel: input.hostnameLabel,
             ingress: input.ingress,
             customHost: input.customHost ?? null,
+            zone,
+            namespace: input.namespace ?? "",
             ...targetColumns(input),
             ...attached,
             enabled: input.enabled,

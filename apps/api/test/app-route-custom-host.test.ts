@@ -88,10 +88,25 @@ test("a custom domain is any name outside the suffixes and the platform's own ho
 });
 
 test("a route's host is its custom host when it has one", () => {
-  const suffixes = { wan: "apps.hsulab.test", internal: "int.hsulab.test" };
-  const route = { hostnameLabel: "docs", ingress: "WAN" as const };
+  const suffixes = {
+    wan: "apps.hsulab.test",
+    internal: "int.hsulab.test",
+    infra: "infra.hsulab.test",
+  };
+  const route = {
+    hostnameLabel: "docs",
+    ingress: "WAN" as const,
+    zone: "LAB" as const,
+    namespace: "",
+  };
   assert.equal(routeHost(suffixes, { ...route, customHost: null }), "docs.apps.hsulab.test");
   assert.equal(routeHost(suffixes, { ...route, customHost: DOCS }), DOCS);
+  // Zones: infrastructure, and a member's own services under their username.
+  const zoned = (zone: "INFRA" | "MEMBER", ingress: "WAN" | "INTERNAL") =>
+    routeHost(suffixes, { ...route, customHost: null, zone, ingress, namespace: "shixuan" });
+  assert.equal(zoned("INFRA", "WAN"), "docs.infra.hsulab.test");
+  assert.equal(zoned("MEMBER", "WAN"), "docs.shixuan.apps.hsulab.test");
+  assert.equal(zoned("MEMBER", "INTERNAL"), "docs.shixuan.int.hsulab.test");
 });
 
 test("the DNS check accepts exactly one A record with the public address", async () => {
@@ -442,4 +457,37 @@ test("the signed identity on a custom host is for that host", async () => {
   const { payload } = await jwtVerify(jws, jwks, { issuer, audience: DOCS });
   assert.equal(payload.aud, DOCS);
   await assert.rejects(jwtVerify(jws, jwks, { issuer, audience: "docs.apps.hsulab.test" }), /aud/);
+});
+
+test("zones: members' routes live under their username; only administrators choose LAB or INFRA", async () => {
+  const member = harness(wan, "member");
+  const mine = await member.call("", input);
+  assert.equal(mine.status, 200);
+  const route = await mine.json();
+  assert.equal(route.zone, "MEMBER");
+  assert.equal(route.hostname, "example.admin.apps.hsulab.test");
+  const overview = await (await member.call()).json();
+  assert.equal(overview.namespace, "admin");
+  assert.equal(overview.zonesAllowed, false);
+  const lab = await harness(wan, "member").call("", { ...input, zone: "LAB" });
+  assert.equal(lab.status, 403);
+  assert.equal((await lab.json()).error, "zone_admin_only");
+
+  // An administrator's route by hand is the lab's; INFRA needs its suffix and a sign-in.
+  const admin = await harness(wan).call("", input);
+  assert.equal((await admin.json()).hostname, "example.apps.hsulab.test");
+  const noInfra = await harness(wan).call("", { ...input, zone: "INFRA" });
+  assert.equal((await noInfra.json()).error, "zone_unavailable");
+  const infra = harness({ ...wan, APP_ROUTE_INFRA_SUFFIX: "infra.hsulab.test" });
+  const open = await infra.call("", { ...input, zone: "INFRA" });
+  assert.equal((await open.json()).error, "infra_needs_sign_in");
+  const pve = await infra.call("", { ...input, zone: "INFRA", ingress: "INTERNAL", access: "SSO" });
+  assert.equal(pve.status, 200);
+  const served = await pve.json();
+  assert.equal(served.hostname, "example.infra.hsulab.test");
+  assert.equal(served.ingress, "WAN", "infrastructure is always on the public entrance");
+  const accepted = acceptConfig(infra.published()!, null, publicKey, undefined, true);
+  assert.ok("config" in accepted);
+  assert.equal(accepted.config.infraSuffix, "infra.hsulab.test");
+  assert.deepEqual(accepted.quarantined, []);
 });

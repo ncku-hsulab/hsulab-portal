@@ -20,6 +20,7 @@ export const SNAPSHOT_FIELDS = [
   "hostnameLabel",
   "ingress",
   "customHost",
+  "zone",
   "upstream",
   "machine",
   "enabled",
@@ -46,6 +47,8 @@ export function snapshotOfInput(input: RouteInput): RouteSnapshot {
     hostnameLabel: input.hostnameLabel,
     ingress: input.ingress,
     customHost: input.customHost ?? null,
+    zone: input.zone ?? "LAB",
+    namespace: input.zone === "MEMBER" ? (input.namespace ?? "") : "",
     upstream: input.upstream
       ? {
           scheme: input.upstream.scheme,
@@ -89,6 +92,8 @@ export function snapshotOf(record: RouteRecord): RouteSnapshot {
     hostnameLabel: record.hostnameLabel,
     ingress: record.ingress,
     customHost: record.customHost,
+    zone: record.zone,
+    namespace: record.namespace,
     upstream: storedUpstream(record),
     machine: storedMachine(record),
     enabled: record.enabled,

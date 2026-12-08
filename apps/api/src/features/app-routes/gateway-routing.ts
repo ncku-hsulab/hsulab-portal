@@ -22,6 +22,7 @@ export type RoutingRoute = Pick<
 export type RoutingProjection = {
   suffix: string;
   internalSuffix?: string;
+  infraSuffix?: string;
   routes: RoutingRoute[];
 };
 
@@ -53,6 +54,7 @@ export function routingProjection(
   return {
     suffix: config.suffix,
     ...(config.internalSuffix !== undefined ? { internalSuffix: config.internalSuffix } : {}),
+    ...(config.infraSuffix !== undefined ? { infraSuffix: config.infraSuffix } : {}),
     routes: config.routes.filter((route) => !skip.has(route.id)).map(routingFields),
   };
 }
@@ -121,13 +123,19 @@ const hostRule = (host: string) => `Host(\`${host}\`)`;
  * replaces the cookie, token and identity headers, so the app never sees gateway credentials.
  */
 export function renderTraefik(projection: RoutingProjection, options: RenderOptions) {
-  // `<label>.<suffix>` shares the suffix's wildcard (DNS-01). A custom domain gets a certificate
-  // of its own: by DNS-01 when it is in one of our zones, else by HTTP-01 (its DNS already
-  // points at the public address, whose port 80 answers the challenge).
+  // A zone name shares its parent's wildcard (DNS-01): `<label>.<suffix>` the suffix's,
+  // `<label>.<namespace>.<suffix>` its member's `*.<namespace>.<suffix>`, `<label>.<infraSuffix>`
+  // the infrastructure one. A custom domain gets a certificate of its own: by DNS-01 when it is
+  // in one of our zones, else by HTTP-01 (its DNS already points at the public address, whose
+  // port 80 answers the challenge).
   const tlsFor = (route: RoutingRoute) => {
     const suffix = configSuffix(projection, route.ingress);
-    if (route.host.endsWith(`.${suffix}`))
-      return { certResolver: options.certResolver, domains: [{ main: `*.${suffix}` }] };
+    const parent = route.host.slice(route.host.indexOf(".") + 1);
+    if (
+      route.host.endsWith(`.${suffix}`) ||
+      (route.ingress === "WAN" && projection.infraSuffix && parent === projection.infraSuffix)
+    )
+      return { certResolver: options.certResolver, domains: [{ main: `*.${parent}` }] };
     const byDns =
       !options.httpCertResolver ||
       (options.dnsCertDomains ?? []).some(

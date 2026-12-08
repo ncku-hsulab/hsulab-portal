@@ -67,6 +67,8 @@ export const tokenInclude = {
         select: {
           id: true,
           hostnameLabel: true,
+          zone: true,
+          namespace: true,
           customHost: true,
           ingress: true,
           application: { select: { name: true, ownerId: true } },

@@ -250,7 +250,10 @@ test("internal and WAN routes live under their own suffix and certificate wildca
     internalSuffix: "int.hsulab.test",
     routes: [{ ...routes[0], host: "lab.apps.hsulab.test" }],
   });
-  assert.match(configProblems(crossed).join(), /host must be one label under int\.hsulab\.test/);
+  assert.match(
+    configProblems(crossed).join(),
+    /host must be <label>\[\.<namespace>\]\.int\.hsulab\.test/,
+  );
   // Without an internal suffix, older configurations keep a single shared suffix.
   const shared = parseGatewayConfig({
     ...legacy,

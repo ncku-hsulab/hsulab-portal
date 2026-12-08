@@ -33,6 +33,8 @@ try {
       select: {
         id: true,
         hostnameLabel: true,
+        zone: true,
+        namespace: true,
         revision: true,
         upstreamHost: true,
         upstreamPort: true,

@@ -107,6 +107,12 @@ const envSchema = z.object({
     .string()
     .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
     .optional(),
+  // Infrastructure routes (zone INFRA, administrators only, WAN): `<label>.<this>`. Unset: no
+  // INFRA zone. Set it only once every gateway agent accepts `infraSuffix` (2026-12-08).
+  APP_ROUTE_INFRA_SUFFIX: z
+    .string()
+    .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
+    .optional(),
   // The lab's own domains, comma separated. A route's custom domain under one of them (other
   // than the route suffixes) only administrators set; each apex is the website and reserved.
   APP_ROUTE_LAB_DOMAINS: z

@@ -204,7 +204,7 @@ test("configuration invariants are checked on both sides", () => {
   const bad: GatewayConfig = {
     ...config,
     routes: [
-      { ...config.routes[0]!, host: "a.b.apps.hsulab.net" },
+      { ...config.routes[0]!, host: "a.b.c.apps.hsulab.net" },
       { ...config.routes[1]!, host: "login.apps.hsulab.net" },
       {
         ...config.routes[0]!,
@@ -214,9 +214,26 @@ test("configuration invariants are checked on both sides", () => {
     ],
   };
   const problems = configProblems(bad);
-  assert.ok(problems.some((item) => item.includes("one label")));
+  assert.ok(problems.some((item) => item.includes("host must be")));
   assert.ok(problems.some((item) => item.endsWith("blocked_target")));
-  assert.equal(problems.filter((item) => item.includes("one label")).length, 2);
+  assert.equal(problems.filter((item) => item.includes("host must be")).length, 2);
+});
+
+test("zone names: a member's two labels under a suffix, one label under the infra suffix (WAN)", () => {
+  const route = config.routes[0]!;
+  const at = (host: string, ingress: "WAN" | "INTERNAL" = "WAN", infraSuffix?: string) =>
+    configProblems({
+      ...config,
+      ...(infraSuffix ? { infraSuffix } : {}),
+      routes: [{ ...route, host, ingress }],
+    });
+  assert.deepEqual(at("notes.shixuan.apps.hsulab.net"), []);
+  // A member may name a service what the lab reserves for itself.
+  assert.deepEqual(at("login.shixuan.apps.hsulab.net"), []);
+  assert.deepEqual(at("pve.infra.hsulab.net", "WAN", "infra.hsulab.net"), []);
+  assert.equal(at("pve.infra.hsulab.net").length, 1);
+  assert.equal(at("pve.infra.hsulab.net", "INTERNAL", "infra.hsulab.net").length, 1);
+  assert.equal(at("a.pve.infra.hsulab.net", "WAN", "infra.hsulab.net").length, 1);
 });
 
 test("signed any-upstream policy permits direct global/private IPv4/IPv6, while legacy configs default to approved networks", () => {

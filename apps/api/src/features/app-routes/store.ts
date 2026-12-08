@@ -23,7 +23,11 @@ export type AccessPolicy = z.infer<typeof accessPolicySchema>;
 export type LegacyAccess = z.infer<typeof legacyAccessSchema>;
 type RawInput = Omit<z.infer<typeof appRouteInputSchema>, "lease" | "leaseDevice">;
 /** A route as stored and validated: `access` is always the policy object. */
-export type RouteInput = Omit<RawInput, "access" | "accessPolicy"> & { access: AccessPolicy };
+export type RouteInput = Omit<RawInput, "access" | "accessPolicy"> & {
+  access: AccessPolicy;
+  /** MEMBER: the username the name lives under (set by the server, never sent). */
+  namespace?: string | undefined;
+};
 
 /**
  * The policy an older client's single value means. Externals keep their current setting, so a
@@ -146,6 +150,8 @@ export function routeView(
     name: record.application.name,
     hostnameLabel: record.hostnameLabel,
     ingress: record.ingress,
+    zone: record.zone,
+    namespace: record.namespace,
     hostname: suffixes ? routeHost(suffixes, record) : (record.customHost ?? record.hostnameLabel),
     customHost: record.customHost,
     upstream: storedUpstream(record),
@@ -191,6 +197,10 @@ export function routeView(
 export type InputProblem =
   | "invalid_hostname"
   | "reserved_hostname"
+  | "zone_unavailable"
+  | "zone_admin_only"
+  | "zone_needs_owner"
+  | "infra_needs_sign_in"
   | CustomHostProblem
   | "custom_host_admin_only"
   | "custom_host_unavailable"
@@ -219,7 +229,11 @@ export function customHostInputProblem(
   options: { suffixes: RouteSuffixes; portalHost: string; reservedHosts?: readonly string[] },
 ): CustomHostProblem | null {
   const problem = customHostProblem(host, {
-    suffixes: [options.suffixes.wan, options.suffixes.internal],
+    suffixes: [
+      options.suffixes.wan,
+      options.suffixes.internal,
+      ...(options.suffixes.infra ? [options.suffixes.infra] : []),
+    ],
     reserved: [...(options.reservedHosts ?? []), options.portalHost],
   });
   if (problem) return problem;
@@ -251,6 +265,12 @@ export async function checkRouteInput(
     const problem = customHostInputProblem(input.customHost, input.ingress, options);
     if (problem) return { problem };
   }
+  const zone = input.zone ?? "LAB";
+  if (zone === "INFRA" && !options.suffixes.infra) return { problem: "zone_unavailable" };
+  if (zone === "MEMBER" && !HOSTNAME_LABEL.test(input.namespace ?? ""))
+    return { problem: "zone_unavailable" };
+  // Infrastructure is never open to anyone: every visitor signs in.
+  if (zone === "INFRA" && input.access.mode === "PUBLIC") return { problem: "infra_needs_sign_in" };
   const host = routeHost(options.suffixes, inputAddress(input));
   if (!HOSTNAME_LABEL.test(input.hostnameLabel) || host.length > 253)
     return { problem: "invalid_hostname" };
