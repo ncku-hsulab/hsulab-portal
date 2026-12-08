@@ -34,6 +34,7 @@ import {
 } from "@ncku-hsulab/ui/list";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { DelayedFallback } from "@ncku-hsulab/ui/loading";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { AppRouteInput, RouteAccess, UpstreamNetwork } from "../client";
 import type { RouteSection } from "../lib/sub-path";
@@ -194,6 +195,12 @@ function HostRow({ draft, set, suffixes }: Props) {
         />
         <span className="min-w-0 truncate text-[15px] text-muted-foreground">.{suffix}</span>
       </div>
+      {(draft.zone ?? "MEMBER") === "MEMBER" && (
+        // A member's address starts with their 個人網址: the one place to change it.
+        <p className="mt-1 text-[13px] text-muted-foreground">
+          <AppLink href="/account">更改個人網址</AppLink>
+        </p>
+      )}
     </FieldRow>
   );
 }

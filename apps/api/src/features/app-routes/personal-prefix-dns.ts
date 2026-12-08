@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
@@ -32,6 +33,13 @@ import { routeSuffixes } from "./suffixes.ts";
 
 /** How often the reconciler lists the zone and queues drift. */
 export const RECONCILE_EVERY_MS = 30 * 60_000;
+/**
+ * Leases: a replica that dies frees its work when the lease runs out. A task's lease covers one
+ * prefix's few provider calls; the reconcile's covers the zone listing, so it is longer.
+ */
+export const TASK_LEASE_MS = 5 * 60_000;
+export const RECONCILE_LEASE_MS = 25 * 60_000;
+const RECONCILE_LEASE = "personal-prefix-dns-reconcile";
 const BACKOFF_MS = [30_000, 120_000, 600_000, 1_800_000, 3_600_000] as const;
 
 /** The wait after the `attempts`-th failure (attempts ≥ 1). */
@@ -262,6 +270,67 @@ export function createPrefixDns(options: {
   }
 
   /** Runs the queued prefixes that are due. A failure backs the task off and is recorded. */
+  /**
+   * Leases a task for one replica: a single conditional update, so two replicas cannot both win.
+   * Returns the lease id, or null when another replica holds a live lease or the task is not due.
+   */
+  async function claimTask(prefix: string): Promise<string | null> {
+    const lease = randomUUID();
+    const at = now();
+    const { count } = await db.personalPrefixDnsTask.updateMany({
+      where: {
+        prefix,
+        nextAttemptAt: { lte: at },
+        OR: [{ leaseUntil: null }, { leaseUntil: { lt: at } }],
+      },
+      data: { leaseId: lease, leaseUntil: new Date(at.getTime() + TASK_LEASE_MS) },
+    });
+    return count === 1 ? lease : null;
+  }
+  async function releaseTask(prefix: string, lease: string): Promise<void> {
+    await db.personalPrefixDnsTask.updateMany({
+      where: { prefix, leaseId: lease },
+      data: { leaseId: null, leaseUntil: null },
+    });
+  }
+  /**
+   * A named lease for a job that must run on one replica (the reconcile). It is taken when free
+   * or expired, else created; a unique clash means another replica just took it.
+   */
+  async function claimJob(name: string, ms: number): Promise<string | null> {
+    const holder = randomUUID();
+    const at = now();
+    const until = new Date(at.getTime() + ms);
+    const taken = await db.jobLease.updateMany({
+      where: { name, leaseUntil: { lt: at } },
+      data: { holder, leaseUntil: until },
+    });
+    if (taken.count === 1) return holder;
+    try {
+      await db.jobLease.create({ data: { name, holder, leaseUntil: until } });
+      return holder;
+    } catch (error) {
+      if ((error as { code?: unknown }).code === "P2002") return null;
+      throw error;
+    }
+  }
+  async function releaseJob(name: string, holder: string): Promise<void> {
+    await db.jobLease.updateMany({
+      where: { name, holder },
+      data: { leaseUntil: now() },
+    });
+  }
+  /** The reconcile, on one replica at a time: null when another replica is doing it. */
+  async function reconcileLeased(): Promise<number | null> {
+    const holder = await claimJob(RECONCILE_LEASE, RECONCILE_LEASE_MS);
+    if (!holder) return null;
+    try {
+      return await reconcileAll();
+    } finally {
+      await releaseJob(RECONCILE_LEASE, holder);
+    }
+  }
+
   async function runTasks(): Promise<number> {
     if (!enabled) return 0;
     // A prefix created by a first request (or a change) is queued here if nothing else did.
@@ -280,29 +349,37 @@ export function createPrefixDns(options: {
       orderBy: { nextAttemptAt: "asc" },
       take: 25,
     });
+    let worked = 0;
     for (const task of due) {
+      // Another replica is working this prefix (its lease is live): it does the work.
+      const lease = await claimTask(task.prefix);
+      if (!lease) continue;
+      worked += 1;
       try {
         await reconcileOne(task.prefix);
         // Only if nobody queued it again meanwhile (then the next run reads the newer state).
-        await db.personalPrefixDnsTask.deleteMany({
-          where: { prefix: task.prefix, nextAttemptAt: task.nextAttemptAt },
+        const { count } = await db.personalPrefixDnsTask.deleteMany({
+          where: { prefix: task.prefix, nextAttemptAt: task.nextAttemptAt, leaseId: lease },
         });
+        if (count === 0) await releaseTask(task.prefix, lease);
       } catch (error) {
         const code = error instanceof DnsProviderError ? error.code : "dns_unexpected";
         const attempts = task.attempts + 1;
         await db.personalPrefixDnsTask.updateMany({
-          where: { prefix: task.prefix, nextAttemptAt: task.nextAttemptAt },
+          where: { prefix: task.prefix, leaseId: lease },
           data: {
             attempts,
             lastErrorCode: code,
             nextAttemptAt: new Date(now().getTime() + dnsBackoffMs(attempts)),
+            leaseId: null,
+            leaseUntil: null,
           },
         });
         await markError(task.prefix, code);
         await audit(task.prefix, { outcome: "failed", errorCode: code, attempts }, "failed");
       }
     }
-    return due.length;
+    return worked;
   }
 
   /** Queues every prefix whose records are missing, stale or unmarked, plus orphaned records. */
@@ -345,6 +422,7 @@ export function createPrefixDns(options: {
     enabled,
     reconcileOne,
     reconcileAll,
+    reconcileLeased,
     runTasks,
   };
 }
@@ -364,8 +442,10 @@ export function startPersonalPrefixDns(
     async () => {
       if (!dns.enabled) return;
       if (Date.now() - lastReconcile >= RECONCILE_EVERY_MS) {
+        // Set before the attempt: a failure waits for the next period, not the next tick.
         lastReconcile = Date.now();
-        await dns.reconcileAll().catch((error: unknown) => {
+        // Null: another replica holds the reconcile lease and does it this period.
+        await dns.reconcileLeased().catch((error: unknown) => {
           const kind = error instanceof Error ? error.name : typeof error;
           process.stderr.write(`Personal prefix DNS reconcile failed (${kind}).\n`);
         });

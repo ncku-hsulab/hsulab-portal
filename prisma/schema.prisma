@@ -1016,9 +1016,19 @@ model PersonalPrefixDnsTask {
   attempts      Int       @default(0)
   nextAttemptAt DateTime  @default(now())
   lastErrorCode String?   @db.VarChar(60)
+  // The replica working this prefix now; a lease that has run out is free for any replica.
+  leaseId       String?   @db.Uuid
+  leaseUntil    DateTime?
   createdAt     DateTime  @default(now())
 
   @@index([nextAttemptAt])
+}
+
+/// A named lease for a job that must run on one replica at a time (its holder's id and expiry).
+model JobLease {
+  name       String   @id @db.VarChar(80)
+  holder     String   @db.Uuid
+  leaseUntil DateTime
 }
 
 /// Where a route change came from.

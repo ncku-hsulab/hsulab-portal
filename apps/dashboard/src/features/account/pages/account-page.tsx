@@ -11,10 +11,7 @@ import { roleText } from "@/lib/roles";
 import { UsernameEditor } from "../components/username-editor";
 import { EmailEditor } from "../email/email-editor";
 import { PrefixEditor } from "../components/prefix-editor";
-import { getMyPersonalPrefix } from "../personal-prefix/client";
-
-const prefixSuffix = (suffixes: string[]) =>
-  suffixes.find((suffix) => suffix.startsWith("apps.")) ?? suffixes[0] ?? "";
+import { appsSuffix, getMyPersonalPrefix } from "../personal-prefix/client";
 
 const statusLabels: Record<Me["status"], string> = {
   ACTIVE: "啟用",
@@ -89,7 +86,7 @@ export function AccountPage({
             title="個人網址"
             value={
               prefixQuery.data
-                ? `*.${prefixQuery.data.prefix}.${prefixSuffix(prefixQuery.data.suffixes)}`
+                ? `*.${prefixQuery.data.prefix}.${appsSuffix(prefixQuery.data.suffixes)}`
                 : undefined
             }
             href="#prefix"
@@ -126,7 +123,7 @@ export function AccountPage({
         <PrefixEditor
           open={editing === "prefix"}
           prefix={prefixQuery.data.prefix}
-          suffix={prefixSuffix(prefixQuery.data.suffixes)}
+          suffix={appsSuffix(prefixQuery.data.suffixes)}
           onClose={closeEditor}
           onChanged={async () => {
             await prefixQuery.refetch();

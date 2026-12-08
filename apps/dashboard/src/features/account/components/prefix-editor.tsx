@@ -5,8 +5,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/errors";
 import {
-  changeMyPersonalPrefix,
-  previewMyPersonalPrefix,
+  changePersonalPrefix,
+  previewPersonalPrefix,
   type PrefixPreview,
 } from "../personal-prefix/client";
 import { ReauthCancelled, useReauth } from "../reauth/reauth-context";
@@ -22,12 +22,15 @@ export function PrefixEditor({
   open,
   prefix,
   suffix,
+  userId,
   onClose,
   onChanged,
 }: {
   open: boolean;
   prefix: string;
   suffix: string;
+  /** Set by an administrator for a member; unset for the signed-in member. */
+  userId?: string;
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
@@ -50,7 +53,7 @@ export function PrefixEditor({
     setBusy(true);
     setError("");
     try {
-      const result = await previewMyPersonalPrefix(next);
+      const result = await previewPersonalPrefix(next, userId);
       if (result.problem) setError(problemText(result.problem));
       else setPreview(result);
     } catch (failure) {
@@ -65,7 +68,7 @@ export function PrefixEditor({
     setBusy(true);
     setError("");
     try {
-      await reauth(() => changeMyPersonalPrefix({ prefix: next, expectedPrefix: prefix }));
+      await reauth(() => changePersonalPrefix({ prefix: next, expectedPrefix: prefix }, userId));
       toast.success("已更改個人網址");
       await onChanged();
       onClose();

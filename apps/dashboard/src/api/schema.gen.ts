@@ -3767,7 +3767,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/users/{id}/personal-prefix/preview": {
+    "/api/v1/admin/users/{id}/personal-prefix": {
         parameters: {
             query?: never;
             header?: never;
@@ -3777,10 +3777,7 @@ export interface paths {
         /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
-                query: {
-                    /** @description A DNS label: a-z, 0-9 and inner dashes, at most 63 characters. */
-                    prefix: string;
-                };
+                query?: never;
                 header?: never;
                 path: {
                     id: string;
@@ -3795,7 +3792,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["PersonalPrefixPreview"];
+                        "application/json": components["schemas"]["PersonalPrefix"];
                     };
                 };
                 /** @description OK */
@@ -3827,22 +3824,6 @@ export interface paths {
                 };
             };
         };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/users/{id}/personal-prefix": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
         put?: never;
         post?: never;
         delete?: never;
@@ -3939,6 +3920,74 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/personal-prefix/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
+        get: {
+            parameters: {
+                query: {
+                    /** @description A DNS label: a-z, 0-9 and inner dashes, at most 63 characters. */
+                    prefix: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PersonalPrefixPreview"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/personal-prefixes": {

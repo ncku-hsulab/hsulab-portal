@@ -227,8 +227,67 @@ try {
   await settle();
   assert.equal(fake.named(`*.${prefix}.apps.hsulab.test`).length, 0, "released records removed");
   assert.equal(fake.named(`*.${prefix}.int.hsulab.test`).length, 0);
+  // 9. Two replicas against one database: each prefix is worked once, and the reconcile runs on
+  // one replica at a time.
+  const replicaB = createPrefixDns({ db, config, provider: fake });
+  const twins = [`twoa${tag}`, `twob${tag}`];
+  for (const prefix of twins) {
+    await db.personalPrefix.create({ data: { prefix, userId: null } });
+    made.prefixes.push(prefix);
+  }
+  await Promise.all([dns.runTasks(), replicaB.runTasks()]);
+  for (const prefix of twins) {
+    const creates = fake.calls.filter(
+      (call) => call.startsWith("create ") && call.includes(`.${prefix}.`),
+    );
+    assert.equal(creates.length, 2, `${prefix}: one create per copy, from one replica`);
+  }
+
+  const lockName = "personal-prefix-dns-reconcile";
+  // A live lease held by a replica that is still running: neither replica reconciles.
+  await db.jobLease.upsert({
+    where: { name: lockName },
+    create: { name: lockName, holder: randomUUID(), leaseUntil: new Date(Date.now() + 60_000) },
+    update: { holder: randomUUID(), leaseUntil: new Date(Date.now() + 60_000) },
+  });
+  assert.deepEqual(await Promise.all([dns.reconcileLeased(), replicaB.reconcileLeased()]), [
+    null,
+    null,
+  ]);
+  // Expired: exactly one replica takes it.
+  await db.jobLease.update({
+    where: { name: lockName },
+    data: { leaseUntil: new Date(Date.now() - 1000) },
+  });
+  const won = await Promise.all([dns.reconcileLeased(), replicaB.reconcileLeased()]);
+  assert.equal(won.filter((value) => value !== null).length, 1, "one replica reconciles");
+
+  // A task leased by a replica that died waits for its lease to run out, then another takes it.
+  const leased = `lease${tag}`;
+  await db.personalPrefix.create({ data: { prefix: leased, userId: null } });
+  made.prefixes.push(leased);
+  await db.personalPrefixDnsTask.create({
+    data: { prefix: leased, leaseId: randomUUID(), leaseUntil: new Date(Date.now() + 600_000) },
+  });
+  await replicaB.runTasks();
+  assert.equal(
+    fake.calls.filter((call) => call.includes(`.${leased}.`)).length,
+    0,
+    "live lease respected",
+  );
+  await db.personalPrefixDnsTask.update({
+    where: { prefix: leased },
+    data: { leaseUntil: new Date(Date.now() - 1000) },
+  });
+  await dns.runTasks();
+  assert.equal(
+    fake.calls.filter((call) => call.includes(`.${leased}.`)).length,
+    2,
+    "expired lease taken",
+  );
   console.log("personal prefix DNS: ok");
 } finally {
+  await db.jobLease.deleteMany({ where: { name: "personal-prefix-dns-reconcile" } });
   await db.personalPrefixDnsTask.deleteMany({ where: { prefix: { in: made.prefixes } } });
   await db.personalPrefix.deleteMany({ where: { prefix: { in: made.prefixes } } });
   await db.appRoute.deleteMany({ where: { application: { ownerId: { in: made.users } } } });

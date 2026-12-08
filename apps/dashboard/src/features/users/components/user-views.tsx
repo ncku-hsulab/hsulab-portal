@@ -38,6 +38,7 @@ import { DRILL_IN_QUERY } from "@ncku-hsulab/ui/section-layout";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { roleChoices, roleText } from "@/lib/roles";
+import { UserPrefixRow } from "./user-prefix";
 import { viewPath, type UserSection, type UserTab, type View } from "../lib/views";
 
 export const statusLabel = { PENDING: "待啟用", ACTIVE: "啟用", DISABLED: "停用" } as const;
@@ -105,6 +106,7 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
           {...row(section("username"))}
         />
         <NavigationRow icon={Mail} title="Email" value={user.email} {...row(section("email"))} />
+        <UserPrefixRow user={user} {...row(section("prefix"))} />
         <NavigationRow
           icon={ToggleRight}
           title="帳號狀態"

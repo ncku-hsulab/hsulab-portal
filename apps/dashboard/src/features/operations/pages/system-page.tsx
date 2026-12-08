@@ -2,6 +2,7 @@ import {
   Activity,
   Bot,
   ClipboardList,
+  Globe,
   HardDrive,
   Inbox,
   Network,
@@ -12,7 +13,10 @@ import {
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import type { RoutePath } from "@/app/routes";
-import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { ActionRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { toast } from "sonner";
+import { errorMessage } from "@/lib/errors";
 import { PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton, RowSkeleton, rowSkeletonShapes } from "@ncku-hsulab/ui/skeleton";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
@@ -22,7 +26,10 @@ import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { useResource } from "@/hooks/use-resource";
 import { backupAge, backupScheduleLabel, loadBackups, loadServiceStatus } from "../client";
-import { loadPersonalPrefixOverview } from "@/features/account/personal-prefix/client";
+import {
+  loadPersonalPrefixOverview,
+  releaseReservedPrefix,
+} from "@/features/account/personal-prefix/client";
 import { RolesList, RoleView } from "../roles/roles-view";
 import { SignInProtectionView } from "../sign-in-protection/sign-in-protection-view";
 
@@ -302,40 +309,83 @@ function MemberAddresses() {
     ["admin", "personal-prefixes"],
     true,
   );
+  const [releasing, setReleasing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const overview = resource.status === "ready" ? resource.value : null;
   const broken = overview ? overview.counts.error > 0 : false;
   const unset = overview ? !overview.dnsConfigured : false;
+  async function release() {
+    if (!releasing || busy) return;
+    setBusy(true);
+    try {
+      await releaseReservedPrefix(releasing);
+      toast.success(`已釋出 ${releasing}`);
+      setReleasing(null);
+      reload();
+    } catch (failure) {
+      toast.error(errorMessage(failure, "暫時無法釋出這個名稱。"));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <Section
-      caption="個人網址"
-      info="每位成員的 *.<名稱>.apps.hsulab.net 與 *.<名稱>.int.hsulab.net 由 Cloudflare DNS 自動建立。未設定或失敗時，WAN 網址改用逐站憑證，內部網址可能無法簽發；設定方式見部署文件。"
-    >
-      <PageState
-        status={resource.status}
-        message="暫時無法檢查個人網址。"
-        onRetry={reload}
-        skeleton={<GroupSkeleton rows={1} />}
+    <>
+      <Section
+        caption="個人網址"
+        info="每位成員的 *.<名稱>.apps.hsulab.net 與 *.<名稱>.int.hsulab.net 由 Cloudflare DNS 自動建立。未設定或失敗時，WAN 網址改用逐站憑證，內部網址可能無法簽發；設定方式見部署文件。"
       >
-        {overview && (
-          <ValueRow
-            label={
-              unset
-                ? "成員網址的 DNS 未設定：WAN 改用逐站憑證，內部網址可能無法簽發"
-                : "成員網址的 DNS"
-            }
-            trailing={
-              unset ? (
-                <StatusText label="未設定" tone="warn" />
-              ) : broken ? (
-                <StatusText label={`${overview.counts.error} 個失敗`} tone="bad" />
-              ) : (
-                <StatusText label="正常" tone="quiet" />
-              )
-            }
-          />
-        )}
-      </PageState>
-    </Section>
+        <PageState
+          status={resource.status}
+          message="暫時無法檢查個人網址。"
+          onRetry={reload}
+          skeleton={<GroupSkeleton rows={1} />}
+        >
+          {overview && (
+            <ValueRow
+              label={
+                unset
+                  ? "成員網址的 DNS 未設定：WAN 改用逐站憑證，內部網址可能無法簽發"
+                  : "成員網址的 DNS"
+              }
+              trailing={
+                unset ? (
+                  <StatusText label="未設定" tone="warn" />
+                ) : broken ? (
+                  <StatusText label={`${overview.counts.error} 個失敗`} tone="bad" />
+                ) : (
+                  <StatusText label="正常" tone="quiet" />
+                )
+              }
+            />
+          )}
+        </PageState>
+      </Section>
+      {overview && overview.reserved.length > 0 && (
+        <Section
+          caption="已保留的名稱"
+          info="成員被刪除後，其個人網址保留給系統，別人無法取得。釋出後，任何人都能取得這個名稱。"
+        >
+          {overview.reserved.map((item) => (
+            <ActionRow
+              key={item.prefix}
+              icon={Globe}
+              label={`釋出 ${item.prefix}`}
+              onClick={() => setReleasing(item.prefix)}
+            />
+          ))}
+        </Section>
+      )}
+      <ConfirmDialog
+        open={releasing !== null}
+        onOpenChange={(open) => !open && setReleasing(null)}
+        busy={busy}
+        title={`釋出「${releasing ?? ""}」？`}
+        description="釋出後任何人都能取得這個名稱，之後無法還原。"
+        confirmLabel="釋出"
+        destructive
+        onConfirm={() => void release()}
+      />
+    </>
   );
 }
 

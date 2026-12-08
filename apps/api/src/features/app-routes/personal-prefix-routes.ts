@@ -269,6 +269,34 @@ export function registerPersonalPrefixRoutes(
   app.openapi(
     createRoute({
       method: "get",
+      path: "/api/v1/admin/users/{id}/personal-prefix",
+      request: { params: z.object({ id: z.uuid() }) },
+      responses: {
+        200: json(personalPrefixSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      const { id } = c.req.valid("param");
+      const user = await db.user.findUnique({ where: { id }, select: { id: true } });
+      if (!user) return c.json({ error: "not_found" }, 404);
+      const prefix = await ensurePrefix(db, id);
+      const routes = await db.appRoute.count({ where: { zone: "MEMBER", namespace: prefix } });
+      return c.json(
+        { prefix, suffixes: suffixNames, wildcards: wildcardsOf(prefix, suffixes), routes },
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
       path: "/api/v1/admin/users/{id}/personal-prefix/preview",
       request: { params: z.object({ id: z.uuid() }), query: previewQuerySchema },
       responses: {

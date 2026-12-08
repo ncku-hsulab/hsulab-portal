@@ -544,6 +544,7 @@ export const POLICIES: Record<string, Policy> = {
   "PUT /api/v1/admin/automation-accounts/{id}/key": p("管理", S),
   "POST /api/v1/admin/automation-accounts/{id}/revoke": p("管理", S, { limits: ["adminNotice"] }),
   "GET /api/v1/admin/users/{id}/security": p("管理", S),
+  "GET /api/v1/admin/users/{id}/personal-prefix": p("管理", S),
   "GET /api/v1/admin/users/{id}/personal-prefix/preview": p("管理", S),
   "PATCH /api/v1/admin/users/{id}/personal-prefix": p("管理", S),
   "GET /api/v1/admin/personal-prefixes": p("管理", S),

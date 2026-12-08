@@ -32,6 +32,7 @@ import {
 import { AutomationOverview } from "./automation-account";
 import { DeleteUser } from "./delete-user";
 import { UserEmailSection } from "./user-email";
+import { UserPrefixSection } from "./user-prefix";
 import { UserMailboxesTab } from "./user-mailboxes";
 import {
   nasLabel,
@@ -177,6 +178,10 @@ export function UserScreen({
         </>
       );
     if (section === "email") return <UserEmailSection user={user} header={header} />;
+    if (section === "prefix")
+      return (
+        <UserPrefixSection user={user} header={() => header()} onBack={toTab} onChanged={changed} />
+      );
     return (
       <UserChangeForm
         key={`${user.id}:${section}`}

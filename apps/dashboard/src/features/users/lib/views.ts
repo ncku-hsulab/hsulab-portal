@@ -15,12 +15,13 @@ export const userTabLabel: Record<UserTab, string> = {
 };
 
 /** One change on its own page, under the tab it belongs to. */
-export const userSections = ["status", "username", "email", "mfa"] as const;
+export const userSections = ["status", "username", "email", "prefix", "mfa"] as const;
 export type UserSection = (typeof userSections)[number];
 export const userSectionLabel: Record<UserSection, string> = {
   status: "帳號狀態",
   username: "使用者名稱",
   email: "Email",
+  prefix: "個人網址",
   mfa: "重設驗證器",
 };
 export const sectionTab = (section: UserSection): UserTab =>
