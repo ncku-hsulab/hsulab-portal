@@ -94,7 +94,6 @@ export function NewRouteView({
   onCreated,
   reload,
   directory = [],
-  isAdmin = false,
   viewer,
   via,
 }: {
@@ -109,8 +108,6 @@ export function NewRouteView({
   reload: () => void;
   /** 應用目錄 as the person sees it, for 位置. */
   directory?: readonly DirectoryApp[];
-  /** The creator is an administrator: without a category it is listed under 未分類. */
-  isAdmin?: boolean;
   /** Who is creating it: machines are added inside the flow. */
   viewer?: Viewer;
   /** 連線 as picked in 新增應用; 直接連線 only where it can reach something. */
@@ -175,7 +172,7 @@ export function NewRouteView({
       if (draft.listed)
         await setAppPosition(
           route.applicationId,
-          afterFor(neighbours(directory, draft.category ?? DEFAULT_CATEGORY, isAdmin), position),
+          afterFor(neighbours(directory, draft.category ?? DEFAULT_CATEGORY), position),
         ).catch(() => undefined);
       reload();
       onCreated(route);
@@ -273,7 +270,6 @@ export function NewRouteView({
             position={position}
             onPosition={setPosition}
             apps={directory}
-            isAdmin={isAdmin}
           />
         )}
         {current.key === "confirm" && <Summary draft={draft} data={data} />}

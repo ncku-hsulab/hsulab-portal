@@ -23,13 +23,13 @@ export const ok = (body: unknown, status = 200): MockReply => ({ status, body })
 /** The API's list section rule (features/directory/sections.ts): category, member, uncategorized. */
 export function mockSection(
   category: unknown,
-  owner: { id: string; kind?: string } | null | undefined,
+  owner: { id: string; kind?: string; key?: string } | null | undefined,
   context: MockContext,
 ): "category" | "member" | "uncategorized" {
   const name = typeof category === "string" ? category.trim() : "";
   if (name && name !== "未分類") return "category";
-  if (owner?.kind === "role") return "member";
-  const admins = [context.people.li?.id, context.me.roles.includes("admin") ? context.me.id : ""];
-  if (owner && !admins.includes(owner.id)) return "member";
+  // A person owns it (administrators too), or a team role other than admin.
+  void context;
+  if (owner && (owner.kind !== "role" || owner.key !== "admin")) return "member";
   return "uncategorized";
 }

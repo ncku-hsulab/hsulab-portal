@@ -553,7 +553,6 @@ export function CatalogPage({
           onCreated={(created) => replace(entryView(created.applicationId))}
           reload={reload}
           directory={directory}
-          isAdmin={person.isAdmin}
           viewer={{ id: person.id, username: person.username, isAdmin: viewer.isAdmin }}
         />
       );
@@ -569,7 +568,6 @@ export function CatalogPage({
           back={() => back({ name: "new" })}
           onSubmit={create}
           apps={directory}
-          isAdmin={person.isAdmin}
         />
       );
     flow = (

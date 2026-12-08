@@ -72,7 +72,6 @@ export function NewAppView({
   onSubmit,
   forRoute,
   apps = [],
-  isAdmin = false,
 }: {
   kind: "bookmark" | "sso";
   categories: string[];
@@ -86,8 +85,6 @@ export function NewAppView({
   forRoute?: RouteSsoDraft;
   /** 應用目錄 as the person sees it, for 位置. */
   apps?: readonly DirectoryApp[];
-  /** The creator is an administrator: an app without a category goes to 未分類. */
-  isAdmin?: boolean;
 }) {
   const reduced = useReducedMotion();
   // In 新增應用's dialog: its body scrolls, its footer holds the buttons, closing asks first.
@@ -178,7 +175,7 @@ export function NewAppView({
         ? undefined
         : {
             listed,
-            after: afterFor(neighbours(apps, category, isAdmin), position),
+            after: afterFor(neighbours(apps, category), position),
           },
     );
   }
@@ -334,7 +331,6 @@ export function NewAppView({
             position={position}
             onPosition={setPosition}
             apps={apps}
-            isAdmin={isAdmin}
           />
         )}
         {current.key === "confirm" && (
