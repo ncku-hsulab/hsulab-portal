@@ -9,8 +9,13 @@ import { ICON_SWATCHES } from "@/lib/icon-colors";
 import { timedImport } from "@/lib/slow-requests";
 import { AppTile } from "@/components/app-tile";
 
-/** A 圖示庫 choice in progress: a glyph (none yet) and the tile's background. */
-export type IconChoice = { icon: string | null; color: string };
+/**
+ * A 圖示庫 choice in progress: a glyph (none yet), the tile's background (null: none, links
+ * only) and, without a background, the glyph's colour (null: the chip's text colour).
+ */
+export type IconChoice = { icon: string | null; color: string | null; glyphColor: string | null };
+/** A saved 圖示庫 choice, as the API returns and takes it. */
+export type IconPresetChoice = { icon: string; color: string | null; glyphColor: string | null };
 /** Which 我的應用 size the preview shows: an app's 40 px tile or a link chip's 16 px icon. */
 export type IconPreviewKind = "app" | "link";
 type Mode = "library" | "upload";
@@ -48,22 +53,27 @@ export function IconPicker({
   name: string;
   preview: IconPreviewKind;
   /** The icon now: its image, and the 圖示庫 choice it was made from (null for an upload). */
-  current: { source: string | null; preset: { icon: string; color: string } | null };
+  current: { source: string | null; preset: IconPresetChoice | null };
   busy: boolean;
-  onPreset: (choice: { icon: string; color: string }) => Promise<boolean>;
+  onPreset: (choice: IconPresetChoice) => Promise<boolean>;
   onUpload: (file: File) => Promise<boolean>;
   onRemove: () => Promise<boolean>;
 }) {
   // An uploaded image opens on 上傳圖片; a preset or nothing on 圖示庫.
   const [mode, setMode] = useState<Mode>(current.source && !current.preset ? "upload" : "library");
-  const [choice, setChoice] = useState<IconChoice>({
-    icon: current.preset?.icon ?? null,
-    color: current.preset?.color ?? ICON_SWATCHES[5],
-  });
+  const [choice, setChoice] = useState<IconChoice>(
+    current.preset
+      ? { ...current.preset }
+      : // A link starts on the chip itself; an app on a tile.
+        { icon: null, color: preview === "link" ? null : ICON_SWATCHES[5], glyphColor: null },
+  );
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const slow = useDelayedPending(busy);
-  const unchanged = choice.icon === current.preset?.icon && choice.color === current.preset?.color;
+  const unchanged =
+    choice.icon === current.preset?.icon &&
+    choice.color === current.preset?.color &&
+    choice.glyphColor === current.preset?.glyphColor;
   const done = (ok: boolean) => ok && onOpenChange(false);
 
   return (
@@ -71,7 +81,13 @@ export function IconPicker({
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      info={mode === "upload" ? uploadHint : "圖示會放在你選的底色上，顏色自動搭配。"}
+      info={
+        mode === "upload"
+          ? uploadHint
+          : preview === "link"
+            ? "可不加底色，圖示直接放在連結上；加了底色時，圖示顏色會自動搭配。"
+            : "圖示會放在你選的底色上，顏色自動搭配。"
+      }
       busy={busy}
       {...(mode === "library"
         ? {
@@ -79,7 +95,12 @@ export function IconPicker({
             disabled: !choice.icon || unchanged,
             onSubmit: () => {
               if (choice.icon && !busy)
-                void onPreset({ icon: choice.icon, color: choice.color }).then(done);
+                void onPreset({
+                  icon: choice.icon,
+                  color: choice.color,
+                  // The glyph's own colour only without a background.
+                  glyphColor: choice.color === null ? choice.glyphColor : null,
+                }).then(done);
             },
           }
         : {})}

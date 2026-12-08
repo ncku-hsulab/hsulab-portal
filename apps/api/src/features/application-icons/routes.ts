@@ -41,6 +41,29 @@ export const iconPresetInputSchema = z
   })
   .strict()
   .openapi("ApplicationIconPreset");
+const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
+/** A link's preset may leave out the background: the glyph then sits on the chip itself. */
+export const linkIconPresetInputSchema = z
+  .object({
+    icon: iconPresetInputSchema.shape.icon,
+    color: hex
+      .nullable()
+      .describe(
+        "The tile's background as #RRGGBB, or null for none: the glyph is then drawn on the link's chip.",
+      ),
+    glyphColor: hex
+      .nullable()
+      .optional()
+      .describe(
+        "Without a background only: the glyph's #RRGGBB colour. Null or absent follows the chip's text colour (light and dark).",
+      ),
+  })
+  .strict()
+  .refine((input) => input.color === null || !input.glyphColor, {
+    path: ["glyphColor"],
+    message: "With a background the glyph colour is derived from it",
+  })
+  .openapi("LinkIconPreset");
 /** Upload body types: the image's own type or a plain byte stream; the bytes decide either way. */
 const UPLOAD_TYPES = ["application/octet-stream", "image/png", "image/jpeg", "image/webp"] as const;
 const binary = { schema: z.string().openapi({ format: "binary" }) };
@@ -83,7 +106,7 @@ type Tx = Prisma.TransactionClient;
 type Target = { applicationId: string; linkId?: string };
 type Source =
   | { kind: "upload"; bytes: () => Promise<ArrayBuffer> }
-  | { kind: "preset"; icon: string; color: string };
+  | { kind: "preset"; icon: string; color: string | null; glyphColor?: string | null | undefined };
 
 const hasCurrent = (db: RouteContext["db"], target: Target, iconId: string | null) =>
   target.linkId
@@ -214,7 +237,9 @@ export function registerIconRoutes(
         return c.json({ error: "rate_limited" }, 429);
       }
       const preset =
-        source.kind === "preset" ? await renderPreset(source.icon, source.color) : null;
+        source.kind === "preset"
+          ? await renderPreset(source.icon, source.color, source.glyphColor ?? null)
+          : null;
       const body = await processIcon(
         source.kind === "upload" ? Buffer.from(await source.bytes()) : preset!.png,
       );
@@ -224,6 +249,10 @@ export function registerIconRoutes(
           applicationId: target.applicationId,
           presetIcon: preset?.icon ?? null,
           presetColor: preset?.color ?? null,
+          presetGlyphColor: preset?.glyphColor ?? null,
+          ...(preset?.glyph
+            ? { presetGlyph: preset.glyph as unknown as Prisma.InputJsonArray }
+            : {}),
           expiresAt: new Date(Date.now() + 86_400_000),
         },
       });
@@ -406,8 +435,13 @@ export function registerIconRoutes(
     createRoute({
       method: "post",
       path: "/api/v1/admin/apps/{id}/links/{linkId}/icon/preset",
-      description: "Set an extra link's icon from 圖示庫, as for an app icon.",
-      request: { params: linkParams, headers: versionHeaders, body: json(iconPresetInputSchema) },
+      description:
+        "Set an extra link's icon from 圖示庫. Unlike an app icon the background may be null: the glyph is then drawn on the link's chip in the chip's text colour or `glyphColor` (the stored image is the glyph on transparency, for clients that only show images).",
+      request: {
+        params: linkParams,
+        headers: versionHeaders,
+        body: json(linkIconPresetInputSchema),
+      },
       responses: saveResponses,
     }),
     async (c) => {

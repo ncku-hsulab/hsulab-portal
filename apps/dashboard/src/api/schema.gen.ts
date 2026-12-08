@@ -14664,7 +14664,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Set an extra link's icon from 圖示庫, as for an app icon.
+         * @description Set an extra link's icon from 圖示庫. Unlike an app icon the background may be null: the glyph is then drawn on the link's chip in the chip's text colour or `glyphColor` (the stored image is the glyph on transparency, for clients that only show images).
          *
          *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）
          */
@@ -14684,7 +14684,7 @@ export interface paths {
             /** @description OK */
             requestBody?: {
                 content: {
-                    "application/json": components["schemas"]["ApplicationIconPreset"];
+                    "application/json": components["schemas"]["LinkIconPreset"];
                 };
             };
             responses: {
@@ -20564,7 +20564,21 @@ export interface components {
              * @description The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon).
              */
             iconId: string | null;
+            iconGlyph: components["schemas"]["IconGlyph"];
         };
+        /** @description Set when the icon has no background: draw this glyph on the chip instead of the image. */
+        IconGlyph: {
+            elements: {
+                /** @enum {string} */
+                tag: "path" | "circle" | "rect" | "ellipse" | "line" | "polyline" | "polygon";
+                /** @description SVG attributes in React/camelCase form (strokeWidth, fillRule, …). */
+                attributes: {
+                    [key: string]: string | number;
+                };
+            }[];
+            /** @description The glyph's #RRGGBB, or null for the chip's text colour (light and dark). */
+            color: string | null;
+        } | null;
         /** @description Who manages the app besides administrators; null means administrators only. */
         AppOwner: {
             /** @enum {string} */
@@ -21155,8 +21169,10 @@ export interface components {
         IconPreset: {
             /** @description Hugeicons export name. */
             icon: string;
-            /** @description The tile's #RRGGBB background; the glyph colour derives from it. */
-            color: string;
+            /** @description The tile's #RRGGBB background; the glyph colour derives from it. Null (links only): no background. */
+            color: string | null;
+            /** @description Without a background: the glyph's #RRGGBB, or null for the chip's text colour. */
+            glyphColor: string | null;
         } | null;
         ApplicationLink: {
             /** Format: uuid */
@@ -21171,6 +21187,7 @@ export interface components {
              */
             iconId: string | null;
             iconPreset: components["schemas"]["IconPreset"];
+            iconGlyph: components["schemas"]["IconGlyph"];
         };
         AppOwnerCandidates: {
             people: {
@@ -21635,6 +21652,14 @@ export interface components {
             icon: string;
             /** @description The tile's background as #RRGGBB. The glyph colour is derived from it: a dark shade of the same hue on light colours, a light tint otherwise, at least 4.5:1. */
             color: string;
+        };
+        LinkIconPreset: {
+            /** @description A Hugeicons free icon by its export name, e.g. `Home01Icon`. */
+            icon: string;
+            /** @description The tile's background as #RRGGBB, or null for none: the glyph is then drawn on the link's chip. */
+            color: string | null;
+            /** @description Without a background only: the glyph's #RRGGBB colour. Null or absent follows the chip's text colour (light and dark). */
+            glyphColor?: string | null;
         };
         SignInDestination: {
             name: string | null;

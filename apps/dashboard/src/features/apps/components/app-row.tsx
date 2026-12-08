@@ -65,6 +65,7 @@ export function AppRow({
             label: "替代入口",
             url: app.maintenance.alternativeUrl,
             iconId: null,
+            iconGlyph: null,
           },
         ]
       : []),

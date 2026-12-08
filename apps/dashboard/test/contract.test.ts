@@ -155,7 +155,17 @@ test("accepts current admin app and audit shapes", () => {
     parseAdminApps([
       {
         ...app,
-        links: [{ id: "l", label: "x", url: "data:,x", roles: [], iconId: null, iconPreset: null }],
+        links: [
+          {
+            id: "l",
+            label: "x",
+            url: "data:,x",
+            roles: [],
+            iconId: null,
+            iconPreset: null,
+            iconGlyph: null,
+          },
+        ],
       },
     ]),
   ).toThrow("應用網址不安全");

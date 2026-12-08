@@ -10,10 +10,44 @@ const linkRoles = z
 export const iconPresetSchema = z
   .object({
     icon: z.string().describe("Hugeicons export name."),
-    color: z.string().describe("The tile's #RRGGBB background; the glyph colour derives from it."),
+    color: z
+      .string()
+      .nullable()
+      .describe(
+        "The tile's #RRGGBB background; the glyph colour derives from it. Null (links only): no background.",
+      ),
+    glyphColor: z
+      .string()
+      .nullable()
+      .describe("Without a background: the glyph's #RRGGBB, or null for the chip's text colour."),
   })
   .nullable()
   .openapi("IconPreset");
+
+const glyphTags = ["path", "circle", "rect", "ellipse", "line", "polyline", "polygon"] as const;
+/**
+ * A link icon without a background, drawn in place on the chip: SVG elements on a 24 × 24 grid
+ * (only drawing tags and geometry/paint attributes; `currentColor` is the glyph colour).
+ */
+export const iconGlyphSchema = z
+  .object({
+    elements: z
+      .array(
+        z.object({
+          tag: z.enum(glyphTags),
+          attributes: z
+            .record(z.string(), z.union([z.string(), z.number()]))
+            .describe("SVG attributes in React/camelCase form (strokeWidth, fillRule, …)."),
+        }),
+      )
+      .max(64),
+    color: z
+      .string()
+      .nullable()
+      .describe("The glyph's #RRGGBB, or null for the chip's text colour (light and dark)."),
+  })
+  .nullable()
+  .openapi("IconGlyph");
 
 export const applicationLinkSchema = z
   .object({
@@ -26,6 +60,7 @@ export const applicationLinkSchema = z
       .nullable()
       .describe("The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon)."),
     iconPreset: iconPresetSchema,
+    iconGlyph: iconGlyphSchema,
   })
   .openapi("ApplicationLink");
 
@@ -39,6 +74,9 @@ export const directoryLinkSchema = z
       .uuid()
       .nullable()
       .describe("The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon)."),
+    iconGlyph: iconGlyphSchema.describe(
+      "Set when the icon has no background: draw this glyph on the chip instead of the image.",
+    ),
   })
   .openapi("DirectoryLink");
 

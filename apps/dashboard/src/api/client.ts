@@ -1,6 +1,7 @@
 import { UserFacingError } from "@/lib/errors";
 import { expireSession, isSessionEnded, queryClient } from "@/lib/query-client";
 import { trackRequest } from "@/lib/slow-requests";
+import { ICON_SWATCHES } from "@/lib/icon-colors";
 import {
   parseDirectoryApps,
   parseAdminApp,
@@ -631,8 +632,11 @@ export const uploadApplicationIcon = (id: EnableApplicationId, file: File, iconI
 export const removeApplicationIcon = (id: EnableApplicationId, iconId: string) =>
   removeIcon({ appId: id }, iconId);
 
-/** A 圖示庫 choice: a Hugeicons export name and the tile's #RRGGBB background. */
-export type IconPresetInput = components["schemas"]["ApplicationIconPreset"];
+/**
+ * A 圖示庫 choice: a Hugeicons export name, the tile's #RRGGBB background (null: none, links
+ * only) and, without a background, the glyph's colour (null: the chip's text colour).
+ */
+export type IconPresetInput = components["schemas"]["LinkIconPreset"];
 const linkIconPath = (id: EnableApplicationId, linkId: string) =>
   `/admin/apps/${encodeURIComponent(id)}/links/${encodeURIComponent(linkId)}/icon`;
 const appIconPath = (id: EnableApplicationId) => `/admin/apps/${encodeURIComponent(id)}/icon`;
@@ -656,7 +660,15 @@ export async function applyIconPreset(
         "X-Requested-With": "XMLHttpRequest",
         "If-Match": iconId ?? "none",
       },
-      body: JSON.stringify(preset),
+      // An app icon always has a background, and its body has no glyph colour.
+      body: JSON.stringify(
+        target.linkId
+          ? { icon: preset.icon, color: preset.color, glyphColor: preset.glyphColor ?? null }
+          : ({
+              icon: preset.icon,
+              color: preset.color ?? ICON_SWATCHES[5],
+            } satisfies components["schemas"]["ApplicationIconPreset"]),
+      ),
     }),
   );
 }

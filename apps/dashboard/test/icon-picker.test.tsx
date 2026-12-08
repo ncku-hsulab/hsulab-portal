@@ -11,6 +11,7 @@ import {
   words,
 } from "../src/features/applications/lib/icon-catalog";
 import { AppRow } from "../src/features/apps/components/app-row";
+import { GlyphIcon, LinkIcon } from "../src/components/link-icon";
 import { contrastRatio, ICON_SWATCHES, iconGlyphColor } from "../src/lib/icon-colors";
 
 const originalFetch = globalThis.fetch;
@@ -77,7 +78,11 @@ test("presets and removals go to the app's or the link's icon with compare-and-s
     return Response.json({ ok: true, iconId: "6a0c2a51-0b8e-4d1b-9a43-7a0b1f2d9c11" });
   }) as typeof fetch;
   await applyIconPreset({ appId: "a" }, { icon: "Home01Icon", color: "#1D5FD1" }, null);
-  await applyIconPreset({ appId: "a", linkId: "l" }, { icon: "Home01Icon", color: "#1D5FD1" }, "x");
+  await applyIconPreset(
+    { appId: "a", linkId: "l" },
+    { icon: "Home01Icon", color: null, glyphColor: null },
+    "x",
+  );
   await removeIcon({ appId: "a", linkId: "l" }, "x");
   expect(seen.map((call) => call.url)).toEqual([
     "/api/v1/admin/apps/a/icon/preset",
@@ -87,9 +92,15 @@ test("presets and removals go to the app's or the link's icon with compare-and-s
   const headers = (index: number) => seen[index]?.init?.headers as Record<string, string>;
   expect(headers(0)["If-Match"]).toBe("none");
   expect(headers(1)["If-Match"]).toBe("x");
+  // An app's body never carries a glyph colour; a link's may leave out the background.
   expect(JSON.parse(String(seen[0]?.init?.body))).toEqual({
     icon: "Home01Icon",
     color: "#1D5FD1",
+  });
+  expect(JSON.parse(String(seen[1]?.init?.body))).toEqual({
+    icon: "Home01Icon",
+    color: null,
+    glyphColor: null,
   });
 });
 
@@ -112,12 +123,14 @@ test("我的應用 shows a link's icon before its label only when it has one", (
         label: "區網",
         url: "http://10.70.1.20/",
         iconId: "7f941da8-4cb9-4f5d-baff-aa7b8db5b85c",
+        iconGlyph: null,
       },
       {
         id: "8b2a1c3d-0b8e-4d1b-9a43-7a0b1f2d9c11",
         label: "外部",
         url: "https://out.example.org/",
         iconId: null,
+        iconGlyph: null,
       },
     ],
     section: "category",
@@ -133,4 +146,35 @@ test("我的應用 shows a link's icon before its label only when it has one", (
     `/api/v1/apps/${app.id}/links/6a0c2a51-0b8e-4d1b-9a43-7a0b1f2d9c11/icon?v=7f941da8`,
   );
   expect(html.indexOf("links/6a0c2a51")).toBeLessThan(html.indexOf(">區網<"));
+});
+
+test("a link icon without a background is drawn in place in the chip's text colour", () => {
+  const glyph = {
+    elements: [
+      { tag: "path", attributes: { d: "M3 12h18", stroke: "currentColor", strokeWidth: 1.5 } },
+      { tag: "script", attributes: { src: "x" } },
+      { tag: "circle", attributes: { cx: 12, cy: 12, r: 3, onClick: "x" } },
+    ],
+    color: null,
+  };
+  const ink = renderToStaticMarkup(<GlyphIcon glyph={glyph} />);
+  expect(ink).toContain('<path d="M3 12h18" stroke="currentColor" stroke-width="1.5">');
+  expect(ink).toContain("<circle");
+  expect(ink).not.toContain("script");
+  expect(ink).not.toContain("onClick");
+  expect(ink).not.toContain("style=");
+  const tinted = renderToStaticMarkup(<GlyphIcon glyph={{ ...glyph, color: "#C62A36" }} />);
+  expect(tinted).toContain('style="color:#C62A36"');
+  expect(renderToStaticMarkup(<GlyphIcon glyph={{ ...glyph, color: "red;x" }} />)).not.toContain(
+    "style=",
+  );
+  // In a 我的應用 row the glyph replaces the image.
+  const html = renderToStaticMarkup(
+    <LinkIcon
+      appId="a"
+      link={{ id: "l", iconId: "6a0c2a51-0b8e-4d1b-9a43-7a0b1f2d9c11", iconGlyph: glyph }}
+    />,
+  );
+  expect(html).toContain("<svg");
+  expect(html).not.toContain("<img");
 });

@@ -108,6 +108,7 @@ export function registerDirectoryRoutes({ app, db, authenticateRequest }: RouteC
                 label: link.label,
                 url: link.url,
                 iconId: link.iconId,
+                iconGlyph: link.iconGlyph,
               })),
             section: appSection({ category, owner, ownerRole }),
             sortOrder,

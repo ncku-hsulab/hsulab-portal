@@ -76,7 +76,7 @@ export default function IconLibrary({
   const chosen = value.icon ? byName.get(value.icon) : undefined;
   return (
     <div className="flex flex-col gap-4 pb-6">
-      <Preview icon={chosen} color={value.color} name={name} kind={preview} />
+      <Preview icon={chosen} value={value} name={name} kind={preview} />
       <div className="relative">
         <Search
           aria-hidden
@@ -100,24 +100,55 @@ export default function IconLibrary({
         selected={chosen?.name ?? null}
         onSelect={(icon) => onChange({ ...value, icon })}
       />
-      <Colors value={value.color} onChange={(color) => onChange({ ...value, color })} />
+      <Colors
+        legend="底色"
+        name="icon-color"
+        value={value.color}
+        onChange={(color) => onChange({ ...value, color })}
+        // A link's glyph may sit on the chip itself; an app icon is always a tile.
+        none={preview === "link" ? "transparent" : undefined}
+      />
+      {preview === "link" && value.color === null && (
+        <Colors
+          legend="圖示顏色"
+          name="glyph-color"
+          value={value.glyphColor}
+          onChange={(glyphColor) => onChange({ ...value, glyphColor })}
+          none="ink"
+        />
+      )}
     </div>
   );
 }
 
 function Preview({
   icon,
-  color,
+  value,
   name,
   kind,
 }: {
   icon: CatalogIcon | undefined;
-  color: string;
+  value: IconChoice;
   name: string;
   kind: IconPreviewKind;
 }) {
   const tile = icon ? (
-    <PresetTile icon={icon.data} color={color} className={kind === "app" ? "size-10" : "size-4"} />
+    value.color === null ? (
+      // No background: the glyph on the chip, in the chip's text colour unless one is chosen.
+      <HugeiconsIcon
+        icon={icon.data}
+        size={16}
+        color={value.glyphColor ?? "currentColor"}
+        aria-hidden
+        className="shrink-0"
+      />
+    ) : (
+      <PresetTile
+        icon={icon.data}
+        color={value.color}
+        className={kind === "app" ? "size-10" : "size-4"}
+      />
+    )
   ) : (
     <span
       aria-hidden
@@ -277,19 +308,45 @@ function IconGrid({
   );
 }
 
-/** The fixed swatches, then any colour: the system picker or a typed #RRGGBB. */
-function Colors({ value, onChange }: { value: string; onChange: (color: string) => void }) {
+/**
+ * One colour: an optional first choice without a colour (`transparent`: no background; `ink`:
+ * the chip's text colour), the fixed swatches, then any colour (system picker or #RRGGBB).
+ */
+function Colors({
+  legend,
+  name,
+  value,
+  onChange,
+  none,
+}: {
+  legend: string;
+  /** The radio group's name and the 色碼 field's id. */
+  name: string;
+  value: string | null;
+  onChange: (color: string | null) => void;
+  none?: "transparent" | "ink";
+}) {
   // What is being typed into 色碼, until it leaves the field; otherwise the chosen colour.
   const [draft, setDraft] = useState<string | null>(null);
-  const typed = draft ?? value;
-  const custom = !(ICON_SWATCHES as readonly string[]).includes(value);
+  const typed = draft ?? value ?? "";
+  const custom = value !== null && !(ICON_SWATCHES as readonly string[]).includes(value);
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="px-4 pb-2 text-[13px] text-muted-foreground">底色</legend>
+      <legend className="px-4 pb-2 text-[13px] text-muted-foreground">{legend}</legend>
       <div className="flex flex-wrap gap-0.5 px-2">
+        {none && (
+          <Swatch
+            name={name}
+            color={null}
+            label={none === "transparent" ? "透明" : "預設"}
+            checked={value === null}
+            onSelect={() => onChange(null)}
+          />
+        )}
         {ICON_SWATCHES.map((swatch, index) => (
           <Swatch
             key={swatch}
+            name={name}
             color={swatch}
             label={swatchNames[index] ?? swatch}
             checked={value === swatch}
@@ -319,8 +376,8 @@ function Colors({ value, onChange }: { value: string; onChange: (color: string) 
           </span>
           <input
             type="color"
-            aria-label="其他顏色"
-            value={value.toLowerCase()}
+            aria-label={`${legend}：其他顏色`}
+            value={(value ?? "#1C2024").toLowerCase()}
             onChange={(event) => {
               const next = normalizeIconColor(event.target.value);
               if (next) onChange(next);
@@ -330,22 +387,22 @@ function Colors({ value, onChange }: { value: string; onChange: (color: string) 
         </label>
       </div>
       <div className="flex items-center gap-2 px-4">
-        <label htmlFor="icon-color-hex" className="text-[13px] text-muted-foreground">
+        <label htmlFor={`${name}-hex`} className="text-[13px] text-muted-foreground">
           色碼
         </label>
         <Input
-          id="icon-color-hex"
+          id={`${name}-hex`}
           value={typed}
           maxLength={7}
           inputMode="text"
+          placeholder="#RRGGBB"
           autoCapitalize="characters"
           autoCorrect="off"
           spellCheck={false}
-          aria-invalid={normalizeIconColor(typed) === null}
+          aria-invalid={typed !== "" && normalizeIconColor(typed) === null}
           onChange={(event) => {
-            const text = event.target.value.startsWith("#")
-              ? event.target.value
-              : `#${event.target.value}`;
+            const raw = event.target.value;
+            const text = raw === "" || raw.startsWith("#") ? raw : `#${raw}`;
             setDraft(text);
             const next = normalizeIconColor(text);
             if (next) onChange(next);
@@ -362,12 +419,15 @@ const swatchNames = ["紅", "橘", "琥珀", "綠", "青", "藍", "靛", "紫", 
 
 /** A native radio, so arrow keys move through the row as in any radio group. */
 function Swatch({
+  name,
   color,
   label,
   checked,
   onSelect,
 }: {
-  color: string;
+  name: string;
+  /** null: the choice without a colour (透明 or 預設). */
+  color: string | null;
   label: string;
   checked: boolean;
   onSelect: () => void;
@@ -376,8 +436,8 @@ function Swatch({
     <label className="grid size-11 cursor-pointer place-items-center rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
       <input
         type="radio"
-        name="icon-color"
-        value={color}
+        name={name}
+        value={color ?? "none"}
         checked={checked}
         onChange={onSelect}
         aria-label={label}
@@ -388,10 +448,20 @@ function Swatch({
         className={cn(
           "grid size-8 place-items-center rounded-full ring-1 ring-foreground/10 ring-inset",
           checked && "ring-2 ring-foreground ring-offset-2 ring-offset-background",
+          // No colour: a crossed-out empty circle (透明) or the text colour (預設).
+          color === null &&
+            (label === "透明"
+              ? "bg-[linear-gradient(to_top_right,transparent_calc(50%-1px),var(--color-destructive)_calc(50%-1px),var(--color-destructive)_calc(50%+1px),transparent_calc(50%+1px))] bg-card ring-foreground/25"
+              : "bg-card text-[15px] font-semibold text-foreground ring-foreground/25"),
         )}
-        style={{ backgroundColor: color, color: iconGlyphColor(color) }}
+        style={color ? { backgroundColor: color, color: iconGlyphColor(color) } : undefined}
       >
-        {checked && <Check className="size-4" />}
+        {checked ? (
+          <Check className={cn("size-4", color === null && "text-foreground")} />
+        ) : (
+          // 預設 follows the text colour: shown as a letter in it.
+          color === null && label === "預設" && "A"
+        )}
       </span>
     </label>
   );

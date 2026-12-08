@@ -14,6 +14,7 @@ import {
   presetSvg,
   PresetError,
   renderPreset,
+  sanitizeGlyph,
 } from "../src/features/application-icons/preset.ts";
 import { processIcon } from "../src/features/application-icons/storage.ts";
 
@@ -112,4 +113,52 @@ test("a preset renders an opaque full tile with the glyph centred in its derived
   for (let y = 30; y < 98; y++) for (let x = 30; x < 98; x++) if (at(x, y)[0]! > 200) light++;
   assert.ok(light > 100, "the glyph is drawn");
   for (let x = 0; x < 128; x++) assert.ok(at(x, 10)[0]! < 80, "the margin is background");
+});
+
+test("a preset without a background is the glyph alone, in its colour or the fallback ink", async () => {
+  const plain = await renderPreset("Home01Icon", null);
+  assert.equal(plain.color, null);
+  assert.equal(plain.glyphColor, null);
+  assert.ok(plain.glyph?.length, "the sanitized glyph is kept for drawing in place");
+  for (const [tag, attributes] of plain.glyph!) {
+    assert.ok(["path", "circle", "rect", "ellipse"].includes(tag));
+    assert.ok(!("key" in attributes), "only geometry and paint attributes");
+  }
+  const { data, info } = await sharp(await processIcon(plain.png))
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  assert.equal(data[3], 0, "transparent corner");
+  let ink = 0;
+  for (let index = 0; index < info.width * info.height; index++) {
+    const at = index * 4;
+    if (data[at + 3]! > 200) {
+      ink++;
+      assert.ok(data[at]! < 60, "drawn in the dark fallback ink");
+    }
+  }
+  assert.ok(ink > 100);
+
+  const tinted = await renderPreset("Home01Icon", null, "#c62a36");
+  assert.equal(tinted.glyphColor, "#C62A36");
+  assert.ok(presetSvg(tinted.glyph!, null, "#C62A36").includes('stroke="#C62A36"'));
+  assert.ok(!presetSvg(tinted.glyph!, null, "#C62A36").includes("<rect width"));
+  // With a background the glyph colour is derived, never chosen.
+  await assert.rejects(renderPreset("Home01Icon", "#1D5FD1", "#FFFFFF"), PresetError);
+  await assert.rejects(renderPreset("Home01Icon", null, "white"), PresetError);
+  assert.equal((await renderPreset("Home01Icon", "#1D5FD1")).glyph, null);
+});
+
+test("sanitizeGlyph keeps drawing tags and their geometry only", () => {
+  assert.deepEqual(
+    sanitizeGlyph([
+      ["path", { d: "M0 0", stroke: "currentColor", key: "0", onclick: "x" }],
+      ["script", { src: "x" }],
+      ["circle", { cx: 1, cy: 2, r: 3, style: "x" }],
+    ]),
+    [
+      ["path", { d: "M0 0", stroke: "currentColor" }],
+      ["circle", { cx: 1, cy: 2, r: 3 }],
+    ],
+  );
 });

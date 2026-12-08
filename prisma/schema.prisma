@@ -579,8 +579,14 @@ model ApplicationIconObject {
   link          ApplicationLink?
   /// A preset from 圖示庫: the Hugeicons export name and the tile's #RRGGBB background. The glyph
   /// colour is derived from the background (packages/icon-colors.ts). Null for uploaded images.
-  presetIcon    String?          @db.VarChar(100)
-  presetColor   String?          @db.VarChar(7)
+  /// A link's preset may have no background (presetColor null): its glyph is drawn in the chip
+  /// itself, in presetGlyphColor or, when that is null too, the chip's text colour.
+  presetIcon       String?          @db.VarChar(100)
+  presetColor      String?          @db.VarChar(7)
+  presetGlyphColor String?          @db.VarChar(7)
+  /// Without a background: the glyph's sanitized elements ([tag, attributes] on a 24 × 24 grid),
+  /// so 我的應用 draws it in place without loading the icon set.
+  presetGlyph      Json?
   expiresAt     DateTime?
   createdAt     DateTime         @default(now())
 

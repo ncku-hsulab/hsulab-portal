@@ -9,6 +9,7 @@ import {
   applicationLinkInputSchema,
   applicationLinkOrderSchema,
   applicationLinkSchema,
+  iconGlyphSchema,
   updateApplicationLinkSchema,
 } from "./contracts.ts";
 import { MAX_LINKS_PER_APP, normalizeLinkUrl } from "./links.ts";
@@ -19,16 +20,46 @@ export const linkInclude = {
   orderBy: { position: "asc" },
   include: {
     roles: { include: { role: { select: { key: true } } } },
-    icon: { select: { presetIcon: true, presetColor: true } },
+    icon: {
+      select: { presetIcon: true, presetColor: true, presetGlyphColor: true, presetGlyph: true },
+    },
   },
 } as const;
 type LinkRecord = Prisma.ApplicationLinkGetPayload<{ include: (typeof linkInclude)["include"] }>;
 
+type GlyphTag = NonNullable<z.infer<typeof iconGlyphSchema>>["elements"][number]["tag"];
+type PresetColumns = {
+  presetIcon: string | null;
+  presetColor: string | null;
+  presetGlyphColor?: string | null;
+};
+
 /** The 圖示庫 choice an icon was made from, so the picker can show it; null for an image. */
-export const iconPresetView = (
-  icon: { presetIcon: string | null; presetColor: string | null } | null,
+export const iconPresetView = (icon: PresetColumns | null) =>
+  icon?.presetIcon
+    ? {
+        icon: icon.presetIcon,
+        color: icon.presetColor,
+        glyphColor: icon.presetGlyphColor ?? null,
+      }
+    : null;
+
+/**
+ * A preset without a background, for the chip to draw in place: its glyph and colour (null:
+ * the chip's text colour). Null for an image or a preset on a background (shown as an image).
+ */
+export const iconGlyphView = (
+  icon: (PresetColumns & { presetGlyph: Prisma.JsonValue | null }) | null,
 ) =>
-  icon?.presetIcon && icon.presetColor ? { icon: icon.presetIcon, color: icon.presetColor } : null;
+  icon?.presetIcon && !icon.presetColor && Array.isArray(icon.presetGlyph)
+    ? {
+        // Sanitized when the preset was saved (renderPreset).
+        elements: (icon.presetGlyph as [GlyphTag, Record<string, string | number>][]).map(
+          ([tag, attributes]) => ({ tag, attributes }),
+        ),
+        color: icon.presetGlyphColor ?? null,
+      }
+    : null;
 
 export const linkView = (link: LinkRecord) => ({
   id: link.id,
@@ -37,6 +68,7 @@ export const linkView = (link: LinkRecord) => ({
   roles: link.roles.map((row) => row.role.key),
   iconId: link.iconId,
   iconPreset: iconPresetView(link.icon),
+  iconGlyph: iconGlyphView(link.icon),
 });
 
 const appParam = z.object({ id: z.uuid() });

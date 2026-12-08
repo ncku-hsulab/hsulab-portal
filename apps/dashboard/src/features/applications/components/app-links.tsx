@@ -10,7 +10,7 @@ import {
   updateApplicationLink,
   uploadIcon,
 } from "@/api/client";
-import { LinkIcon, linkIconSource } from "@/components/link-icon";
+import { GlyphIcon, LinkIcon, linkIconSource } from "@/components/link-icon";
 import { IconPicker } from "./icon-picker";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
@@ -73,7 +73,13 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
         <Row
           key={link.id}
           {...(link.iconId
-            ? { leading: <LinkIcon appId={app.id} link={link} className="size-7" /> }
+            ? {
+                leading: link.iconGlyph ? (
+                  <GlyphIcon glyph={link.iconGlyph} className="size-6" />
+                ) : (
+                  <LinkIcon appId={app.id} link={link} className="size-7" />
+                ),
+              }
             : { icon: Link2 })}
           label={link.label}
           detail={[hostOf(link.url), link.roles.length > 0 && roleText(link.roles)]

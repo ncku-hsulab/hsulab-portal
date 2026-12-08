@@ -13,8 +13,9 @@ const AccessTokenList = z.looseObject({ "routes": z.array(AccessTokenRoute), "it
 const AddRouteGuests = z.looseObject({ "emails": z.array(z.string()), "expiresAt": z.nullable(z.string()), "notify": z.boolean(), "note": z.optional(z.nullable(z.string())) });
 const AppOwner = z.union([z.looseObject({ "kind": z.enum(["person"]), "id": z.string(), "name": z.string() }), z.looseObject({ "kind": z.enum(["role"]), "id": z.string(), "key": z.string(), "name": z.string() }), z.null()]);
 const Application = z.looseObject({ "id": z.string(), "slug": z.string(), "name": z.string(), "description": z.string(), "category": z.string(), "type": z.enum(["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]), "url": z.string() });
-const IconPreset = z.nullable(z.looseObject({ "icon": z.string(), "color": z.string() }));
-const ApplicationLink = z.looseObject({ "id": z.string(), "label": z.string(), "url": z.string(), "roles": z.array(z.string()), "iconId": z.nullable(z.string()), "iconPreset": IconPreset });
+const IconGlyph = z.nullable(z.looseObject({ "elements": z.array(z.looseObject({ "tag": z.enum(["path", "circle", "rect", "ellipse", "line", "polyline", "polygon"]), "attributes": z.record(z.string(), z.union([z.string(), z.number()])) })), "color": z.nullable(z.string()) }));
+const IconPreset = z.nullable(z.looseObject({ "icon": z.string(), "color": z.nullable(z.string()), "glyphColor": z.nullable(z.string()) }));
+const ApplicationLink = z.looseObject({ "id": z.string(), "label": z.string(), "url": z.string(), "roles": z.array(z.string()), "iconId": z.nullable(z.string()), "iconPreset": IconPreset, "iconGlyph": IconGlyph });
 const ApplicationMaintenance = z.nullable(z.looseObject({ "reason": z.string(), "alternativeUrl": z.nullable(z.string()) }));
 const AdminApplication = z.intersection(Application, z.looseObject({ "managedBy": z.nullable(z.enum(["nas", "app-route"])), "enabled": z.boolean(), "listed": z.boolean(), "requiresNasAccount": z.boolean(), "oidcClientId": z.nullable(z.string()), "roles": z.array(z.string()), "directoryRoles": z.array(z.string()), "sortOrder": z.int(), "iconId": z.nullable(z.string()), "iconPreset": IconPreset, "owner": AppOwner, "section": z.enum(["category", "member", "uncategorized"]), "maintenance": ApplicationMaintenance, "links": z.array(ApplicationLink), "ssoApplicationId": z.nullable(z.string()), "routeApplicationId": z.nullable(z.string()), "linkable": z.boolean(), "updatedAt": z.string() }));
 const AdminMailbox = z.looseObject({ "id": z.string(), "label": z.string(), "address": z.nullable(z.string()), "kind": z.enum(["personal", "shared", "quarantine"]), "enabled": z.boolean(), "ownerId": z.nullable(z.string()), "members": z.array(z.looseObject({ "userId": z.string(), "canManage": z.boolean() })), "roles": z.array(z.looseObject({ "key": z.string(), "canManage": z.boolean() })), "messages": z.int(), "revision": z.int() });
@@ -117,7 +118,7 @@ const CustomHostCheckInput = z.looseObject({ "host": z.string(), "routeId": z.op
 const CustomHostDnsProblem = z.looseObject({ "error": z.enum(["custom_host_dns"]), "host": z.string(), "expected": z.string(), "found": z.array(z.string()), "reason": z.enum(["missing", "mismatch", "unreachable"]), "proxied": z.boolean() });
 const DeleteAppRoute = z.looseObject({ "deleteSso": z._default(z.boolean(), false) });
 const DeviceApprovalSetting = z.looseObject({ "enabled": z.boolean(), "thisDevice": z.boolean() });
-const DirectoryLink = z.looseObject({ "id": z.string(), "label": z.string(), "url": z.string(), "iconId": z.nullable(z.string()) });
+const DirectoryLink = z.looseObject({ "id": z.string(), "label": z.string(), "url": z.string(), "iconId": z.nullable(z.string()), "iconGlyph": IconGlyph });
 const DirectoryApplication = z.intersection(Application, z.looseObject({ "favorite": z.boolean(), "lastOpenedAt": z.nullable(z.string()), "maintenance": ApplicationMaintenance, "iconId": z.nullable(z.string()), "links": z.array(DirectoryLink), "section": z.enum(["category", "member", "uncategorized"]), "owner": AppOwner, "sortOrder": z.int() }));
 const DirectorySettings = z.looseObject({ "showRecent": z.boolean() });
 const EmailChangeLink = z.looseObject({ "token": z.string() });
@@ -148,6 +149,7 @@ const GuestSignInInfo = z.looseObject({ "app": z.looseObject({ "name": z.string(
 const GuestsAdded = z.looseObject({ "added": z.array(z.string()), "existing": z.array(z.string()), "invalid": z.array(z.string()), "members": z.array(z.string()) });
 const IncidentLog = z.looseObject({ "checkedAt": z.string(), "since": z.string(), "stepSeconds": z.int(), "incidents": z.array(z.looseObject({ "start": z.string(), "end": z.nullable(z.string()), "seconds": z.int(), "serviceId": z.string(), "serviceName": z.string() })), "truncated": z.boolean() });
 const InventorySnapshot = z.nullable(z.looseObject({ "members": z.array(z.looseObject({ "id": z.string(), "login": z.string(), "profileUrl": z.string(), "teams": z.array(z.string()) })), "resources": z.array(z.looseObject({ "id": z.string(), "kind": z.enum(["zone", "tunnel", "worker"]), "name": z.string(), "status": z.string() })), "membership": z.optional(z.looseObject({ "invited": z.int(), "addedTeams": z.int(), "removed": z.int(), "reviews": z.int() })) }));
+const LinkIconPreset = z.looseObject({ "icon": z.string(), "color": z.nullable(z.string()), "glyphColor": z.optional(z.nullable(z.string())) });
 const LinkedIdentity = z.looseObject({ "provider": z.enum(["github", "discord"]), "username": z.string(), "createdAt": z.string(), "lastUsedAt": z.nullable(z.string()) });
 const MailAttachment = z.looseObject({ "id": z.string(), "filename": z.string(), "mimeType": z.string(), "sizeBytes": z.int(), "available": z.boolean() });
 const MailDeletePending = z.looseObject({ "pending": z.literal(true) });
@@ -406,9 +408,11 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   GuestNext,
   GuestSignInInfo,
   GuestsAdded,
+  IconGlyph,
   IconPreset,
   IncidentLog,
   InventorySnapshot,
+  LinkIconPreset,
   LinkedIdentity,
   MailAttachment,
   MailDeletePending,

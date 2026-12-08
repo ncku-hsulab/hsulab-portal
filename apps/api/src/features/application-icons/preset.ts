@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { iconGlyphColor, normalizeIconColor } from "../../../../../packages/icon-colors.ts";
 
 /** One element of a Hugeicons icon: `[tag, attributes]` on a 24 × 24 grid. */
-type IconElement = readonly [string, Readonly<Record<string, string | number>>];
+export type IconElement = readonly [string, Readonly<Record<string, string | number>>];
 
 const PACKAGE_INDEX = import.meta.resolve("@hugeicons/core-free-icons");
 const NAME = /^[A-Z][A-Za-z0-9]{0,95}Icon$/;
@@ -67,27 +67,54 @@ const escape = (value: string) => value.replace(/[&<>"]/g, (char) => `&#${char.c
 export const PRESET_SIZE = 512;
 /** The glyph's share of the tile (24-unit grid scaled to ~55 %). */
 export const PRESET_GLYPH_SHARE = 0.55;
+/**
+ * The stored image of a preset without a background, for clients that only show images: the
+ * glyph in its colour or this ink. The dashboard draws such a glyph itself (presetGlyph).
+ */
+export const TRANSPARENT_FALLBACK_INK = "#1C2024";
 
-/** The tile as SVG: the background filling the square, the glyph centred in its derived colour. */
-export function presetSvg(elements: readonly IconElement[], background: string): string {
-  const glyph = iconGlyphColor(background);
-  const scale = (PRESET_SIZE * PRESET_GLYPH_SHARE) / 24;
-  const offset = (PRESET_SIZE - 24 * scale) / 2;
-  const children = elements
+/** Only drawing elements and their geometry and paint attributes, nothing else. */
+export function sanitizeGlyph(elements: readonly IconElement[]): IconElement[] {
+  return elements
     .filter(([tag]) => TAGS.has(tag))
+    .map(([tag, attributes]) => [
+      tag,
+      Object.fromEntries(
+        Object.entries(attributes).filter(
+          ([key, value]) =>
+            key in ATTRIBUTES && (typeof value === "number" || typeof value === "string"),
+        ),
+      ),
+    ]);
+}
+
+/**
+ * The preset as SVG. With a background: the background filling the square, the glyph centred
+ * at 55 % in the colour derived from it. Without: the glyph alone on transparency, filling the
+ * square, in `glyphColor` (or TRANSPARENT_FALLBACK_INK).
+ */
+export function presetSvg(
+  elements: readonly IconElement[],
+  background: string | null,
+  glyphColor: string | null = null,
+): string {
+  const glyph = background ? iconGlyphColor(background) : (glyphColor ?? TRANSPARENT_FALLBACK_INK);
+  const scale = (PRESET_SIZE * (background ? PRESET_GLYPH_SHARE : 1)) / 24;
+  const offset = (PRESET_SIZE - 24 * scale) / 2;
+  const children = sanitizeGlyph(elements)
     .map(([tag, attributes]) => {
-      const parts = Object.entries(attributes)
-        .filter(([key]) => key in ATTRIBUTES)
-        .map(([key, raw]) => {
-          const value = String(raw) === "currentColor" ? glyph : String(raw);
-          return `${ATTRIBUTES[key]}="${escape(value)}"`;
-        });
+      const parts = Object.entries(attributes).map(([key, raw]) => {
+        const value = String(raw) === "currentColor" ? glyph : String(raw);
+        return `${ATTRIBUTES[key]}="${escape(value)}"`;
+      });
       return `<${tag} ${parts.join(" ")}/>`;
     })
     .join("");
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PRESET_SIZE}" height="${PRESET_SIZE}" viewBox="0 0 ${PRESET_SIZE} ${PRESET_SIZE}">` +
-    `<rect width="${PRESET_SIZE}" height="${PRESET_SIZE}" fill="${background}"/>` +
+    (background
+      ? `<rect width="${PRESET_SIZE}" height="${PRESET_SIZE}" fill="${background}"/>`
+      : "") +
     `<g transform="translate(${offset} ${offset}) scale(${scale})" fill="none" color="${glyph}">${children}</g>` +
     `</svg>`
   );
@@ -101,18 +128,37 @@ export class PresetError extends Error {
   }
 }
 
-/** A 512 px opaque PNG of the preset, ready for processIcon (which then fills the tile). */
+/**
+ * A 512 px PNG of the preset, ready for processIcon: opaque with a background (it then fills
+ * the tile), transparent without one (it keeps a margin).
+ */
 export async function renderPreset(
   name: string,
-  color: string,
-): Promise<{ png: Buffer; icon: string; color: string }> {
-  const background = normalizeIconColor(color);
-  if (!background) throw new PresetError("invalid_color");
+  color: string | null,
+  glyph: string | null = null,
+): Promise<{
+  png: Buffer;
+  icon: string;
+  color: string | null;
+  glyphColor: string | null;
+  /** Without a background: the sanitized glyph, kept so clients draw it in place. */
+  glyph: IconElement[] | null;
+}> {
+  const background = color === null ? null : normalizeIconColor(color);
+  const glyphColor = glyph === null ? null : normalizeIconColor(glyph);
+  if ((color !== null && !background) || (glyph !== null && !glyphColor))
+    throw new PresetError("invalid_color");
+  // With a background the glyph's colour is always derived from it.
+  if (background && glyphColor) throw new PresetError("invalid_color");
   const elements = await presetGlyph(name);
   if (!elements) throw new PresetError("unknown_icon");
-  const png = await sharp(Buffer.from(presetSvg(elements, background)), { density: 72 })
-    .flatten({ background })
-    .png()
-    .toBuffer();
-  return { png, icon: name, color: background };
+  const image = sharp(Buffer.from(presetSvg(elements, background, glyphColor)), { density: 72 });
+  const png = await (background ? image.flatten({ background }) : image).png().toBuffer();
+  return {
+    png,
+    icon: name,
+    color: background,
+    glyphColor,
+    glyph: background ? null : sanitizeGlyph(elements),
+  };
 }

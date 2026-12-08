@@ -442,6 +442,7 @@ try {
   assert.deepEqual(adminApps.find((entry) => entry.id === appId)?.iconPreset, {
     icon: "Home01Icon",
     color: "#1D5FD1",
+    glyphColor: null,
   });
   // Uploading an image replaces the preset; the choice is no longer remembered.
   assert.equal((await request(0, "POST", presetIcon, png)).status, 200);
@@ -503,7 +504,13 @@ try {
     links: { id: string; iconId: string | null }[];
   }[];
   assert.deepEqual(directory.find((entry) => entry.id === appId)?.links, [
-    { id: shared.id, label: "區網", url: "http://10.70.1.20/", iconId: sharedIcon },
+    {
+      id: shared.id,
+      label: "區網",
+      url: "http://10.70.1.20/",
+      iconId: sharedIcon,
+      iconGlyph: null,
+    },
   ]);
   const removeLinkIcon = (link: string, version: string) =>
     call(0, linkPath(link, "/remove"), { method: "POST", headers: { "if-match": version } });
@@ -526,6 +533,103 @@ try {
   );
   assert.equal(await storage.read({ id: limitedIcon, applicationId: appId }), null);
   await db.role.delete({ where: { id: otherRole.id } });
+
+  // A link's preset may have no background: the directory carries its glyph to draw in place.
+  await resetBudget();
+  const plain = await db.applicationLink.create({
+    data: { applicationId: appId, label: "文件", url: "https://docs.example/", position: 3 },
+  });
+  const plainPreset = linkPath(plain.id, "/preset");
+  assert.equal(
+    (await preset(0, appPreset, (await current()) ?? "none", { icon: "Home01Icon", color: null }))
+      .status,
+    400,
+    "an app icon always has a background",
+  );
+  assert.equal(
+    (
+      await preset(0, plainPreset, null, {
+        icon: "Home01Icon",
+        color: "#1D5FD1",
+        glyphColor: "#FFFFFF",
+      })
+    ).status,
+    400,
+    "with a background the glyph colour is derived",
+  );
+  assert.equal(
+    (await preset(0, plainPreset, null, { icon: "Home01Icon", color: null, glyphColor: "red" }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await preset(0, plainPreset, null, { icon: "Home01Icon", color: null })).status,
+    200,
+  );
+  const plainIcon = (await linkIcon(plain.id))!;
+  const plainObject = await db.applicationIconObject.findUniqueOrThrow({
+    where: { id: plainIcon },
+  });
+  assert.deepEqual(
+    [plainObject.presetIcon, plainObject.presetColor, plainObject.presetGlyphColor],
+    ["Home01Icon", null, null],
+  );
+  const listed = async () =>
+    (
+      (await (await call(1, "/apps")).json()) as {
+        id: string;
+        links: {
+          id: string;
+          iconGlyph: {
+            elements: { tag: string; attributes: object }[];
+            color: string | null;
+          } | null;
+        }[];
+      }[]
+    )
+      .find((entry) => entry.id === appId)
+      ?.links.find((link) => link.id === plain.id);
+  const drawn = (await listed())?.iconGlyph;
+  assert.equal(drawn?.color, null, "follows the chip's text colour");
+  assert.ok(drawn?.elements.length && drawn.elements.every(({ tag }) => tag === "path"));
+  {
+    // The stored image is the glyph on transparency, for clients that only show images.
+    const image = await readLink(1, plain.id);
+    assert.equal(image.status, 200);
+    const { data } = await sharp(Buffer.from(await image.arrayBuffer()))
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    assert.equal(data[3], 0);
+  }
+  assert.equal(
+    (
+      await preset(0, plainPreset, plainIcon, {
+        icon: "Home01Icon",
+        color: null,
+        glyphColor: "#c62a36",
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await listed())?.iconGlyph?.color, "#C62A36");
+  const adminLinks = (
+    (await (await call(0, "/admin/apps")).json()) as {
+      id: string;
+      links: { id: string; iconPreset: unknown }[];
+    }[]
+  )
+    .find((entry) => entry.id === appId)
+    ?.links.find((link) => link.id === plain.id);
+  assert.deepEqual(adminLinks?.iconPreset, {
+    icon: "Home01Icon",
+    color: null,
+    glyphColor: "#C62A36",
+  });
+  // Switching to a background drops the in-place glyph.
+  const tinted = (await linkIcon(plain.id))!;
+  assert.equal((await preset(0, plainPreset, tinted, home)).status, 200);
+  assert.equal((await listed())?.iconGlyph, null);
 
   // Deleting the app expires its links' icons too.
   const doomed = await db.applicationLink.create({
