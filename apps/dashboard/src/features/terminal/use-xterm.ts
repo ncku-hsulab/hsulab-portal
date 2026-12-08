@@ -4,7 +4,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { darkTheme, FONT_FAMILY, lightTheme, searchDecorations } from "./theme";
+import { FONT_FAMILY, searchDecorations, terminalTheme } from "./theme";
 
 /**
  * One xterm.js terminal in `container`: fitted to it, themed by the system appearance, with
@@ -29,7 +29,6 @@ export type XtermEvents = {
 };
 
 const mac = () => /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
-const dark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function useXterm(
@@ -62,7 +61,7 @@ export function useXterm(
       altClickMovesCursor: true,
       rightClickSelectsWord: true,
       screenReaderMode: initial.current.screenReader,
-      theme: dark() ? darkTheme : lightTheme,
+      theme: terminalTheme,
     });
     const fitAddon = new FitAddon();
     const search = new SearchAddon();
@@ -128,12 +127,6 @@ export function useXterm(
     });
     observer.observe(element);
 
-    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-    const retheme = () => {
-      terminal.options.theme = scheme.matches ? darkTheme : lightTheme;
-      search.clearDecorations();
-    };
-    scheme.addEventListener("change", retheme);
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const reblink = () => (terminal.options.cursorBlink = !motion.matches);
     motion.addEventListener("change", reblink);
@@ -145,7 +138,6 @@ export function useXterm(
       setHandle(null);
       cancelAnimationFrame(frame);
       observer.disconnect();
-      scheme.removeEventListener("change", retheme);
       motion.removeEventListener("change", reblink);
       element.removeEventListener("paste", paste, true);
       for (const subscription of subscriptions) subscription.dispose();
@@ -169,5 +161,5 @@ export function useXterm(
 
 export const searchOptions = () => ({
   caseSensitive: false,
-  decorations: searchDecorations(dark()),
+  decorations: searchDecorations,
 });

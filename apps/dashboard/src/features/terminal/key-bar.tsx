@@ -27,7 +27,7 @@ export function KeyBar({ modifiers, onModifier, onKey, onText, onPaste }: Props)
     <div
       role="toolbar"
       aria-label="特殊按鍵"
-      className="key-bar shrink-0 border-t border-border/70 bg-secondary px-1.5 pt-1.5 select-none"
+      className="key-bar shrink-0 px-1.5 pt-1.5 select-none"
     >
       {functions && (
         <div className="mb-1 grid grid-cols-12 gap-1">
@@ -181,14 +181,12 @@ function Key({
         }
         latest.current();
       }}
+      data-pressed={pressed || undefined}
+      data-tone={tone === "default" ? undefined : tone}
       className={cn(
-        "flex h-10 min-w-0 items-center justify-center rounded-[9px] text-[15px] font-medium shadow-[0_1px_0_rgb(0_0_0/0.12)] transition-colors duration-100 focus-inset [-webkit-touch-callout:none] active:bg-muted",
+        "key-cap flex h-10 min-w-0 items-center justify-center rounded-[9px] text-[15px] font-medium transition-colors duration-100 [-webkit-touch-callout:none]",
         small && "text-[12.5px]",
         mono && "font-mono text-[17px]",
-        tone === "default" &&
-          (pressed ? "bg-accent text-accent-foreground" : "bg-card text-foreground"),
-        tone === "armed" && "bg-accent text-accent-foreground",
-        tone === "locked" && "bg-primary text-primary-foreground active:bg-primary/85",
       )}
     >
       {label}

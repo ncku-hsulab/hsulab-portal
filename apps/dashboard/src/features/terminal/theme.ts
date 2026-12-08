@@ -1,41 +1,13 @@
 import type { ITheme } from "@xterm/xterm";
 
 /**
- * Terminal colours for the light and dark appearance (prefers-color-scheme). The background is
- * also set in styles.css, so the first frame already has it. Every ANSI colour keeps at least
- * 4.5:1 against its background, except black on dark and white on light, which programs use
- * as the background itself.
+ * Terminal colours: one dark theme in both appearances (the terminal stays dark). The background
+ * is also set in styles.css, so the first frame already has it. Every ANSI colour keeps at least
+ * 4.5:1 against its background, except black, which programs use as the background itself.
  */
 
-export const lightTheme: ITheme = {
-  background: "#ffffff",
-  foreground: "#191c18",
-  cursor: "#213c2e",
-  cursorAccent: "#ffffff",
-  selectionBackground: "#cfe0d0",
-  selectionInactiveBackground: "#e3ebe3",
-  black: "#191c18",
-  red: "#b3261e",
-  green: "#2e6b42",
-  yellow: "#7f5208",
-  blue: "#2a5f8f",
-  magenta: "#7a4a8c",
-  cyan: "#1f6670",
-  white: "#d9d7ce",
-  brightBlack: "#5f645b",
-  brightRed: "#a1221b",
-  brightGreen: "#25603a",
-  brightYellow: "#6e4706",
-  brightBlue: "#24557f",
-  brightMagenta: "#6b3f7c",
-  brightCyan: "#195a63",
-  brightWhite: "#ebeae3",
-  scrollbarSliderBackground: "rgba(25, 28, 24, 0.18)",
-  scrollbarSliderHoverBackground: "rgba(25, 28, 24, 0.3)",
-  scrollbarSliderActiveBackground: "rgba(25, 28, 24, 0.4)",
-};
-
-export const darkTheme: ITheme = {
+/** The terminal is dark in both appearances (the key bar and header match it). */
+export const terminalTheme: ITheme = {
   background: "#1f231e",
   foreground: "#f0efe8",
   cursor: "#cdf04f",
@@ -63,15 +35,15 @@ export const darkTheme: ITheme = {
   scrollbarSliderActiveBackground: "rgba(240, 239, 232, 0.42)",
 };
 
-/** Search highlights, readable on either background. */
-export const searchDecorations = (dark: boolean) => ({
-  matchBackground: dark ? "#5a5230" : "#f7ecd6",
-  matchBorder: dark ? "#8a7a3a" : "#e0c48a",
-  matchOverviewRuler: dark ? "#e8c46a" : "#97600f",
-  activeMatchBackground: dark ? "#8a6d1f" : "#f0c766",
-  activeMatchBorder: dark ? "#e8c46a" : "#97600f",
-  activeMatchColorOverviewRuler: dark ? "#f4d892" : "#7f5208",
-});
+/** Search highlights, readable on the terminal background. */
+export const searchDecorations = {
+  matchBackground: "#5a5230",
+  matchBorder: "#8a7a3a",
+  matchOverviewRuler: "#e8c46a",
+  activeMatchBackground: "#8a6d1f",
+  activeMatchBorder: "#e8c46a",
+  activeMatchColorOverviewRuler: "#f4d892",
+};
 
 export const FONT_FAMILY =
   'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", "PingFang TC", "Noto Sans Mono CJK TC", monospace';
