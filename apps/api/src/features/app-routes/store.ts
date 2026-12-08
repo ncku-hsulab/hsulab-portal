@@ -1,5 +1,5 @@
 import type { z } from "@hono/zod-openapi";
-import { inputAddress, routeAddress, routeHost, type RouteSuffixes } from "./suffixes.ts";
+import { inputAddress, routeAddress, routeHost, routeUrl, type RouteSuffixes } from "./suffixes.ts";
 import { customHostProblem, type CustomHostProblem } from "./custom-hosts.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
@@ -200,7 +200,7 @@ export type InputProblem =
   | "zone_unavailable"
   | "zone_admin_only"
   | "zone_needs_owner"
-  /** Moving a route into INFRA: its app's owner is not an administrator (a person or the role). */
+  /** Moving a route into INFRA (or creating one there): its app's owner is not an administrator. */
   | "infra_owner_admin_only"
   | "infra_needs_sign_in"
   | CustomHostProblem
@@ -350,7 +350,8 @@ export function applicationData(input: RouteInput, suffixes: RouteSuffixes) {
   return {
     name: input.name,
     category: input.category,
-    url: `https://${routeHost(suffixes, inputAddress(input))}/`,
+    // Empty for a route with no address; the app list then shows no link (never `https:///`).
+    url: routeUrl(suffixes, inputAddress(input)) ?? "",
     type: input.access.mode === "PUBLIC" ? ("BOOKMARK" as const) : ("FORWARD_AUTH" as const),
     enabled: input.enabled,
     listed: input.listed,

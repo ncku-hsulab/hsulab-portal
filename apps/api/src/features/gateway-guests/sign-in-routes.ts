@@ -7,7 +7,7 @@ import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { tooManyRequests } from "../../http/api-guard.ts";
 import type { SignInProtection } from "../sign-in-protection/protection.ts";
-import { routeHost } from "../app-routes/suffixes.ts";
+import { routeUrl } from "../app-routes/suffixes.ts";
 import { guestAccessRequested } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 import { GLOBAL_MAX_STAY_SECONDS, normalizeEmail, STAY_CHOICES } from "./admission.ts";
@@ -480,11 +480,19 @@ export function registerGuestSignInRoutes(
           name: session.person.displayName,
           expiresAt: session.expiresAt.toISOString(),
           persistent: session.persistent,
-          apps: grants.map((grant) => ({
-            name: grant.route.application.name,
-            url: `https://${routeHost(guests.suffixes, grant.route)}/`,
-            expiresAt: grant.expiresAt?.toISOString() ?? null,
-          })),
+          // A route with no address is left out (nothing to open).
+          apps: grants.flatMap((grant) => {
+            const url = routeUrl(guests.suffixes, grant.route);
+            return url
+              ? [
+                  {
+                    name: grant.route.application.name,
+                    url,
+                    expiresAt: grant.expiresAt?.toISOString() ?? null,
+                  },
+                ]
+              : [];
+          }),
         },
         200,
       );

@@ -19,9 +19,11 @@ export function answerChange(c: Context, result: ChangeResult, suffixes: RouteSu
       // A lab-domain host is an administrator's right, not a mistake in the input.
       return c.json(
         { error: result.problem },
-        result.problem === "custom_host_admin_only" || result.problem === "zone_admin_only"
-          ? 403
-          : 400,
+        result.problem === "infra_owner_admin_only"
+          ? 409
+          : result.problem === "custom_host_admin_only" || result.problem === "zone_admin_only"
+            ? 403
+            : 400,
       );
     case "hostname_exists":
       return c.json({ error: "hostname_exists" }, 409);

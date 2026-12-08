@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { recordTokenUsage } from "../access-tokens/usage.ts";
 import { escapeHtml, messagePage } from "../../lib/html-page.ts";
-import { routeHost, routeSuffixes, type RouteAddress } from "../app-routes/suffixes.ts";
+import { routeAddress, routeSuffixes, type RouteAddress } from "../app-routes/suffixes.ts";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Context } from "hono";
@@ -74,7 +74,8 @@ export function routeReturnTarget(
   const suffixes = routeSuffixes(config);
   if (!suffixes) return null;
   const devHttp = new URL(config.PUBLIC_ORIGIN).protocol === "http:";
-  const host = routeHost(suffixes, route);
+  const host = routeAddress(suffixes, route);
+  if (host === null) return null;
   try {
     const target = new URL(returnTo);
     const scheme = target.protocol === "https:" || (devHttp && target.protocol === "http:");
@@ -314,7 +315,7 @@ export function registerGateway(
       route.id !== input.routeId ||
       !route.enabled ||
       !suffixes ||
-      routeHost(suffixes, route) !== input.host ||
+      routeAddress(suffixes, route) !== input.host ||
       record.consumedAt ||
       record.expiresAt <= now ||
       digest(input.state) !== record.stateHash ||

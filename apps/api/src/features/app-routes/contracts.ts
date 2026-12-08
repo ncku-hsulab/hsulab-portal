@@ -128,7 +128,7 @@ export const appRouteInputSchema = z
      * or INFRA `<label>.<infraSuffix>` (infrastructure: always WAN and signed in). Only administrators choose LAB or INFRA (403
      * `zone_admin_only`); so does changing a LAB or INFRA route's name, ingress or custom domain
      * for anyone else. A route moved into INFRA (or created there) needs an owner who is an
-     * administrator, a person with the `admin` role or that role (400 `infra_owner_admin_only`).
+     * administrator, a person with the `admin` role or that role (409 `infra_owner_admin_only`).
      * A MEMBER route lives under its app owner's username, fixed when it enters the zone.
      */
     zone: z.enum(ROUTE_ZONES).optional(),

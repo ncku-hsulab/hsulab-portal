@@ -3,7 +3,7 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { currentGeneration } from "../gateway/access-state.ts";
-import { newAppOwner } from "../admin/app-access.ts";
+import { infraOwnerAllowed, newAppOwner } from "../admin/app-access.ts";
 import { checkChange, ConfigInvalidError, latestVersion } from "./config-compiler.ts";
 import { recordChange, settleChange, sweepChanges, type Pass } from "./config-changes.ts";
 import { leaseColumns } from "./leases.ts";
@@ -45,6 +45,7 @@ import {
 import {
   inputAddress,
   routeHost,
+  routeIdSlug,
   routeSlug,
   routeSuffixes,
   type RouteSuffixes,
@@ -155,21 +156,39 @@ export function uniqueViolationKind(
 const SHARED_NAME_FIELDS: readonly SnapshotField[] = ["hostnameLabel", "ingress", "customHost"];
 
 /**
- * Whether an app's owner may hold an INFRA route: an active person who holds the `admin` role, or
- * the `admin` role (the lab's own apps).
- * TODO: use infraOwnerAllowed from app-access.ts (another worker owns it; this is the local equivalent)
+ * Whether an app's owner may hold an INFRA route: the owner rule of app-access (an administrator
+ * person, or the `admin` role), and for a person also ACTIVE: an inactive administrator owns no
+ * infrastructure.
  */
-export async function infraOwnerAllowed(
+export async function routeInfraOwnerAllowed(
   tx: Tx,
   owner: { personId: string | null; roleKey: string | null },
 ): Promise<boolean> {
-  if (owner.roleKey !== null) return owner.roleKey === "admin";
+  if (owner.roleKey !== null) return infraOwnerAllowed({ roleKey: owner.roleKey });
   if (owner.personId === null) return false;
   const person = await tx.user.findUnique({
     where: { id: owner.personId },
     select: { status: true, roles: { select: { role: { select: { key: true } } } } },
   });
-  return person?.status === "ACTIVE" && person.roles.some((row) => row.role.key === "admin");
+  return (
+    person?.status === "ACTIVE" &&
+    infraOwnerAllowed({ roles: person.roles.map((row) => row.role.key) })
+  );
+}
+
+/**
+ * The Portal slug a route's app gets: LAB keeps `route-<label>` while no other app holds it;
+ * when one does (say, a renamed LAB route still holds it), the route's id slug. The slug is
+ * stable on rename, so a LAB name is not necessarily its slug.
+ */
+async function freeSlug(
+  tx: Tx,
+  route: { id: string; hostnameLabel: string; zone: Zone },
+): Promise<string> {
+  const natural = routeSlug(route);
+  if (route.zone !== "LAB") return natural;
+  const taken = await tx.application.findUnique({ where: { slug: natural }, select: { id: true } });
+  return taken ? routeIdSlug(route.id) : natural;
 }
 
 export function createRouteChanges(
@@ -429,7 +448,7 @@ export function createRouteChanges(
         select: { ownerId: true, ownerRole: { select: { key: true } } },
       });
       if (
-        !(await infraOwnerAllowed(tx, {
+        !(await routeInfraOwnerAllowed(tx, {
           personId: app?.ownerId ?? null,
           roleKey: app?.ownerRole?.key ?? null,
         }))
@@ -442,7 +461,7 @@ export function createRouteChanges(
     // The slug changes only with the zone (it is the app's identity, e.g. a SAML SP's).
     const slugChange =
       zone !== route.zone
-        ? { slug: routeSlug({ id: route.id, hostnameLabel: input.hostnameLabel, zone }) }
+        ? { slug: await freeSlug(tx, { id: route.id, hostnameLabel: input.hostnameLabel, zone }) }
         : {};
     const attached = await candidateFor(tx, input.machine ?? null, route, actor);
     await tx.appRoute.update({
@@ -528,13 +547,13 @@ export function createRouteChanges(
         await admitCustomHost(tx, input.customHost ?? null, null);
         if (
           zone === "INFRA" &&
-          !(await infraOwnerAllowed(tx, { personId: actor.id, roleKey: null }))
+          !(await routeInfraOwnerAllowed(tx, { personId: actor.id, roleKey: null }))
         )
           throw new Refused({ kind: "invalid", problem: "infra_owner_admin_only" });
         const application = await tx.application.create({
           data: {
             ...applicationData(input, suffixes),
-            slug: routeSlug({ id: routeId, hostnameLabel: input.hostnameLabel, zone }),
+            slug: await freeSlug(tx, { id: routeId, hostnameLabel: input.hostnameLabel, zone }),
             ...owner,
             roles: roleLinks(input.accessRoles),
             directoryRoles: roleLinks(input.directoryRoles),

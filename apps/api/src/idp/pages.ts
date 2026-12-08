@@ -38,7 +38,8 @@ export function statusPage(
   return messagePage({
     title,
     message,
-    actions: app
+    // No link back when the app has no address (an unaddressed route): the portal only.
+    actions: app?.url
       ? [
           { label: `回到 ${app.name}`, href: app.url },
           { ...portal, secondary: true },

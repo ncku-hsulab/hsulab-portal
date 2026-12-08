@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { Hono } from "hono";
+import { answerChange } from "../src/features/app-routes/change-response.ts";
 import { Prisma } from "../src/generated/prisma/client.ts";
 import { desiredConfig } from "../src/features/app-routes/config-compiler.ts";
 import {
-  infraOwnerAllowed,
+  routeInfraOwnerAllowed,
   uniqueViolationKind,
 } from "../src/features/app-routes/route-changes.ts";
 import {
   routeAddress,
   routeHost,
   routeSlug,
+  routeUrl,
   zoneParent,
   type RouteSuffixes,
 } from "../src/features/app-routes/suffixes.ts";
+import { applicationData, type RouteInput } from "../src/features/app-routes/store.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { env, harness, input } from "./app-route-harness.ts";
 
@@ -99,9 +103,9 @@ test("an INFRA route's owner must be an active administrator, a person or the ad
     status: "ACTIVE",
     roles: [{ role: { key: "member" } }, { role: { key: "admin" } }],
   };
-  assert.equal(await infraOwnerAllowed(as(admin), { personId: "p", roleKey: null }), true);
+  assert.equal(await routeInfraOwnerAllowed(as(admin), { personId: "p", roleKey: null }), true);
   assert.equal(
-    await infraOwnerAllowed(as({ status: "ACTIVE", roles: [{ role: { key: "member" } }] }), {
+    await routeInfraOwnerAllowed(as({ status: "ACTIVE", roles: [{ role: { key: "member" } }] }), {
       personId: "p",
       roleKey: null,
     }),
@@ -109,14 +113,20 @@ test("an INFRA route's owner must be an active administrator, a person or the ad
     "a member is not an administrator",
   );
   assert.equal(
-    await infraOwnerAllowed(as({ ...admin, status: "DISABLED" }), { personId: "p", roleKey: null }),
+    await routeInfraOwnerAllowed(as({ ...admin, status: "DISABLED" }), {
+      personId: "p",
+      roleKey: null,
+    }),
     false,
     "an administrator who is not active does not own infrastructure",
   );
-  assert.equal(await infraOwnerAllowed(as(null), { personId: "gone", roleKey: null }), false);
-  assert.equal(await infraOwnerAllowed(as(admin), { personId: null, roleKey: null }), false);
-  assert.equal(await infraOwnerAllowed(as(null), { personId: null, roleKey: "admin" }), true);
-  assert.equal(await infraOwnerAllowed(as(null), { personId: null, roleKey: "team:x" }), false);
+  assert.equal(await routeInfraOwnerAllowed(as(null), { personId: "gone", roleKey: null }), false);
+  assert.equal(await routeInfraOwnerAllowed(as(admin), { personId: null, roleKey: null }), false);
+  assert.equal(await routeInfraOwnerAllowed(as(null), { personId: null, roleKey: "admin" }), true);
+  assert.equal(
+    await routeInfraOwnerAllowed(as(null), { personId: null, roleKey: "team:x" }),
+    false,
+  );
 });
 
 test("the INFRA suffix may not equal or overlap the route suffixes", () => {
@@ -261,4 +271,77 @@ test("moving a route into INFRA changes its slug with its zone", async () => {
   assert.equal(moved.status, 200);
   assert.equal((await moved.json()).hostname, "example.infra.hsulab.test");
   assert.match(h.applicationSlugs.at(-1)!, /^route--[0-9a-f]{12}$/);
+});
+
+test("a renamed LAB route keeps its slug; a new LAB route with the old name falls back to its id slug", async () => {
+  const h = harness({}, "admin");
+  const first = await (await h.call("", { ...input, zone: "LAB", hostnameLabel: "a" })).json();
+  assert.equal(h.applicationSlugs.at(-1), "route-a");
+  const renamed = await h.call(
+    `/${first.id}`,
+    { expectedRevision: 1, hostnameLabel: "b" },
+    "PATCH",
+  );
+  assert.equal(renamed.status, 200);
+  assert.equal((await renamed.json()).hostname, "b.apps.hsulab.test");
+  assert.equal(h.applicationSlugs.length, 1, "a rename writes no slug");
+
+  const again = await h.call("", { ...input, zone: "LAB", hostnameLabel: "a" });
+  assert.equal(again.status, 200, "the natural slug route-a is held by the renamed route");
+  assert.equal((await again.json()).hostname, "a.apps.hsulab.test");
+  assert.match(h.applicationSlugs.at(-1)!, /^route--[0-9a-f]{12}$/);
+});
+
+test("an INFRA owner refusal answers 409 infra_owner_admin_only; the zone refusals stay 403", async () => {
+  const app = new Hono();
+  for (const problem of ["infra_owner_admin_only", "zone_admin_only", "zone_unavailable"] as const)
+    app.get(`/${problem}`, (c) =>
+      answerChange(c, { ok: false, kind: "invalid", problem }, withInfra),
+    );
+  const status = async (problem: string) => (await app.request(`/${problem}`)).status;
+  assert.equal(await status("infra_owner_admin_only"), 409);
+  assert.equal(await status("zone_admin_only"), 403);
+  assert.equal(await status("zone_unavailable"), 400);
+});
+
+test("no link is ever built from an empty host: an unaddressed INFRA route has no URL", () => {
+  const infra = { ...route, zone: "INFRA" as const };
+  assert.equal(routeUrl(plain, infra), null);
+  assert.equal(routeUrl(plain, { ...infra, customHost: EXTERNAL }), null);
+  assert.equal(routeUrl(withInfra, infra), "https://pve.infra.hsulab.test/");
+  assert.equal(routeUrl(plain, { ...route, zone: "LAB" }), "https://pve.apps.hsulab.test/");
+
+  // The Portal app's stored URL: empty, not `https:///`, when the route has no address.
+  const app = (zoneValue: "INFRA" | "LAB") =>
+    applicationData(
+      {
+        name: "PVE",
+        category: "基礎建設",
+        zone: zoneValue,
+        hostnameLabel: "pve",
+        ingress: "WAN",
+        customHost: null,
+        namespace: "",
+        enabled: true,
+        listed: false,
+        access: { mode: "SIGN_IN", members: { enabled: true, rolesOnly: false } },
+      } as unknown as RouteInput,
+      plain,
+    ).url;
+  assert.equal(app("INFRA"), "");
+  assert.equal(app("LAB"), "https://pve.apps.hsulab.test/");
+});
+
+test("the signed configuration never carries an empty host", async () => {
+  const h = harness({ APP_ROUTE_INFRA_SUFFIX: "infra.hsulab.test" }, "admin");
+  await h.call("", { ...input, zone: "INFRA", access: "SSO" });
+  const record = h.record()!;
+  for (const routeSuffixes of [plain, withInfra]) {
+    const db = {
+      upstreamNetwork: { findMany: async () => [{ cidr: "10.71.0.0/16" }] },
+      appRoute: { findMany: async () => [record] },
+    } as never;
+    const config = await desiredConfig(db, { ...routeSuffixes, internal: routeSuffixes.internal });
+    assert.ok(config.routes.every((item) => item.host !== ""));
+  }
 });

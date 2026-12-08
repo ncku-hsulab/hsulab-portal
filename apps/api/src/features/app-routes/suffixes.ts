@@ -91,13 +91,26 @@ export const routeHost = (suffixes: RouteSuffixes, route: RouteAddress): string 
   routeAddress(suffixes, route) ?? "";
 
 /**
+ * The https URL of a route, or null when it has no address: a link is never built from an empty
+ * host (`https:///`). Callers skip the link, or show that the domain is not set yet.
+ */
+export const routeUrl = (suffixes: RouteSuffixes, route: RouteAddress): string | null => {
+  const host = routeAddress(suffixes, route);
+  return host ? `https://${host}/` : null;
+};
+
+/**
  * The Portal app slug of a route. LAB keeps `route-<label>` (the official apps' slugs, unchanged).
  * Every other zone uses `route--<id>`: the first 12 hex digits of the route's id. A LAB label
  * never starts with `-`, so `route--…` cannot be a LAB slug; and the id, unlike a join of the
  * namespace and the label (both may contain `-`, so `a-b`+`c` and `a`+`b-c` would clash), is
  * unique and never changes with a rename. Slugs change only when a route changes zone.
  */
+/**
+ * A route's id slug: `route--` and the first 12 hex digits of its id. A LAB label never starts
+ * with `-`, so no LAB slug (`route-<label>`) can equal it.
+ */
+export const routeIdSlug = (id: string): string => `route--${id.replace(/-/g, "").slice(0, 12)}`;
+
 export const routeSlug = (route: { id: string; hostnameLabel: string; zone: Zone }): string =>
-  route.zone === "LAB"
-    ? `route-${route.hostnameLabel}`
-    : `route--${route.id.replace(/-/g, "").slice(0, 12)}`;
+  route.zone === "LAB" ? `route-${route.hostnameLabel}` : routeIdSlug(route.id);

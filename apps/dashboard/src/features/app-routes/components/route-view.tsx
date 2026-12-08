@@ -153,6 +153,9 @@ export function RouteOverview({
     href: section(name),
     onNavigate: () => sheets.open(name),
   });
+  // A LAB or INFRA route's address and entrance are the administrators' to change.
+  const locked = route.zone !== "MEMBER" && !data.zonesAllowed;
+  const ingressText = `${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未啟用" : ""}`;
   return (
     <>
       <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
@@ -162,27 +165,32 @@ export function RouteOverview({
         footer={
           !save && status.tone === "warn"
             ? status.hint
-            : route.machine
-              ? `目前${machinePath(route.machine)}`
-              : undefined
+            : locked
+              ? "網址只有管理員能改。"
+              : route.machine
+                ? `目前${machinePath(route.machine)}`
+                : undefined
         }
       >
-        <NavigationRow
-          icon={Globe}
-          title="網址"
-          subtitle={
-            <ValueText truncate="middle" mono reveal={false}>
-              {route.hostname}
-            </ValueText>
-          }
-          {...row("general")}
-        />
-        <NavigationRow
-          icon={Network}
-          title="入口"
-          value={`${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未啟用" : ""}`}
-          {...row("ingress")}
-        />
+        {locked ? (
+          <ValueRow icon={Globe} label="網址" value={route.hostname || "尚未設定網域"} mono />
+        ) : (
+          <NavigationRow
+            icon={Globe}
+            title="網址"
+            subtitle={
+              <ValueText truncate="middle" mono reveal={false}>
+                {route.hostname || "尚未設定網域"}
+              </ValueText>
+            }
+            {...row("general")}
+          />
+        )}
+        {locked ? (
+          <ValueRow icon={Network} label="入口" value={ingressText} />
+        ) : (
+          <NavigationRow icon={Network} title="入口" value={ingressText} {...row("ingress")} />
+        )}
         <NavigationRow
           icon={Server}
           title="目的服務"

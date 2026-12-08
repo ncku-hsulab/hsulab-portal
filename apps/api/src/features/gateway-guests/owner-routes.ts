@@ -5,7 +5,7 @@ import { errorSchema, okSchema } from "../../http/contracts.ts";
 import type { Authenticated, RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import type { RouteRecord } from "../app-routes/store.ts";
-import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
+import { routeSuffixes, routeUrl } from "../app-routes/suffixes.ts";
 import {
   broadPattern,
   GLOBAL_MAX_STAY_SECONDS,
@@ -164,7 +164,9 @@ export function registerExternalOwnerRoutes(
         detail,
       },
     });
-  const appUrl = (route: RouteRecord) => (suffixes ? `https://${routeHost(suffixes, route)}/` : "");
+  /** The route's link for the mail; null when it has no address (no mail with a link then). */
+  const appUrl = (route: RouteRecord): string | null =>
+    suffixes ? routeUrl(suffixes, route) : null;
   const dateText = (date: Date | null) =>
     date
       ? new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium", timeZone: "Asia/Taipei" }).format(
@@ -485,11 +487,12 @@ export function registerExternalOwnerRoutes(
             expires: input.expiresAt ?? "never",
           });
       });
-      if (input.notify)
+      const url = appUrl(route);
+      if (input.notify && url)
         for (const email of added)
           helpers.guests.mail.push(
             email,
-            guestMail.invited(route.application.name, inviter, appUrl(route), dateText(expiresAt)),
+            guestMail.invited(route.application.name, inviter, url, dateText(expiresAt)),
           );
       return c.json({ added, existing, invalid, members }, 200);
     },
@@ -687,10 +690,12 @@ export function registerExternalOwnerRoutes(
         return { email, expiresAt: expiresAt || null };
       });
       if (!approved) return c.json({ error: "not_found" }, 404);
-      helpers.guests.mail.push(
-        approved.email,
-        guestMail.granted(route.application.name, appUrl(route), dateText(approved.expiresAt)),
-      );
+      const url = appUrl(route);
+      if (url)
+        helpers.guests.mail.push(
+          approved.email,
+          guestMail.granted(route.application.name, url, dateText(approved.expiresAt)),
+        );
       return c.json({ ok: true as const }, 200);
     },
   );

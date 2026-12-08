@@ -82,24 +82,33 @@ export function AppRow({
         <ApplicationIcon app={app} />
         <span className="flex min-h-[3.75rem] min-w-0 flex-1 items-center gap-1 py-2.5 pr-2 [li+li_&]:border-t [li+li_&]:border-border/80">
           <span className="min-w-0 flex-1">
-            <a
-              href={app.url}
-              {...open}
-              aria-label={`開啟${app.name}（新分頁）`}
-              aria-describedby={app.maintenance ? noteId : undefined}
-              className="app-open block truncate text-[15px] font-medium outline-none after:absolute after:inset-0 after:content-['']"
-            >
-              {app.name}
-            </a>
+            {app.url ? (
+              <a
+                href={app.url}
+                {...open}
+                aria-label={`開啟${app.name}（新分頁）`}
+                aria-describedby={app.maintenance ? noteId : undefined}
+                className="app-open block truncate text-[15px] font-medium outline-none after:absolute after:inset-0 after:content-['']"
+              >
+                {app.name}
+              </a>
+            ) : (
+              // No address yet (an INFRA route with no INFRA domain): nothing to open.
+              <span className="block truncate text-[15px] font-medium text-muted-foreground">
+                {app.name}
+              </span>
+            )}
             {app.maintenance ? (
               <span id={noteId} className="block truncate text-[13px] text-warning">
                 維護中 · {app.maintenance.reason}
               </span>
             ) : (
               <span className="block truncate text-[13px] text-muted-foreground">
-                {[showOwner && app.owner?.name, app.description || kindNames[app.type]]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {app.url
+                  ? [showOwner && app.owner?.name, app.description || kindNames[app.type]]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "尚未設定網域"}
               </span>
             )}
             {/* Other addresses stay in view: small shortcuts under the line, above the row's link. */}

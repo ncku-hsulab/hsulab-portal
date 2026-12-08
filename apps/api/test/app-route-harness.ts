@@ -152,7 +152,10 @@ export function harness(
         if (data.slug) applicationSlugs.push(data.slug);
         return { id: randomUUID() };
       },
-      async findUnique() {
+      async findUnique({ where }: { where: { slug?: string } }) {
+        // By slug: whether another app holds it (every slug the service wrote and kept).
+        if (where.slug !== undefined)
+          return applicationSlugs.includes(where.slug) ? { id: "held" } : null;
         // The owner of the route's app: the signed-in person (the harness has one person).
         return { ownerId, ownerRole: null, owner: { username: "admin" } };
       },

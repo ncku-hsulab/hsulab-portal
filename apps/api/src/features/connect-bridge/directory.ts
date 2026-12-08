@@ -3,7 +3,7 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
-import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
+import { routeAddress, routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import { CachedGeneration, SignedStream } from "../gateway/signed-stream.ts";
 import { connectAdmin } from "./admin.ts";
@@ -208,7 +208,11 @@ export async function directoryIn(
       .sort(byKey((row) => row.sid)),
     machineRoutes: routes
       .flatMap((route) =>
-        route.machineId && route.machineService && route.machineMode
+        // A route with no address (an INFRA route with no INFRA suffix) is not in the directory.
+        route.machineId &&
+        route.machineService &&
+        route.machineMode &&
+        (!suffixes || routeAddress(suffixes, route) !== null)
           ? [
               {
                 routeId: route.id,

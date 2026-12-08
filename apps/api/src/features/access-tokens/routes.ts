@@ -1,4 +1,9 @@
-import { routeHost, routeSuffixes, type RouteAddress } from "../app-routes/suffixes.ts";
+import {
+  routeAddress,
+  routeHost,
+  routeSuffixes,
+  type RouteAddress,
+} from "../app-routes/suffixes.ts";
 import { memberAdmitted, memberRule } from "../app-routes/member-access.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
@@ -81,23 +86,27 @@ export function registerAccessTokenRoutes({
       orderBy: { hostnameLabel: "asc" },
       include: { application: { include: { roles: { include: { role: true } } } } },
     });
-    return routes
-      .filter(
-        (route) =>
-          roles === null ||
-          memberAdmitted(
-            memberRule(
-              route,
-              route.application.roles.map((rule) => rule.role.key),
+    return (
+      routes
+        // A route with no address cannot take a token (no host to send it to).
+        .filter((route) => !suffixes || routeAddress(suffixes, route) !== null)
+        .filter(
+          (route) =>
+            roles === null ||
+            memberAdmitted(
+              memberRule(
+                route,
+                route.application.roles.map((rule) => rule.role.key),
+              ),
+              { active: true, roles },
             ),
-            { active: true, roles },
-          ),
-      )
-      .map((route) => ({
-        id: route.id,
-        name: route.application.name,
-        hostname: hostname(route),
-      }));
+        )
+        .map((route) => ({
+          id: route.id,
+          name: route.application.name,
+          hostname: hostname(route),
+        }))
+    );
   }
 
   async function signedIn(c: Context, admin: boolean) {
