@@ -42,11 +42,6 @@ export type Machine = {
   myGrantExpiresAt?: string | null;
   /** Full views only: pending, unexpired requests the caller may decide. */
   pendingRequestCount?: number;
-  /**
-   * Full views only: the daemon's latest `directory_status` does not trust Portal's signing kid
-   * (an emergency rotation broke the endorsement chain), so a signer must re-pin.
-   */
-  needsPortalKeyRepin?: boolean;
 };
 
 export type Grantee = { type: "user" | "role"; id: string; chainRootKeyId?: string };

@@ -297,7 +297,6 @@ export function applyChange(draft: JsonObject, change: PolicyChange): JsonObject
 // the daemon checks it against its signed policy before acting on it.
 
 export const REMOVAL_TYPE = "hsulab.account-removal/1";
-export const KEY_PIN_TYPE = "hsulab.portal-key-pin/1";
 export const LINK_TYPE = "hsulab.device-link/1";
 
 /** `hsulab.account-removal/1`: a single-use `removalId`, at most 32 accounts, fresh for 24 h. */
@@ -318,18 +317,6 @@ export function accountRemovalDocument(
     })),
     issuedAt: policyTime(now),
   };
-}
-
-/** `hsulab.portal-key-pin/1`: the Portal stream keys a machine trusts from now on (1–16). */
-export function portalKeyPinDocument(kids: string[], now = new Date()): JsonObject {
-  const unique = [...new Set(kids)];
-  if (
-    unique.length < 1 ||
-    unique.length > 16 ||
-    unique.some((kid) => !/^sha256:[0-9a-f]{64}$/.test(kid))
-  )
-    throw new SigningError("portal_key_pin_invalid", "入口金鑰清單格式不符，已停止。");
-  return { type: KEY_PIN_TYPE, kids: unique, issuedAt: policyTime(now) };
 }
 
 export const APPROVAL_TYPE = "hsulab.enrollment-approval/1";

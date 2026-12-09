@@ -576,7 +576,6 @@ describe("final contract paths (openapi.yaml)", () => {
         canSign: true,
         pendingRequestCount: 2,
         myGrantExpiresAt: null,
-        needsPortalKeyRepin: true,
         services: [
           {
             name: "jupyter",
@@ -603,7 +602,6 @@ describe("final contract paths (openapi.yaml)", () => {
     expect(read.ownerName).toBe("李老師");
     expect(read.canSign).toBe(true);
     expect(read.pendingRequestCount).toBe(2);
-    expect(read.needsPortalKeyRepin).toBe(true);
     expect(read.services[0]).toMatchObject({ users: 3, mounted: null });
     expect(read.services[0]!.routes[0]!.host).toBe("jupyter.hsulab.net");
     expect(read.reductions[0]!.kind).toBe("disable_ssh");

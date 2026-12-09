@@ -39,7 +39,6 @@ import {
   confirmationState,
 } from "../src/features/connect/machines/account-confirm";
 import { signedBy } from "../src/features/connect/machines/history";
-import { kidWords, needsPin } from "../src/features/connect/machines/portal-key-pin";
 import { effectivePolicy, reductionLabel } from "../src/features/connect/machines/reductions";
 import { collapseBursts, line } from "../src/features/connect/machines/activity";
 import { sharedDetail } from "../src/features/connect/machines/list";
@@ -545,19 +544,10 @@ describe("reductions, history, confirmations and re-pin", () => {
     );
   });
 
-  test("re-pin lists only machines that need it and that the person can sign for", () => {
-    const machines = [
-      { name: "a", kind: "PERSONAL", mine: true, needsPortalKeyRepin: true },
-      { name: "b", kind: "PERSONAL", mine: true, needsPortalKeyRepin: false },
-      { name: "c", kind: "LAB", mine: false, canSign: false, needsPortalKeyRepin: true },
-      { name: "d", kind: "LAB", mine: false, needsPortalKeyRepin: true },
-    ] as never[];
-    expect(
-      needsPin(machines, { id: "u", username: "u", isAdmin: true }).map(
-        (m: { name: string }) => m.name,
-      ),
-    ).toEqual(["a", "d"]);
-    expect(kidWords(`sha256:${"00".repeat(32)}`).split(" ")).toHaveLength(6);
+  test("a 429 on the enrollment lookup says to wait, not that the code is wrong", () => {
+    expect(previewState({ status: "error", httpStatus: 429 } as never, "PERSONAL")).toBe(
+      "rate-limited",
+    );
   });
 });
 

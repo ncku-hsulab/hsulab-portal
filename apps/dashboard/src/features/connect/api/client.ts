@@ -638,17 +638,6 @@ export async function approveAccountConfirmation(machineId: string, confirmation
   return { status: str(data.status), online: data.online === true, expiresAt: str(data.expiresAt) };
 }
 
-/** A signed `hsulab.portal-key-pin/1` for one machine; the same envelope serves every machine. */
-export async function pinPortalKeys(machineId: string, pin: Envelope) {
-  const data = obj(
-    await connectRequest(`/machines/${id(machineId)}/portal-key-pins`, {
-      method: "POST",
-      body: pin,
-    }),
-  );
-  return { issuedAt: str(data.issuedAt), kids: list(data.kids, str), online: data.online === true };
-}
-
 /** Signed policy versions (簽署紀錄), newest first. */
 export async function listPolicyVersions(machineId: string, signal?: AbortSignal) {
   return list(

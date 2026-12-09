@@ -2,13 +2,10 @@ import { useEffect, useState } from "react";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { Button } from "@ncku-hsulab/ui/button";
 import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
-import { listMachines } from "../api/client";
 import { CliLeftovers } from "../handover/cli-leftovers";
 import { HandoverStatus } from "../handover/handover-status";
-import { useConnect } from "../lib/query";
 import { RequestSheet } from "../requests/request-sheet";
 import { MachineHeader, type MachineProps } from "./machine-screen";
-import { needsPin, PortalKeyPinBanner } from "./portal-key-pin";
 import { effectivePolicy, reductionLabel } from "./reductions";
 import { AddressRow } from "./addresses";
 import { Columns } from "../lib/ui";
@@ -37,12 +34,6 @@ export function OverviewPage({ machine, access, viewer, reload }: MachineProps) 
     );
     document.getElementById("specs")?.scrollIntoView({ block: "start" });
   }, []);
-  // The re-pin applies to all of this person's affected machines, so the banner lists them.
-  const pinNeeded = access.can("sign") && machine.needsPortalKeyRepin === true;
-  const [machines] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal), {
-    enabled: pinNeeded,
-  });
-  const affected = machines.status === "ready" ? needsPin(machines.value.items, viewer) : [];
 
   // D3: a lab machine the viewer has no access to shows only its name and 請求存取.
   if (!access.can("reduce") && !access.grantee)
@@ -72,9 +63,6 @@ export function OverviewPage({ machine, access, viewer, reload }: MachineProps) 
           machine.online ? <UsageRange range={range} onChange={setRange} live={live} /> : undefined
         }
       />
-      {pinNeeded && (
-        <PortalKeyPinBanner machines={affected.length ? affected : [machine]} className="mb-5" />
-      )}
       {!machine.relayHealthy && (
         <Notice tone="warning" className="mb-5">
           暫時收不到機器回報，狀態可能不是最新的。

@@ -835,12 +835,11 @@ const signingDevice = z
   .min(1)
   .max(80)
   .refine((value) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(value), "control characters");
-const documentKind = z.enum(["machine-policy", "account-removal", "portal-key-pin", "other"]);
+const documentKind = z.enum(["machine-policy", "account-removal", "other"]);
 const documentText = (kind: z.infer<typeof documentKind>, machine: string | undefined) =>
   ({
     "machine-policy": `${machineText(machine)} 的存取設定`,
     "account-removal": "移除帳號",
-    "portal-key-pin": "單一入口的 SSH 金鑰",
     other: "一項變更",
   })[kind];
 

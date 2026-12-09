@@ -10,7 +10,7 @@ import { cliCommands, copyable } from "../lib/cli-commands";
 import { Terminal } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
 
-export const CODE_LENGTH = 8;
+export const CODE_LENGTH = 10;
 
 /** 加入機器 (proposal §2.10): every enrollment method, one at a time, so nobody has to remember CLI flags. */
 export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNav }) {
@@ -52,8 +52,8 @@ export function AddMachineBody({
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   function go() {
-    if (code.length !== CODE_LENGTH) return setError("代碼是 8 個英數字，例如 WDJB-MJHT。");
-    onCode(`${code.slice(0, 4)}-${code.slice(4)}`);
+    if (code.length !== CODE_LENGTH) return setError("代碼是 10 個英數字，例如 ABCDE-FGHJK。");
+    onCode(`${code.slice(0, 5)}-${code.slice(5)}`);
   }
   function submit(event: FormEvent) {
     event.preventDefault();

@@ -122,7 +122,6 @@ export function parseMachine(value: unknown): Machine {
     latestVersion: optional(data.latestVersion, str),
     myGrantExpiresAt: optional(data.myGrantExpiresAt, str),
     pendingRequestCount: optional(data.pendingRequestCount, num),
-    needsPortalKeyRepin: optional(data.needsPortalKeyRepin, bool),
   };
 }
 

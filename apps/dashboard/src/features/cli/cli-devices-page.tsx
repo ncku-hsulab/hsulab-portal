@@ -14,7 +14,7 @@ import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 
-const CODE_LENGTH = 8;
+const CODE_LENGTH = 10;
 
 /** Sessions created by approving the CLI are labelled by Portal itself (cliSessionLabel). */
 const isCliSession = (session: AccountSession) => /^HsuLab CLI(?: \(.*\))?$/.test(session.device);
@@ -43,12 +43,12 @@ export function CliDevicesPage() {
   function submitCode(event: FormEvent) {
     event.preventDefault();
     if (code.length !== CODE_LENGTH) {
-      setCodeError("代碼是 8 個英數字，例如 WDJB-MJHT。");
+      setCodeError("代碼是 10 個英數字，例如 ABCDE-FGHJK。");
       return;
     }
     // The device page is served by the sign-in service; it shows the request's device name and
     // address before anything is granted. `from=devices` brings its 回到單一入口 back here.
-    const formatted = `${code.slice(0, 4)}-${code.slice(4)}`;
+    const formatted = `${code.slice(0, 5)}-${code.slice(5)}`;
     window.location.assign(`/device?user_code=${encodeURIComponent(formatted)}&from=devices`);
   }
 
@@ -133,7 +133,7 @@ export function CliDevicesPage() {
         <form onSubmit={submitCode} noValidate className="min-w-0">
           <Section
             caption="用代碼登入"
-            info="沒有瀏覽器的電腦，執行 hsulab auth login --device 後會顯示一組 8 個英數字的代碼。"
+            info="沒有瀏覽器的電腦，執行 hsulab auth login --device 後會顯示一組 10 個英數字的代碼。"
             footer={
               <span className={cn(codeError && "text-destructive")} aria-live="polite">
                 {codeError || "下一步會顯示是哪台電腦要求登入。"}
@@ -153,7 +153,7 @@ export function CliDevicesPage() {
                   kind="alphanumeric"
                   invalid={Boolean(codeError)}
                   name="device-code"
-                  label="8 個英數字的裝置代碼"
+                  label="10 個英數字的裝置代碼"
                 />
               </div>
             </FieldRow>

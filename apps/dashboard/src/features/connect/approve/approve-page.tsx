@@ -10,7 +10,6 @@ import { isHighRisk } from "../signing/high-risk";
 import { isObject, parseStrict, type JsonObject } from "@/lib/connect-jcs";
 import { openPolicyDraft, signingInput, SigningError, POLICY_TYPE } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
-import { kidWords } from "../machines/portal-key-pin";
 import { sessionFor } from "../session/daemon-gate";
 import {
   denySigningRequest,
@@ -37,7 +36,6 @@ export function ApprovePage({ id, onDone }: { id: string; onDone: () => void }) 
 const kindLabel: Record<string, string> = {
   "machine-policy": "機器的存取設定",
   "account-removal": "移除機器上的帳號",
-  "portal-key-pin": "信任入口的新金鑰",
 };
 
 function ApproveFlow({ id, onDone }: { id: string; onDone: () => void }) {
@@ -129,14 +127,6 @@ async function prepareApproval(request: SigningRequest) {
     to: 0,
   };
   let base: JsonObject | null = null;
-  // Keys to trust: the same six words per key that the asking screen shows.
-  if (document.type === "hsulab.portal-key-pin/1" && Array.isArray(document.kids))
-    review = {
-      ...review,
-      rows: document.kids
-        .filter((kid): kid is string => typeof kid === "string")
-        .map((kid, index) => ({ label: `金鑰 ${index + 1}`, value: kidWords(kid) })),
-    };
   if (document.type === POLICY_TYPE && typeof document.machineId === "string") {
     base = await openPolicyDraft(await getPolicyDraft(document.machineId));
     review = describeChange(base, document, {

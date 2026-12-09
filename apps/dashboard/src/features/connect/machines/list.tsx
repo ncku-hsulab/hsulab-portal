@@ -20,7 +20,6 @@ import { filterMachines, isNarrowed, machineQueryDefaults, type MachineQuery } f
 import { machineRelation } from "./relation";
 import { useOwnerDisabled } from "./owner-status";
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
-import { needsPin, PortalKeyPinBanner } from "./portal-key-pin";
 
 /** The query key of a scope's list; 我的 and 分享給我 are one read (the person's view). */
 export const machinesKey = (scope: MachineScope) => ["machines", scope === "all" ? "all" : "mine"];
@@ -218,7 +217,6 @@ export function MachinesPage({
             暫時收不到機器回報，狀態可能不是最新的。
           </Notice>
         )}
-        <PortalKeyPinBanner machines={needsPin(items, viewer)} className="mb-4" />
         {toolbar}
         {content}
         {requesting && (

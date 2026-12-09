@@ -130,12 +130,14 @@ export function previewState(
   | "finished"
   | "lab-admin"
   | "no-admin-signers"
+  | "rate-limited"
   | "failed" {
   if (preview.status === "ready") return "ready";
   if (preview.status === "loading") return "loading";
   if (preview.code === "no_signer_chain") return "needs-chain";
   // The code is used up once approved: a late 404 means done, not 找不到這組代碼.
   if (preview.httpStatus === 404) return approved ? "finished" : "not-found";
+  if (preview.httpStatus === 429) return "rate-limited";
   if (preview.code === "no_admin_signers") return "no-admin-signers";
   if (preview.httpStatus === 403 && kind === "LAB") return "lab-admin";
   return "failed";
@@ -455,6 +457,8 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         title={
           notFound ? (
             "找不到這組代碼"
+          ) : state === "rate-limited" ? (
+            "稍後再試"
           ) : state === "no-admin-signers" ? (
             "目前沒有可以簽署的管理員"
           ) : labOnly ? (
@@ -471,15 +475,17 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         lead={
           notFound
             ? "代碼可能打錯或已過期。請在機器上重新執行 hsulab machine add。"
-            : state === "no-admin-signers"
-              ? "管理員還沒開啟簽署。可以先加入成個人機器。"
-              : labOnly
-                ? "可以改成個人機器，只有你能為它簽署。"
-                : preview.status === "error"
-                  ? preview.unreachable
-                    ? "HsuLab Connect 暫時無法連線。我們會自動重試，你也可以現在再試一次。"
-                    : `${preview.message} 再試一次，或在機器上重新執行。`
-                  : undefined
+            : state === "rate-limited"
+              ? "嘗試太頻繁，請等一分鐘後再試。"
+              : state === "no-admin-signers"
+                ? "管理員還沒開啟簽署。可以先加入成個人機器。"
+                : labOnly
+                  ? "可以改成個人機器，只有你能為它簽署。"
+                  : preview.status === "error"
+                    ? preview.unreachable
+                      ? "HsuLab Connect 暫時無法連線。我們會自動重試，你也可以現在再試一次。"
+                      : `${preview.message} 再試一次，或在機器上重新執行。`
+                    : undefined
         }
         action={
           notFound

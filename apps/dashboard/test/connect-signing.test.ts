@@ -18,7 +18,6 @@ import {
   machineLinkDocument,
   openPolicyDraft,
   openSignable,
-  portalKeyPinDocument,
   signingInput,
 } from "../src/features/connect/signing/document";
 import { describeChange } from "../src/features/connect/signing/describe";
@@ -121,7 +120,6 @@ describe.skipIf(!vectors)("Connect signing vectors", () => {
     "device-chain.json",
     "single-signer.json",
     "account-removal.json",
-    "portal-key-pin.json",
   ];
 
   test("fingerprint words: the full-digest base-1296 encoding of pkg/wordlist", async () => {
@@ -156,18 +154,6 @@ describe.skipIf(!vectors)("Connect signing vectors", () => {
         removalId: String(signed.removalId),
         now: new Date(String(signed.issuedAt)),
       });
-      expect((await signingInput(document)).payload, step.name).toBe(step.envelope.payload);
-    }
-  });
-
-  test("Portal key pin: the dashboard writes the same canonical bytes", async () => {
-    for (const step of steps("portal-key-pin.json")) {
-      if (step.expect.accept !== true) continue;
-      const signed = parseStrict(decode(step.envelope.payload)) as JsonObject;
-      const document = portalKeyPinDocument(
-        signed.kids as string[],
-        new Date(String(signed.issuedAt)),
-      );
       expect((await signingInput(document)).payload, step.name).toBe(step.envelope.payload);
     }
   });
