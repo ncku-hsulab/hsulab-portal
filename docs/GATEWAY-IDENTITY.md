@@ -436,4 +436,4 @@ printf '%s' "$JWS" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null; echo
 
 - 金鑰儲存在 `GatewayIdentityKey`：只有公開 JWK 與以 `GATEWAY_AGENT_TOKEN` 衍生金鑰（HKDF-SHA256 → AES-256-GCM，`kid` 為附加驗證資料）封裝的私鑰；Portal 不保存明文私鑰。更換 agent token 會自動換新金鑰。
 - 手動輪替（在 API pod 內）：`node apps/api/src/scripts/gateway-identity-key.ts rotate`（預先公開，10 分鐘後啟用）、`--now`（立即）、`--revoke-previous`（立即並移除舊金鑰）。`status` 列出金鑰。
-- 金鑰組由 API（3001）提供；Ingress 以優先於 OIDC `/.well-known/` 的精確路徑轉到 API（`deploy/k8s/render.mjs` 的 `gateway-keys` router，NAS 版為 `deploy/nas/routes.yaml`）。
+- 金鑰組由 API（3001）提供；Ingress 以優先於 OIDC `/.well-known/` 的精確路徑轉到 API（`deploy/k8s/render.mjs` 的 `gateway-keys` router）。

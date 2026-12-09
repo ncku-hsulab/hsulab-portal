@@ -16,13 +16,7 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const SKIP = new Set(["node_modules", "dist", "generated", ".git", ".wrangler", ".output"]);
 
 /** Not run on purpose. Each entry says why; removing the files removes the entry. */
-const NOT_RUN: Record<string, string> = {
-  "deploy/nas/check-deploy.mjs":
-    "the NAS Compose deployment, retired from CI in 684c8ae when releases moved to K3s/Flux",
-  "deploy/nas/check-receive.mjs": "as deploy/nas/check-deploy.mjs",
-  "deploy/nas/check-restore.mjs": "as deploy/nas/check-deploy.mjs",
-  "deploy/nas/check-proxy.mjs": "as deploy/nas/check-deploy.mjs",
-};
+const NOT_RUN: Record<string, string> = {};
 
 function files(directory: string): string[] {
   return readdirSync(join(root, directory), { withFileTypes: true }).flatMap((entry) => {
