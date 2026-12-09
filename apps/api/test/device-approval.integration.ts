@@ -1,4 +1,5 @@
 import { isLocalTestHost } from "./support/local-db.ts";
+import { forgetKnownLimits } from "../src/lib/rate-limit.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomUUID, sign, type KeyObject } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -551,6 +552,31 @@ try {
     await db.realtimeEvent.count({ where: { kind: "signin-approval", userIds: { has: bob.id } } }),
     0,
     "an account asked by email only gets no live event",
+  );
+
+  // ── The per-account prompt cap never shows in the answer (2026-12-09) ──
+  // Past the cap (five prompts an hour, and the cooldown) the account is quietly mailed the code. A
+  // 429 there would only ever reach real accounts, so many asks would tell them from unknown ones.
+  // Per-source limits (equal for every identity) are not under test here.
+  await db.rateLimitBucket.deleteMany({ where: { key: { startsWith: "signin-approval-" } } });
+  forgetKnownLimits(db);
+  const carol = await newUser("carol");
+  await device(carol.id, { push: true });
+  for (let ask = 0; ask < 7; ask++) {
+    const real = await browser(`198.51.100.${ask + 1}`).start(carol.username);
+    const decoy = await browser(`198.51.100.${ask + 101}`).start(`nobody-${suffix}-${ask}`);
+    for (const started of [real, decoy]) {
+      assert.equal(
+        started.asked?.status,
+        200,
+        `ask ${ask + 1} answers like any other (start ${started.response.status})`,
+      );
+      assert.deepEqual(Object.keys((await started.asked!.json()) as object), ["expiresAt"]);
+    }
+  }
+  assert.ok(
+    (await db.signInRequest.count({ where: { userId: carol.id, reach: { not: "none" } } })) <= 5,
+    "the account's devices were asked at most five times",
   );
 
   console.log("device approval: all checks passed");

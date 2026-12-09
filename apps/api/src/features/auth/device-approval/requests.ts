@@ -22,7 +22,8 @@ export const CHOICE_MS = 15 * 60_000;
 /** Recent devices: online (Portal open) or signed in within this window, with push on. */
 const RECENT_MS = 7 * 86_400_000;
 const COOLDOWN_MS = 30_000;
-const HOURLY_LIMIT = 10;
+// Prompts on the account's own devices: five an hour (L1, 2026-12-09), however many requests it opens.
+const HOURLY_LIMIT = 5;
 const DAILY_LIMIT = 20;
 const PUSH_TTL_SECONDS = REQUEST_MS / 1000;
 

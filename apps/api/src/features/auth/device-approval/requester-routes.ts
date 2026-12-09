@@ -164,9 +164,8 @@ export function registerSignInRequestRoutes(
       const { id } = c.req.valid("param");
       const request = await ownRequest(c, id);
       if (!request) return c.json({ error: "not_found" }, 404);
-      // The account's own devices get at most five prompts an hour, however many requests it opens.
-      if (request.userId && (await overLimit(db, LIMITS.signInApprovalPrompt, request.userId)))
-        return c.json({ error: "rate_limited" }, 429);
+      // The account's own prompts are capped in askDevices (withinLimits): past the cap it quietly
+      // mails the code instead, so the answer never tells a real account from an unknown one.
       const asked = await db.$transaction((tx) => askDevices(tx, id));
       later(dispatch(db, deps.sendPush, asked.pushes));
       if (asked.mailTo) later(issueEmailCode(db, config, mailer, asked.mailTo, "SIGN_IN"));
