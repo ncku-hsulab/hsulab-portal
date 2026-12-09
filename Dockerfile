@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-FROM oven/bun:1.4.4 AS bun
-FROM node:24.20.0-bookworm-slim AS dependencies
+FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS bun
+FROM node:24.20.0-bookworm-slim@sha256:ba849c60be29959425b8734d57b8b4b7d56f98edd9504c9af091d5281095a71e AS dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 
 # The web terminal's WASM client (hsulab-connect PROTOCOL.md 12.8), from the hsulab-connect-protocol
 # version pinned in apps/dashboard/webterm.version. Its SHA-384 goes into the page (webterm-assets.ts).
-FROM golang:1.27-bookworm AS webterm
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS webterm
 WORKDIR /src/apps/dashboard
 COPY apps/dashboard/webterm.version ./
 COPY apps/dashboard/scripts/webterm.sh ./scripts/
@@ -33,7 +33,7 @@ ARG PORTAL_VERSION
 ENV VITE_PORTAL_VERSION=$PORTAL_VERSION
 RUN bun run db:generate && bun run build
 
-FROM node:24.20.0-bookworm-slim AS api
+FROM node:24.20.0-bookworm-slim@sha256:ba849c60be29959425b8734d57b8b4b7d56f98edd9504c9af091d5281095a71e AS api
 RUN apt-get update && apt-get install -y --no-install-recommends libxml2-utils openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app

@@ -215,6 +215,12 @@ export const CI_STEPS: CiStep[] = [
     run: "node deploy/k8s/check-ingress.mjs\n",
   },
   {
+    name: "Check that every production image is pinned by digest",
+    dbs: [],
+    env: {},
+    run: "node deploy/check-image-pins.mjs\n",
+  },
+  {
     name: "node deploy/k8s/check-connect.mjs",
     dbs: [],
     env: {},

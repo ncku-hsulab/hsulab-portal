@@ -14,8 +14,10 @@ const images = Object.fromEntries(
     return [key, value];
   }),
 );
-const pgImage = "postgres@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f";
-const traefikImage = "traefik:v3.7.13";
+const pgImage =
+  "postgres:17.11@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f";
+const traefikImage =
+  "traefik:v3.7.13@sha256:24841fe2de7304c149343d877d2923b4c8800a38ba015dea9174c23b20e344a0";
 const items = [
   {
     apiVersion: "v1",
@@ -218,7 +220,8 @@ for (const [project, db, key] of [
         [
           {
             name: "s3",
-            image: "rustfs/rustfs:1.0.0",
+            image:
+              "rustfs/rustfs:1.0.0@sha256:8cc9801755448b71a786705ce76692c77e14936cccd87cf2fc31842e58f4d1ff",
             env: [
               sec(
                 "RUSTFS_ACCESS_KEY",
@@ -718,7 +721,8 @@ deployment(
   [
     {
       name: "cloudflared",
-      image: "cloudflare/cloudflared:2026.9.3",
+      image:
+        "cloudflare/cloudflared:2026.9.3@sha256:072c067d25ccbe61d46e18f0d0723255f2bb5304f7317caa95b27031520ff92c",
       args: [
         "tunnel",
         "--no-autoupdate",
