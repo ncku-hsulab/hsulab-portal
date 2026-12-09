@@ -16,6 +16,7 @@ import { contentDigest, SignedStream } from "./signed-stream.ts";
 import { endRotationOverlaps } from "../access-tokens/tokens.ts";
 import { pruneSubjectLinks } from "../app-directory/directory.ts";
 import { pruneGuests } from "../gateway-guests/store.ts";
+import { effectiveRoles } from "../../lib/security.ts";
 
 /**
  * The gateway's access state as Portal builds it: who may use each routed app. The content of a
@@ -103,6 +104,8 @@ export const accessParts = {
       where: { id: { in: ids }, status: "ACTIVE", mfaRecoveryRequired: false },
       select: {
         id: true,
+        kind: true,
+        status: true,
         username: true,
         email: true,
         displayName: true,
@@ -267,6 +270,8 @@ type Rows = {
   }[];
   users: {
     id: string;
+    kind: string;
+    status: string;
     username: string;
     email: string;
     displayName: string;
@@ -297,7 +302,10 @@ export function accessContent(
         id: user.id,
         username: user.username,
         email: user.email,
-        roles: user.roles.map((row) => row.role.key).sort(),
+        roles: effectiveRoles(
+          user,
+          user.roles.map((row) => row.role.key),
+        ).sort(),
         // Portal has no profile pictures yet, so `picture` is never set.
         name: user.displayName,
       }))

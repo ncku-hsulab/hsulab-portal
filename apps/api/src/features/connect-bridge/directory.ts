@@ -6,7 +6,8 @@ import { every, exclusive, type JobCoordination, type ScheduledJob } from "../..
 import { routeAddress, routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import { CachedGeneration, SignedStream } from "../gateway/signed-stream.ts";
-import { connectAdmin } from "./admin.ts";
+import { isAdministrator, type RosterView } from "../../lib/admin-roster.ts";
+import { rosterOf, type RosterEnvelope } from "./admin-roster.ts";
 import { signingPasskeyKeyIds } from "./device-link.ts";
 import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
 
@@ -84,6 +85,13 @@ export type DirectoryContent = {
   roles: DirectoryRole[];
   revokedSessions: RevokedSession[];
   machineRoutes: MachineRoute[];
+  /**
+   * Every version of the signed administrator roster Portal has, ascending, from the genesis
+   * (`hsulab.admin-roster/1`); [] before the genesis. Connect verifies the chain itself: the
+   * genesis hash is pinned in its release, and each version is signed by an administrator of the
+   * one before (docs/CONNECT-BRIDGE.md, P1).
+   */
+  adminRoster: RosterEnvelope[];
 };
 
 type Client = Db | Prisma.TransactionClient;
@@ -174,6 +182,11 @@ export async function directoryIn(
     },
   });
   const suffixes = routeSuffixes(config);
+  const rosterRows = await tx.adminRosterVersion.findMany({
+    orderBy: { version: "asc" },
+    select: { version: true, hash: true, issuedAt: true, envelope: true },
+  });
+  const roster: RosterView | null = rosterOf(rosterRows);
   return {
     // Changing what a snapshot contains (a new field, a new rule) needs a migration that bumps
     // ConnectDirectoryState.generation; otherwise Connect keeps the older snapshot (2026-12-02).
@@ -189,7 +202,16 @@ export async function directoryIn(
         name: user.displayName,
         picture: null,
         roles: user.roles.map((row) => row.roleId).sort(),
-        admin: connectAdmin(user.roles.map((row) => row.role.key)),
+        // The administrator rule (lib/admin-roster.ts), read from this snapshot's own roster.
+        admin: isAdministrator(
+          {
+            id: user.id,
+            kind: user.kind,
+            status: user.status === "ACTIVE" && !user.mfaRecoveryRequired ? "ACTIVE" : "DISABLED",
+          },
+          user.roles.map((row) => row.role.key),
+          roster,
+        ),
         hasPasskey: user.passkeys.length > 0,
         passkeyKeyIds: signingPasskeyKeyIds(
           user.passkeys.map((row) => new Uint8Array(row.publicKey)),
@@ -206,6 +228,7 @@ export async function directoryIn(
     revokedSessions: revoked
       .map((row) => ({ sid: row.id, exp: Math.floor(row.expiresAt.getTime() / 1000) }))
       .sort(byKey((row) => row.sid)),
+    adminRoster: rosterRows.map((row) => row.envelope as RosterEnvelope),
     machineRoutes: routes
       .flatMap((route) =>
         // A route with no address (an INFRA route with no INFRA suffix) is not in the directory.

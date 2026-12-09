@@ -1,0 +1,233 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import test from "node:test";
+import {
+  ADMIN_ROSTER_TYPE,
+  isAdministrator,
+  rosterPayloadAdmins,
+  setActiveRoster,
+  type RosterView,
+} from "../src/lib/admin-roster.ts";
+import { effectiveRoles } from "../src/lib/security.ts";
+import {
+  parseRosterEnvelope,
+  planRosterVersions,
+  rosterHashOf,
+  type ParsedRosterVersion,
+  type StoredRosterVersion,
+} from "../src/features/connect-bridge/admin-roster.ts";
+
+// The roster protocol (hsulab-connect-protocol/pkg/policy/roster.go): a payload is base64url of the
+// document's bytes, RosterHash is base64url(SHA-256) of those bytes, and a later version names it.
+
+const ids = Array.from({ length: 4 }, () => randomUUID()).sort();
+const [alice, bob, carol, dave] = ids as [string, string, string, string];
+const at = (value: string) => new Date(value);
+
+function payloadOf(doc: Record<string, unknown>): Buffer {
+  return Buffer.from(JSON.stringify(doc), "utf8");
+}
+
+function envelopeOf(doc: Record<string, unknown>, bytes = payloadOf(doc)) {
+  return {
+    payload: bytes.toString("base64url"),
+    signatures: [{ type: "webauthn", keyId: `sha256:${"0".repeat(64)}` }],
+  };
+}
+
+function rosterDoc(
+  version: number,
+  admins: string[],
+  prevHash: string,
+  issuedAt = "2026-12-09T10:00:00Z",
+) {
+  return {
+    type: ADMIN_ROSTER_TYPE,
+    version,
+    prevHash,
+    admins: admins.map((userId) => ({ userId, chainRootKeyId: `sha256:${"1".repeat(64)}` })),
+    issuedAt,
+  };
+}
+
+/** A valid version as Portal receives it: envelope in, parsed facts out. */
+function version(
+  n: number,
+  admins: string[],
+  prev: ParsedRosterVersion | null,
+  issuedAt?: string,
+): ParsedRosterVersion {
+  const doc = rosterDoc(n, admins, prev?.hash ?? "", issuedAt);
+  const parsed = parseRosterEnvelope(envelopeOf(doc));
+  assert.ok(parsed, `version ${n} should parse`);
+  return parsed;
+}
+
+const roster = (userIds: string[], version = 1): RosterView => ({
+  version,
+  hash: "h",
+  issuedAt: at("2026-12-09T10:00:00Z"),
+  userIds: new Set(userIds),
+});
+
+test("admin rule before the genesis: the admin role, never an automation account", () => {
+  const person = { id: alice, kind: "PERSON", status: "ACTIVE" };
+  assert.equal(isAdministrator(person, ["admin"], null), true);
+  assert.equal(isAdministrator(person, ["member"], null), false);
+  assert.equal(
+    isAdministrator({ id: alice, kind: "AUTOMATION", status: "ACTIVE" }, ["admin"], null),
+    false,
+  );
+});
+
+test("admin rule after the genesis: the roster names the administrator, stored role rows are ignored", () => {
+  const current = roster([alice, bob]);
+  assert.equal(isAdministrator({ id: alice, kind: "PERSON", status: "ACTIVE" }, [], current), true);
+  // A stored admin role on someone the roster does not name grants nothing.
+  assert.equal(
+    isAdministrator({ id: carol, kind: "PERSON", status: "ACTIVE" }, ["admin"], current),
+    false,
+  );
+  // A named administrator who is disabled is not one until re-enabled.
+  assert.equal(
+    isAdministrator({ id: alice, kind: "PERSON", status: "DISABLED" }, ["admin"], current),
+    false,
+  );
+  // Automation accounts are never administrators, even when named.
+  assert.equal(
+    isAdministrator({ id: alice, kind: "AUTOMATION", status: "ACTIVE" }, [], current),
+    false,
+  );
+});
+
+test("effectiveRoles: the derived admin key replaces stored rows, other roles stay", () => {
+  const person = { id: alice, kind: "PERSON", status: "ACTIVE" };
+  const current = roster([alice]);
+  assert.deepEqual(effectiveRoles(person, ["member", "admin"], current), ["member", "admin"]);
+  assert.deepEqual(effectiveRoles({ ...person, id: bob }, ["member", "admin"], current), [
+    "member",
+  ]);
+  // Without a roster the stored role decides, as before.
+  assert.deepEqual(effectiveRoles(person, ["member", "admin"], null), ["member", "admin"]);
+  // The snapshot is the default source.
+  setActiveRoster(current);
+  try {
+    assert.deepEqual(effectiveRoles({ ...person, id: bob }, ["admin"]), []);
+    assert.deepEqual(effectiveRoles(person, ["admin"]), ["admin"]);
+  } finally {
+    setActiveRoster(null);
+  }
+});
+
+test("payload admins are read from the roster document", () => {
+  const bytes = payloadOf(rosterDoc(1, [alice, bob], ""));
+  assert.deepEqual(rosterPayloadAdmins(bytes.toString("base64url")), [alice, bob]);
+});
+
+test("a genesis parses; its hash is base64url(SHA-256) of the payload bytes", () => {
+  const bytes = payloadOf(rosterDoc(1, [alice, bob], ""));
+  const parsed = parseRosterEnvelope(envelopeOf(rosterDoc(1, [alice, bob], ""), bytes));
+  assert.ok(parsed);
+  assert.equal(parsed.version, 1);
+  assert.equal(parsed.prevHash, "");
+  assert.equal(parsed.hash, createHash("sha256").update(bytes).digest("base64url"));
+  assert.equal(parsed.hash, rosterHashOf(bytes));
+  assert.deepEqual(parsed.admins, [alice, bob]);
+  assert.equal(parsed.issuedAt.toISOString(), "2026-12-09T10:00:00.000Z");
+});
+
+test("the envelope keeps unknown fields as received (signatures and chains are Connect's to check)", () => {
+  const envelope = { ...envelopeOf(rosterDoc(1, [alice], "")), chains: [{ any: 1 }], future: true };
+  const parsed = parseRosterEnvelope(envelope);
+  assert.ok(parsed);
+  assert.deepEqual(parsed.envelope, envelope);
+});
+
+test("malformed roster documents are refused", () => {
+  const good = rosterDoc(1, [alice, bob], "");
+  const refused = (doc: Record<string, unknown>) => parseRosterEnvelope(envelopeOf(doc)) === null;
+  assert.equal(refused({ ...good, type: "hsulab.machine-policy/1" }), true, "wrong type");
+  assert.equal(refused({ ...good, admins: [bob, alice] }), true, "not sorted");
+  assert.equal(refused({ ...good, admins: [alice, alice] }), true, "duplicate");
+  assert.equal(refused({ ...good, admins: [] }), true, "no admins");
+  assert.equal(refused({ ...good, extra: 1 }), true, "unknown field");
+  assert.equal(refused({ ...good, issuedAt: "2026-12-09T10:00:00.5Z" }), true, "sub-second");
+  assert.equal(refused({ ...good, version: 0 }), true, "version below 1");
+  assert.equal(refused({ ...good, prevHash: "x" }), true, "genesis with prevHash");
+  assert.equal(refused(rosterDoc(2, [alice], "")), true, "later version without prevHash");
+  assert.equal(refused(rosterDoc(2, [alice], "short")), true, "prevHash of the wrong shape");
+  assert.equal(
+    parseRosterEnvelope({ payload: "not base64!", signatures: [{ type: "a", keyId: "b" }] }),
+    null,
+  );
+  assert.equal(parseRosterEnvelope({ payload: "AAAA", signatures: [] }), null, "no signatures");
+});
+
+test("the chain plan: genesis, then contiguous versions, idempotent resends", () => {
+  const g = version(1, [alice, bob], null);
+  const v2 = version(2, [alice, bob, carol], g, "2026-12-09T11:00:00Z");
+  const plan = planRosterVersions([], [v2, g]);
+  assert.ok(plan.ok);
+  assert.deepEqual(
+    plan.store.map((item) => item.version),
+    [1, 2],
+    "the batch is taken in version order",
+  );
+  const stored: StoredRosterVersion[] = [g].map((item) => ({
+    version: item.version,
+    hash: item.hash,
+    issuedAt: item.issuedAt,
+  }));
+  const again = planRosterVersions(stored, [g]);
+  assert.ok(again.ok);
+  assert.equal(again.store.length, 0, "a version already stored is accepted and not stored twice");
+});
+
+test("the chain plan refuses a conflicting version, a broken chain, a gap or an earlier date", () => {
+  const g = version(1, [alice], null);
+  const stored: StoredRosterVersion[] = [
+    { version: g.version, hash: g.hash, issuedAt: g.issuedAt },
+  ];
+  // The same number with other content.
+  const other = version(1, [bob], null);
+  assert.deepEqual(planRosterVersions(stored, [other]), {
+    ok: false,
+    refusal: "roster_version_conflict",
+    version: 1,
+  });
+  // A version that does not continue from the stored one.
+  const forked = version(2, [alice], version(1, [alice, bob], null));
+  assert.deepEqual(planRosterVersions(stored, [forked]), {
+    ok: false,
+    refusal: "roster_chain_conflict",
+    version: 2,
+  });
+  // A version after a gap.
+  const v2 = version(2, [alice, bob], g);
+  const v3 = version(3, [alice, bob], v2);
+  assert.deepEqual(planRosterVersions(stored, [v3]), {
+    ok: false,
+    refusal: "roster_version_gap",
+    version: 3,
+  });
+  // A version dated before the previous one.
+  const early = version(2, [alice, bob], g, "2026-12-08T09:00:00Z");
+  const dated: StoredRosterVersion[] = [
+    { version: g.version, hash: g.hash, issuedAt: at("2026-12-09T10:00:00Z") },
+  ];
+  assert.deepEqual(planRosterVersions(dated, [early]), {
+    ok: false,
+    refusal: "roster_issued_before_previous",
+    version: 2,
+  });
+});
+
+test("the chain plan refuses a batch that names one version twice with different content", () => {
+  const g = version(1, [alice], null);
+  const other = version(1, [bob], null);
+  assert.deepEqual(planRosterVersions([], [g, other]), {
+    ok: false,
+    refusal: "roster_version_conflict",
+    version: 1,
+  });
+});

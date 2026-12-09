@@ -8,7 +8,12 @@ import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
 import { visitorAddress } from "../lib/device.ts";
 import { overLimit, rateLimit, sourceKey } from "../lib/rate-limit.ts";
-import { isActiveSession, sessionCookieName, sessionDigest } from "../lib/security.ts";
+import {
+  isActiveSession,
+  sessionCookieName,
+  sessionDigest,
+  effectiveRoles,
+} from "../lib/security.ts";
 import {
   acceptableSamlXml,
   MAX_SAML_XML_BYTES,
@@ -276,7 +281,12 @@ export function createSamlServer(config: Config, db: Db) {
         });
         return res.end();
       }
-      const roles = new Set(session.user.roles.map((role) => role.role.key));
+      const roles = new Set(
+        effectiveRoles(
+          session.user,
+          session.user.roles.map((role) => role.role.key),
+        ),
+      );
       if (!app.roles.some((rule) => roles.has(rule.role.key)))
         return fail(
           res,

@@ -7,7 +7,12 @@ import { clientInfo, deviceLabel } from "../../../lib/device.ts";
 import { LIMITS } from "../../../lib/api-policy.ts";
 import { overLimit, sourceKey } from "../../../lib/rate-limit.ts";
 import { challengeRequired } from "../../sign-in-protection/protection.ts";
-import { equalHex, normalizedIdentity, sessionDigest } from "../../../lib/security.ts";
+import {
+  equalHex,
+  normalizedIdentity,
+  sessionDigest,
+  effectiveRoles,
+} from "../../../lib/security.ts";
 import { newSignIn } from "../../notifications/catalog.ts";
 import { notify } from "../../notifications/notify.ts";
 import type { PushSender } from "../../notifications/web-push.ts";
@@ -273,7 +278,12 @@ export function registerSignInRequestRoutes(
             email: user.email,
             displayName: user.displayName,
             status: user.status,
-            roles: user.mfaRecoveryRequired ? [] : user.roles.map((row) => row.role.key),
+            roles: user.mfaRecoveryRequired
+              ? []
+              : effectiveRoles(
+                  user,
+                  user.roles.map((row) => row.role.key),
+                ),
             recoveryRequired: user.mfaRecoveryRequired,
           },
         },

@@ -1608,6 +1608,20 @@ model ConnectDirectoryState {
   revokedCutoff DateTime @default(now())
 }
 
+/// The signed administrator roster (`hsulab.admin-roster/1`), as Connect verified and pushed it.
+/// Versions are contiguous from 1 (the genesis), each names the hash of the previous payload, and
+/// rows are never changed or deleted. Connect and every machine verify the signatures; Portal
+/// checks the structure and the chain so it can derive who is an administrator from the latest.
+model AdminRosterVersion {
+  version   Int      @id
+  /// base64url(SHA-256(payload bytes)): what the next version names as prevHash.
+  hash      String   @unique @db.VarChar(64)
+  /// The envelope exactly as received: payload (base64url of the canonical bytes) and signatures.
+  envelope  Json
+  issuedAt  DateTime
+  createdAt DateTime @default(now())
+}
+
 /// Notify event IDs from Connect (P3), for 24 h idempotency and the hourly limit.
 model ConnectNotifyEvent {
   id         String   @id @db.VarChar(200)

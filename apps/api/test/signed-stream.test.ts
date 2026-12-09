@@ -70,12 +70,22 @@ const rows = () => ({
   users: [
     {
       id: userB!,
+      kind: "PERSON",
+      status: "ACTIVE",
       username: "b",
       email: "b@hsulab.test",
       displayName: "B",
       roles: [{ role: { key: "member" } }, { role: { key: "admin" } }],
     },
-    { id: userA!, username: "a", email: "a@hsulab.test", displayName: "A", roles: [] },
+    {
+      id: userA!,
+      kind: "PERSON",
+      status: "ACTIVE",
+      username: "a",
+      email: "a@hsulab.test",
+      displayName: "A",
+      roles: [],
+    },
   ],
 });
 const shuffled = () => {

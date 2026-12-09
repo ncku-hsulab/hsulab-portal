@@ -5339,6 +5339,101 @@
           }
         }
       },
+      "AdminRoster": {
+        "type": "object",
+        "properties": {
+          "genesis": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "signedBy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "userId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "userId",
+              "name"
+            ]
+          },
+          "admins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRosterPerson"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRosterPerson"
+            }
+          }
+        },
+        "required": [
+          "genesis",
+          "version",
+          "hash",
+          "issuedAt",
+          "signedBy",
+          "admins",
+          "people"
+        ]
+      },
+      "AdminRosterPerson": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "passkeyReady": {
+            "type": "boolean"
+          },
+          "admin": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "passkeyReady",
+          "admin"
+        ]
+      },
       "AutomationChallenge": {
         "type": "object",
         "properties": {
@@ -12185,6 +12280,21 @@
         ],
         "additionalProperties": false
       },
+      "ConnectAdminRosterBatch": {
+        "type": "object",
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {},
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "versions"
+        ],
+        "additionalProperties": false
+      },
       "GuestSignInInfo": {
         "type": "object",
         "properties": {
@@ -15471,6 +15581,7 @@
                       "/security/cli-sessions",
                       "/security/tokens",
                       "/admin/users",
+                      "/admin/administrators",
                       "/admin/apps",
                       "/admin/routes",
                       "/admin/mailboxes",
@@ -22694,6 +22805,58 @@
           }
         ],
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）"
+      }
+    },
+    "/api/v1/admin/admin-roster": {
+      "get": {
+        "description": "The administrators and the people who can be added (管理員). Admins only. Changes are signed in the browser and submitted to Connect; this reads the roster Portal has.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRoster"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/cli/automation/challenge": {
@@ -37026,6 +37189,126 @@
           },
           "403": {
             "description": "Missing scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeRateLimited"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        },
+        "x-hsulab-callers": [
+          "bridge"
+        ]
+      }
+    },
+    "/api/v1/connect-bridge/admin-roster": {
+      "post": {
+        "tags": [
+          "內部"
+        ],
+        "security": [],
+        "description": "P9. The signed administrator roster (scope `roster:write`): Connect's verified versions of `hsulab.admin-roster/1`, ascending, from the genesis. At most 200 per request. Portal checks the structure, the hash chain (prevHash is the hash of the previous payload) and the issuedAt order, and stores what is new; a version already stored with the same hash is accepted again. Signatures are verified by Connect and by every machine, not here. A conflicting batch answers 409 and changes nothing.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectAdminRosterBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored (or already stored)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stored": {
+                      "type": "integer"
+                    },
+                    "current": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "hash"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "stored",
+                    "current"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not a bridge credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the stored chain",
             "content": {
               "application/json": {
                 "schema": {

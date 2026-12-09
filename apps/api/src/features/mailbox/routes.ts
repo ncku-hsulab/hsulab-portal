@@ -25,6 +25,7 @@ import type { Prisma } from "../../generated/prisma/client.ts";
 import { mailboxWhere, manageableWhere } from "./access.ts";
 import { mailPlacement } from "./placement.ts";
 import type { Context } from "hono";
+import { effectiveRoles } from "../../lib/security.ts";
 
 /** Live, not-yet-purged messages within a placement scope (see placement.ts). */
 const visible = (scope: Prisma.MailMessageWhereInput): Prisma.MailMessageWhereInput => ({
@@ -280,7 +281,13 @@ export function registerMailRoutes(context: RouteContext) {
     };
     if (url.pathname.endsWith("/mail/mailboxes")) {
       if (c.req.method === "POST") {
-        if (!session.user.roles.some((r) => r.role.key === "admin")) return fail("forbidden", 403);
+        if (
+          !effectiveRoles(
+            session.user,
+            session.user.roles.map((r) => r.role.key),
+          ).includes("admin")
+        )
+          return fail("forbidden", 403);
         const parsed = createMailboxSchema.safeParse(JSON.parse(new TextDecoder().decode(body)));
         if (!parsed.success) return fail("invalid_mailbox", 400);
         const input = parsed.data;

@@ -13,6 +13,7 @@ import {
   sessionDigest,
   sessionToken,
   SESSION_SECONDS,
+  effectiveRoles,
 } from "../../lib/security.ts";
 import { passkeyCanSign } from "../connect-bridge/device-link.ts";
 import { clientInfo } from "../../lib/device.ts";
@@ -169,7 +170,12 @@ export function registerPasskeyLoginRoutes({
           email: user.email,
           displayName: user.displayName,
           status: user.status,
-          roles: user.mfaRecoveryRequired ? [] : user.roles.map((row) => row.role.key),
+          roles: user.mfaRecoveryRequired
+            ? []
+            : effectiveRoles(
+                user,
+                user.roles.map((row) => row.role.key),
+              ),
           recoveryRequired: user.mfaRecoveryRequired,
         },
         200,

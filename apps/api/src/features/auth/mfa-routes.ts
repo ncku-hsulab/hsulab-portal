@@ -5,7 +5,7 @@ import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { mfaKey } from "../../lib/mfa.ts";
-import { sessionDigest } from "../../lib/security.ts";
+import { sessionDigest, effectiveRoles } from "../../lib/security.ts";
 import { applySignIn, createSession, mfaCookieName, mfaCookiePath } from "./sign-in.ts";
 import { consumeSecondFactor } from "./second-factor.ts";
 
@@ -107,7 +107,12 @@ export function registerMfaRoutes({ app, db, config, protection }: RouteContext)
           email: user.email,
           displayName: user.displayName,
           status: user.status,
-          roles: user.mfaRecoveryRequired ? [] : user.roles.map((row) => row.role.key),
+          roles: user.mfaRecoveryRequired
+            ? []
+            : effectiveRoles(
+                user,
+                user.roles.map((row) => row.role.key),
+              ),
           recoveryRequired: user.mfaRecoveryRequired,
         },
         200,

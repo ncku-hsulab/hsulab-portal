@@ -4,7 +4,7 @@ import { SignJWT } from "jose";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type Authenticated, type RouteContext } from "../../http/context.ts";
 import { overLimit } from "../../lib/rate-limit.ts";
-import { connectAdmin } from "./admin.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import type { BridgeDeps } from "./context.ts";
 import type { ConnectKeys } from "./keys.ts";
 
@@ -55,7 +55,7 @@ export function connectClaims(
     sub: auth.user.id,
     username: auth.user.username,
     roles: [...auth.roles].sort(),
-    admin: connectAdmin(auth.roles),
+    admin: hasAdminRole({ roles: auth.roles }),
     sid: auth.sessionId,
     auth_time: Math.floor(auth.verifiedAt.getTime() / 1000),
     iat,

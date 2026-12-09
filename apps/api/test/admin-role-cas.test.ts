@@ -5,10 +5,18 @@ import { createApp } from "../src/app.ts";
 import { updateUserSchema } from "../src/http/contracts.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
+import { setActiveRoster } from "../src/lib/admin-roster.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
 import { notificationFakes } from "./notification-fakes.ts";
 
-function fixture(initialRoles = ["member", "website:admin"]) {
+/**
+ * `rosterAdmins(actor)`: the genesis roster's administrators, given the signed-in actor (who must
+ * be one of them to act as an administrator). Null: no roster; the `admin` role decides.
+ */
+function fixture(
+  initialRoles = ["member", "website:admin"],
+  rosterAdmins: (actor: string) => string[] | null = () => null,
+) {
   const config = readConfig({
     DATABASE_URL: "postgresql://localhost/unused",
     PUBLIC_ORIGIN: "http://localhost:5174",
@@ -17,6 +25,7 @@ function fixture(initialRoles = ["member", "website:admin"]) {
   const actorId = randomUUID();
   const target = {
     id: randomUUID(),
+    kind: "PERSON",
     username: "target",
     email: "target@example.test",
     displayName: "Target",
@@ -26,8 +35,28 @@ function fixture(initialRoles = ["member", "website:admin"]) {
     roles: initialRoles.map((key) => ({ role: { key } })),
   };
   const effects: string[] = [];
+  const roster = rosterAdmins(actorId);
+  const rosterRow = roster && {
+    version: 1,
+    hash: "genesis",
+    issuedAt: new Date("2026-12-09T10:00:00Z"),
+    envelope: {
+      payload: Buffer.from(
+        JSON.stringify({
+          type: "hsulab.admin-roster/1",
+          version: 1,
+          prevHash: "",
+          admins: [...roster].sort().map((userId) => ({ userId, chainRootKeyId: "root" })),
+          issuedAt: "2026-12-09T10:00:00Z",
+        }),
+      ).toString("base64url"),
+      signatures: [],
+    },
+  };
   const models = {
     ...notificationFakes().models,
+    // The roster is read inside the user write (lib/admin-roster.ts) and for the actor's rights.
+    adminRosterVersion: { findFirst: async () => rosterRow ?? null },
     session: {
       async findUnique() {
         return {
@@ -86,8 +115,20 @@ function fixture(initialRoles = ["member", "website:admin"]) {
     mailer: { async sendCode() {}, async sendNotice() {} },
     oauthProviders: new Map(),
   });
+  // The in-process snapshot the session's roles read, from the same roster as the database.
+  setActiveRoster(
+    roster
+      ? {
+          version: 1,
+          hash: "genesis",
+          issuedAt: new Date("2026-12-09T10:00:00Z"),
+          userIds: new Set(roster),
+        }
+      : null,
+  );
   return {
     target,
+    actorId,
     effects,
     request: (body: object) =>
       app.request(`/api/v1/admin/users/${target.id}`, {
@@ -164,4 +205,33 @@ test("expectedRoles compares the whole current set, including unrecognized keys 
   );
   const empty = fixture([]);
   assert.equal((await empty.request({ roles: ["member"], expectedRoles: [] })).status, 200);
+});
+
+test("after the genesis, granting the admin role is refused; the roster is the only way in", async () => {
+  const f = fixture(["member", "website:admin"], (actor) => [actor]);
+  try {
+    const response = await f.request({
+      roles: ["member", "admin"],
+      expectedRoles: ["member", "website:admin"],
+    });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error: "admin_roster_required" });
+    assert.deepEqual(f.effects, []);
+  } finally {
+    setActiveRoster(null);
+  }
+});
+
+test("after the genesis, changes that leave administrators alone still go through", async () => {
+  const f = fixture(["member", "website:admin"], (actor) => [actor]);
+  try {
+    const response = await f.request({
+      roles: ["member"],
+      expectedRoles: ["member", "website:admin"],
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(f.effects, ["update", "revoke", "audit"]);
+  } finally {
+    setActiveRoster(null);
+  }
 });

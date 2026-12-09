@@ -1,4 +1,5 @@
 import type { Db } from "../db.ts";
+import { effectiveRoles } from "../security.ts";
 import type { NotificationBus } from "./bus.ts";
 import { EVENTS_CHANNEL, visibleTo, type StoredEvent } from "./events.ts";
 
@@ -307,10 +308,25 @@ export class EventHub {
       },
       select: {
         id: true,
-        user: { select: { roles: { select: { role: { select: { key: true } } } } } },
+        user: {
+          select: {
+            id: true,
+            kind: true,
+            status: true,
+            roles: { select: { role: { select: { key: true } } } },
+          },
+        },
       },
     });
-    const roles = new Map(live.map((row) => [row.id, row.user.roles.map((r) => r.role.key)]));
+    const roles = new Map(
+      live.map((row) => [
+        row.id,
+        effectiveRoles(
+          row.user,
+          row.user.roles.map((r) => r.role.key),
+        ),
+      ]),
+    );
     for (const connection of this.connections) {
       const current = roles.get(connection.viewer.sessionId);
       if (!current) this.drop(connection, true);
@@ -321,13 +337,25 @@ export class EventHub {
   private async refreshRoles() {
     const userIds = [...new Set([...this.connections].map((c) => c.viewer.userId))];
     if (!userIds.length) return;
-    const rows = await this.db.userRole.findMany({
-      where: { userId: { in: userIds } },
-      select: { userId: true, role: { select: { key: true } } },
+    const people = await this.db.user.findMany({
+      where: { id: { in: userIds } },
+      select: {
+        id: true,
+        kind: true,
+        status: true,
+        roles: { select: { role: { select: { key: true } } } },
+      },
     });
-    const byUser = new Map<string, string[]>();
-    for (const row of rows)
-      byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row.role.key]);
+    // Effective roles: the administrator rule decides `admin` (lib/admin-roster.ts).
+    const byUser = new Map(
+      people.map((person) => [
+        person.id,
+        effectiveRoles(
+          person,
+          person.roles.map((row) => row.role.key),
+        ),
+      ]),
+    );
     for (const connection of this.connections)
       connection.viewer = {
         ...connection.viewer,

@@ -428,7 +428,12 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           include: {
             roles: { include: { role: true } },
             owner: {
-              select: { kind: true, roles: { select: { role: { select: { key: true } } } } },
+              select: {
+                id: true,
+                kind: true,
+                status: true,
+                roles: { select: { role: { select: { key: true } } } },
+              },
             },
             ownerRole: { select: { key: true } },
           },
@@ -443,7 +448,12 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         app.type !== "OIDC"
       )
         return undefined;
-      const roles = new Set(user.roles.map((row) => row.role.key));
+      const roles = new Set(
+        effectiveRoles(
+          user,
+          user.roles.map((row) => row.role.key),
+        ),
+      );
       if (!app.roles.some((rule) => roles.has(rule.role.key))) return undefined;
       // Apps owned by a non-administrator (or by a team role) learn only the roles that admit
       // someone to them, not the person's full role list (e.g. who is a Portal administrator).
@@ -837,7 +847,12 @@ export function createOidcServer(
         const back = returnApp(app);
         const session = await centralSession(req);
         if (!isActiveSession(session)) return toLogin(res, path);
-        const userRoles = new Set(session.user.roles.map((row) => row.role.key));
+        const userRoles = new Set(
+          effectiveRoles(
+            session.user,
+            session.user.roles.map((row) => row.role.key),
+          ),
+        );
         const nasAccount = app.requiresNasAccount
           ? await db.nasAccount.findUnique({ where: { userId: session.userId } })
           : null;

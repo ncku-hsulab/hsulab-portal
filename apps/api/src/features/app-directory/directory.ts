@@ -2,6 +2,7 @@ import { z } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { accountActive, memberAdmitted, memberRule } from "../app-routes/member-access.ts";
+import { effectiveRoles } from "../../lib/security.ts";
 
 /**
  * Who one app may know about: the people who can open it right now, plus people it has seen
@@ -84,6 +85,7 @@ export async function directoryRoute(db: Db, id: string): Promise<DirectoryRoute
 
 type MemberRow = {
   id: string;
+  kind: string;
   username: string;
   email: string;
   displayName: string;
@@ -94,6 +96,7 @@ type MemberRow = {
 };
 const memberSelect = {
   id: true,
+  kind: true,
   username: true,
   email: true,
   displayName: true,
@@ -125,7 +128,10 @@ export function eligibleMembersWhere(route: DirectoryRoute): Prisma.UserWhereInp
 }
 
 export function memberView(user: MemberRow, canOpen: boolean, lastSeenAt: Date | null): AppUser {
-  const roles = user.roles.map((row) => row.role.key).sort();
+  const roles = effectiveRoles(
+    user,
+    user.roles.map((row) => row.role.key),
+  ).sort();
   return {
     sub: user.id,
     kind: "member",
@@ -158,7 +164,10 @@ export async function findMember(
     select: memberSelect,
   });
   if (!user) return null;
-  const roles = user.roles.map((row) => row.role.key);
+  const roles = effectiveRoles(
+    user,
+    user.roles.map((row) => row.role.key),
+  );
   const canOpen = memberCanOpen(route, { ...user, roles });
   const link = await db.appSubjectLink.findUnique({
     where: { routeId_subject: { routeId: route.id, subject: user.id } },

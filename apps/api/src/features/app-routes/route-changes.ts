@@ -66,6 +66,7 @@ import {
   type HostDnsCheck,
   type HostLookup,
 } from "./custom-hosts.ts";
+import { effectiveRoles } from "../../lib/security.ts";
 
 /**
  * RouteChangeService: every change to a route (create, patch, revert, delete, lease expiry) is
@@ -187,11 +188,21 @@ export async function routeInfraOwnerAllowed(
   if (owner.personId === null) return false;
   const person = await tx.user.findUnique({
     where: { id: owner.personId },
-    select: { status: true, roles: { select: { role: { select: { key: true } } } } },
+    select: {
+      id: true,
+      kind: true,
+      status: true,
+      roles: { select: { role: { select: { key: true } } } },
+    },
   });
   return (
     person?.status === "ACTIVE" &&
-    infraOwnerAllowed({ roles: person.roles.map((row) => row.role.key) })
+    infraOwnerAllowed({
+      roles: effectiveRoles(
+        person,
+        person.roles.map((row) => row.role.key),
+      ),
+    })
   );
 }
 

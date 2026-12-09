@@ -1,7 +1,7 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "../../lib/db.ts";
 import { CONNECT_CHANGE_KINDS, publish, type RealtimeEvent } from "../../lib/realtime/events.ts";
-import { connectAdmin } from "./admin.ts";
+import { activeRoster } from "../../lib/admin-roster.ts";
 import {
   bridgeCaller,
   bridgeErrorSchema,
@@ -40,10 +40,13 @@ export const machineChangesSchema = z
   .openapi("ConnectMachineChanges");
 export type MachineChange = z.infer<typeof changeSchema>;
 
-/** Role keys that count as administrators to Connect (the `admin` claim's rule). */
-async function adminRoleKeys(db: Pick<Db, "role">): Promise<string[]> {
-  const roles = await db.role.findMany({ select: { key: true } });
-  return roles.map((role) => role.key).filter((key) => connectAdmin([key]));
+/**
+ * The administrators' audience (lib/admin-roster.ts): before the genesis, the `admin` role as
+ * before; afterwards the roster's people, since stored admin rows no longer count.
+ */
+function administratorAudience(): { roles: string[]; userIds: string[] } {
+  const roster = activeRoster();
+  return roster ? { roles: [], userIds: [...roster.userIds] } : { roles: ["admin"], userIds: [] };
 }
 
 /**
@@ -56,19 +59,17 @@ export async function machineChangeEvents(
   changes: readonly MachineChange[],
 ): Promise<RealtimeEvent[]> {
   const roleIds = [...new Set(changes.flatMap((change) => change.roleIds))];
-  const [admins, roles] = await Promise.all([
-    adminRoleKeys(db),
-    roleIds.length
-      ? db.role.findMany({ where: { id: { in: roleIds } }, select: { id: true, key: true } })
-      : Promise.resolve([]),
-  ]);
+  const roles = roleIds.length
+    ? await db.role.findMany({ where: { id: { in: roleIds } }, select: { id: true, key: true } })
+    : [];
+  const admins = administratorAudience();
   const keyOf = new Map(roles.map((role) => [role.id, role.key]));
   return changes.map((change) => ({
     kind: "connect",
     audience: {
-      userIds: change.userIds,
+      userIds: [...change.userIds, ...admins.userIds],
       roles: [
-        ...admins,
+        ...admins.roles,
         ...change.roleIds.flatMap((id) => {
           const key = keyOf.get(id);
           return key ? [key] : [];

@@ -75,6 +75,8 @@ for (const item of memberCases) {
           ? [
               {
                 id: userId,
+                kind: "PERSON",
+                status: "ACTIVE",
                 username: "case",
                 email: "case@example.test",
                 displayName: "Case",

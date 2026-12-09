@@ -10,7 +10,12 @@ import { z } from "zod";
 import type { Config } from "../../lib/config.ts";
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import type { Db } from "../../lib/db.ts";
-import { isActiveSession, sessionCookieName, sessionDigest } from "../../lib/security.ts";
+import {
+  isActiveSession,
+  sessionCookieName,
+  sessionDigest,
+  effectiveRoles,
+} from "../../lib/security.ts";
 import { digestHex } from "../app-routes/gateway-access.ts";
 import { accountActive, memberAdmitted, memberRule } from "../app-routes/member-access.ts";
 import { dispatchableProbes, latestProbeSeq } from "../app-routes/probe.ts";
@@ -190,7 +195,13 @@ export function registerGateway(
         route,
         route.application.roles.map((rule) => rule.role.key),
       ),
-      { active: accountActive(session.user), roles: session.user.roles.map((row) => row.role.key) },
+      {
+        active: accountActive(session.user),
+        roles: effectiveRoles(
+          session.user,
+          session.user.roles.map((row) => row.role.key),
+        ),
+      },
     );
     if (!admitted) {
       if (silent) return notSignedIn();
@@ -400,7 +411,12 @@ export function registerGateway(
     }
 
     const user = record.user;
-    const roles = user?.roles.map((row) => row.role.key) ?? [];
+    const roles = user
+      ? effectiveRoles(
+          user,
+          user.roles.map((row) => row.role.key),
+        )
+      : [];
     if (
       !user ||
       !memberAdmitted(

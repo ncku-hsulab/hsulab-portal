@@ -12,6 +12,7 @@ endpoints below; Portal never calls Connect and never waits on it.
 | P4 | `POST /api/v1/connect-bridge/leases/renew` | connect-api, scope `leases:write` |
 | P5 | `POST /api/v1/connect-bridge/machine-events` | connect-api, scope `routes:write` |
 | P8 | `POST /api/v1/connect-bridge/machine-changes` | connect-api, scope `notify:write` |
+| P9 | `POST /api/v1/connect-bridge/admin-roster` | connect-api, scope `roster:write` |
 | P6 | `POST /api/v1/me/connect-token` | dashboard (session cookie, same-origin POST) or CLI (Portal API access token) |
 | P7 | `GET /.well-known/connect-token-keys.json` | public |
 
@@ -38,7 +39,8 @@ Connect (connect-api):
 
 - **Type.** `hcb_` + 43 base64url characters (256 bits). Portal stores only its SHA-256
   (`BridgeCredential.tokenHash`) and the first 12 characters for recognition. Scopes are fixed:
-  `stream:read`, `notify:write`, `leases:write`, `routes:write`.
+  `stream:read`, `notify:write`, `leases:write`, `routes:write`, `roster:write` (P9; added to live
+  credentials by migration 202612100300, so Connect needs no rotation).
 - **Isolation.** Only `authenticateBridge` accepts it, and only on the connect-bridge endpoints.
   `authenticateRequest` (session cookie or CLI access token), the gateway agent token check and the
   gateway's access tokens (`hsl_…`) all refuse it; the bridge refuses everything else (cookies are
@@ -117,17 +119,23 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
     users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, passkeyKeyIds: [keyId…], automation: bool, status: "ACTIVE"|"DISABLED"}],
     roles:           [{id, name}],
     revokedSessions: [{sid, exp}],
-    machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}] }
+    machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}],
+    adminRoster:     [envelope…] }   // hsulab.admin-roster/1, every version Portal has, ascending; [] before the genesis
   ```
 
   Arrays are sorted by `id` / `sid` / `routeId`. `issuedAt` is an ISO 8601 string with
   milliseconds (when this copy was signed; one signature is reused for up to 10 s).
   `users` holds ACTIVE and DISABLED accounts (never PENDING); an account that must recover its
   sign-in methods is DISABLED. `roles` in a user are role **IDs**; `roles[].name` is the role's
-  label. `admin` is computed by `connectAdmin` (connect-bridge/admin.ts), the same function as the
-  P6 `admin` claim: the person holds the role with key `admin`. It reflects roles only; a DISABLED
-  user may still have `admin: true` and gets no token. Granting or removing that role, renaming a
-  role's key, or deleting the role bumps the generation (UserRole and Role triggers).
+  label. `admin` is the one administrator rule (`isAdministrator`, lib/admin-roster.ts), read from the
+  roster in this same snapshot: before the genesis, the person holds the role with key `admin`;
+  from the genesis on, the person is named in the latest roster version, is an ACTIVE PERSON
+  account, and stored `admin` rows are ignored. Automation accounts are never administrators. The
+  P6 `admin` claim uses the same rule. A DISABLED user gets `admin: false` and no token. Granting or
+  removing a role, renaming a role's key, or deleting the role bumps the generation (UserRole and
+  Role triggers); a roster version bumps it in the transaction that stores it.
+  `adminRoster` is the complete chain, ascending: Connect verifies every signature and pins the
+  genesis hash in its release; Portal checks only the structure and the hash chain.
   `hasPasskey` is true when the person has at least one passkey (a stored PasskeyCredential;
   Portal has no disabled state, removing one deletes it; the same test sign-in and
   re-verification use). Per the 2026-11-30 decision their signing chain is then rooted in a
@@ -341,6 +349,41 @@ bring the machine back.
 **Ordering.** Per API process, a machine's changes are applied one at a time in arrival order. A
 `machine.services_changed` first applies the machine's pending 250 ms batch (cut short), then
 the set.
+
+### P9 `POST /api/v1/connect-bridge/admin-roster`
+
+Added 2026-12-09 (the signed administrator roster, `hsulab.admin-roster/1`). Code:
+`features/connect-bridge/admin-roster.ts`. Scope `roster:write`. Connect pushes every version it
+has verified, ascending and idempotently, from the genesis on. Each version is the envelope exactly
+as Connect received it, `{payload, signatures, chains?}`; the payload is base64url of the roster
+document (`{type, version, prevHash, admins:[{userId, chainRootKeyId}], issuedAt}`, admins sorted by
+`userId`, at most 64).
+
+```json
+{"versions":[{"payload":"<base64url>","signatures":[{"type":"webauthn","keyId":"sha256:…", …}]}]}
+```
+
+- Portal decodes each payload strictly and computes its hash, `base64url(SHA-256(payload bytes))`,
+  which the next version names as `prevHash` (the genesis has `prevHash` ""). It checks the
+  structure, that versions are contiguous from 1, that each `prevHash` continues the stored chain,
+  and that `issuedAt` does not go back. **It does not verify signatures:** Connect and every
+  machine do that before they use a version.
+- A version already stored with the same hash is accepted again and not stored twice. A stored
+  version is never changed or deleted.
+- A batch that conflicts with what Portal stores changes nothing and answers 409 with one of
+  `roster_version_conflict` (the same version with other content), `roster_chain_conflict` (a
+  `prevHash` that does not continue the chain), `roster_version_gap` (a missing earlier version;
+  send from the genesis) or `roster_issued_before_previous`. Each refusal is logged and written to
+  the audit trail (`admin_roster.refused`).
+- A stored version bumps `ConnectDirectoryState.generation` in the same transaction, so every
+  replica's watcher reloads the roster and the next P1 snapshot carries it.
+- `200 {"stored": n, "current": {"version", "hash"} | null}`; 400 `invalid_request` or `roster_invalid`;
+  429 with `Retry-After`; 401/403/503 as above.
+
+Drafting and signing happen in the browser: Connect offers the next version for the chosen
+administrators (`POST /api/v1/admin-roster/drafts`), the administrator signs it with a Passkey, and
+Connect stores it (`POST /api/v1/admin-roster`) and pushes it here. The admin console's 管理員 page
+reads the result from `GET /api/v1/admin/admin-roster`.
 
 ### P8 `POST /api/v1/connect-bridge/machine-changes`
 

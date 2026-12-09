@@ -23,6 +23,7 @@ const reportSchema = z.strictObject({
     "/security/cli-sessions",
     "/security/tokens",
     "/admin/users",
+    "/admin/administrators",
     "/admin/apps",
     "/admin/routes",
     "/admin/mailboxes",

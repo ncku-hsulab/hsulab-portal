@@ -8,6 +8,7 @@ import { previewAccess, type PreviewSubject } from "./access-preview.ts";
 import { accountActive, memberRoles } from "./member-access.ts";
 import { signedPolicy } from "./config-compiler.ts";
 import type { RouteRecord } from "./store.ts";
+import { effectiveRoles } from "../../lib/security.ts";
 
 const idParam = z.object({ id: z.uuid() });
 
@@ -118,7 +119,10 @@ export function registerAccessRoutes(
           subject = {
             kind: "member",
             active: accountActive(user),
-            roles: user.roles.map((row) => row.role.key),
+            roles: effectiveRoles(
+              user,
+              user.roles.map((row) => row.role.key),
+            ),
           };
         } else if ("email" in input.who) {
           name = input.who.email.toLowerCase();

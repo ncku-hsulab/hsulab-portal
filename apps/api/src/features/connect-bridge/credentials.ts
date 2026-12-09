@@ -16,6 +16,8 @@ export const BRIDGE_SCOPES = [
   "notify:write",
   "leases:write",
   "routes:write",
+  // P9: the signed administrator roster (admin-roster.ts). Live credentials got it by migration.
+  "roster:write",
 ] as const;
 export type BridgeScope = (typeof BRIDGE_SCOPES)[number];
 /** A rotated credential stays valid this long by default, at most MAX. */

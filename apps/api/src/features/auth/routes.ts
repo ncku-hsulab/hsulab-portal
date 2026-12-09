@@ -8,7 +8,12 @@ import {
   userSchema,
   verifyEmailSchema,
 } from "../../http/contracts.ts";
-import { normalizedIdentity, sessionCookieName, sessionDigest } from "../../lib/security.ts";
+import {
+  normalizedIdentity,
+  sessionCookieName,
+  sessionDigest,
+  effectiveRoles,
+} from "../../lib/security.ts";
 import type { GuestService } from "../gateway-guests/service.ts";
 import { forgetPushDevices } from "../notifications/preferences.ts";
 import { mfaCookieName, mfaCookiePath } from "./sign-in.ts";
@@ -153,7 +158,10 @@ export function registerAuthRoutes(
           status: updated.user.status,
           roles: updated.user.mfaRecoveryRequired
             ? []
-            : updated.user.roles.map((row) => row.role.key),
+            : effectiveRoles(
+                updated.user,
+                updated.user.roles.map((row) => row.role.key),
+              ),
           recoveryRequired: updated.user.mfaRecoveryRequired,
         },
         200,

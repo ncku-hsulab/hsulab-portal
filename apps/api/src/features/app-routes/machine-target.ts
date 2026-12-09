@@ -1,6 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
-import { hasAdminRole } from "../../lib/security.ts";
+import { hasAdminRole, effectiveRoles } from "../../lib/security.ts";
 
 /**
  * D12: a public route may point at a machine service only when the machine's signed policy
@@ -102,11 +102,22 @@ export function machineWait(
  */
 export function storedServicePolicy(db: Db): MachineServicePolicy {
   const isAdmin = async (actorId: string) => {
-    const roles = await db.userRole.findMany({
-      where: { userId: actorId },
-      select: { role: { select: { key: true } } },
+    const actor = await db.user.findUnique({
+      where: { id: actorId },
+      select: {
+        id: true,
+        kind: true,
+        status: true,
+        roles: { select: { role: { select: { key: true } } } },
+      },
     });
-    return hasAdminRole({ roles: roles.map((row) => row.role.key) });
+    if (!actor) return false;
+    return hasAdminRole({
+      roles: effectiveRoles(
+        actor,
+        actor.roles.map((row) => row.role.key),
+      ),
+    });
   };
   return {
     async attachProblem({ machineId, service, actorId }) {

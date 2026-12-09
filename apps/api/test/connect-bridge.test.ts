@@ -25,7 +25,6 @@ import { parseCandidate } from "../src/features/app-routes/gateway-config.ts";
 import { machineRouteChanges } from "../src/features/connect-bridge/machine-events.ts";
 import { allowedForwards } from "../src/features/connect-bridge/notify.ts";
 import { ServedSnapshots } from "../src/features/connect-bridge/stream-routes.ts";
-import { connectAdmin } from "../src/features/connect-bridge/admin.ts";
 import { connectClaims } from "../src/features/connect-bridge/token.ts";
 import {
   connectChainCreated,
@@ -446,9 +445,7 @@ test("connect.grant_added: strict data, link, fingerprint and channels", () => {
   assert.equal(categories.connect.required, undefined);
 });
 
-test("connect admin: one rule for the JWT claim and the directory", () => {
-  assert.equal(connectAdmin(["member", "admin"]), true);
-  assert.equal(connectAdmin(["member", "website:admin"]), false);
+test("connect admin: the P6 claim takes the effective roles (one rule with the directory)", () => {
   const claims = connectClaims(
     {
       user: { id: "u", username: "a" } as never,
@@ -459,7 +456,7 @@ test("connect admin: one rule for the JWT claim and the directory", () => {
     "https://portal.hsulab.net",
     "https://connect.hsulab.net",
   );
-  assert.equal(claims.admin, connectAdmin(["admin"]));
+  assert.equal(claims.admin, true);
   assert.equal(
     claims.auth_time,
     Date.parse("2026-11-29T12:00:00Z") / 1000,

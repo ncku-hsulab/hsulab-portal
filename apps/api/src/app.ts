@@ -35,6 +35,7 @@ import { registerServiceStatusRoutes } from "./features/service-status/routes.ts
 import { registerAdminAuditRoutes } from "./features/admin/audit-routes.ts";
 import { registerAdminSecurityRoutes } from "./features/admin/security-routes.ts";
 import { registerAdminUserRoutes } from "./features/admin/users-routes.ts";
+import { registerAdminRosterRoutes } from "./features/admin/admin-roster-routes.ts";
 import { registerIconRoutes } from "./features/application-icons/routes.ts";
 import { maxIconBytes, type IconStorage } from "./features/application-icons/storage.ts";
 import {
@@ -301,6 +302,7 @@ export function createApp({
   registerDirectoryRoutes(context);
   registerTabBarRoutes(context);
   registerAdminUserRoutes(context);
+  registerAdminRosterRoutes(context);
   registerAutomationRoutes(context);
   registerAdminSecurityRoutes(context);
   registerAdminAuditRoutes(context);

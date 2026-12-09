@@ -4525,6 +4525,101 @@
           }
         }
       },
+      "AdminRoster": {
+        "type": "object",
+        "properties": {
+          "genesis": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "signedBy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "userId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "userId",
+              "name"
+            ]
+          },
+          "admins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRosterPerson"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRosterPerson"
+            }
+          }
+        },
+        "required": [
+          "genesis",
+          "version",
+          "hash",
+          "issuedAt",
+          "signedBy",
+          "admins",
+          "people"
+        ]
+      },
+      "AdminRosterPerson": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "passkeyReady": {
+            "type": "boolean"
+          },
+          "admin": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "passkeyReady",
+          "admin"
+        ]
+      },
       "AutomationChallenge": {
         "type": "object",
         "properties": {
@@ -18368,6 +18463,58 @@
           }
         ],
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）"
+      }
+    },
+    "/api/v1/admin/admin-roster": {
+      "get": {
+        "description": "The administrators and the people who can be added (管理員). Admins only. Changes are signed in the browser and submitted to Connect; this reads the roster Portal has.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRoster"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/cli/automation/challenge": {

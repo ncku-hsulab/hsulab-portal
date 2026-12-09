@@ -96,7 +96,9 @@ test("the Connect token mint refuses personal API tokens", () => {
 });
 
 test("automation accounts drop the admin role everywhere", () => {
-  assert.deepEqual(effectiveRoles({ kind: "AUTOMATION" }, ["member", "admin"]), ["member"]);
-  assert.deepEqual(effectiveRoles({ kind: "AUTOMATION" }, ["admin"]), []);
-  assert.deepEqual(effectiveRoles({ kind: "PERSON" }, ["member", "admin"]), ["member", "admin"]);
+  const automation = { id: "a", kind: "AUTOMATION", status: "ACTIVE" };
+  const person = { id: "p", kind: "PERSON", status: "ACTIVE" };
+  assert.deepEqual(effectiveRoles(automation, ["member", "admin"], null), ["member"]);
+  assert.deepEqual(effectiveRoles(automation, ["admin"], null), []);
+  assert.deepEqual(effectiveRoles(person, ["member", "admin"], null), ["member", "admin"]);
 });

@@ -19,7 +19,8 @@ import { startLeaseExpiry } from "./features/app-routes/leases.ts";
 import { startReleaseHoldNotices } from "./features/app-routes/release-holds.ts";
 import { startGatewayHousekeeping } from "./features/gateway/access-state.ts";
 import { startDirectoryUsage } from "./features/app-directory/routes.ts";
-import { startConnectHousekeeping } from "./features/connect-bridge/directory.ts";
+import { DIRECTORY_TOPIC, startConnectHousekeeping } from "./features/connect-bridge/directory.ts";
+import { watchActiveRoster } from "./lib/admin-roster.ts";
 import { startPersonalPrefixDns } from "./features/app-routes/personal-prefix-dns.ts";
 import { cloudflareDnsProvider } from "./features/app-routes/dns-provider.ts";
 import {
@@ -43,6 +44,12 @@ bus.start();
 // Shared jobs run on one replica at a time (the bus session holds their locks) and the ones
 // with a topic wake on it from any replica.
 const coordination: JobCoordination = { locks: bus, changes: bus.changes(JOBS_CHANNEL) };
+// The signed administrator roster decides who is an administrator (lib/admin-roster.ts): loaded
+// before the first request, then kept current whenever the directory generation moves.
+const stopRosterWatch = await watchActiveRoster(db, {
+  changes: bus.changes(GATEWAY_CHANNEL),
+  topic: DIRECTORY_TOPIC,
+});
 const app = createApp({
   db,
   config,
@@ -91,6 +98,7 @@ async function shutdown() {
   // Within the 30s grace period; an interrupted NAS pass is resumed after its lease expires.
   const grace = new Promise((resolve) => setTimeout(resolve, 20_000).unref());
   await Promise.race([Promise.allSettled(jobs.map((job) => job?.stop())), grace]);
+  stopRosterWatch();
   await bus.stop();
   await db.$disconnect();
   process.exit(0);
