@@ -19,14 +19,21 @@ export function inventoryTarget(config: Config, provider: Provider): string | nu
     ? config.SYNC_GITHUB_ORG
     : (config.SYNC_CLOUDFLARE_ACCOUNT_ID ?? null);
 }
-export function inventoryConfigured(config: Config, provider: Provider): boolean {
+/**
+ * Whether a provider is set up, from its non-secret identifiers: the API (which never holds the
+ * GitHub App key or the Cloudflare token) and the worker answer the same. The worker refuses to
+ * start when an identifier comes without its secret (readInventoryConfig).
+ */
+export function inventoryConfigured(
+  config: Pick<
+    Config,
+    "SYNC_GITHUB_APP_ID" | "SYNC_GITHUB_INSTALLATION_ID" | "SYNC_CLOUDFLARE_ACCOUNT_ID"
+  >,
+  provider: Provider,
+): boolean {
   return provider === "github"
-    ? Boolean(
-        config.SYNC_GITHUB_APP_ID &&
-        config.SYNC_GITHUB_INSTALLATION_ID &&
-        config.SYNC_GITHUB_PRIVATE_KEY_PEM,
-      )
-    : Boolean(config.SYNC_CLOUDFLARE_ACCOUNT_ID && config.SYNC_CLOUDFLARE_TOKEN);
+    ? Boolean(config.SYNC_GITHUB_APP_ID && config.SYNC_GITHUB_INSTALLATION_ID)
+    : Boolean(config.SYNC_CLOUDFLARE_ACCOUNT_ID);
 }
 
 /**
@@ -241,12 +248,14 @@ export async function collectInventory(
 ): Promise<InventorySnapshot> {
   try {
     if (!inventoryConfigured(config, provider)) throw new InventoryError("not_configured", 900);
-    if (provider === "cloudflare")
+    if (provider === "cloudflare") {
+      if (!config.SYNC_CLOUDFLARE_TOKEN) throw new InventoryError("not_configured", 900);
       return await collectCloudflare(
         config.SYNC_CLOUDFLARE_ACCOUNT_ID!,
-        config.SYNC_CLOUDFLARE_TOKEN!,
+        config.SYNC_CLOUDFLARE_TOKEN,
         signal,
       );
+    }
     const token = await githubInstallationToken(config, signal);
     return await collectGithub(config.SYNC_GITHUB_ORG, token, signal);
   } catch (error) {
@@ -262,13 +271,14 @@ export async function githubInstallationToken(
   permission: "read" | "write" = "read",
   send = fetch,
 ): Promise<string> {
+  if (!config.SYNC_GITHUB_PRIVATE_KEY_PEM) throw new InventoryError("not_configured", 900);
   const now = Math.floor(Date.now() / 1000);
   const jwt = await new SignJWT({})
     .setProtectedHeader({ alg: "RS256" })
     .setIssuedAt(now - 60)
     .setExpirationTime(now + 540)
     .setIssuer(config.SYNC_GITHUB_APP_ID!)
-    .sign(createPrivateKey(config.SYNC_GITHUB_PRIVATE_KEY_PEM!.replaceAll("\\n", "\n")));
+    .sign(createPrivateKey(config.SYNC_GITHUB_PRIVATE_KEY_PEM.replaceAll("\\n", "\n")));
   const get = transport("https://api.github.com", signal, send);
   const installation = z
     .object({ account: z.object({ login: z.string() }), target_type: z.literal("Organization") })

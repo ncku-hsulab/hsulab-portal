@@ -177,14 +177,15 @@ const envSchema = z.object({
   // GitHub / Discord sign-in and linking; each provider is enabled when both are set.
   GITHUB_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
-  // Provider-management credentials are independent of social sign-in.
+  // Provider-management identifiers are independent of social sign-in. The two secrets (GitHub App
+  // key, Cloudflare token) are not part of the API's configuration: only the inventory worker reads
+  // them (inventorySchema), so the API container runs without them (infra audit C2, 2026-12-09).
   SYNC_GITHUB_ORG: z
     .string()
     .regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/)
     .default("ncku-hsulab"),
   SYNC_GITHUB_APP_ID: z.string().regex(/^\d+$/).optional(),
   SYNC_GITHUB_INSTALLATION_ID: z.string().regex(/^\d+$/).optional(),
-  SYNC_GITHUB_PRIVATE_KEY_PEM: z.string().min(1).optional(),
   SYNC_GITHUB_MEMBERSHIP_ENABLED: z
     .enum(["true", "false"])
     .default("false")
@@ -197,7 +198,6 @@ const envSchema = z.object({
     .string()
     .regex(/^[a-f0-9]{32}$/)
     .optional(),
-  SYNC_CLOUDFLARE_TOKEN: z.string().min(20).optional(),
   // 0 is manual-only until the deployment's cadence has been approved.
   SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(1440).default(0),
   DISCORD_CLIENT_ID: z.string().min(1).optional(),
@@ -221,18 +221,21 @@ const envSchema = z.object({
 
 export type Config = z.infer<typeof envSchema>;
 
-const inventorySchema = envSchema.pick({
-  DATABASE_URL: true,
-  SYNC_GITHUB_ORG: true,
-  SYNC_GITHUB_APP_ID: true,
-  SYNC_GITHUB_INSTALLATION_ID: true,
-  SYNC_GITHUB_PRIVATE_KEY_PEM: true,
-  SYNC_GITHUB_MEMBERSHIP_ENABLED: true,
-  SYNC_GITHUB_ADMIN_TEAM: true,
-  SYNC_CLOUDFLARE_ACCOUNT_ID: true,
-  SYNC_CLOUDFLARE_TOKEN: true,
-  SYNC_INTERVAL_MINUTES: true,
-});
+const inventorySchema = envSchema
+  .pick({
+    DATABASE_URL: true,
+    SYNC_GITHUB_ORG: true,
+    SYNC_GITHUB_APP_ID: true,
+    SYNC_GITHUB_INSTALLATION_ID: true,
+    SYNC_GITHUB_MEMBERSHIP_ENABLED: true,
+    SYNC_GITHUB_ADMIN_TEAM: true,
+    SYNC_CLOUDFLARE_ACCOUNT_ID: true,
+    SYNC_INTERVAL_MINUTES: true,
+  })
+  .extend({
+    SYNC_GITHUB_PRIVATE_KEY_PEM: z.string().min(1).optional(),
+    SYNC_CLOUDFLARE_TOKEN: z.string().min(20).optional(),
+  });
 export type InventoryConfig = z.infer<typeof inventorySchema>;
 
 /** The worker does not receive identity, session, mail or S3 secrets. */
@@ -242,25 +245,36 @@ export function readInventoryConfig(source: NodeJS.ProcessEnv = process.env): In
   return config;
 }
 
+/** The worker holds the secrets, so it checks that each configured provider has its own. */
 function validateInventoryConfig(config: InventoryConfig): void {
-  const github = [
-    config.SYNC_GITHUB_APP_ID,
-    config.SYNC_GITHUB_INSTALLATION_ID,
-    config.SYNC_GITHUB_PRIVATE_KEY_PEM,
-  ];
-  if (github.some(Boolean) && !github.every(Boolean))
+  validateInventoryIdentifiers(config);
+  if (Boolean(config.SYNC_GITHUB_APP_ID) !== Boolean(config.SYNC_GITHUB_PRIVATE_KEY_PEM))
     throw new Error("Configure all GitHub inventory App credentials");
-  if (config.SYNC_GITHUB_MEMBERSHIP_ENABLED && !github.every(Boolean))
-    throw new Error("GitHub membership synchronization requires App credentials");
   if (Boolean(config.SYNC_CLOUDFLARE_ACCOUNT_ID) !== Boolean(config.SYNC_CLOUDFLARE_TOKEN))
     throw new Error("Configure both Cloudflare inventory account and read-only token");
+}
+
+/** What both the API and the worker can check: the non-secret identifiers and the schedule. */
+function validateInventoryIdentifiers(
+  config: Pick<
+    Config,
+    | "SYNC_GITHUB_APP_ID"
+    | "SYNC_GITHUB_INSTALLATION_ID"
+    | "SYNC_GITHUB_MEMBERSHIP_ENABLED"
+    | "SYNC_INTERVAL_MINUTES"
+  >,
+): void {
+  if (Boolean(config.SYNC_GITHUB_APP_ID) !== Boolean(config.SYNC_GITHUB_INSTALLATION_ID))
+    throw new Error("Configure all GitHub inventory App credentials");
+  if (config.SYNC_GITHUB_MEMBERSHIP_ENABLED && !config.SYNC_GITHUB_APP_ID)
+    throw new Error("GitHub membership synchronization requires App credentials");
   if (config.SYNC_INTERVAL_MINUTES > 0 && config.SYNC_INTERVAL_MINUTES < 15)
     throw new Error("Inventory schedule must be manual-only or at least 15 minutes");
 }
 
 export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const config = envSchema.parse(source);
-  validateInventoryConfig(config);
+  validateInventoryIdentifiers(config);
   const nas = [
     config.NAS_API_ORIGIN,
     config.NAS_API_USERNAME,

@@ -32,7 +32,7 @@ Configure GitHub organization **Members: write**, without repository content per
 
 Cloudflare requires **Zone: Zone: Read**, **Account: Cloudflare Tunnel: Read** and **Account: Workers Scripts: Read**, scoped to the laboratory account and its zones. Do not reuse the mail Worker deployment token. Only resource metadata is projected; connector secrets, Worker bindings/code and account members are not read by the collector. A listed Worker is not evidence of healthy execution.
 
-Store credentials in ignored local environment files or the existing Kubernetes `portal-runtime` Secret, never Git or build arguments. The inventory sidecar receives only `DATABASE_URL` and `SYNC_*` variables. It does not receive OIDC, session, mail or S3 secrets. Changes to the configured source require an explicit operator review; existing snapshots are never silently reassigned to another organization/account.
+Store credentials in ignored local environment files or the Kubernetes `portal-inventory` Secret, never Git or build arguments. Only the inventory worker receives the GitHub App key and the Cloudflare token, together with `DATABASE_URL` and the other `SYNC_*` variables, and it refuses to start when an identifier comes without its secret. The API reads only the identifiers (App ID, installation ID, account ID): from them it shows a source as configured and queues refreshes, and it never reads the two secrets (2026-12-09). It does not receive OIDC, session, mail or S3 secrets. Changes to the configured source require an explicit operator review; existing snapshots are never silently reassigned to another organization/account.
 
 ## Grant ownership and revocation
 
