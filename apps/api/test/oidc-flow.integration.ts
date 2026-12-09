@@ -92,6 +92,7 @@ await db.application.create({
 const centralToken = sessionToken();
 await db.session.create({
   data: {
+    factor: "PASSKEY",
     userId: user.id,
     tokenHash: sessionDigest(centralToken),
     authMethod: "PASSKEY",
@@ -331,6 +332,7 @@ try {
   const reloginToken = sessionToken();
   await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(reloginToken),
       authMethod: "PASSKEY",
@@ -412,6 +414,7 @@ try {
   const freshToken = sessionToken();
   await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(freshToken),
       authMethod: "PASSKEY",

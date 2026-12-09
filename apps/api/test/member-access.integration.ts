@@ -63,7 +63,13 @@ try {
     });
     const expiresAt = new Date(Date.now() + 600_000);
     const session = await db.session.create({
-      data: { userId: user.id, tokenHash: randomUUID(), authMethod: "PASSKEY", expiresAt },
+      data: {
+        userId: user.id,
+        tokenHash: randomUUID(),
+        authMethod: "PASSKEY",
+        expiresAt,
+        factor: "PASSKEY",
+      },
     });
     await db.gatewaySession.create({
       data: {

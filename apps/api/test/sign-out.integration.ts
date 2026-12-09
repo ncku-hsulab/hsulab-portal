@@ -49,6 +49,7 @@ async function device(label: string) {
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",
+      factor: "PASSKEY",
       expiresAt: new Date(Date.now() + 86_400_000),
     },
   });

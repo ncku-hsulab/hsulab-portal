@@ -121,6 +121,7 @@ async function person(name: string, passkey: ReturnType<typeof authenticator> | 
   const token = sessionToken();
   await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",

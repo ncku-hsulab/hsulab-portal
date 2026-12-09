@@ -81,6 +81,7 @@ async function person(name: string, roles: string[], verifiedAgoMs = 0) {
   const token = sessionToken();
   const session = await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",
@@ -1886,6 +1887,7 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
   // A CLI session: approved by that browser sign-in, so it carries the same verification time.
   const cliSession = await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: timed.user.id,
       tokenHash: sessionDigest(sessionToken()),
       authMethod: "PASSKEY",

@@ -45,7 +45,7 @@ const suffix = () => randomUUID().slice(0, 8);
 async function signIn(userId: string, routeId: string) {
   const expiresAt = new Date(Date.now() + 600_000);
   const session = await db.session.create({
-    data: { userId, tokenHash: randomUUID(), authMethod: "PASSKEY", expiresAt },
+    data: { userId, tokenHash: randomUUID(), authMethod: "PASSKEY", expiresAt, factor: "PASSKEY" },
   });
   await db.gatewaySession.create({
     data: { tokenHash: digest(), userId, routeId, sessionId: session.id, expiresAt },

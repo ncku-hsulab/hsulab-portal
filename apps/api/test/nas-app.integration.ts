@@ -48,6 +48,7 @@ async function account(role: string, nas: boolean) {
   const token = sessionToken();
   await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",

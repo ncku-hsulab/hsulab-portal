@@ -157,6 +157,7 @@ try {
   const secondToken = sessionToken();
   await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: owner.id,
       tokenHash: sessionDigest(secondToken),
       authMethod: "PASSKEY",
@@ -313,6 +314,7 @@ try {
   // A second device of the target, to see that an administrator's change ends every session.
   await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: target.id,
       tokenHash: sessionDigest(sessionToken()),
       authMethod: "PASSKEY",

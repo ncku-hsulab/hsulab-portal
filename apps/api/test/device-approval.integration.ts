@@ -96,6 +96,7 @@ async function device(userId: string, options: { push?: boolean; live?: boolean 
   const token = sessionToken();
   const session = await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",

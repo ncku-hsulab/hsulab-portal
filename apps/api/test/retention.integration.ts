@@ -20,6 +20,7 @@ try {
   const session = (createdAt: Date, expiresAt: Date, revokedAt: Date | null = null) =>
     db.session.create({
       data: {
+        factor: "PASSKEY",
         userId: user.id,
         tokenHash: sessionDigest(sessionToken()),
         authMethod: "PASSKEY",

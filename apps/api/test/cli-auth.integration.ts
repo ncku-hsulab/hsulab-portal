@@ -107,6 +107,7 @@ async function browserSession(options: { recoveryOnly?: boolean } = {}) {
   const token = sessionToken();
   const row = await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",

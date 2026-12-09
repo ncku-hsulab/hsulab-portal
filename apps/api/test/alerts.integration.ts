@@ -39,6 +39,7 @@ async function person(name: string, roles: string[], status: "ACTIVE" | "DISABLE
   const session = sessionToken();
   await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(session),
       authMethod: "PASSKEY",

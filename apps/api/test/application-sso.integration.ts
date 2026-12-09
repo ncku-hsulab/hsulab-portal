@@ -80,6 +80,7 @@ async function signedIn(userId: string, fresh = true) {
   const token = sessionToken();
   await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",

@@ -251,6 +251,7 @@ try {
   const token = sessionToken();
   const session = await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",
@@ -320,6 +321,7 @@ try {
     const rsaToken = sessionToken();
     const rsaSession = await db.session.create({
       data: {
+        factor: "PASSKEY",
         userId: rsaUser.id,
         tokenHash: sessionDigest(rsaToken),
         authMethod: "PASSKEY",
@@ -351,6 +353,7 @@ try {
   const otherToken = sessionToken();
   const otherSession = await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(otherToken),
       authMethod: "PASSKEY",

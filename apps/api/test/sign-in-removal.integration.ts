@@ -27,6 +27,7 @@ try {
   const token = sessionToken();
   await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",

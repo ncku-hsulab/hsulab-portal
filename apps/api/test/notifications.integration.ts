@@ -52,6 +52,7 @@ async function person(name: string, roles: string[] = ["member"]) {
   const token = sessionToken();
   const session = await db.session.create({
     data: {
+      factor: "PASSKEY",
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",
