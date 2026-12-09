@@ -69,6 +69,10 @@ export const LIMITS = {
   signInApprovalStart: sending("signin-approval-start", 30, 10 * MINUTE, "ip"),
   signInApprovalMail: sending("signin-approval-mail", 30, 10 * MINUTE, "ip"),
   signInApprovalAsk: sending("signin-approval-ask", 30, 10 * MINUTE, "ip"),
+  // Prompts on the account's own devices (the approval push), per account: five an hour (L1, 2026-12-09).
+  signInApprovalPrompt: sending("signin-approval-prompt", 5, HOUR, "email"),
+  // Starting an OAuth sign-in or link, per address (L2, 2026-12-09).
+  oauthStart: limit("oauth-start", 30, 10 * MINUTE, "ip"),
   guestCheck: sending("guest-check", 30, 10 * MINUTE, "ip"),
   notificationTest: sending("notification-test", 5, MINUTE, "user"),
   cliDeviceAddress: sending("cli-device-address", 10, MINUTE, "ip"),
