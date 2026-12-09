@@ -21,6 +21,7 @@ import {
 } from "./document";
 import { isObject, type JsonObject } from "./jcs";
 import { isHighRisk } from "./high-risk";
+import { preparedIsStale, sameReview } from "./fresh-prepare";
 import {
   createSigningRequest,
   denySigningRequest,
@@ -69,6 +70,8 @@ export type SignState =
   | {
       phase: "ready";
       prepared: Prepared & { words: string[] };
+      /** When the review was prepared (epoch ms): a session-key signature needs a fresh one. */
+      at: number;
       note?: "cancelled" | "conflict" | "denied" | "expired";
       fresh?: Set<string>;
       signer?: Signer;
@@ -87,6 +90,8 @@ export type SignState =
       notInChain?: boolean;
       prepared?: Prepared & { words: string[] };
     };
+
+type SignReady = Extract<SignState, { phase: "ready" }>;
 
 /** Prepares a machine-policy change: the server's draft, our one change, the review. */
 export function policyPreparer(
@@ -170,6 +175,7 @@ export function useSigning(
         setState({
           phase: "ready",
           prepared,
+          at: Date.now(),
           note,
           signer,
           fresh: before
@@ -210,14 +216,59 @@ export function useSigning(
 
   /**
    * Call straight from the click: the passkey prompt opens before any await. With this browser's
-   * session key there is no prompt at all.
+   * session key there is no prompt at all, so a review that has gone stale is prepared again first
+   * (Connect refuses an old issuedAt on a session-key document). Passkey signing is unchanged.
    */
   function sign() {
     if (state.phase !== "ready") return;
-    const { prepared } = state;
-    const record = session.current;
+    const current = state;
+    // oxlint-disable-next-line react/purity -- an event handler reads the clock, not render
+    if (current.signer === "session" && prepare && preparedIsStale(current.at, Date.now())) {
+      void signFresh(current, prepare);
+      return;
+    }
+    submitSigned(current.prepared, current.signer ?? "passkey", session.current);
+  }
+
+  /**
+   * Prepares the review again for a session-key signature. The same lines: sign the fresh input.
+   * Different lines (or the session no longer applies): the person reviews the new version, as
+   * after a conflict.
+   */
+  async function signFresh(current: SignReady, runPrepare: () => Promise<Prepared>) {
+    const mine = ++round.current;
+    setState({ phase: "waiting", prepared: current.prepared });
+    try {
+      const base = await runPrepare();
+      const fresh = { ...base, words: base.words ?? (await payloadWords(base.input.payload)) };
+      if (mine !== round.current) return;
+      const record = session.current;
+      const stillSession =
+        record !== null &&
+        sessionMaySign(record, fresh.session) &&
+        (await withDelegation(fresh.chains, record));
+      if (!sameReview(lines(current.prepared.review), lines(fresh.review)) || !stillSession) {
+        reload("conflict", current.prepared.review);
+        return;
+      }
+      submitSigned(fresh, "session", record);
+    } catch (failure) {
+      if (mine !== round.current) return;
+      setState({
+        phase: "error",
+        prepared: current.prepared,
+        message: errorMessage(failure, "暫時無法重新準備簽署內容。"),
+      });
+    }
+  }
+
+  function submitSigned(
+    prepared: Prepared & { words: string[] },
+    signer: Signer,
+    record: SessionRecord | null,
+  ) {
     const pending =
-      state.signer === "session" && record
+      signer === "session" && record
         ? sessionSignature(record, prepared.input.payload, prepared.chains).then((signed) => {
             if (!signed) throw new SigningError("not_in_chain", "這個瀏覽器還不能簽署這項變更。");
             return { signature: signed.signature, chains: signed.chains as unknown[] };
@@ -237,7 +288,7 @@ export function useSigning(
       )
       .catch((failure: unknown) => {
         if (failure instanceof CeremonyCancelled)
-          return setState({ phase: "ready", prepared, note: "cancelled" });
+          return setState({ phase: "ready", prepared, at: Date.now(), note: "cancelled" });
         // A version conflict carries the current head; other 409s (already decided) do not.
         if (
           isConnectError(failure) &&
@@ -294,6 +345,7 @@ export function useSigning(
                 return setState({
                   phase: "ready",
                   prepared,
+                  at: Date.now(),
                   note: request.status === "DENIED" ? "denied" : "expired",
                 });
               return finish(prepared, {
@@ -320,7 +372,7 @@ export function useSigning(
     if (polling.current !== null) window.clearInterval(polling.current);
     polling.current = null;
     void denySigningRequest(state.requestId).catch(() => undefined);
-    setState({ phase: "ready", prepared: state.prepared, note: "cancelled" });
+    setState({ phase: "ready", prepared: state.prepared, at: Date.now(), note: "cancelled" });
   }
 
   const prepared = "prepared" in state ? state.prepared : undefined;
