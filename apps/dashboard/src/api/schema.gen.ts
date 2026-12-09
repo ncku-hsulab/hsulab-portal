@@ -2547,7 +2547,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        route: "/mailbox" | "/account" | "/account/nas" | "/account/notifications" | "/notifications" | "/announcements" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/cli-sessions" | "/security/tokens" | "/admin/users" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/status" | "/cli" | "/cli/devices" | "/admin/audit" | "/connect" | "/security/devices" | "/" | "/services/apps" | "/services/routes" | "/admin" | "/admin/connect";
+                        route: "/mailbox" | "/account" | "/account/nas" | "/account/notifications" | "/notifications" | "/announcements" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/cli-sessions" | "/security/tokens" | "/admin/users" | "/admin/administrators" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/status" | "/cli" | "/cli/devices" | "/admin/audit" | "/connect" | "/security/devices" | "/" | "/services/apps" | "/services/routes" | "/admin" | "/admin/connect";
                         /** @enum {string} */
                         code: "chunk_fetch_failed" | "syntax_error" | "uninitialized_binding" | "undefined_reference" | "render_failed";
                         /** @enum {string} */
@@ -8451,6 +8451,64 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/v1/admin/admin-roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The administrators and the people who can be added (管理員). Admins only. Changes are signed in the browser and submitted to Connect; this reads the roster Portal has.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminRoster"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/cli/automation/challenge": {
@@ -19899,6 +19957,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connect-bridge/admin-roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description P9. The signed administrator roster (scope `roster:write`): Connect's verified versions of `hsulab.admin-roster/1`, ascending, from the genesis. At most 200 per request. Portal checks the structure, the hash chain (prevHash is the hash of the previous payload) and the issuedAt order, and stores what is new; a version already stored with the same hash is accepted again. Signatures are verified by Connect and by every machine, not here. A conflicting batch answers 409 and changes nothing.
+         *
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ConnectAdminRosterBatch"];
+                };
+            };
+            responses: {
+                /** @description Stored (or already stored) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            stored: number;
+                            current: {
+                                version: number;
+                                hash: string;
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Malformed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Not a bridge credential */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Conflicts with the stored chain */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
+                    };
+                };
+                /** @description Bridge not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/.well-known/connect-token-keys.json": {
         parameters: {
             query?: never;
@@ -21791,6 +21953,28 @@ export interface components {
             /** @enum {boolean} */
             confirmAdmin?: true;
         };
+        AdminRoster: {
+            genesis: boolean;
+            version: number | null;
+            hash: string | null;
+            /** Format: date-time */
+            issuedAt: string | null;
+            signedBy: {
+                /** Format: uuid */
+                userId: string;
+                name: string;
+            } | null;
+            admins: components["schemas"]["AdminRosterPerson"][];
+            people: components["schemas"]["AdminRosterPerson"][];
+        };
+        AdminRosterPerson: {
+            /** Format: uuid */
+            userId: string;
+            name: string;
+            email: string;
+            passkeyReady: boolean;
+            admin: boolean;
+        };
         AutomationChallenge: {
             /** Format: uuid */
             challengeId: string;
@@ -23425,6 +23609,9 @@ export interface components {
             kinds: ("state" | "policy" | "services" | "access" | "requests" | "accounts" | "removed")[];
             userIds: string[];
             roleIds: string[];
+        };
+        ConnectAdminRosterBatch: {
+            versions: unknown[];
         };
         GuestSignInInfo: {
             app: {

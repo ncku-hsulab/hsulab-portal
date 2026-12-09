@@ -34,6 +34,7 @@ import {
 } from "@/features/notifications/client";
 import { inboxKey } from "@/features/notifications/notification-bell";
 import { countUsers } from "@/features/users/lib/user-list";
+import { adminRosterKey, loadAdminRoster } from "@/features/administrators/client";
 import { loadBackups, loadServiceStatus } from "@/features/operations/client";
 
 function prepare<T>(key: QueryKey, load: (signal: AbortSignal) => Promise<T>) {
@@ -186,6 +187,9 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       break;
     case "/admin/users":
       reads.push(prepareList(userList("")));
+      break;
+    case "/admin/administrators":
+      reads.push(prepare(adminRosterKey, loadAdminRoster));
       break;
     // Both lists show the same entries: apps, the routes behind some of them, the categories.
     case "/admin/apps":

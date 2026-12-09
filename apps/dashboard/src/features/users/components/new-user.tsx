@@ -10,7 +10,8 @@ import { SaveBar } from "@ncku-hsulab/ui/settings-page";
 import { StepHeading, StepList } from "@ncku-hsulab/ui/step-list";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
-import { roleChoices, roleText } from "@/lib/roles";
+import { roleText } from "@/lib/roles";
+import { ROSTER_ADMIN_FOOTNOTE, useRoleChoices } from "@/features/administrators/use-role-choices";
 import { scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { NasChoiceList, nasLabel, type NasChoice } from "./user-views";
@@ -55,6 +56,7 @@ export function NewUserView({ onCreated }: { onCreated: (user: AdminUser) => voi
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [roles, setRoles] = useState<string[]>(["member"]);
+  const { choices, rosterOwns } = useRoleChoices();
   const [nasTier, setNasTier] = useState<NasChoice>("NONE");
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -190,8 +192,13 @@ export function NewUserView({ onCreated }: { onCreated: (user: AdminUser) => voi
           </Section>
         )}
         {step === 1 && (
-          <Section label="角色" footer={roles.length === 0 ? "至少選一個。" : undefined}>
-            <CheckRows options={roleChoices} value={roles} onChange={setRoles} />
+          <Section
+            label="角色"
+            footer={
+              roles.length === 0 ? "至少選一個。" : rosterOwns ? ROSTER_ADMIN_FOOTNOTE : undefined
+            }
+          >
+            <CheckRows options={choices} value={roles} onChange={setRoles} />
           </Section>
         )}
         {step === 2 && (

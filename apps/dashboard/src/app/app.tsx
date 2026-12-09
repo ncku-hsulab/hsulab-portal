@@ -106,6 +106,7 @@ import {
   AuthenticatorPage,
   CliSection,
   UsersPage,
+  AdministratorsPage,
   CatalogPage,
   MailboxAdminPage,
   SystemPage,
@@ -211,6 +212,8 @@ function Screen({
       return <CliSection route={route} />;
     case "/admin/users":
       return <UsersPage currentUserId={me.id} onMeChanged={onMeChanged} />;
+    case "/admin/administrators":
+      return <AdministratorsPage />;
     case "/admin/apps":
     case "/services/apps":
       return (
@@ -269,6 +272,7 @@ const ownHeader = new Set<RoutePath>([
   "/services/apps",
   "/admin/apps",
   "/admin/users",
+  "/admin/administrators",
   "/admin/audit",
   "/admin/mailboxes",
   "/admin/nas",

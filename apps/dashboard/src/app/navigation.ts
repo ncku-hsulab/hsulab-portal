@@ -191,6 +191,7 @@ const consoleTree: NavGroup[] = [
       // Shared with 我的工作區: the launcher stays one click away while administering.
       { path: "/", label: "應用", short: "應用", icon: LayoutGrid },
       { path: "/admin/users", label: "成員", short: "成員", icon: UsersRound },
+      { path: "/admin/administrators", label: "管理員", short: "管理員", icon: Shield },
     ],
   },
   {

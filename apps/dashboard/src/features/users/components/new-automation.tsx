@@ -10,7 +10,8 @@ import { SaveBar } from "@ncku-hsulab/ui/settings-page";
 import { StepHeading, StepList } from "@ncku-hsulab/ui/step-list";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
-import { roleChoices, roleText } from "@/lib/roles";
+import { roleText } from "@/lib/roles";
+import { ROSTER_ADMIN_FOOTNOTE, useRoleChoices } from "@/features/administrators/use-role-choices";
 import { scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { USERNAME } from "./new-user";
@@ -59,6 +60,7 @@ export function NewAutomationView({ onCreated }: { onCreated: (user: AdminUser) 
   const [publicKey, setPublicKey] = useState("");
   const [keyLabel, setKeyLabel] = useState("");
   const [roles, setRoles] = useState<string[]>(["member"]);
+  const { choices, rosterOwns } = useRoleChoices();
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
   const [confirmingAdmin, setConfirmingAdmin] = useState(false);
@@ -204,8 +206,13 @@ export function NewAutomationView({ onCreated }: { onCreated: (user: AdminUser) 
           </Section>
         )}
         {step === 2 && (
-          <Section label="角色" footer={roles.length === 0 ? "至少選一個。" : undefined}>
-            <CheckRows options={roleChoices} value={roles} onChange={setRoles} />
+          <Section
+            label="角色"
+            footer={
+              roles.length === 0 ? "至少選一個。" : rosterOwns ? ROSTER_ADMIN_FOOTNOTE : undefined
+            }
+          >
+            <CheckRows options={choices} value={roles} onChange={setRoles} />
           </Section>
         )}
         {step === 3 && (

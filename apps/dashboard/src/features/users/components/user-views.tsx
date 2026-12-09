@@ -37,7 +37,8 @@ import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { DRILL_IN_QUERY } from "@ncku-hsulab/ui/section-layout";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { roleChangeMessage, roleChoices, roleText } from "@/lib/roles";
+import { roleChangeMessage, roleText } from "@/lib/roles";
+import { ROSTER_ADMIN_FOOTNOTE, useRoleChoices } from "@/features/administrators/use-role-choices";
 import { UserPrefixRow } from "./user-prefix";
 import { viewPath, type UserSection, type UserTab, type View } from "../lib/views";
 
@@ -269,6 +270,7 @@ export function UserChangeForm({
   const otherRoles = user.roles.some((role) => !isAssignedRole(role));
   const [status, setStatus] = useState<AdminUser["status"]>(user.status);
   const [roles, setRoles] = useState<string[]>(user.roles);
+  const { choices, rosterOwns } = useRoleChoices();
   const [expectedRoles] = useState(user.roles);
   const [expectedNasTier] = useState(user.nasTier ?? null);
   const [nasTier, setNasTier] = useState<NasChoice>(expectedNasTier ?? "NONE");
@@ -383,9 +385,15 @@ export function UserChangeForm({
           <Section
             caption="Portal 角色"
             info={`至少保留一個角色；最後一位管理員不能移除管理員。${sessionsInfo}`}
-            footer={otherRoles ? "另有這裡不能改的角色，請由主機管理者調整。" : undefined}
+            footer={
+              rosterOwns
+                ? ROSTER_ADMIN_FOOTNOTE
+                : otherRoles
+                  ? "另有這裡不能改的角色，請由主機管理者調整。"
+                  : undefined
+            }
           >
-            <CheckRows options={roleChoices} value={roles} onChange={setRoles} />
+            <CheckRows options={choices} value={roles} onChange={setRoles} />
           </Section>
         )}
         {change === "mfa" && (

@@ -33,6 +33,7 @@ export const routeWidth: Record<RoutePath, PageWidth> = {
   "/services/apps": "narrow",
   "/admin": "wide",
   "/admin/users": "narrow",
+  "/admin/administrators": "narrow",
   "/admin/apps": "narrow",
   // A machine is a split view with charts; the machine list narrows itself (connect-page).
   "/admin/connect": "wide",
