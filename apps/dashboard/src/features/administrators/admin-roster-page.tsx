@@ -6,12 +6,13 @@ import { PageState, useContentSwap } from "@ncku-hsulab/ui/loading";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
-import { listDeviceKeys, type RevokeOptions } from "@/features/connect/api/client";
+import { listDeviceKeys } from "@/features/connect/api/client";
 import {
   ADMIN_ROSTER_TYPE,
   getAdminRosterDraft,
   getAdminRosterStatus,
   submitAdminRoster,
+  submitUnsignedRevocation,
   type AdminRosterStatus,
   type PendingAdminRoster,
   type UnsignedRevocation,
@@ -19,7 +20,10 @@ import {
 import type { Review } from "@/features/connect/signing/describe";
 import { chainPasskeys, type Envelope } from "@/features/connect/signing/ceremony";
 import { openSignable, signingInput, type Signable } from "@/features/connect/signing/document";
-import { commitRevocationFor, prepareRevocation } from "@/features/connect/signing/revocation";
+import {
+  revocationDocument,
+  revocationTemplates,
+} from "@/features/connect/signing/revocation-documents";
 import {
   chainRootMismatch,
   diffReview,
@@ -45,11 +49,6 @@ import {
 const rosterStatusKey = ["admin", "connect-roster-status"] as const;
 
 /** The options a catch-up revocation is signed with: the key only, nothing else is removed. */
-const CATCH_UP_OPTIONS: RevokeOptions = {
-  lost: false,
-  alsoRemoveApproved: false,
-  alsoRevokeGrants: false,
-};
 
 /**
  * 管理員 (2026-12-09). Before the first list, the administrators are the people with the `admin`
@@ -159,18 +158,20 @@ function preparePending(pending: PendingAdminRoster, data: AdminRoster): Promise
 }
 
 /**
- * One revocation's administrator-path document, for a Passkey prompt of its own. The revocation is
- * signed as one document; several at once would need the session key, which this flow does not use.
+ * One revocation waiting for this administrator's signature: Connect's template, re-timed to now, with
+ * the chain proofs it provided. A Passkey signs it alone, so it gets its own prompt.
  */
-async function prepareCatchUp(keyId: string): Promise<Prepared> {
-  const prep = await prepareRevocation(keyId, CATCH_UP_OPTIONS);
-  const input = prep.inputs[0];
-  if (prep.inputs.length !== 1 || !input)
-    throw new Error("這筆撤銷需要多份簽署，請到金鑰頁面處理。");
+async function prepareCatchUp(item: UnsignedRevocation): Promise<Prepared> {
+  const [template] = revocationTemplates([{ keyId: item.keyId, document: item.document }]);
+  if (!template) throw new Error("這筆撤銷的內容不完整，請重新整理後再試。");
+  const [input, chain] = await Promise.all([
+    signingInput(revocationDocument(template, new Date())),
+    listDeviceKeys().then((keys) => chainPasskeys(keys)),
+  ]);
   return {
     input,
-    chain: prep.chain,
-    chains: prep.chains.length ? prep.chains : undefined,
+    chain,
+    chains: item.chains.length ? item.chains : undefined,
     passkeyOnly: true,
     review: {
       sentence: [{ text: "撤銷這把管理員金鑰" }],
@@ -304,9 +305,9 @@ export function AdministratorsPage({ currentUserId }: { currentUserId: string })
       signLabel="簽署撤銷"
       doneTitle="已補簽這筆撤銷"
       link="管理員"
-      prepare={() => () => prepareCatchUp(current.keyId)}
+      prepare={() => () => prepareCatchUp(current)}
       submit={async (envelope) => {
-        await commitRevocationFor(current.keyId, CATCH_UP_OPTIONS, [envelope]);
+        await submitUnsignedRevocation(current.keyId, envelope);
       }}
       onDone={catchUpDone}
     />

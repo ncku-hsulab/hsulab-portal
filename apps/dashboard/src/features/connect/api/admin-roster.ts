@@ -47,14 +47,40 @@ export type PendingAdminRoster = {
   required: number;
 };
 
-/** A revocation of an administrator's key whose administrator-path documents are not all signed yet. */
-export type UnsignedRevocation = { userId: string; keyId: string };
+/**
+ * A revocation of an administrator's key that still needs its signature: the template Connect
+ * drafted (its issuedAt is refreshed when it is signed) and the chain proofs for the signer.
+ */
+export type UnsignedRevocation = {
+  userId: string;
+  keyId: string;
+  document: unknown;
+  chains: unknown[];
+};
 
 export type AdminRosterStatus = {
   pending: PendingAdminRoster | null;
   pendingRevokedKeys: PendingAdminKeyRevocation[];
   unsignedRevocations: UnsignedRevocation[];
 };
+
+const unsignedList = (list: unknown): UnsignedRevocation[] =>
+  Array.isArray(list)
+    ? list.flatMap((item: unknown) => {
+        if (typeof item !== "object" || item === null) return [];
+        const value = item as Record<string, unknown>;
+        if (typeof value.userId !== "string" || typeof value.keyId !== "string") return [];
+        if (typeof value.document !== "object" || value.document === null) return [];
+        return [
+          {
+            userId: value.userId,
+            keyId: value.keyId,
+            document: value.document,
+            chains: Array.isArray(value.chains) ? value.chains : [],
+          },
+        ];
+      })
+    : [];
 
 /** Connect's refusal, as a line for the administrator (only the codes the roster page shows). */
 export function rosterRefusalMessage(code: string | undefined): string | undefined {
@@ -95,8 +121,16 @@ export async function getAdminRosterStatus(): Promise<AdminRosterStatus> {
   return {
     pending,
     pendingRevokedKeys: pairs(body.pendingRevokedSigners, "keyId"),
-    unsignedRevocations: pairs(body.unsignedRevocations, "keyId"),
+    unsignedRevocations: unsignedList(body.unsignedRevocations),
   };
+}
+
+/** Posts one administrator's signature of a revocation that is waiting for it (catch-up). */
+export async function submitUnsignedRevocation(keyId: string, envelope: Envelope): Promise<void> {
+  await connectRequest(`/admin-roster/unsigned-revocations/${encodeURIComponent(keyId)}`, {
+    method: "POST",
+    body: { document: envelope },
+  });
 }
 
 /** Only the revoked keys, for the banner that stays in place from the earlier round. */
