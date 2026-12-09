@@ -90,6 +90,28 @@ try {
   const flux = spawnSync(process.execPath, ["deploy/k8s/flux.mjs"], { encoding: "utf8" });
   assert.equal(flux.status, 0, flux.stderr);
   for (const item of JSON.parse(flux.stdout).items) {
+    if (item.kind === "OCIRepository") {
+      // Unsigned or foreign release metadata never reaches the cluster.
+      const repo = item.metadata.name.replace(/-release$/, "");
+      const [identity] = item.spec.verify.matchOIDCIdentity;
+      assert.equal(item.spec.verify.provider, "cosign");
+      assert.equal(item.spec.verify.matchOIDCIdentity.length, 1);
+      const issuer = new RegExp(identity.issuer);
+      const subject = new RegExp(identity.subject);
+      assert.ok(issuer.test("https://token.actions.githubusercontent.com"));
+      assert.ok(!issuer.test("https://token.actions.githubusercontent.com.evil.test"));
+      const workflow = `https://github.com/ncku-hsulab/${repo}/.github/workflows/release.yml`;
+      for (const ref of ["refs/tags/v0.1.116", "refs/heads/main"])
+        assert.ok(subject.test(`${workflow}@${ref}`), ref);
+      for (const other of [
+        `${workflow}@refs/heads/feature`,
+        `${workflow}@refs/tags/v0.1.116-rc1`,
+        `https://github.com/ncku-hsulab/${repo}/.github/workflows/ci.yml@refs/heads/main`,
+        `https://github.com/ncku-hsulab/hsulab-infra/.github/workflows/release.yml@refs/heads/main`,
+        `https://github.com/someone/${repo}/.github/workflows/release.yml@refs/heads/main`,
+      ])
+        assert.ok(!subject.test(other), other);
+    }
     if (item.kind === "Kustomization") {
       assert.equal(item.spec.prune, false);
       assert.equal(item.spec.deletionPolicy, "Orphan");
@@ -167,7 +189,7 @@ try {
   );
   assert.throws(() => readFileSync(join(root, "exports/20261008T040001Z-hourly.cms")));
   console.log(
-    "Delivery checked: cross-project rejection, checksum validation, no failure replay, idempotence, restricted Flux and native backup Jobs.",
+    "Delivery checked: cross-project rejection, checksum validation, no failure replay, idempotence, signed and restricted Flux sources and native backup Jobs.",
   );
 } finally {
   rmSync(root, { recursive: true, force: true });

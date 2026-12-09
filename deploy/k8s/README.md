@@ -87,7 +87,7 @@ The apps-gateway agent runs from the Portal API image but is pinned separately i
 - To release: bump the agent image in infra to the held release's API image (a new agent reads what the old and new Portal send), wait until the agent reports, and the next poll goes through. Releases that keep the minimum never hold.
 - A plan Job that does not finish holds the release too (`GATEWAY hold preflight unavailable`); check the Job's log in `/opt/hsulab/state/plan-portal-*.log`.
 
-**Installing on the node** (agent, through `ssh hsulab-k3s`; the release that carries these scripts needs them in place before it is published, and they work with older images, which print no `GATEWAY` line):
+**Installing on the node** (agent, through `ssh hsulab-k3s`; the release that carries these scripts needs them in place before it is published; since 2026-12-09 the receiver also needs `/opt/hsulab/bin/cosign`, see "Security hardening"):
 
 ```sh
 for f in receive-release.sh poll-release.sh migration-plan.mjs; do
@@ -109,6 +109,31 @@ Install only while no release is in progress (`systemctl status hsulab-release.s
 Traefik reads stored `.yaml` configuration at startup with file watching disabled; restart the affected deployment after a reviewed ConfigMap change. Website's startup probe warms `/zh` before readiness.
 
 `flux.mjs` renders only project release sources, scoped service accounts/RBAC and Kustomizations. Each account can patch its pre-created release ConfigMap, and cannot apply application workloads, Secrets, RBAC or storage. Pruning is disabled. Flux does not fight the receiver's stopped-writer maintenance state. The existing read-only registry Secret is used only inside the cluster. `hsulab-release.timer` checks requests locally each minute; the receiver never executes code or manifests supplied by an artifact. An interrupted/failed attempt requires operator review, while an already completed release is a no-op.
+
+## Security hardening (infra audit 2026-12-09)
+
+**Signed releases.** Each release workflow (Portal, website, Connect) signs its image digests with Sigstore keyless signing (`cosign sign`, GitHub Actions OIDC), and signs the release metadata artifact before tagging it `stable`. Two checks use the signatures:
+
+- Flux: every `hsulab-*-release` OCIRepository has `spec.verify` (`flux.mjs`): issuer `token.actions.githubusercontent.com`, subject `https://github.com/ncku-hsulab/<repo>/.github/workflows/release.yml@refs/tags/vX.Y.Z` (or `@refs/heads/main` for a recovery dispatch).
+- Receiver: before anything else, `receive-release.sh` runs `/opt/hsulab/bin/cosign verify` on every image of the release, requiring this repository's `release.yml` **at this exact version tag**. The registry login comes from `ghcr-pull-secret` into a 0700 directory that is removed right after; the Sigstore trust root is cached in `/opt/hsulab/sigstore`. Three tries per image, then the release fails with nothing changed (`Signature check failed`).
+
+Install cosign on the node once (root, 0700), from the release the workflows use:
+
+```sh
+curl -fsSLo /tmp/cosign https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+echo '318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  /tmp/cosign' | sha256sum -c -
+sudo install -o root -g root -m 0700 /tmp/cosign /opt/hsulab/bin/cosign && rm /tmp/cosign
+```
+
+Releases published before the signing change have no signature and are refused by both checks.
+
+**Pods.** `web`, `web-worker` and `portal` run under Pod Security `restricted`: pod `runAsNonRoot` and seccomp `RuntimeDefault`; every container has a fixed uid (node/bun 1000, nginx-unprivileged 101, Traefik 65532), a read-only root filesystem with its own `/tmp` emptyDir, no capabilities and resource limits. The dashboard image is `nginx-unprivileged` and still listens on 80 (containerd 2 lets pods bind low ports). Release Jobs (warm, plan, migrate) run non-root with seccomp too. The namespace keeps `enforce=baseline` and adds `warn`/`audit=restricted`.
+
+**Inventory keys.** The GitHub App key and the Cloudflare inventory token live in Secret `portal-inventory` (all `SYNC_*` keys), read only by the `inventory` container. The `api` container reads the non-secret identifiers from it (it shows them on 系統 › 同步) and never the private key or token; `portal-runtime` (envFrom on the API) no longer holds any `SYNC_*` key.
+
+**Database roles.** Each database has a schema owner (`hsulab_<project>_owner`) and a runtime role (`hsulab_<project>_app`, DML only: no DDL, no TRUNCATE, cannot disable triggers). The migration Job uses Secret `<project>-db-owner` (`DATABASE_URL`, `PASSWORD`); serving pods and the plan Job keep `<project>-runtime`. `db-roles.sql` makes the split (idempotent); `db-roles.sh portal|web` runs it in the Postgres pod and sets the owner's password from the Secret. CONNECT is revoked from PUBLIC: only the two roles, `hsulab_monitor` and superusers open the database. `check-db-roles.mjs` tests it against real PostgreSQL (run by `check-receive.mjs` in `bun run ci`).
+
+**Edge limits.** The Portal sidecar limits POSTs to sign-in (`/api/v1/auth/`, `/api/v1/gateway/sign-in/`, `/api/v1/email-change/`, OIDC `/interaction/`: 60/min, burst 120) and sends (`/api/v1/announcements`, push test: 20/min, burst 40) per visitor address (the rightmost `X-Forwarded-For` entry outside Cloudflare's ranges; one IPv6 /64). Token, device and JWKS endpoints and everything the CLI calls are not limited here. The website's CSP is its own (nonce); the sidecar no longer sets one for `hsulab.net`.
 
 ## Operational commands
 

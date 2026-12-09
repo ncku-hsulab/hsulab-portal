@@ -25,6 +25,10 @@ const items = [
       labels: {
         "app.kubernetes.io/part-of": "hsulab",
         "pod-security.kubernetes.io/enforce": "baseline",
+        // The application pods meet `restricted`; warn and audit on anything that does not,
+        // before enforce moves up.
+        "pod-security.kubernetes.io/warn": "restricted",
+        "pod-security.kubernetes.io/audit": "restricted",
       },
     },
   },
@@ -47,6 +51,23 @@ const limits = (memory, cpu = "1000m", request = "64Mi") => ({
   limits: { cpu, memory },
 });
 const security = { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } };
+/**
+ * Application containers (Pod Security `restricted`): a fixed non-root user, a read-only root
+ * filesystem and no capabilities. The images' users are not numeric (`node`, `bun`, `nginx`), so
+ * the uid is set here for runAsNonRoot to verify. Each one writes only to its own /tmp emptyDir.
+ */
+const hardened = (uid) => ({
+  ...security,
+  readOnlyRootFilesystem: true,
+  runAsNonRoot: true,
+  runAsUser: uid,
+  runAsGroup: uid,
+});
+// node:24 `node` and oven/bun `bun` are 1000; nginx-unprivileged is 101; Traefik runs as 65532.
+const uid = { node: 1000, bun: 1000, nginx: 101, traefik: 65532 };
+const tmpMount = (container) => ({ name: `tmp-${container}`, mountPath: "/tmp" });
+const tmpVolume = (container) => ({ name: `tmp-${container}`, emptyDir: { sizeLimit: "64Mi" } });
+const podSecurity = { runAsNonRoot: true, seccompProfile: { type: "RuntimeDefault" } };
 // A stopping pod keeps serving until the Service and the tunnel stop sending it requests;
 // without the pause, a rolling update returns 502 for a few seconds.
 const drain = { preStop: { sleep: { seconds: 10 } } };
@@ -257,10 +278,60 @@ const proxy = () => ({
   ],
   ports: [{ containerPort: 8080 }],
   resources: limits("128Mi"),
-  securityContext: { ...security, readOnlyRootFilesystem: true },
+  securityContext: hardened(uid.traefik),
   volumeMounts: [{ name: "proxy-routes", mountPath: "/etc/traefik", readOnly: true }],
   lifecycle: drain,
 });
+// Cloudflare's published edge ranges (https://www.cloudflare.com/ips/), the same list as the shared
+// Traefik's forwardedHeaders.trustedIPs in hsulab-infra.
+const cloudflareRanges = [
+  "173.245.48.0/20",
+  "103.21.244.0/22",
+  "103.22.200.0/22",
+  "103.31.4.0/22",
+  "141.101.64.0/18",
+  "108.162.192.0/18",
+  "190.93.240.0/20",
+  "188.114.96.0/20",
+  "197.234.240.0/22",
+  "198.41.128.0/17",
+  "162.158.0.0/15",
+  "104.16.0.0/13",
+  "104.24.0.0/14",
+  "172.64.0.0/13",
+  "131.0.72.0/22",
+  "2400:cb00::/32",
+  "2606:4700::/32",
+  "2803:f800::/32",
+  "2405:b500::/32",
+  "2405:8100::/32",
+  "2a06:98c0::/29",
+  "2c0f:f248::/32",
+];
+// The visitor's address in the sidecar: the shared Traefik appends its peer to X-Forwarded-For
+// (a Cloudflare edge for proxied requests, the visitor for LAN/VPN), and Cloudflare's own entry is
+// the visitor. The rightmost entry outside Cloudflare's ranges is the visitor either way; one /64
+// counts as one IPv6 visitor.
+const visitorIp = { excludedIPs: cloudflareRanges, ipv6Subnet: 64 };
+const edgeLimits = {
+  "sign-in": {
+    service: "api",
+    paths:
+      "PathPrefix(`/api/v1/auth/`) || PathPrefix(`/api/v1/gateway/sign-in/`) || PathPrefix(`/api/v1/email-change/`)",
+    rate: { average: 60, period: "1m", burst: 120 },
+  },
+  "sign-in-oidc": {
+    service: "oidc",
+    paths: "PathPrefix(`/interaction/`)",
+    rate: { average: 60, period: "1m", burst: 120 },
+  },
+  send: {
+    service: "api",
+    paths:
+      "Path(`/api/v1/announcements`) || PathRegexp(`^/api/v1/me/push-subscriptions/[^/]+/test$`)",
+    rate: { average: 20, period: "1m", burst: 40 },
+  },
+};
 const terminalCsp =
   "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://connect.hsulab.net wss://connect.hsulab.net; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 function routes(project) {
@@ -275,10 +346,16 @@ function routes(project) {
         permissionsPolicy: "camera=(), microphone=(), geolocation=()",
         stsSeconds: 86400,
         forceSTSHeader: true,
-        // Enforce immediately without blocking SSR hydration or existing animations.
-        contentSecurityPolicy: "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
-        contentSecurityPolicyReportOnly:
-          "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+        // The website sends its own nonce CSP (website src/start.ts); a headers middleware would
+        // replace it, so only Portal's origin gets one here.
+        ...(project === "portal"
+          ? {
+              // Enforce immediately without blocking SSR hydration or existing animations.
+              contentSecurityPolicy: "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+              contentSecurityPolicyReportOnly:
+                "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+            }
+          : {}),
       },
     },
   };
@@ -357,6 +434,22 @@ function routes(project) {
     );
     delete services["gateway-keys"];
     routers["gateway-keys"].service = "api";
+    // Edge backstop for sign-in, mail and push sends only (POST). The API keeps its own, stricter
+    // per-account limits; these are loose enough that people behind one campus address and the
+    // CLI (which uses none of these paths) never reach them. Status polling (GET) is not limited.
+    for (const [name, limit] of Object.entries(edgeLimits))
+      middlewares[`limit-${name}`] = {
+        rateLimit: { ...limit.rate, sourceCriterion: { ipStrategy: visitorIp } },
+      };
+    for (const [name, limit] of Object.entries(edgeLimits)) {
+      routers[`limit-${name}`] = {
+        rule: `Host(\`portal.hsulab.net\`) && Method(\`POST\`) && (${limit.paths})`,
+        priority: 40,
+        entryPoints: ["tunnel"],
+        middlewares: ["tunnel-only", "https-origin", "noindex", `limit-${name}`],
+        service: limit.service,
+      };
+    }
   }
   add(
     "ConfigMap",
@@ -371,10 +464,17 @@ const web = {
   image: images.WEB_IMAGE,
   imagePullPolicy: "IfNotPresent",
   envFrom: [{ secretRef: { name: "web-runtime" } }],
-  env: [env("HOST", "0.0.0.0"), env("PORT", "3000"), env("TRUSTED_PROXY_IPS", "127.0.0.1,::1")],
+  env: [
+    env("HOST", "0.0.0.0"),
+    env("PORT", "3000"),
+    env("TRUSTED_PROXY_IPS", "127.0.0.1,::1"),
+    // Read-only root: Bun's runtime transpiler cache would write under the home directory.
+    env("BUN_RUNTIME_TRANSPILER_CACHE_PATH", "0"),
+  ],
   resources: limits("1536Mi", "2000m", "256Mi"),
   ports: [{ containerPort: 3000 }],
-  securityContext: security,
+  securityContext: hardened(uid.bun),
+  volumeMounts: [tmpMount("app")],
   readinessProbe: { httpGet: { path: "/healthz", port: 3000 }, periodSeconds: 10 },
   lifecycle: drain,
   startupProbe: {
@@ -389,34 +489,60 @@ const web = {
     failureThreshold: 6,
   },
 };
-deployment("web", [web, proxy("web")], routes("web"));
+deployment("web", [web, proxy("web")], [...routes("web"), tmpVolume("app")]);
 highlyAvailable("web");
 service("web", "web", [{ port: 8080, targetPort: 8080 }], sticky);
 // The website background worker: invitation expiry, notification delivery, reminders, retention, image GC.
-deployment("web-worker", [
-  {
-    name: "worker",
-    image: images.WEB_IMAGE,
-    imagePullPolicy: "IfNotPresent",
-    command: ["bun", "dist/workers/booking-expiry.mjs"],
-    envFrom: [{ secretRef: { name: "web-runtime" } }],
-    resources: limits("256Mi"),
-    securityContext: security,
-    readinessProbe: {
-      exec: { command: ["bun", "dist/workers/booking-expiry.mjs", "--healthcheck"] },
-      // A cold Bun start takes longer than the 1s default.
-      timeoutSeconds: 10,
-      periodSeconds: 30,
+deployment(
+  "web-worker",
+  [
+    {
+      name: "worker",
+      image: images.WEB_IMAGE,
+      imagePullPolicy: "IfNotPresent",
+      command: ["bun", "dist/workers/booking-expiry.mjs"],
+      envFrom: [{ secretRef: { name: "web-runtime" } }],
+      env: [env("BUN_RUNTIME_TRANSPILER_CACHE_PATH", "0")],
+      resources: limits("256Mi"),
+      securityContext: hardened(uid.bun),
+      // The worker's heartbeat (tmpdir) that its probes read.
+      volumeMounts: [tmpMount("worker")],
+      readinessProbe: {
+        exec: { command: ["bun", "dist/workers/booking-expiry.mjs", "--healthcheck"] },
+        // A cold Bun start takes longer than the 1s default.
+        timeoutSeconds: 10,
+        periodSeconds: 30,
+      },
+      livenessProbe: {
+        exec: { command: ["bun", "dist/workers/booking-expiry.mjs", "--healthcheck"] },
+        initialDelaySeconds: 120,
+        timeoutSeconds: 10,
+        periodSeconds: 30,
+        failureThreshold: 3,
+      },
     },
-    livenessProbe: {
-      exec: { command: ["bun", "dist/workers/booking-expiry.mjs", "--healthcheck"] },
-      initialDelaySeconds: 120,
-      timeoutSeconds: 10,
-      periodSeconds: 30,
-      failureThreshold: 3,
-    },
-  },
-]);
+  ],
+  [tmpVolume("worker")],
+);
+// Inventory keys (GitHub App, Cloudflare): only the inventory container reads the secret ones.
+// The API gets the identifiers it shows on 系統 › 同步, never the GitHub App private key or the
+// Cloudflare token (portal-runtime is envFrom on the internet-facing API).
+const inventorySecretKeys = ["SYNC_GITHUB_PRIVATE_KEY_PEM", "SYNC_CLOUDFLARE_TOKEN"];
+const inventoryKeys = [
+  "SYNC_GITHUB_ORG",
+  "SYNC_GITHUB_APP_ID",
+  "SYNC_GITHUB_INSTALLATION_ID",
+  "SYNC_GITHUB_PRIVATE_KEY_PEM",
+  "SYNC_GITHUB_MEMBERSHIP_ENABLED",
+  "SYNC_GITHUB_ADMIN_TEAM",
+  "SYNC_CLOUDFLARE_ACCOUNT_ID",
+  "SYNC_CLOUDFLARE_TOKEN",
+  "SYNC_INTERVAL_MINUTES",
+];
+const inventoryEnv = (key) => ({
+  name: key,
+  valueFrom: { secretKeyRef: { name: "portal-inventory", key, optional: true } },
+});
 const api = {
   name: "api",
   image: images.PORTAL_IMAGE,
@@ -428,10 +554,12 @@ const api = {
     env("TRUSTED_PROXY_IPS", "127.0.0.1,::1"),
     // 服務狀態; PROBE_SD_TOKEN (Prometheus target list) comes from portal-runtime.
     env("PROMETHEUS_URL", "http://kube-stack-prometheus-kube-prometheus.monitoring.svc:9090"),
+    ...inventoryKeys.filter((key) => !inventorySecretKeys.includes(key)).map(inventoryEnv),
   ],
   resources: limits("1Gi", "2000m", "256Mi"),
   ports: [{ containerPort: 3001 }],
-  securityContext: security,
+  securityContext: hardened(uid.node),
+  volumeMounts: [tmpMount("api")],
   readinessProbe: { httpGet: { path: "/health", port: 3001 }, periodSeconds: 10 },
   lifecycle: drain,
   livenessProbe: {
@@ -445,8 +573,11 @@ const dash = {
   image: images.DASHBOARD_IMAGE,
   imagePullPolicy: "IfNotPresent",
   resources: limits("128Mi"),
+  // nginx-unprivileged (Dockerfile): port 80 binds without a capability because containerd 2
+  // sets net.ipv4.ip_unprivileged_port_start=0 in pods; pid and temp files live in /tmp.
   ports: [{ containerPort: 80 }],
-  securityContext: { allowPrivilegeEscalation: false },
+  securityContext: hardened(uid.nginx),
+  volumeMounts: [tmpMount("dashboard")],
   readinessProbe: { httpGet: { path: "/healthz", port: 80 }, periodSeconds: 10 },
   lifecycle: drain,
 };
@@ -455,23 +586,11 @@ const inventory = {
   image: images.PORTAL_IMAGE,
   imagePullPolicy: "IfNotPresent",
   command: ["node", "apps/api/src/features/inventory/worker.ts"],
-  env: [
-    "DATABASE_URL",
-    "SYNC_GITHUB_ORG",
-    "SYNC_GITHUB_APP_ID",
-    "SYNC_GITHUB_INSTALLATION_ID",
-    "SYNC_GITHUB_PRIVATE_KEY_PEM",
-    "SYNC_GITHUB_MEMBERSHIP_ENABLED",
-    "SYNC_GITHUB_ADMIN_TEAM",
-    "SYNC_CLOUDFLARE_ACCOUNT_ID",
-    "SYNC_CLOUDFLARE_TOKEN",
-    "SYNC_INTERVAL_MINUTES",
-  ].map((key) => ({
-    name: key,
-    valueFrom: { secretKeyRef: { name: "portal-runtime", key, optional: key !== "DATABASE_URL" } },
-  })),
+  env: [sec("DATABASE_URL", "DATABASE_URL", "portal-runtime"), ...inventoryKeys.map(inventoryEnv)],
   resources: limits("256Mi", "500m"),
-  securityContext: security,
+  securityContext: hardened(uid.node),
+  // The worker's heartbeat (tmpdir) that its liveness probe reads.
+  volumeMounts: [tmpMount("inventory")],
   livenessProbe: {
     exec: { command: ["node", "apps/api/src/features/inventory/healthcheck.ts"] },
     initialDelaySeconds: 180,
@@ -480,7 +599,11 @@ const inventory = {
     failureThreshold: 3,
   },
 };
-deployment("portal", [api, inventory, dash, proxy("portal")], routes("portal"));
+deployment(
+  "portal",
+  [api, inventory, dash, proxy("portal")],
+  [...routes("portal"), ...["api", "inventory", "dashboard"].map(tmpVolume)],
+);
 // Prometheus scrapes each replica's API port (ScrapeConfig portal-api in infra, bearer
 // PROBE_SD_TOKEN); the annotation turns the job on, so older images are never targets.
 items.findLast(
@@ -990,7 +1113,10 @@ for (const project of ["web", "portal"]) {
     "networking.k8s.io/v1",
   );
 }
+// The application pods run under Pod Security `restricted` (seccomp RuntimeDefault, non-root).
 for (const item of items) {
+  if (item.kind === "Deployment" && ["web", "web-worker", "portal"].includes(item.metadata.name))
+    item.spec.template.spec.securityContext = podSecurity;
   if (item.kind === "StatefulSet")
     item.spec.template.spec.securityContext = {
       fsGroup: item.metadata.name.endsWith("-postgres") ? 999 : 10001,

@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -26,6 +34,12 @@ try {
   writeFileSync(
     join(root, "fake-bin/kubectl"),
     '#!/bin/sh\necho "kubectl $*" >> "$FIXTURE_ROOT/events"\ncase "$*" in *" get job "*) exit 1;; *" logs "*) echo "$PLAN_OUTPUT";; esac\n',
+    { mode: 0o700 },
+  );
+  // cosign: records each verification; COSIGN_RESULT=1 stands for an unsigned or foreign image.
+  writeFileSync(
+    join(root, "bin/cosign"),
+    '#!/bin/sh\necho "cosign $*" >> "$FIXTURE_ROOT/events"\nexit "${COSIGN_RESULT:-0}"\n',
     { mode: 0o700 },
   );
   for (const command of ["flock", "curl"])
@@ -59,7 +73,7 @@ try {
       },
     ],
   };
-  const run = (repo, version, backup = "0", planOutput = "") => {
+  const run = (repo, version, backup = "0", planOutput = "", cosign = "0") => {
     writeFileSync(join(root, "events"), "");
     writeFileSync(join(root, "config/workloads.json"), JSON.stringify(base));
     writeFileSync(
@@ -79,6 +93,8 @@ try {
         FIXTURE_ROOT: root,
         BACKUP_RESULT: backup,
         PLAN_OUTPUT: planOutput,
+        COSIGN_RESULT: cosign,
+        COSIGN_RETRY_SECONDS: "0",
         PATH: `${root}/fake-bin:${process.env.PATH}`,
       },
     });
@@ -105,7 +121,43 @@ try {
       assert.ok(
         worker.env.every((item) => item.name === "DATABASE_URL" || item.name.startsWith("SYNC_")),
       );
+      // The GitHub App key and the Cloudflare token come from portal-inventory, which only this
+      // container reads; portal-runtime (envFrom on the API) supplies only the database URL.
+      for (const item of worker.env)
+        assert.equal(
+          item.valueFrom.secretKeyRef.name,
+          item.name === "DATABASE_URL" ? "portal-runtime" : "portal-inventory",
+          item.name,
+        );
+      assert.equal(worker.securityContext.readOnlyRootFilesystem, true);
+      assert.equal(worker.securityContext.runAsNonRoot, true);
+      assert.deepEqual(worker.volumeMounts, [{ name: "tmp-inventory", mountPath: "/tmp" }]);
+      const patch = JSON.parse(readFileSync(join(root, "state/portal-release-patch.json"), "utf8"));
+      assert.deepEqual(patch.spec.template.spec.volumes, [
+        { name: "tmp-inventory", emptyDir: { sizeLimit: "64Mi" } },
+      ]);
     }
+    // Both images were verified against this repository's release workflow at this tag, before
+    // any Job was created.
+    const verifications = events.split("\n").filter((line) => line.startsWith("cosign verify"));
+    assert.equal(verifications.length, 2);
+    for (const line of verifications) {
+      assert.ok(
+        line.includes("--certificate-oidc-issuer https://token.actions.githubusercontent.com"),
+      );
+      assert.ok(
+        line.includes(
+          `--certificate-identity-regexp ^https://github\\.com/ncku-hsulab/hsulab-portal/\\.github/workflows/release\\.yml@refs/tags/${version.replaceAll(".", "\\.")}$`,
+        ),
+        line,
+      );
+      assert.ok(
+        line.includes("--certificate-github-workflow-repository ncku-hsulab/hsulab-portal"),
+      );
+    }
+    assert.ok(verifications[0].endsWith(`hsulab-portal@sha256:${"a".repeat(64)}`));
+    assert.ok(verifications[1].endsWith(`hsulab-portal-dashboard@sha256:${"b".repeat(64)}`));
+    assert.ok(events.indexOf("cosign verify") < events.indexOf(" create -f "));
   }
   // Expand-only migrations: writers keep serving through backup, migration and the roll.
   const online = run("hsulab-portal", "v0.1.9", "0", "PLAN online");
@@ -114,6 +166,29 @@ try {
   assert.equal(onlineEvents.includes("--replicas=0"), false);
   assert.equal(onlineEvents.includes("maintenance"), false);
   assert.ok(onlineEvents.indexOf("backup\n") < onlineEvents.indexOf("patch deployment/portal"));
+  // An image without the release workflow's signature: nothing runs, nothing changes.
+  const unsigned = run("hsulab-portal", "v0.1.9", "0", "PLAN online\nGATEWAY ok", "1");
+  assert.notEqual(unsigned.status, 0);
+  assert.match(unsigned.stderr, /Signature check failed/);
+  {
+    const unsignedEvents = readFileSync(join(root, "events"), "utf8");
+    // Three tries per image, then refused.
+    assert.equal(unsignedEvents.split("cosign verify").length - 1, 6);
+    for (const changed of [
+      " create -f ",
+      "backup\n",
+      "maintenance",
+      "--replicas=0",
+      "patch deployment",
+    ])
+      assert.equal(unsignedEvents.includes(changed), false, changed);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, "config/workloads.json"), "utf8")), base);
+    assert.equal(
+      readdirSync(join(root, "state")).some((name) => name.startsWith(".cosign.")),
+      false,
+      "the registry login is removed",
+    );
+  }
   const rejected = run("hsulab-portal", "v0.1.9", "1");
   assert.notEqual(rejected.status, 0);
   assert.equal(
@@ -121,15 +196,43 @@ try {
     false,
   );
   assert.deepEqual(JSON.parse(readFileSync(join(root, "config/workloads.json"), "utf8")), base);
-  const migrationFiles = Array.from(
-    (await import("node:fs")).readdirSync(join(root, "state")),
-  ).filter((name) => name.startsWith("migrate-") && name.endsWith(".json"));
+  const migrationFiles = readdirSync(join(root, "state")).filter(
+    (name) => name.startsWith("migrate-") && name.endsWith(".json"),
+  );
+  assert.ok(migrationFiles.length > 0);
   for (const name of migrationFiles) {
-    const command = JSON.parse(readFileSync(join(root, "state", name), "utf8")).spec.template.spec
-      .containers[0].command;
+    const spec = JSON.parse(readFileSync(join(root, "state", name), "utf8")).spec.template.spec;
+    const command = spec.containers[0].command;
     assert.equal(command[1], "-e");
     assert.ok(command[2].includes("Database readiness deadline exceeded"));
     assert.ok(command[2].includes("Bun.spawn"));
+    // Migrations run as the schema owner; the serving role has DML only (db-roles.sql).
+    assert.deepEqual(spec.containers[0].env, [
+      {
+        name: "DATABASE_URL",
+        valueFrom: { secretKeyRef: { name: "portal-db-owner", key: "DATABASE_URL" } },
+      },
+    ]);
+  }
+  // Every release Job runs under Pod Security `restricted`.
+  for (const name of readdirSync(join(root, "state")).filter((file) =>
+    /^(warm|plan|migrate)-.*\.json$/.test(file),
+  )) {
+    const spec = JSON.parse(readFileSync(join(root, "state", name), "utf8")).spec.template.spec;
+    assert.deepEqual(
+      spec.securityContext,
+      {
+        runAsNonRoot: true,
+        runAsUser: 1000,
+        runAsGroup: 1000,
+        seccompProfile: { type: "RuntimeDefault" },
+      },
+      name,
+    );
+    for (const container of spec.containers) {
+      assert.equal(container.securityContext.allowPrivilegeEscalation, false, name);
+      assert.deepEqual(container.securityContext.capabilities, { drop: ["ALL"] }, name);
+    }
   }
   // An online gateway agent older than the release needs: held before any
   // change (no maintenance, backup, migration or image update), exit 75 for the poller.
@@ -165,13 +268,35 @@ try {
   assert.equal(passed.status, 0, passed.stderr);
   const web = run("hsulab-web", "v0.1.9");
   assert.equal(web.status, 0, web.stderr);
+  {
+    const webEvents = readFileSync(join(root, "events"), "utf8");
+    const verifications = webEvents.split("\n").filter((line) => line.startsWith("cosign verify"));
+    assert.equal(verifications.length, 1, "the website has one image");
+    assert.match(verifications[0], /ncku-hsulab\/hsulab-web\/\\\.github\/workflows\/release/);
+    assert.ok(verifications[0].endsWith(`hsulab-web@sha256:${"a".repeat(64)}`));
+    const webMigration = JSON.parse(
+      readFileSync(
+        join(root, "state", `migrate-web-${"a".repeat(64)}`.slice(0, 50) + ".json"),
+        "utf8",
+      ),
+    ).spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name;
+    assert.equal(webMigration, "web-db-owner");
+  }
   assert.equal(
     readFileSync(join(root, "events"), "utf8").includes("patch deployment/portal"),
     false,
   );
   console.log(
-    "K8s receiver verified: backup before migration/update, restricted inventory sidecar, compatible rollback and independent website deployment.",
+    "K8s receiver verified: release signatures before any change, backup before migration/update, migrations as the schema owner, restricted inventory sidecar and Jobs, compatible rollback and independent website deployment.",
   );
 } finally {
   rmSync(root, { recursive: true, force: true });
+}
+// The migration Job above runs as the schema owner: check the role split it relies on against the
+// CI entry point's throwaway PostgreSQL (scripts/ci/run.ts sets CI_DATABASE_BASE for every step).
+if (process.env.CI_DATABASE_BASE) {
+  const { checkDbRoles } = await import("./check-db-roles.mjs");
+  await checkDbRoles(process.env.CI_DATABASE_BASE);
+} else {
+  console.log("Database roles not checked here: CI_DATABASE_BASE is unset (bun run ci sets it).");
 }

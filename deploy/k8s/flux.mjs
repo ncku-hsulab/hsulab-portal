@@ -36,6 +36,18 @@ const items = ["hsulab-web", "hsulab-portal", "hsulab-connect"].flatMap((repo) =
         url: `oci://ghcr.io/ncku-hsulab/${repo}-release`,
         ref: { tag: "stable" },
         secretRef: { name: "ghcr-pull-secret" },
+        // Only release metadata that this repository's release workflow signed (Sigstore keyless,
+        // GitHub Actions OIDC) is applied: at a version tag, or a recovery dispatched from main.
+        // The receiver verifies the images themselves the same way before any change.
+        verify: {
+          provider: "cosign",
+          matchOIDCIdentity: [
+            {
+              issuer: "^https://token\\.actions\\.githubusercontent\\.com$",
+              subject: `^https://github\\.com/ncku-hsulab/${repo}/\\.github/workflows/release\\.yml@refs/(tags/v[0-9]+\\.[0-9]+\\.[0-9]+|heads/main)$`,
+            },
+          ],
+        },
       },
     },
     {
