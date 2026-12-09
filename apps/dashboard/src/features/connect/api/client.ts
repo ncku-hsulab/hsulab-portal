@@ -1,4 +1,5 @@
 import type { Envelope } from "../signing/ceremony";
+import { revocationTemplates } from "../signing/revocation-documents";
 import type { Signable } from "../signing/document";
 import {
   list,
@@ -356,13 +357,43 @@ export type RevokeOptions = {
   alsoRevokeGrants: boolean;
 };
 
-export async function revokeDeviceKey(keyId: string, options: RevokeOptions) {
+/**
+ * Revokes a key and what it approved. Connect refuses a revocation without one signed
+ * `hsulab.key-revocation/1` document per revoked key (protocol v0.9.1): `documents` are those envelopes.
+ */
+export async function revokeDeviceKey(
+  keyId: string,
+  options: RevokeOptions,
+  documents: Envelope[],
+) {
   const data = obj(
-    await connectRequest(`/device-keys/${id(keyId)}/revoke`, { method: "POST", body: options }),
+    await connectRequest(`/device-keys/${id(keyId)}/revoke`, {
+      method: "POST",
+      body: { ...options, documents },
+    }),
   );
   return {
     revokedDeviceKeyIds: list(data.revokedDeviceKeyIds, str),
     revokedGrants: Number(data.revokedGrants),
+  };
+}
+
+/**
+ * The revocation templates for a key (revoke-preview): one per key the revocation removes, and the
+ * chain proof the documents are checked with. Options that remove approved devices change the list.
+ */
+export async function getRevocationTemplates(
+  keyId: string,
+  alsoRemoveApproved: boolean,
+  signal?: AbortSignal,
+) {
+  const query = alsoRemoveApproved ? "?alsoRemoveApproved=true" : "";
+  const data = obj(
+    await connectRequest(`/device-keys/${id(keyId)}/revoke-preview${query}`, { signal }),
+  );
+  return {
+    templates: revocationTemplates(data.documents),
+    chains: Array.isArray(data.chains) ? (data.chains as unknown[]) : [],
   };
 }
 

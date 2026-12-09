@@ -21,7 +21,6 @@ import {
   getPasskeyLinkDraft,
   getRevokePreview,
   resetChain,
-  revokeDeviceKey,
   revokeSessionKey,
 } from "../api/client";
 import type { AccessRequest, DeviceChain, DeviceKey, Machine } from "../api/types";
@@ -34,6 +33,12 @@ import { reachesMachine } from "../machines/relation";
 import { Terminal } from "../lib/ui";
 import { forgetSessionKey } from "../session/binding";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
+import {
+  commitRevocation,
+  isStaleRevocation,
+  signRevocationDocuments,
+  useRevocationPrep,
+} from "../signing/revocation";
 import type { Review } from "../signing/describe";
 import { chainRootDocument, LINK_TYPE, openSignable, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
@@ -687,6 +692,11 @@ export function RemoveSignerSheet({
     getRevokePreview(deviceKey.id, signal),
   );
   const approved = preview.status === "ready" ? preview.value.approvedDevices : [];
+  const revocation = useRevocationPrep(deviceKey.id, {
+    lost: reason === "lost",
+    alsoRemoveApproved: removeApproved,
+    alsoRevokeGrants: revokeGrants,
+  });
   const last = leavesNoSigner(chain, [
     deviceKey.id,
     ...(removeApproved ? approved.map((key) => key.id) : []),
@@ -702,11 +712,14 @@ export function RemoveSignerSheet({
       onSubmit={() => {
         setBusy(true);
         setError("");
-        revokeDeviceKey(deviceKey.id, {
-          lost: reason === "lost",
-          alsoRemoveApproved: removeApproved,
-          alsoRevokeGrants: revokeGrants,
-        })
+        const prep = revocation.prep;
+        if (!prep) {
+          setBusy(false);
+          setError(revocation.error || "正在準備撤銷內容，請稍候。");
+          return;
+        }
+        signRevocationDocuments(prep)
+          .then((documents) => commitRevocation(prep, documents))
           .then((result) => {
             const more = result.revokedDeviceKeyIds.length - 1;
             toast.success(
@@ -714,7 +727,10 @@ export function RemoveSignerSheet({
             );
             onRemoved();
           })
-          .catch((failure: unknown) => setError(errorMessage(failure, "暫時無法移除。")))
+          .catch((failure: unknown) => {
+            if (isStaleRevocation(failure)) revocation.refresh();
+            setError(errorMessage(failure, "暫時無法移除。"));
+          })
           .finally(() => setBusy(false));
       }}
     >

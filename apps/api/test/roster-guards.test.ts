@@ -16,6 +16,7 @@ const verified = {
     issuedAt: new Date("2026-12-09T10:00:00Z"),
     admins: [target, other].map((userId) => ({ userId, chainRootKeyId: "root" })),
     userIds: new Set([target, other]),
+    revokedSigners: [],
   },
 };
 

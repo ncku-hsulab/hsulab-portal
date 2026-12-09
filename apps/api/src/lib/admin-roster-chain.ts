@@ -6,22 +6,28 @@ import { fileURLToPath } from "node:url";
 import { WASI } from "node:wasi";
 
 /**
- * The protocol's admin-roster verifier (hsulab-connect-protocol cmd/rosterverify), run as WASI: the
- * same Go code hsulabd and Connect use, so Portal never reimplements the chain rules. One request on
- * stdin, one response on stdout, no network or file access. The module is built into apps/api/wasm
- * from the version pinned in apps/api/rosterverify.version (apps/api/scripts/rosterverify.sh).
+ * The protocol's admin-roster verifier (hsulab-connect-protocol cmd/rosterverify, v0.9.0), run as
+ * WASI: the same Go code hsulabd and Connect use, so Portal never reimplements the chain rules. One
+ * request on stdin, one response on stdout, no network or file access and no clock. The roster is
+ * self-contained (its revokedSigners are inside the versions), so the request names only the pinned
+ * genesis, the envelopes and the relying party. The module is built into apps/api/wasm from the
+ * version pinned in apps/api/rosterverify.version (apps/api/scripts/rosterverify.sh).
  */
 
-export type ChainRevoked = { keyId: string; revokedAtChainSeq: number; revokedAtHeadHash: string };
+/** One entry of a roster version's revokedSigners (protocol v0.9.0, `policy.RevokedSigner`). */
+export type RevokedSigner = {
+  userId: string;
+  keyId: string;
+  revokedAtChainSeq: number;
+  revokedAtHeadHash: string;
+};
 
+/** The whole request the verifier accepts. Anything else is refused by the verifier. */
 export type RosterChainRequest = {
   genesisHash: string;
   versions: unknown[];
-  chainRevoked: ChainRevoked[];
-  rosterRevokedAt: Record<string, number>;
   rpId: string;
   origins: string[];
-  now: Date;
 };
 
 export type RosterChainResult =
@@ -30,6 +36,8 @@ export type RosterChainResult =
       version: number;
       hash: string;
       admins: { userId: string; chainRootKeyId: string }[];
+      /** Cumulative: every entry of the head version. Empty when none (Go omits the field then). */
+      revokedSigners: RevokedSigner[];
     }
   | { ok: false; code: string; message: string };
 
@@ -86,11 +94,14 @@ async function runVerifier(request: unknown): Promise<unknown> {
 /** Verifies a chain from its genesis. Throws when the verifier cannot run; callers treat that as a refusal. */
 export async function verifyRosterChain(request: RosterChainRequest): Promise<RosterChainResult> {
   const out = (await runVerifier({
-    ...request,
-    now: request.now.toISOString(),
-  })) as RosterChainResult;
+    genesisHash: request.genesisHash,
+    versions: request.versions,
+    rpId: request.rpId,
+    origins: request.origins,
+  })) as (RosterChainResult & { revokedSigners?: RevokedSigner[] }) | null;
   if (typeof out !== "object" || out === null || typeof out.ok !== "boolean") {
     throw new Error("roster verifier returned a malformed response");
   }
-  return out;
+  if (!out.ok) return out;
+  return { ...out, revokedSigners: out.revokedSigners ?? [] };
 }

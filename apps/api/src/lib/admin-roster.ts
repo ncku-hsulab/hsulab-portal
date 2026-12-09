@@ -1,7 +1,11 @@
 import type { Prisma } from "../generated/prisma/client.ts";
 import type { ChangeSource } from "./change-listener.ts";
 import type { Db } from "./db.ts";
-import { verifyRosterChain, type RosterVerifier } from "./admin-roster-chain.ts";
+import {
+  verifyRosterChain,
+  type RevokedSigner,
+  type RosterVerifier,
+} from "./admin-roster-chain.ts";
 import { ADMIN_ROSTER_GENESIS } from "./admin-roster-genesis.ts";
 import { passkeyCanSign } from "../features/connect-bridge/device-link.ts";
 
@@ -32,6 +36,8 @@ export type RosterView = {
   issuedAt: Date;
   admins: RosterAdmin[];
   userIds: ReadonlySet<string>;
+  /** Every signer the head version revokes (cumulative, protocol v0.9.0). */
+  revokedSigners: RevokedSigner[];
 };
 
 export type AdminRosterState =
@@ -107,14 +113,15 @@ export function setAdminRosterState(state: AdminRosterState): void {
 export type RosterAnchor = { genesis: string; rpId: string; origins: string[] };
 
 /**
- * Loads the state from the database. Legacy while no genesis is set; otherwise the stored chain
- * must verify from the genesis and end at the stored head, or the state is failed (no admins).
+ * Loads the state from the database. Legacy while no genesis is set. Otherwise the stored chain must
+ * verify from the genesis, end at the stored head, and reach the high watermark: a chain shorter
+ * than the watermark, or one whose hash at the watermark version differs, is a rollback and fails
+ * (no administrators).
  */
 export async function loadAdminRosterState(
-  db: Pick<Db, "adminRosterVersion" | "adminRosterRevocation">,
+  db: Pick<Db, "adminRosterVersion" | "adminRosterWatermark">,
   anchor: RosterAnchor,
   verify: RosterVerifier = verifyRosterChain,
-  now: Date = new Date(),
 ): Promise<AdminRosterState> {
   if (anchor.genesis === "") return { status: "legacy" };
   const rows = await db.adminRosterVersion.findMany({
@@ -122,17 +129,13 @@ export async function loadAdminRosterState(
     select: { version: true, hash: true, issuedAt: true, envelope: true },
   });
   if (rows.length === 0) return { status: "failed", reason: "no_roster" };
-  const revocation = await db.adminRosterRevocation.findUnique({ where: { id: 1 } });
   let result;
   try {
     result = await verify({
       genesisHash: anchor.genesis,
       versions: rows.map((row) => row.envelope),
-      chainRevoked: (revocation?.chainRevoked ?? []) as ChainRevokedInput[],
-      rosterRevokedAt: (revocation?.rosterRevokedAt ?? {}) as Record<string, number>,
       rpId: anchor.rpId,
       origins: anchor.origins,
-      now,
     });
   } catch {
     return { status: "failed", reason: "verifier_unavailable" };
@@ -142,6 +145,10 @@ export async function loadAdminRosterState(
   if (result.version !== head.version || result.hash !== head.hash) {
     return { status: "failed", reason: "head_mismatch" };
   }
+  const watermark = await db.adminRosterWatermark.findUnique({ where: { id: 1 } });
+  if (watermark && watermark.version > 0 && !reachesWatermark(rows, watermark)) {
+    return { status: "failed", reason: "rollback" };
+  }
   return {
     status: "verified",
     roster: {
@@ -150,11 +157,24 @@ export async function loadAdminRosterState(
       issuedAt: head.issuedAt,
       admins: result.admins,
       userIds: new Set(result.admins.map((admin) => admin.userId)),
+      revokedSigners: result.revokedSigners,
     },
   };
 }
 
-type ChainRevokedInput = { keyId: string; revokedAtChainSeq: number; revokedAtHeadHash: string };
+/**
+ * Whether the stored chain is at least the high watermark and agrees with it at the watermark's
+ * version. Rows are contiguous from 1 and the head was verified, so a shorter chain has no row there.
+ */
+export function reachesWatermark(
+  rows: readonly { version: number; hash: string }[],
+  watermark: { version: number; hash: string },
+): boolean {
+  const head = rows.at(-1);
+  if (!head || head.version < watermark.version) return false;
+  const atWatermark = rows.find((row) => row.version === watermark.version);
+  return atWatermark?.hash === watermark.hash;
+}
 
 /**
  * Keeps the snapshot current: loads it now (the process waits for this before it serves), then again
@@ -163,15 +183,13 @@ type ChainRevokedInput = { keyId: string; revokedAtChainSeq: number; revokedAtHe
  * keep the newest. A failed state is logged. Returns a stop function.
  */
 export async function watchActiveRoster(
-  db: Pick<Db, "adminRosterVersion" | "adminRosterRevocation">,
+  db: Pick<Db, "adminRosterVersion" | "adminRosterWatermark">,
   options: {
     anchor: RosterAnchor;
     changes?: ChangeSource;
     topic: string;
     fallbackMs?: number;
     verify?: RosterVerifier;
-    /** The verification clock (tests pin it). */
-    now?: () => Date;
   },
 ): Promise<() => void> {
   const anchor = options.anchor;
@@ -179,18 +197,8 @@ export async function watchActiveRoster(
   let latest = 0;
   const refresh = async () => {
     const mine = ++latest;
-    const state = await loadAdminRosterState(
-      db,
-      anchor,
-      options.verify,
-      options.now?.() ?? new Date(),
-    );
-    if (state.status === "failed") {
-      console.error(
-        `admin roster failed to verify (${state.reason}): no administrators until fixed`,
-      );
-    }
-    if (mine === latest) snapshot = state;
+    const state = await loadAdminRosterState(db, anchor, options.verify);
+    if (mine === latest) setSnapshot(state);
   };
   await refresh();
   const unsubscribe = options.changes?.subscribe(options.topic, () => {
@@ -214,12 +222,23 @@ export function currentRosterAnchor(): RosterAnchor {
 
 /** Re-reads and re-verifies the roster into the snapshot now (after this process stored versions). */
 export async function reloadAdminRoster(
-  db: Pick<Db, "adminRosterVersion" | "adminRosterRevocation">,
+  db: Pick<Db, "adminRosterVersion" | "adminRosterWatermark">,
   verify: RosterVerifier = verifyRosterChain,
-  now: Date = new Date(),
 ): Promise<AdminRosterState> {
-  snapshot = await loadAdminRosterState(db, currentRosterAnchor(), verify, now);
+  setSnapshot(await loadAdminRosterState(db, currentRosterAnchor(), verify));
   return snapshot;
+}
+
+/** Every path that changes the snapshot goes through here, so a failed state is always logged. */
+function setSnapshot(state: AdminRosterState): void {
+  if (state.status === "failed" && state.reason === "rollback") {
+    console.error(
+      "ERROR admin roster rollback: the stored chain is behind the accepted high watermark or disagrees with it; no administrators until it is repaired",
+    );
+  } else if (state.status === "failed") {
+    console.error(`admin roster failed to verify (${state.reason}): no administrators until fixed`);
+  }
+  snapshot = state;
 }
 
 /** The anchor for this deployment: the code constant, and the Portal origin's hostname as the passkey RP. */

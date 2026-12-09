@@ -36,7 +36,11 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
-import { revokeDeviceKey } from "@/features/connect/api/client";
+import {
+  commitRevocation,
+  signRevocationDocuments,
+  useRevocationPrep,
+} from "@/features/connect/signing/revocation";
 import {
   LAST_SIGNER_WARNING,
   PASSKEY_STOP_WARNING,
@@ -103,6 +107,12 @@ export function PasskeysPage() {
     chain.status === "ready" ? chain.value : null,
   );
   const revokingSigner = revoking ? signer(revoking) : undefined;
+  // Revoking a signing Passkey signs its document first; prepared while the sheet is open.
+  const revocation = useRevocationPrep(revokingSigner?.id ?? null, {
+    lost: false,
+    alsoRemoveApproved: false,
+    alsoRevokeGrants: false,
+  });
 
   async function add() {
     if (registering) return;
@@ -126,12 +136,13 @@ export function PasskeysPage() {
     setWorking(true);
     try {
       // Revoking stops its signing too: Connect keeps chain keys apart from Portal's Passkeys.
-      if (revokingSigner)
-        await revokeDeviceKey(revokingSigner.id, {
-          lost: false,
-          alsoRemoveApproved: false,
-          alsoRevokeGrants: false,
-        });
+      if (revokingSigner) {
+        const prep = revocation.prep;
+        if (!prep) throw new Error("正在準備撤銷內容，請稍候再試。");
+        // Signed before any await, so a Passkey prompt opens inside the click.
+        const documents = await signRevocationDocuments(prep);
+        await commitRevocation(prep, documents);
+      }
       await reauth(() => revokePasskey(revoking.id));
       toast.success(revokingSigner ? "已撤銷，不能再用它登入或簽署" : "已撤銷，不能再用它登入");
       replace({ name: "list" });

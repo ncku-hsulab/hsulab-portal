@@ -8511,6 +8511,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/admin-roster/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Submits one signed administrator roster version (hsulab.admin-roster/1, the envelope Connect accepted) to Portal (管理員). Administrators of the current verified roster only. Stored only if the whole chain verifies from the pinned genesis and the version is the next one; the same version again changes nothing. 409 `roster_version_conflict`, `roster_version_gap`, `roster_chain_conflict`, `roster_issued_before_previous`, `roster_chain_invalid` or `roster_rollback` when it does not fit; 409 `roster_not_enabled` before the genesis is set.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ConnectAdminRosterEnvelope"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            stored: number;
+                            current: {
+                                version: number;
+                                hash: string;
+                            } | null;
+                        };
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/admin-roster/reminders/{id}": {
         parameters: {
             query?: never;
@@ -20072,7 +20167,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description P9. The signed administrator roster (scope `roster:write`): Connect's versions of `hsulab.admin-roster/1`, ascending, from the genesis, with `chainRevoked` and `rosterRevokedAt` (protocol v0.8.0 revocation positions; both or neither). Portal verifies the whole chain (stored and new) with the protocol's verifier before it stores anything: a chain that does not verify, or does not start at the configured genesis, answers 409 `roster_chain_invalid`. A conflicting batch answers 409 and changes nothing. 503 `roster_verifier_unavailable` when the verifier cannot run.
+         * @description P9. The signed administrator roster (scope `roster:write`): Connect's versions of `hsulab.admin-roster/1` (protocol v0.9.0), ascending, from the genesis: the body is `{versions}` only. Portal verifies the whole chain (stored and new) with the protocol's verifier before it stores anything: a chain that does not verify, or does not start at the configured genesis, answers 409 `roster_chain_invalid`; a chain that falls behind the accepted high watermark answers 409 `roster_rollback`. A conflicting batch answers 409 and changes nothing. 503 `roster_verifier_unavailable` when the verifier cannot run.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -20132,6 +20227,106 @@ export interface paths {
                     };
                 };
                 /** @description Conflicts with the stored chain */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
+                    };
+                };
+                /** @description Bridge not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connect-bridge/revocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope?, reason?}, the full set or the changed ones. Stored as the lowest position per key; a position is never raised and a row is never deleted. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes. 409 `revocation_user_conflict` when a key names another user than before.
+         *
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ConnectRevocationsBatch"];
+                };
+            };
+            responses: {
+                /** @description Stored (or already known) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            stored: number;
+                        };
+                    };
+                };
+                /** @description Malformed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Not a bridge credential */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Conflicts with the stored revocations */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -22083,6 +22278,18 @@ export interface components {
             admin: boolean;
             passkeyKeyIds: string[];
         };
+        ConnectAdminRosterEnvelope: {
+            payload: string;
+            signatures: ({
+                type: string;
+                keyId: string;
+            } & {
+                [key: string]: unknown;
+            })[];
+            chains?: unknown[];
+        } & {
+            [key: string]: unknown;
+        };
         AutomationChallenge: {
             /** Format: uuid */
             challengeId: string;
@@ -23720,14 +23927,19 @@ export interface components {
         };
         ConnectAdminRosterBatch: {
             versions: unknown[];
-            chainRevoked?: {
+        };
+        ConnectRevocationsBatch: {
+            revocations: {
+                /** Format: uuid */
+                userId: string;
                 keyId: string;
-                revokedAtChainSeq: number;
-                revokedAtHeadHash: string;
+                chainSeq: number;
+                headHash: string;
+                envelope?: {
+                    [key: string]: unknown;
+                };
+                reason?: string;
             }[];
-            rosterRevokedAt?: {
-                [key: string]: number;
-            };
         };
         GuestSignInInfo: {
             app: {

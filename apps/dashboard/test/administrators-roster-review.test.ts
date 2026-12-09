@@ -3,6 +3,9 @@ import {
   chainRootMismatch,
   diffReview,
   draftedAdmins,
+  draftedRevokedSigners,
+  revokedSignerRows,
+  shortKeyId,
   type RosterPersonView,
 } from "../src/features/administrators/roster-review";
 
@@ -76,5 +79,32 @@ describe("the draft is checked against each administrator's own Passkeys before 
   test("a draft without the expected shape is refused", () => {
     expect(() => draftedAdmins({ admins: "nope" } as never)).toThrow();
     expect(() => draftedAdmins({ admins: [{ userId: 1 }] } as never)).toThrow();
+  });
+});
+
+describe("the revoked signers the version carries are shown read-only", () => {
+  const revoked = {
+    userId: bob.userId,
+    keyId: "sha256:ca3e96bc0b413a628d7079bc9cee7b3c631027d82704a549178055b08800b99d",
+    revokedAtChainSeq: 2,
+    revokedAtHeadHash: "n6t-XKCb",
+  };
+
+  test("the drafted list is read as the protocol writes it, and an empty list is none", () => {
+    expect(draftedRevokedSigners({ revokedSigners: [revoked] } as never)).toEqual([revoked]);
+    expect(draftedRevokedSigners({ revokedSigners: [] } as never)).toEqual([]);
+  });
+
+  test("a draft without the field is refused, not read as no revocations", () => {
+    expect(() => draftedRevokedSigners({} as never)).toThrow();
+    expect(() => draftedRevokedSigners({ revokedSigners: [{ userId: 1 }] } as never)).toThrow();
+  });
+
+  test("each row names the person and the short key id", () => {
+    expect(shortKeyId(revoked.keyId)).toBe("ca3e96bc");
+    expect(revokedSignerRows(people, [revoked])).toEqual([
+      { label: "已撤銷的金鑰", value: "林小華 · 金鑰 ca3e96bc" },
+    ]);
+    expect(revokedSignerRows(people, [])).toEqual([]);
   });
 });

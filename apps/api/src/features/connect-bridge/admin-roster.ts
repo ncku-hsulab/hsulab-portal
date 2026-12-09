@@ -3,13 +3,10 @@ import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import {
   ADMIN_ROSTER_TYPE,
   currentRosterAnchor,
+  reachesWatermark,
   reloadAdminRoster,
 } from "../../lib/admin-roster.ts";
-import {
-  verifyRosterChain,
-  type ChainRevoked,
-  type RosterVerifier,
-} from "../../lib/admin-roster-chain.ts";
+import { verifyRosterChain, type RosterVerifier } from "../../lib/admin-roster-chain.ts";
 import { isTransactionWriteConflict, type Db } from "../../lib/db.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import {
@@ -24,13 +21,13 @@ import { parseStrict, type JsonValue } from "./jcs.ts";
 import { bridgeLimits, take } from "./rate.ts";
 
 /**
- * P9: Connect pushes the signed administrator roster (`hsulab.admin-roster/1`, 2026-12-09 approved)
- * to Portal, in ascending order and idempotently: every version Connect has verified, from the
- * genesis on. Connect and each machine verify the signatures; Portal does not, so it never trusts
- * a version for anything but the structure, the hash chain and who the administrators are. Portal
- * stores each version exactly as received and never changes or deletes one. A version that
- * conflicts with what is stored (a different payload under a known version, a chain that does not
- * continue from the stored one) is refused with 409 and logged in the audit trail.
+ * P9: Connect pushes the signed administrator roster (`hsulab.admin-roster/1`, protocol v0.9.0) to
+ * Portal, in ascending order and idempotently: every version Connect has verified, from the genesis
+ * on. The roster is self-contained (revokedSigners live in the versions), so the push is only the
+ * versions. Portal verifies the whole chain with the protocol's verifier before it stores anything,
+ * stores each version exactly as received (the table is append-only in the database), and raises
+ * the high watermark in the same transaction. A version that conflicts with what is stored, or a
+ * chain that would fall behind the watermark, is refused with 409 and logged in the audit trail.
  */
 
 export const ADMIN_ROSTER_PATH = "/api/v1/connect-bridge/admin-roster";
@@ -38,7 +35,7 @@ export const MAX_ROSTER_VERSIONS = 200;
 const MAX_PAYLOAD_CHARS = 64 * 1024;
 const MAX_SIGNATURES = 16;
 const MAX_ADMINS = 64;
-const MAX_REVOCATIONS = 500;
+const MAX_REVOKED_SIGNERS = 256;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const HASH = /^[A-Za-z0-9_-]{43}$/;
 
@@ -58,6 +55,16 @@ export const rosterEnvelopeSchema = z
   .passthrough()
   .openapi("ConnectAdminRosterEnvelope");
 
+const revokedSignerSchema = z
+  .object({
+    userId: z.uuid(),
+    keyId: z.string().min(1).max(200),
+    revokedAtChainSeq: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    revokedAtHeadHash: z.string().regex(HASH),
+  })
+  .strict();
+
+/** The document as protocol v0.9.0 writes it. `revokedSigners` is required, even when empty. */
 const rosterDocumentSchema = z
   .object({
     type: z.literal(ADMIN_ROSTER_TYPE),
@@ -67,31 +74,15 @@ const rosterDocumentSchema = z
       .array(z.object({ userId: z.uuid(), chainRootKeyId: z.string().min(1).max(200) }).strict())
       .min(1)
       .max(MAX_ADMINS),
+    revokedSigners: z.array(revokedSignerSchema).max(MAX_REVOKED_SIGNERS),
     issuedAt: z.string().regex(TIMESTAMP),
   })
   .strict();
 
-const chainRevokedSchema = z
-  .object({
-    keyId: z.string().min(1).max(200),
-    revokedAtChainSeq: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-    revokedAtHeadHash: z.string().min(1).max(100),
-  })
-  .strict();
-
-/**
- * Connect's revocation positions for the chain (protocol v0.8.0 `chainRevoked`, `rosterRevokedAt`).
- * Both are optional: a push without them keeps the stored positions. A push with them replaces
- * the stored positions (Connect's latest view).
- */
+/** The push: the versions only (protocol v0.9.0 needs nothing else). Unknown fields are refused. */
 export const adminRosterBodySchema = z
   .object({
     versions: z.array(z.unknown()).min(1).max(MAX_ROSTER_VERSIONS),
-    chainRevoked: z.array(chainRevokedSchema).max(MAX_REVOCATIONS).optional(),
-    rosterRevokedAt: z
-      .record(z.string().min(1).max(200), z.number().int().min(0).max(Number.MAX_SAFE_INTEGER))
-      .refine((value) => Object.keys(value).length <= MAX_REVOCATIONS)
-      .optional(),
   })
   .strict()
   .openapi("ConnectAdminRosterBatch");
@@ -147,6 +138,8 @@ export function parseRosterEnvelope(raw: unknown): ParsedRosterVersion | null {
   if (version === 1 ? prevHash !== "" : !HASH.test(prevHash)) return null;
   const ids = admins.map((admin) => admin.userId);
   if (ids.some((id, index) => index > 0 && id <= ids[index - 1]!)) return null;
+  const keyIds = doc.data.revokedSigners.map((signer) => signer.keyId);
+  if (keyIds.some((id, index) => index > 0 && id <= keyIds[index - 1]!)) return null;
   return {
     version,
     hash: rosterHashOf(bytes),
@@ -164,7 +157,8 @@ export type RosterRefusal =
   | "roster_version_conflict"
   | "roster_chain_conflict"
   | "roster_version_gap"
-  | "roster_issued_before_previous";
+  | "roster_issued_before_previous"
+  | "roster_rollback";
 
 /**
  * Plans the versions to store. `stored` is what Portal has (ascending, contiguous from 1, or empty
@@ -221,19 +215,19 @@ export type StoreResult =
     };
 
 export type StoreOptions = {
-  /** Connect's positions for this push; absent keeps the stored ones. */
-  revocations?:
-    | { chainRevoked: ChainRevoked[]; rosterRevokedAt: Record<string, number> }
-    | undefined;
   verify?: RosterVerifier;
-  /** The verification clock (tests pin it; the route uses the current time). */
-  now?: Date;
+  /** The account that asked, for the audit trail of a refusal (null for Connect's push). */
+  actorId?: string | null;
 };
 
 /**
- * Stores a batch in one serializable transaction, bumps the directory generation (the snapshot
- * gains the roster; every replica's watcher wakes) and refreshes this process's roster. A refusal
- * is written to the audit trail, outside the rolled-back work, so it survives.
+ * Stores a batch in one serializable transaction. The whole chain (stored and new) must verify with
+ * the protocol's verifier from the pinned genesis, and must not fall behind the high watermark: a
+ * chain shorter than the watermark, or one that disagrees with it at the watermark's version, is
+ * refused as a rollback. A store raises the watermark to the new head in the same transaction and
+ * bumps the directory generation (the gateway state follows the administrators). This process then
+ * reloads its roster. A refusal is written to the audit trail, outside the rolled-back work, so it
+ * survives.
  */
 export async function storeRosterVersions(
   db: Db,
@@ -241,7 +235,6 @@ export async function storeRosterVersions(
   options: StoreOptions = {},
 ): Promise<StoreResult> {
   const verify = options.verify ?? verifyRosterChain;
-  const now = options.now ?? new Date();
   const anchor = currentRosterAnchor();
   let result: StoreResult;
   try {
@@ -253,28 +246,16 @@ export async function storeRosterVersions(
         });
         const plan = planRosterVersions(rows, incoming);
         if (!plan.ok) return plan;
-        // The whole chain must verify before anything is written: the stored versions, the new
-        // ones, and the revocation positions this push carries (or the stored ones).
-        const stored = await tx.adminRosterRevocation.findUnique({ where: { id: 1 } });
-        const chainRevoked = options.revocations?.chainRevoked ?? stored?.chainRevoked ?? [];
-        const rosterRevokedAt =
-          options.revocations?.rosterRevokedAt ?? stored?.rosterRevokedAt ?? {};
-        const chain = [
-          ...rows.map((row) => row.envelope),
-          ...plan.store.map((item) => item.envelope),
-        ];
-        const head = [...rows, ...plan.store].at(-1);
+        const chain = [...rows, ...plan.store];
+        const head = chain.at(-1);
         if (head) {
           let verdict;
           try {
             verdict = await verify({
-              genesisHash: anchor.genesis || [...rows, ...plan.store][0]!.hash,
-              versions: chain,
-              chainRevoked: chainRevoked as ChainRevoked[],
-              rosterRevokedAt: rosterRevokedAt as Record<string, number>,
+              genesisHash: anchor.genesis || chain[0]!.hash,
+              versions: chain.map((item) => item.envelope),
               rpId: anchor.rpId,
               origins: anchor.origins,
-              now,
             });
           } catch {
             return {
@@ -291,14 +272,9 @@ export async function storeRosterVersions(
             };
           }
         }
-        if (options.revocations) {
-          await tx.adminRosterRevocation.update({
-            where: { id: 1 },
-            data: {
-              chainRevoked: options.revocations.chainRevoked as Prisma.InputJsonValue,
-              rosterRevokedAt: options.revocations.rosterRevokedAt as Prisma.InputJsonValue,
-            },
-          });
+        const watermark = await tx.adminRosterWatermark.findUnique({ where: { id: 1 } });
+        if (head && watermark && watermark.version > 0 && !reachesWatermark(chain, watermark)) {
+          return { ok: false as const, refusal: "roster_rollback" as const, version: head.version };
         }
         if (plan.store.length) {
           await tx.adminRosterVersion.createMany({
@@ -309,17 +285,19 @@ export async function storeRosterVersions(
               issuedAt: item.issuedAt,
             })),
           });
+          await tx.adminRosterWatermark.update({
+            where: { id: 1 },
+            data: { version: head!.version, hash: head!.hash },
+          });
           await tx.connectDirectoryState.update({
             where: { id: 1 },
             data: { generation: { increment: 1 } },
           });
         }
-        const last = plan.store.at(-1);
-        const top = last ?? rows.at(-1) ?? null;
         return {
           ok: true as const,
           stored: plan.store.length,
-          current: top ? { version: top.version, hash: top.hash } : null,
+          current: head ? { version: head.version, hash: head.hash } : null,
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -331,12 +309,12 @@ export async function storeRosterVersions(
     else throw error;
   }
   if (result.ok) {
-    await reloadAdminRoster(db, verify, now);
+    await reloadAdminRoster(db, verify);
   } else {
     console.error("admin roster refused", result.refusal, result.version);
     await db.auditEvent.create({
       data: {
-        actorId: null,
+        actorId: options.actorId ?? null,
         action: "admin_roster.refused",
         targetType: "admin_roster",
         targetId: result.version ? String(result.version) : null,
@@ -355,7 +333,7 @@ export function registerAdminRosterBridgeRoute(app: OpenAPIHono, deps: BridgeDep
       path: ADMIN_ROSTER_PATH,
       tags: ["connect-bridge"],
       security: bridgeSecurity,
-      description: `P9. The signed administrator roster (scope \`roster:write\`): Connect's versions of \`hsulab.admin-roster/1\`, ascending, from the genesis, with \`chainRevoked\` and \`rosterRevokedAt\` (protocol v0.8.0 revocation positions; both or neither). Portal verifies the whole chain (stored and new) with the protocol's verifier before it stores anything: a chain that does not verify, or does not start at the configured genesis, answers 409 \`roster_chain_invalid\`. A conflicting batch answers 409 and changes nothing. 503 \`roster_verifier_unavailable\` when the verifier cannot run.`,
+      description: `P9. The signed administrator roster (scope \`roster:write\`): Connect's versions of \`hsulab.admin-roster/1\` (protocol v0.9.0), ascending, from the genesis: the body is \`{versions}\` only. Portal verifies the whole chain (stored and new) with the protocol's verifier before it stores anything: a chain that does not verify, or does not start at the configured genesis, answers 409 \`roster_chain_invalid\`; a chain that falls behind the accepted high watermark answers 409 \`roster_rollback\`. A conflicting batch answers 409 and changes nothing. 503 \`roster_verifier_unavailable\` when the verifier cannot run.`,
       request: { body: { content: { "application/json": { schema: adminRosterBodySchema } } } },
       responses: {
         200: {
@@ -407,17 +385,9 @@ export function registerAdminRosterBridgeRoute(app: OpenAPIHono, deps: BridgeDep
       if (!version) return c.json({ error: "roster_invalid" }, 400);
       parsed.push(version);
     }
-    // The two revocation fields come together or not at all, so a push never half-replaces them.
-    if ((body.data.chainRevoked === undefined) !== (body.data.rosterRevokedAt === undefined)) {
-      return c.json({ error: "invalid_request" }, 400);
-    }
-    const revocations =
-      body.data.chainRevoked !== undefined && body.data.rosterRevokedAt !== undefined
-        ? { chainRevoked: body.data.chainRevoked, rosterRevokedAt: body.data.rosterRevokedAt }
-        : undefined;
     const allowed = await take(deps.db, bridgeLimits.adminRoster);
     if (!allowed.ok) return rateLimited(c, allowed.retryAfterSeconds);
-    const result = await storeRosterVersions(deps.db, parsed, { revocations });
+    const result = await storeRosterVersions(deps.db, parsed);
     if (!result.ok) {
       return c.json(
         { error: result.refusal },

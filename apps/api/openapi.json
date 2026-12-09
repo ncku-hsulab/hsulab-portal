@@ -5450,6 +5450,51 @@
           "passkeyKeyIds"
         ]
       },
+      "ConnectAdminRosterEnvelope": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536
+          },
+          "signatures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "keyId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "type",
+                "keyId"
+              ],
+              "additionalProperties": {}
+            },
+            "minItems": 1,
+            "maxItems": 16
+          },
+          "chains": {
+            "type": "array",
+            "items": {},
+            "maxItems": 16
+          }
+        },
+        "required": [
+          "payload",
+          "signatures"
+        ],
+        "additionalProperties": {}
+      },
       "AutomationChallenge": {
         "type": "object",
         "properties": {
@@ -12304,48 +12349,64 @@
             "items": {},
             "minItems": 1,
             "maxItems": 200
-          },
-          "chainRevoked": {
+          }
+        },
+        "required": [
+          "versions"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectRevocationsBatch": {
+        "type": "object",
+        "properties": {
+          "revocations": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
                 "keyId": {
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200
                 },
-                "revokedAtChainSeq": {
+                "chainSeq": {
                   "type": "integer",
-                  "minimum": 0,
+                  "minimum": 1,
                   "maximum": 9007199254740991
                 },
-                "revokedAtHeadHash": {
+                "headHash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "envelope": {
+                  "type": "object",
+                  "additionalProperties": {}
+                },
+                "reason": {
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 100
                 }
               },
               "required": [
+                "userId",
                 "keyId",
-                "revokedAtChainSeq",
-                "revokedAtHeadHash"
+                "chainSeq",
+                "headHash"
               ],
               "additionalProperties": false
             },
-            "maxItems": 500
-          },
-          "rosterRevokedAt": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            }
+            "minItems": 1,
+            "maxItems": 5000
           }
         },
         "required": [
-          "versions"
+          "revocations"
         ],
         "additionalProperties": false
       },
@@ -22886,6 +22947,124 @@
             }
           },
           "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/admin/admin-roster/versions": {
+      "post": {
+        "description": "Submits one signed administrator roster version (hsulab.admin-roster/1, the envelope Connect accepted) to Portal (管理員). Administrators of the current verified roster only. Stored only if the whole chain verifies from the pinned genesis and the version is the next one; the same version again changes nothing. 409 `roster_version_conflict`, `roster_version_gap`, `roster_chain_conflict`, `roster_issued_before_previous`, `roster_chain_invalid` or `roster_rollback` when it does not fit; 409 `roster_not_enabled` before the genesis is set.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectAdminRosterEnvelope"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stored": {
+                      "type": "integer"
+                    },
+                    "current": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "integer"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "hash"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "stored",
+                    "current"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -37428,7 +37607,7 @@
           "內部"
         ],
         "security": [],
-        "description": "P9. The signed administrator roster (scope `roster:write`): Connect's versions of `hsulab.admin-roster/1`, ascending, from the genesis, with `chainRevoked` and `rosterRevokedAt` (protocol v0.8.0 revocation positions; both or neither). Portal verifies the whole chain (stored and new) with the protocol's verifier before it stores anything: a chain that does not verify, or does not start at the configured genesis, answers 409 `roster_chain_invalid`. A conflicting batch answers 409 and changes nothing. 503 `roster_verifier_unavailable` when the verifier cannot run.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "description": "P9. The signed administrator roster (scope `roster:write`): Connect's versions of `hsulab.admin-roster/1` (protocol v0.9.0), ascending, from the genesis: the body is `{versions}` only. Portal verifies the whole chain (stored and new) with the protocol's verifier before it stores anything: a chain that does not verify, or does not start at the configured genesis, answers 409 `roster_chain_invalid`; a chain that falls behind the accepted high watermark answers 409 `roster_rollback`. A conflicting batch answers 409 and changes nothing. 503 `roster_verifier_unavailable` when the verifier cannot run.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "requestBody": {
           "content": {
             "application/json": {
@@ -37508,6 +37687,107 @@
           },
           "409": {
             "description": "Conflicts with the stored chain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeRateLimited"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        },
+        "x-hsulab-callers": [
+          "bridge"
+        ]
+      }
+    },
+    "/api/v1/connect-bridge/revocations": {
+      "post": {
+        "tags": [
+          "內部"
+        ],
+        "security": [],
+        "description": "P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope?, reason?}, the full set or the changed ones. Stored as the lowest position per key; a position is never raised and a row is never deleted. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes. 409 `revocation_user_conflict` when a key names another user than before.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectRevocationsBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored (or already known)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stored": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "stored"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not a bridge credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the stored revocations",
             "content": {
               "application/json": {
                 "schema": {

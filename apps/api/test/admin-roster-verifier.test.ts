@@ -1,5 +1,5 @@
-// The protocol's admin-roster verifier (v0.8.0, WASI) against its own test vectors
-// (fixtures/admin-roster-vectors.json, copied from hsulab-connect-protocol testdata/vectors).
+// The protocol's admin-roster verifier (v0.9.0, WASI) against its own test vectors
+// (fixtures/admin-roster-vectors.json, copied from hsulab-connect-protocol v0.9.0 testdata/vectors).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
@@ -11,18 +11,16 @@ const vectors = JSON.parse(
 ) as {
   cases: {
     name: string;
-    now: string;
     verifier: { rpId: string; origins: string[] };
     genesisHash: string;
     envelopes: unknown[];
-    chainRevoked?: unknown[];
-    rosterRevokedAt?: Record<string, number>;
     expect: {
       accept?: boolean;
       reject?: string;
       version?: number;
       headHash?: string;
       admins?: { userId: string; chainRootKeyId: string }[];
+      revokedSigners?: unknown[];
     };
   }[];
 };
@@ -36,11 +34,8 @@ test("every protocol vector gives the protocol's answer through WASI", async () 
     const result = await verifyRosterChain({
       genesisHash: item.genesisHash,
       versions: item.envelopes,
-      chainRevoked: (item.chainRevoked ?? []) as never,
-      rosterRevokedAt: item.rosterRevokedAt ?? {},
       rpId: item.verifier.rpId,
       origins: item.verifier.origins,
-      now: new Date(item.now),
     });
     if (item.expect.accept) {
       assert.equal(result.ok, true, item.name);
@@ -48,6 +43,7 @@ test("every protocol vector gives the protocol's answer through WASI", async () 
       assert.equal(result.version, item.expect.version, item.name);
       assert.equal(result.hash, item.expect.headHash, item.name);
       assert.deepEqual(result.admins, item.expect.admins, item.name);
+      assert.deepEqual(result.revokedSigners, item.expect.revokedSigners ?? [], item.name);
     } else {
       assert.equal(result.ok, false, item.name);
       if (!result.ok) assert.equal(result.code, item.expect.reject, item.name);

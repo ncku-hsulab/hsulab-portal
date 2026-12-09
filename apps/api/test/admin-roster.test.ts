@@ -6,6 +6,7 @@ import {
   AdminRosterNotLoadedError,
   administratorWhere,
   isAdministrator,
+  reachesWatermark,
   setAdminRosterState,
   type AdminRosterState,
   type RosterView,
@@ -48,6 +49,7 @@ function rosterDoc(
     version,
     prevHash,
     admins: admins.map((userId) => ({ userId, chainRootKeyId: `sha256:${"1".repeat(64)}` })),
+    revokedSigners: [],
     issuedAt,
   };
 }
@@ -71,6 +73,7 @@ const view = (userIds: string[], version = 1): RosterView => ({
   issuedAt: at("2026-12-09T10:00:00Z"),
   admins: userIds.map((userId) => ({ userId, chainRootKeyId: `sha256:${"1".repeat(64)}` })),
   userIds: new Set(userIds),
+  revokedSigners: [],
 });
 const verified = (userIds: string[], version = 1): AdminRosterState => ({
   status: "verified",
@@ -261,4 +264,59 @@ test("the chain plan refuses a batch that names one version twice with different
     refusal: "roster_version_conflict",
     version: 1,
   });
+});
+
+test("v0.9.0: revokedSigners is required (it may be empty) and sorted by keyId, unique", () => {
+  const withoutField = rosterDoc(1, [alice], "");
+  delete (withoutField as { revokedSigners?: unknown }).revokedSigners;
+  assert.equal(parseRosterEnvelope(envelopeOf(withoutField)), null);
+
+  const signer = (keyId: string) => ({
+    userId: alice,
+    keyId,
+    revokedAtChainSeq: 2,
+    revokedAtHeadHash: "A".repeat(43),
+  });
+  const sorted = {
+    ...rosterDoc(2, [alice], "A".repeat(43)),
+    revokedSigners: [signer("sha256:aa"), signer("sha256:bb")],
+  };
+  assert.ok(parseRosterEnvelope(envelopeOf(sorted)), "sorted entries parse");
+  const unsorted = { ...sorted, revokedSigners: [signer("sha256:bb"), signer("sha256:aa")] };
+  assert.equal(parseRosterEnvelope(envelopeOf(unsorted)), null);
+  const duplicate = { ...sorted, revokedSigners: [signer("sha256:aa"), signer("sha256:aa")] };
+  assert.equal(parseRosterEnvelope(envelopeOf(duplicate)), null);
+});
+
+test("the watermark: a chain must reach the watermark and agree with it at its version", () => {
+  const rows = [
+    { version: 1, hash: "h1" },
+    { version: 2, hash: "h2" },
+    { version: 3, hash: "h3" },
+  ];
+  assert.equal(
+    reachesWatermark(rows, { version: 3, hash: "h3" }),
+    true,
+    "the head is the watermark",
+  );
+  assert.equal(
+    reachesWatermark(rows, { version: 2, hash: "h2" }),
+    true,
+    "a longer chain reaches it",
+  );
+  assert.equal(
+    reachesWatermark(rows, { version: 4, hash: "h4" }),
+    false,
+    "a shorter chain is a rollback",
+  );
+  assert.equal(
+    reachesWatermark(rows, { version: 2, hash: "other" }),
+    false,
+    "a different hash is a rollback",
+  );
+  assert.equal(
+    reachesWatermark([], { version: 1, hash: "h1" }),
+    false,
+    "an empty chain is a rollback",
+  );
 });

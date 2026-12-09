@@ -3,18 +3,26 @@ import { toast } from "sonner";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import { ActionRow, Row, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { PageState, useContentSwap } from "@ncku-hsulab/ui/loading";
+import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { listDeviceKeys } from "@/features/connect/api/client";
 import {
   ADMIN_ROSTER_TYPE,
   getAdminRosterDraft,
+  getPendingAdminKeyRevocations,
   submitAdminRoster,
 } from "@/features/connect/api/admin-roster";
 import type { Review } from "@/features/connect/signing/describe";
-import { chainPasskeys } from "@/features/connect/signing/ceremony";
+import { chainPasskeys, type Envelope } from "@/features/connect/signing/ceremony";
 import { openSignable, signingInput } from "@/features/connect/signing/document";
-import { chainRootMismatch, diffReview, draftedAdmins } from "./roster-review";
+import {
+  chainRootMismatch,
+  diffReview,
+  draftedAdmins,
+  draftedRevokedSigners,
+  revokedSignerRows,
+} from "./roster-review";
 import { SigningSheet } from "@/features/connect/signing/signing-sheet";
 import type { Prepared } from "@/features/connect/signing/use-signing";
 import { errorMessage } from "@/lib/errors";
@@ -22,9 +30,13 @@ import {
   adminRosterKey,
   loadAdminRoster,
   remindAdministrator,
+  submitAdminRosterVersion,
   type AdminRoster,
   type AdminRosterPerson,
 } from "./client";
+
+/** Connect's pending revoked admin keys: its own status, read in the browser (the cache key is its own). */
+const pendingRevocationsKey = ["admin", "connect-pending-admin-revocations"] as const;
 
 /**
  * 管理員 (2026-12-09). Before the first list, the administrators are the people with the `admin`
@@ -52,6 +64,14 @@ function addChange(data: AdminRoster, person: AdminRosterPerson): Change {
   return {
     title: "新增管理員",
     admins: [...data.admins.map((admin) => admin.userId), person.userId].sort(),
+  };
+}
+
+/** Re-signing the same administrators, to carry the revoked keys into the list. */
+function resignChange(data: AdminRoster): Change {
+  return {
+    title: "更新管理員名單",
+    admins: data.admins.map((admin) => admin.userId).sort(),
   };
 }
 
@@ -83,11 +103,13 @@ async function prepareChange(change: Change, data: AdminRoster): Promise<Prepare
     current: data.admins.map((admin) => admin.userId),
     next: drafted.map((admin) => admin.userId).sort(),
   });
+  // The revoked keys the version carries (read-only): cumulative, from the drafted document itself.
+  const revoked = revokedSignerRows(data.people, draftedRevokedSigners(document));
   const review: Review = {
     sentence: [{ text: sentence }],
     note:
       data.genesis && data.status === "legacy" ? "簽署後會保存，下一版生效。" : "送出後立即生效。",
-    rows,
+    rows: [...rows, ...revoked],
     also: [],
     risks: [],
     from: 0,
@@ -105,9 +127,17 @@ async function prepareChange(change: Change, data: AdminRoster): Promise<Prepare
 
 export function AdministratorsPage() {
   const [roster, reload] = useResource(loadAdminRoster, adminRosterKey, true, true);
+  const [pendingStatus, reloadPending] = useResource(
+    getPendingAdminKeyRevocations,
+    pendingRevocationsKey,
+    true,
+    true,
+  );
   const swap = useContentSwap(roster.status === "loading");
   const [change, setChange] = useState<Change | null>(null);
   const [picking, setPicking] = useState(false);
+  // The signed version Connect accepted but Portal has not stored yet: retried quietly.
+  const [portalPending, setPortalPending] = useState<Envelope | null>(null);
   if (roster.status !== "ready" || swap.hold)
     return (
       <PageState
@@ -118,14 +148,30 @@ export function AdministratorsPage() {
       />
     );
   const data = roster.value;
+  const pendingRevocations = pendingStatus.status === "ready" ? pendingStatus.value : [];
 
   function done() {
     toast.success("已更新管理員名單");
     setChange(null);
     reload();
+    reloadPending();
     // Portal learns the new version from Connect's push, which can land a moment after the signature.
     window.setTimeout(reload, 2000);
   }
+
+  /** Portal gets the same envelope once Connect has accepted it. A failure waits for a quiet retry. */
+  function mirrorToPortal(envelope: Envelope) {
+    submitAdminRosterVersion(envelope).then(
+      () => setPortalPending(null),
+      () => setPortalPending(envelope),
+    );
+  }
+
+  const portalSync = portalPending && (
+    <Section footer="名單已由 HsuLab Connect 收到，這裡稍後會同步。">
+      <ActionRow label="重新同步" onClick={() => mirrorToPortal(portalPending)} />
+    </Section>
+  );
 
   const sheet = change && (
     <SigningSheet
@@ -141,6 +187,7 @@ export function AdministratorsPage() {
       prepare={() => () => prepareChange(change, data)}
       submit={async (envelope) => {
         await submitAdminRoster(envelope);
+        mirrorToPortal(envelope);
       }}
       onDone={done}
     />
@@ -150,6 +197,7 @@ export function AdministratorsPage() {
     return (
       <div className={swap.fade}>
         <StartRoster data={data} onStart={setChange} />
+        {portalSync}
         {sheet}
       </div>
     );
@@ -165,6 +213,23 @@ export function AdministratorsPage() {
   const candidates = data.people.filter((person) => !person.admin).sort(byId);
   return (
     <div className={swap.fade}>
+      {pendingRevocations.length > 0 && (
+        <Notice
+          tone="warning"
+          className="mb-5"
+          action={
+            <button
+              type="button"
+              onClick={() => setChange(resignChange(data))}
+              className="shrink-0 font-medium underline underline-offset-4"
+            >
+              簽署新版
+            </button>
+          }
+        >
+          有管理員金鑰已撤銷，請簽署新版名單。
+        </Notice>
+      )}
       <Section
         caption="管理員"
         footer={`版本 ${data.version} · ${dateText(data.issuedAt)} · ${
@@ -196,6 +261,7 @@ export function AdministratorsPage() {
       >
         <ActionRow label="新增管理員" onClick={() => setPicking(true)} />
       </Section>
+      {portalSync}
       <EditSheet
         open={picking}
         onOpenChange={setPicking}

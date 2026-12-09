@@ -94,7 +94,8 @@ const CliSessionRescope = z.looseObject({ "scope": z.enum(["connect"]) });
 const CliSessionRevoked = z.looseObject({ "ok": z.literal(true) });
 const ClientSlowRequest = z.looseObject({ "kind": z.enum(["api", "connect", "stream", "chunk", "asset"]), "method": z.enum(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]), "path": z.string(), "status": z.nullable(z.int()), "pending": z.boolean(), "durationMs": z.int(), "timing": z.nullable(z.looseObject({ "queued": z.int(), "dns": z.int(), "connect": z.int(), "tls": z.int(), "ttfb": z.int(), "download": z.int(), "protocol": z.string(), "transferSize": z.int() })), "serviceWorker": z.boolean(), "visibility": z.enum(["visible", "hidden"]), "online": z.boolean(), "inflight": z.int(), "page": z.string(), "build": z.nullable(z.string()) });
 const ClusterDetail = z.looseObject({ "checkedAt": z.string(), "nodeStepSeconds": z.int(), "workloadStepSeconds": z.int(), "nodes": z.array(z.looseObject({ "name": z.string(), "cpu": z.looseObject({ "now": z.nullable(z.number()), "series": z.array(z.nullable(z.number())) }), "memory": z.looseObject({ "now": z.nullable(z.number()), "series": z.array(z.nullable(z.number())), "totalBytes": z.nullable(z.number()) }), "disks": z.array(z.looseObject({ "now": z.nullable(z.number()), "series": z.array(z.nullable(z.number())), "mount": z.string(), "sizeBytes": z.nullable(z.number()) })), "network": z.looseObject({ "receive": z.looseObject({ "now": z.nullable(z.number()), "series": z.array(z.nullable(z.number())) }), "transmit": z.looseObject({ "now": z.nullable(z.number()), "series": z.array(z.nullable(z.number())) }) }) })), "workloads": z.array(z.looseObject({ "namespace": z.string(), "name": z.string(), "kind": z.enum(["deployment", "statefulset"]), "cpu": z.looseObject({ "now": z.nullable(z.number()), "series": z.array(z.nullable(z.number())) }), "memory": z.looseObject({ "now": z.nullable(z.number()), "series": z.array(z.nullable(z.number())) }) })), "volumes": z.array(z.looseObject({ "claims": z.array(z.looseObject({ "namespace": z.string(), "name": z.string() })), "capacityBytes": z.number(), "availableBytes": z.number() })), "pods": z.looseObject({ "namespace": z.string(), "notReady": z.array(z.string()), "restarts": z.looseObject({ "total": z.int(), "pods": z.array(z.looseObject({ "name": z.string(), "count": z.int() })) }) }) });
-const ConnectAdminRosterBatch = z.looseObject({ "versions": z.array(z.unknown()), "chainRevoked": z.optional(z.array(z.looseObject({ "keyId": z.string(), "revokedAtChainSeq": z.int(), "revokedAtHeadHash": z.string() }))), "rosterRevokedAt": z.optional(z.record(z.string(), z.int())) });
+const ConnectAdminRosterBatch = z.looseObject({ "versions": z.array(z.unknown()) });
+const ConnectAdminRosterEnvelope = z.looseObject({ "payload": z.string(), "signatures": z.array(z.looseObject({ "type": z.string(), "keyId": z.string() })), "chains": z.optional(z.array(z.unknown())) });
 const ConnectBridgeError = z.looseObject({ "error": z.string() });
 const ConnectBridgeRateLimited = z.looseObject({ "error": z.enum(["rate_limited"]), "retryAfter": z.int() });
 const ConnectDirectorySnapshot = z.looseObject({ "kind": z.enum(["snapshot"]), "generation": z.int(), "digest": z.string(), "keyId": z.string(), "body": z.string(), "signature": z.string() });
@@ -108,6 +109,7 @@ const ConnectMachineEventProblem = z.looseObject({ "error": z.string(), "code": 
 const ConnectNotifyEvent = z.looseObject({ "id": z.string(), "topic": z.string(), "recipient": z.string(), "data": z.record(z.string(), z.unknown()), "actions": z.optional(z.array(z.looseObject({ "id": z.string(), "method": z.string(), "url": z.string(), "token": z.string() }))) });
 const ConnectNotifyBatch = z.looseObject({ "events": z.array(ConnectNotifyEvent) });
 const ConnectNotifyResult = z.looseObject({ "accepted": z.array(z.string()), "duplicates": z.array(z.string()), "dropped": z.array(z.looseObject({ "id": z.string(), "reason": z.enum(["invalid_event", "unknown_topic", "unknown_recipient", "inactive_recipient", "muted"]) })), "ignoredActions": z.array(z.string()) });
+const ConnectRevocationsBatch = z.looseObject({ "revocations": z.array(z.looseObject({ "userId": z.string(), "keyId": z.string(), "chainSeq": z.int(), "headHash": z.string(), "envelope": z.optional(z.record(z.string(), z.unknown())), "reason": z.optional(z.string()) })) });
 const ConnectToken = z.looseObject({ "access_token": z.string(), "token_type": z.enum(["Bearer"]), "expires_in": z.int(), "expires_at": z.string(), "resource": z.string() });
 const ConnectTokenRequest = z.looseObject({ "resource": z.string() });
 const ConnectTrustAnchors = z.looseObject({ "keyIds": z.array(z.string()) });
@@ -372,6 +374,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   ClientSlowRequest,
   ClusterDetail,
   ConnectAdminRosterBatch,
+  ConnectAdminRosterEnvelope,
   ConnectBridgeError,
   ConnectBridgeRateLimited,
   ConnectDirectorySnapshot,
@@ -385,6 +388,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   ConnectNotifyBatch,
   ConnectNotifyEvent,
   ConnectNotifyResult,
+  ConnectRevocationsBatch,
   ConnectToken,
   ConnectTokenRequest,
   ConnectTrustAnchors,

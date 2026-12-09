@@ -27,3 +27,25 @@ export async function getAdminRosterDraft(
 export async function submitAdminRoster(envelope: Envelope): Promise<void> {
   await connectRequest("/admin-roster", { method: "POST", body: { envelope } });
 }
+
+/** An administrator's key that Connect has revoked and that the signed list does not carry yet. */
+export type PendingAdminKeyRevocation = { userId: string; keyId: string };
+
+/**
+ * Connect's roster status: the administrator keys it has revoked, which the latest signed version
+ * does not list yet (`pendingRevokedAdminKeys`). An absent field means none. A failure is the caller's
+ * to show; the banner that depends on it stays hidden meanwhile.
+ */
+export async function getPendingAdminKeyRevocations(): Promise<PendingAdminKeyRevocation[]> {
+  const status = await connectRequest("/admin-roster");
+  const list =
+    typeof status === "object" && status !== null
+      ? (status as { pendingRevokedAdminKeys?: unknown }).pendingRevokedAdminKeys
+      : undefined;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((item: unknown) => {
+    if (typeof item !== "object" || item === null) return [];
+    const { userId, keyId } = item as { userId?: unknown; keyId?: unknown };
+    return typeof userId === "string" && typeof keyId === "string" ? [{ userId, keyId }] : [];
+  });
+}

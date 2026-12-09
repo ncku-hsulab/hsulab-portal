@@ -1,15 +1,17 @@
-// The signed administrator roster through the bridge's store, against PostgreSQL. The protocol's own
-// vectors (fixtures/admin-roster-vectors.json, hsulab-connect-protocol v0.8.0) are parsed, stored and
-// verified by the WASI verifier (apps/api/wasm, built by apps/api/scripts/rosterverify.sh). Checks: a
-// verified chain becomes the administrators and moves the gateway access generation (the trigger), a
-// chain that does not verify is refused with nothing written, and revocation positions reach the verifier.
+// The signed administrator roster through the bridge's store, against PostgreSQL (protocol v0.9.0
+// vectors in fixtures/admin-roster-vectors.json, verified by the WASI verifier in apps/api/wasm). Checks:
+// a verified chain becomes the administrators and moves the gateway access generation; a chain that does
+// not verify is refused with nothing written; the version table is append-only in the database; the
+// high watermark only moves up; a stored chain behind the watermark is a rollback (state failed); and a
+// longer valid chain wins over a shorter stored one.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createDb } from "../src/lib/db.ts";
-import { adminRosterState, watchActiveRoster } from "../src/lib/admin-roster.ts";
+import { adminRosterState, reloadAdminRoster, watchActiveRoster } from "../src/lib/admin-roster.ts";
 import {
   parseRosterEnvelope,
   storeRosterVersions,
+  type ParsedRosterVersion,
 } from "../src/features/connect-bridge/admin-roster.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -18,13 +20,10 @@ const db = createDb(databaseUrl);
 
 type Case = {
   name: string;
-  now: string;
   verifier: { rpId: string; origins: string[] };
   genesisHash: string;
   envelopes: unknown[];
-  rosterRevokedAt?: Record<string, number>;
-  chainRevoked?: unknown[];
-  expect: { accept?: boolean; version?: number; admins?: { userId: string }[]; reject?: string };
+  expect: { accept?: boolean; version?: number; headHash?: string; admins?: { userId: string }[] };
 };
 const vectors = JSON.parse(
   readFileSync(new URL("./fixtures/admin-roster-vectors.json", import.meta.url), "utf8"),
@@ -35,14 +34,32 @@ const named = (name: string): Case => {
   return found;
 };
 
-async function reset() {
-  await db.adminRosterVersion.deleteMany();
-  await db.adminRosterRevocation.update({
-    where: { id: 1 },
-    data: { chainRevoked: [], rosterRevokedAt: {} },
-  });
+const GOOD = "accepted: an administrator added, then another removed";
+const REVOKED = "rejected: a passkey revoked by version 2 signs version 3";
+
+function parsedOf(item: Case): ParsedRosterVersion[] {
+  const parsed = item.envelopes.map((envelope) => parseRosterEnvelope(envelope));
+  assert.ok(parsed.every(Boolean), "every vector envelope parses");
+  return parsed as ParsedRosterVersion[];
 }
 
+/**
+ * Empties the roster tables of this test database. The append-only triggers are lifted for the reset
+ * only (DISABLE TRIGGER), then restored; production never runs this.
+ */
+async function reset() {
+  await db.$executeRawUnsafe(`ALTER TABLE "AdminRosterVersion" DISABLE TRIGGER USER`);
+  await db.$executeRawUnsafe(`ALTER TABLE "AdminRosterWatermark" DISABLE TRIGGER USER`);
+  try {
+    await db.adminRosterVersion.deleteMany();
+    await db.adminRosterWatermark.update({ where: { id: 1 }, data: { version: 0, hash: "" } });
+  } finally {
+    await db.$executeRawUnsafe(`ALTER TABLE "AdminRosterVersion" ENABLE TRIGGER USER`);
+    await db.$executeRawUnsafe(`ALTER TABLE "AdminRosterWatermark" ENABLE TRIGGER USER`);
+  }
+}
+
+/** Makes this process's roster anchor the vector's genesis (what the release pins). */
 async function watch(item: Case) {
   return watchActiveRoster(db, {
     anchor: {
@@ -52,7 +69,6 @@ async function watch(item: Case) {
     },
     topic: "admin-roster-integration",
     fallbackMs: 3_600_000,
-    now: () => new Date(item.now),
   });
 }
 
@@ -61,21 +77,31 @@ async function gatewayGeneration(): Promise<bigint> {
   return row.generation;
 }
 
+async function watermark() {
+  return db.adminRosterWatermark.findUniqueOrThrow({ where: { id: 1 } });
+}
+
+/** A statement against the append-only table must be refused by the database. */
+async function refused(statement: string) {
+  await assert.rejects(
+    db.$executeRawUnsafe(statement),
+    /append-only|only moves up|is kept/,
+    statement,
+  );
+}
+
 try {
-  // 1. A verified chain: stored, the state follows, the gateway generation moves.
+  // 1. A verified chain: stored, the state follows, the watermark and the gateway generation move.
   await reset();
-  const good = named("accepted: the genesis, an administrator added, then another removed");
+  const good = named(GOOD);
   const stop = await watch(good);
   const beforeStore = await gatewayGeneration();
-  const parsed = good.envelopes.map((envelope) => parseRosterEnvelope(envelope));
-  assert.ok(parsed.every(Boolean), "every vector envelope parses");
-  const stored = await storeRosterVersions(db, parsed as NonNullable<(typeof parsed)[number]>[], {
-    now: new Date(good.now),
-  });
+  const parsed = parsedOf(good);
+  const stored = await storeRosterVersions(db, parsed);
   assert.deepEqual(stored, {
     ok: true,
     stored: good.envelopes.length,
-    current: { version: good.expect.version, hash: (parsed.at(-1) as { hash: string }).hash },
+    current: { version: good.expect.version, hash: parsed.at(-1)!.hash },
   });
   const state = adminRosterState();
   assert.equal(state.status, "verified");
@@ -84,11 +110,25 @@ try {
       [...state.roster.userIds].sort(),
       (good.expect.admins ?? []).map((admin) => admin.userId).sort(),
     );
+    assert.deepEqual(state.roster.revokedSigners, []);
   }
+  const high = await watermark();
+  assert.equal(high.version, 3);
+  assert.equal(high.hash, parsed.at(-1)!.hash);
   assert.ok((await gatewayGeneration()) > beforeStore, "the roster store moves the gateway state");
   stop();
 
-  // 2. A chain whose content does not verify (a signed field changed) is refused and writes nothing.
+  // 2. Append-only: the database refuses a change, a removal and a truncation of stored versions.
+  await refused(`UPDATE "AdminRosterVersion" SET "hash" = "hash" WHERE "version" = 1`);
+  await refused(`DELETE FROM "AdminRosterVersion"`);
+  await refused(`TRUNCATE "AdminRosterVersion"`);
+  assert.equal(await db.adminRosterVersion.count(), 3, "nothing was changed or removed");
+
+  // 3. The watermark never moves down, and is never deleted.
+  await refused(`UPDATE "AdminRosterWatermark" SET "version" = 2, "hash" = 'x' WHERE "id" = 1`);
+  await refused(`DELETE FROM "AdminRosterWatermark"`);
+
+  // 4. A chain that does not verify (a signed field changed) is refused and writes nothing.
   await reset();
   const tampered = JSON.parse(JSON.stringify(good.envelopes[0])) as { payload: string };
   const doc = JSON.parse(Buffer.from(tampered.payload, "base64url").toString("utf8")) as {
@@ -96,30 +136,58 @@ try {
   };
   doc.issuedAt = "2026-12-09T10:00:01Z";
   tampered.payload = Buffer.from(JSON.stringify(doc)).toString("base64url");
+  const stop4 = await watch(good);
   const bad = parseRosterEnvelope(tampered);
   assert.ok(bad, "the tampered envelope is well formed, only its signature is wrong");
   const beforeBad = await gatewayGeneration();
-  const refused = await storeRosterVersions(db, [bad], { now: new Date(good.now) });
-  assert.deepEqual(refused, { ok: false, refusal: "roster_chain_invalid", version: 1 });
+  const refusedBad = await storeRosterVersions(db, [bad]);
+  assert.deepEqual(refusedBad, { ok: false, refusal: "roster_chain_invalid", version: 1 });
   assert.equal(await db.adminRosterVersion.count(), 0);
   assert.equal(await gatewayGeneration(), beforeBad, "a refused batch moves nothing");
+  stop4();
 
-  // 3. Revocation positions reach the verifier: the vector that a revoked passkey signs is refused
-  //    only when the push carries its positions.
+  // 5. A passkey revoked by version 2 cannot sign version 3 (the roster's own revokedSigners).
   await reset();
-  const revoked = named("rejected: passkey B revoked at version 2 signs version 3");
-  const revokedParsed = revoked.envelopes.map((envelope) => parseRosterEnvelope(envelope));
-  assert.ok(revokedParsed.every(Boolean));
-  const withPositions = await storeRosterVersions(
-    db,
-    revokedParsed as NonNullable<(typeof revokedParsed)[number]>[],
-    {
-      now: new Date(revoked.now),
-      revocations: { chainRevoked: [], rosterRevokedAt: revoked.rosterRevokedAt ?? {} },
-    },
-  );
-  assert.equal(withPositions.ok, false, "a revoked passkey cannot sign a later version");
+  const revoked = named(REVOKED);
+  const stop5 = await watch(revoked);
+  const refusedRevoked = await storeRosterVersions(db, parsedOf(revoked));
+  assert.equal(refusedRevoked.ok, false, "a revoked passkey cannot sign a later version");
   assert.equal(await db.adminRosterVersion.count(), 0);
+  assert.equal(await db.adminRosterWatermark.count({ where: { version: { gt: 0 } } }), 0);
+  stop5();
+
+  // 6. Rollback: a stored chain shorter than the watermark fails; nobody is an administrator.
+  await reset();
+  const stop6 = await watch(good);
+  const full = parsedOf(good);
+  assert.equal((await storeRosterVersions(db, full)).ok, true);
+  // The watermark is raised past the stored head (a stored chain cut back below it is a rollback).
+  await db.$executeRawUnsafe(
+    `UPDATE "AdminRosterWatermark" SET "version" = 4, "hash" = 'not-a-real-hash' WHERE "id" = 1`,
+  );
+  const behind = await reloadAdminRoster(db);
+  assert.deepEqual(behind, { status: "failed", reason: "rollback" });
+  assert.equal(adminRosterState().status, "failed");
+  // The state stays failed for as long as the stored chain is behind the watermark.
+  assert.deepEqual(await reloadAdminRoster(db), { status: "failed", reason: "rollback" });
+  stop6();
+
+  // 7. A longer valid chain wins: the store accepts the rest of the chain and the state is verified.
+  await reset();
+  const stop7 = await watch(good);
+  const all = parsedOf(good);
+  assert.equal((await storeRosterVersions(db, all.slice(0, 2))).ok, true);
+  assert.equal((await watermark()).version, 2);
+  const longer = await storeRosterVersions(db, all);
+  assert.deepEqual(longer, {
+    ok: true,
+    stored: 1,
+    current: { version: 3, hash: all[2]!.hash },
+  });
+  assert.equal((await watermark()).version, 3);
+  assert.equal(adminRosterState().status, "verified");
+  stop7();
+
   console.log("admin roster integration: ok");
 } finally {
   await db.$disconnect();

@@ -92,6 +92,19 @@ export type DirectoryContent = {
    * one before (docs/CONNECT-BRIDGE.md, P1).
    */
   adminRoster: RosterEnvelope[];
+  /**
+   * Device-key revocations Connect reported, ascending by keyId (protocol v0.9.1). Each key carries its
+   * lowest chain position; `envelope` is the signed hsulab.key-revocation/1 document when there is one.
+   * hsulabd verifies the envelopes itself; an unsigned position is served as is.
+   */
+  revocations: DirectoryRevocation[];
+};
+
+export type DirectoryRevocation = {
+  keyId: string;
+  chainSeq: number;
+  headHash: string;
+  envelope?: Record<string, unknown>;
 };
 
 type Client = Db | Prisma.TransactionClient;
@@ -188,6 +201,10 @@ export async function directoryIn(
   });
   // The verified state of this process (lib/admin-roster.ts): Connect gets the same administrators.
   const rosterState = adminRosterState();
+  const revocationRows = await tx.connectKeyRevocation.findMany({
+    orderBy: { keyId: "asc" },
+    select: { keyId: true, chainSeq: true, headHash: true, envelope: true },
+  });
   return {
     // Changing what a snapshot contains (a new field, a new rule) needs a migration that bumps
     // ConnectDirectoryState.generation; otherwise Connect keeps the older snapshot (2026-12-02).
@@ -230,6 +247,16 @@ export async function directoryIn(
       .map((row) => ({ sid: row.id, exp: Math.floor(row.expiresAt.getTime() / 1000) }))
       .sort(byKey((row) => row.sid)),
     adminRoster: rosterRows.map((row) => row.envelope as RosterEnvelope),
+    revocations: revocationRows.map((row) =>
+      row.envelope === null
+        ? { keyId: row.keyId, chainSeq: row.chainSeq, headHash: row.headHash }
+        : {
+            keyId: row.keyId,
+            chainSeq: row.chainSeq,
+            headHash: row.headHash,
+            envelope: row.envelope as Record<string, unknown>,
+          },
+    ),
     machineRoutes: routes
       .flatMap((route) =>
         // A route with no address (an INFRA route with no INFRA suffix) is not in the directory.

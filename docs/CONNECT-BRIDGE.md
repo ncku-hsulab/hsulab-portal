@@ -372,15 +372,26 @@ document (`{type, version, prevHash, admins:[{userId, chainRootKeyId}], issuedAt
   and that `issuedAt` does not go back.
 - **It verifies the whole chain, stored and new, before it stores anything.** The protocol's
   verifier (hsulab-connect-protocol `cmd/rosterverify` at `apps/api/rosterverify.version`, built as
-  WASI into `apps/api/wasm`) replays the signatures, passkey chain proofs and revocation positions.
-  The push carries `chainRevoked` and `rosterRevokedAt` (protocol v0.8.0; both or neither; a push
-  without them keeps the stored positions, one with them replaces the stored positions). A chain
-  that does not verify, or does not start at `ADMIN_ROSTER_GENESIS` when that is set, answers 409
+  WASI into `apps/api/wasm`, protocol v0.9.0) replays the signatures, passkey chain proofs and the
+  `revokedSigners` each version carries. The roster is self-contained: the push is `{versions}` only,
+  and the verifier's request is exactly `{genesisHash, versions, rpId, origins}`. A chain that does
+  not verify, or does not start at `ADMIN_ROSTER_GENESIS` when that is set, answers 409
   `roster_chain_invalid`. A verifier that cannot run answers 503 `roster_verifier_unavailable`.
   Both change nothing.
 - On load, every replica verifies the stored chain with the same verifier (on each roster
   notification and every 30 s). A stored chain that fails gives no administrators, and it is logged.
-  A DB attacker who deletes the newest rows is healed by Connect's next re-push (every 10 minutes).
+- Anti-rollback (migration `202612100500_admin_roster_anti_rollback`). `AdminRosterVersion` is
+  append-only at the database level: triggers refuse UPDATE, DELETE and TRUNCATE. `AdminRosterWatermark`
+  (singleton) keeps the highest accepted version and its hash; it moves only up, in the transaction that
+  stores accepted versions (a trigger refuses a lower version, the same version with another hash, and
+  DELETE). A stored chain shorter than the watermark, or one whose hash at the watermark's version
+  differs, is a rollback: the state is `failed` with reason `rollback`, logged as an ERROR, and nobody
+  is an administrator until it is repaired. A longer valid chain from Connect is stored and wins, and
+  the watermark moves to its head.
+- A second path (review H3): `POST /api/v1/admin/admin-roster/versions` takes one signed envelope from an
+  administrator of the current verified roster (session, as the other admin routes). It is stored only
+  if the whole chain verifies and it is exactly the next version; the same version again is a no-op; a
+  different one answers 409. Before the genesis is set it answers 409 `roster_not_enabled`.
 - A version already stored with the same hash is accepted again and not stored twice. A stored
   version is never changed or deleted.
 - A batch that conflicts with what Portal stores changes nothing and answers 409 with one of
@@ -388,12 +399,21 @@ document (`{type, version, prevHash, admins:[{userId, chainRootKeyId}], issuedAt
   `prevHash` that does not continue the chain), `roster_version_gap` (a missing earlier version;
   send from the genesis) or `roster_issued_before_previous`. Each refusal is logged and written to
   the audit trail (`admin_roster.refused`).
-- A stored version (and any revocation change) bumps the gateway access generation (the
-  `gateway_auth_admin_roster` trigger) and `ConnectDirectoryState.generation`, in the transaction
+- A stored version bumps the gateway access generation (the `gateway_auth_admin_roster` trigger)
+  and `ConnectDirectoryState.generation`, in the transaction
   that stores it: a removed administrator loses admin in gateway-protected apps at once, and every
   replica's watcher reloads the roster and the next P1 snapshot carries it.
+**Device-key revocations (P10, protocol v0.9.1).** `POST /api/v1/connect-bridge/revocations` (scope
+`roster:write`) takes `{"revocations": [{userId, keyId, chainSeq, headHash, envelope?, reason?}]}`: the
+full set or the changed ones. Portal keeps the lowest chain position per key in `ConnectKeyRevocation`
+(migration `202612100600_connect_key_revocations`): a position is never raised, a row is never deleted
+(triggers), and a key that names another user answers 409 `revocation_user_conflict`. A stored change
+bumps the directory generation. Portal does not verify the envelopes; hsulabd does. The signed directory
+snapshot carries them as `revocations: [{keyId, chainSeq, headHash, envelope?}]`, ascending by `keyId`,
+with `envelope` only where Connect sent one.
+
 - `200 {"stored": n, "current": {"version", "hash"} | null}`; 400 `invalid_request` or `roster_invalid`;
-  429 with `Retry-After`; 401/403/503 as above.
+  429 with `Retry-After`; 401/403/503 as above. A rollback answers 409 `roster_rollback`.
 
 Drafting and signing happen in the browser: Connect offers the next version for the chosen
 administrators (`POST /api/v1/admin-roster/drafts`), the administrator signs it with a Passkey, and

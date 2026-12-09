@@ -126,6 +126,7 @@ function fixture(
             issuedAt: new Date("2026-12-09T10:00:00Z"),
             admins: roster.map((userId) => ({ userId, chainRootKeyId: "root" })),
             userIds: new Set(roster),
+            revokedSigners: [],
           },
         }
       : ({ status: "legacy" } satisfies AdminRosterState),

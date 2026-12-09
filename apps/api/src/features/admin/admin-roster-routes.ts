@@ -3,6 +3,11 @@ import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
 import { hasAdminRole } from "../../lib/security.ts";
+import {
+  parseRosterEnvelope,
+  rosterEnvelopeSchema,
+  storeRosterVersions,
+} from "../connect-bridge/admin-roster.ts";
 import { passkeyCanSign, passkeyKeyId } from "../connect-bridge/device-link.ts";
 import { adminRosterPasskey } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
@@ -45,6 +50,7 @@ export const adminRosterSchema = z
   .openapi("AdminRoster");
 
 export const ADMIN_ROSTER_PATH = "/api/v1/admin/admin-roster";
+export const ADMIN_ROSTER_VERSIONS_PATH = `${ADMIN_ROSTER_PATH}/versions`;
 
 export function registerAdminRosterRoutes({ app, db, authenticateRequest }: RouteContext): void {
   app.openapi(
@@ -126,6 +132,51 @@ export function registerAdminRosterRoutes({ app, db, authenticateRequest }: Rout
         },
         200,
       );
+    },
+  );
+
+  // The second submission path (review H3): an administrator of the current roster hands Portal the
+  // signed version they just gave Connect. Portal stores it only if the whole chain verifies with the
+  // protocol's verifier from the pinned genesis and it is exactly the next version. The same envelope
+  // again is a no-op; a different one for a stored version is a 409.
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: ADMIN_ROSTER_VERSIONS_PATH,
+      description:
+        "Submits one signed administrator roster version (hsulab.admin-roster/1, the envelope Connect accepted) to Portal (管理員). Administrators of the current verified roster only. Stored only if the whole chain verifies from the pinned genesis and the version is the next one; the same version again changes nothing. 409 `roster_version_conflict`, `roster_version_gap`, `roster_chain_conflict`, `roster_issued_before_previous`, `roster_chain_invalid` or `roster_rollback` when it does not fit; 409 `roster_not_enabled` before the genesis is set.",
+      request: { body: { content: { "application/json": { schema: rosterEnvelopeSchema } } } },
+      responses: {
+        200: json(
+          z.object({
+            stored: z.number().int(),
+            current: z.object({ version: z.number().int(), hash: z.string() }).nullable(),
+          }),
+        ),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        409: json(errorSchema),
+        503: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const state = adminRosterState();
+      if (state.status === "legacy") return c.json({ error: "roster_not_enabled" }, 409);
+      if (state.status !== "verified" || !state.roster.userIds.has(auth.user.id))
+        return c.json({ error: "forbidden" }, 403);
+      const parsed = parseRosterEnvelope(c.req.valid("json"));
+      if (!parsed) return c.json({ error: "roster_invalid" }, 400);
+      const result = await storeRosterVersions(db, [parsed], { actorId: auth.user.id });
+      if (!result.ok) {
+        return c.json(
+          { error: result.refusal },
+          result.refusal === "roster_verifier_unavailable" ? 503 : 409,
+        );
+      }
+      return c.json({ stored: result.stored, current: result.current }, 200);
     },
   );
 

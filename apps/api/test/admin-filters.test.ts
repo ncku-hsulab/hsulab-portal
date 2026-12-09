@@ -27,6 +27,7 @@ test("once the roster exists, the admin filter is who it names", () => {
       issuedAt: new Date(0),
       admins: [{ userId: "u1", chainRootKeyId: "k" }],
       userIds: new Set(["u1"]),
+      revokedSigners: [],
     },
   });
   try {

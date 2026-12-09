@@ -1,11 +1,19 @@
 import type { ReviewRow } from "@/features/connect/signing/describe";
-import { isObject, type JsonObject } from "@/features/connect/signing/jcs";
+import { isObject, type Json, type JsonObject } from "@/features/connect/signing/jcs";
 
 /**
  * The review of an administrator roster change, and the checks before a Passkey signs it. Pure, so
  * it is tested without the page: the names and the chain roots come from Portal's own view of the
  * people, the drafted document from Connect.
  */
+
+/** One entry of a roster version's `revokedSigners` (protocol v0.9.0): a key that may no longer sign. */
+export type RevokedSigner = {
+  userId: string;
+  keyId: string;
+  revokedAtChainSeq: number;
+  revokedAtHeadHash: string;
+};
 
 export type RosterPersonView = {
   userId: string;
@@ -80,4 +88,45 @@ export function chainRootMismatch(
       return nameOf(people, admin.userId);
   }
   return null;
+}
+
+/**
+ * The revoked signers the drafted document carries (cumulative, as the protocol requires). The field
+ * is required, even when empty: a draft without it is refused rather than read as "no revocations".
+ */
+export function draftedRevokedSigners(document: JsonObject): RevokedSigner[] {
+  const list = document.revokedSigners;
+  if (!Array.isArray(list)) throw new Error("名單內容不正確，沒有任何變更。");
+  return list.map((item: Json) => {
+    if (
+      !isObject(item) ||
+      typeof item.userId !== "string" ||
+      typeof item.keyId !== "string" ||
+      typeof item.revokedAtChainSeq !== "number" ||
+      typeof item.revokedAtHeadHash !== "string"
+    )
+      throw new Error("名單內容不正確，沒有任何變更。");
+    return {
+      userId: item.userId,
+      keyId: item.keyId,
+      revokedAtChainSeq: item.revokedAtChainSeq,
+      revokedAtHeadHash: item.revokedAtHeadHash,
+    };
+  });
+}
+
+/** The short form of a key ID for a person to recognize: the first 8 hex characters after `sha256:`. */
+export function shortKeyId(keyId: string): string {
+  return keyId.replace(/^sha256:/, "").slice(0, 8);
+}
+
+/** Read-only rows for the revoked keys: who, which key (short id). Empty when nothing is revoked. */
+export function revokedSignerRows(
+  people: readonly RosterPersonView[],
+  revoked: readonly RevokedSigner[],
+): ReviewRow[] {
+  return revoked.map((signer) => ({
+    label: "已撤銷的金鑰",
+    value: `${nameOf(people, signer.userId)} · 金鑰 ${shortKeyId(signer.keyId)}`,
+  }));
 }

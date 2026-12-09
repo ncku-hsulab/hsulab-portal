@@ -3,6 +3,7 @@ import type { RouteContext } from "../../http/context.ts";
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import { registerBridgeAdminRoutes } from "./admin-routes.ts";
 import { registerAdminRosterBridgeRoute } from "./admin-roster.ts";
+import { registerRevocationsBridgeRoute } from "./revocations.ts";
 import { bridgeDeps, bridgeErrorSchema } from "./context.ts";
 import { registerLeaseRoute } from "./leases.ts";
 import { createRouteChanges } from "../app-routes/route-changes.ts";
@@ -42,6 +43,7 @@ export function registerConnectBridge(context: RouteContext, changes?: ChangeSou
   registerMachineEventRoute(app, deps, machineRouteChanges(createRouteChanges(db, config)));
   registerMachineChangesRoute(app, deps);
   registerAdminRosterBridgeRoute(app, deps);
+  registerRevocationsBridgeRoute(app, deps);
   app.openAPIRegistry.registerPath(
     createRoute({
       method: "get",
