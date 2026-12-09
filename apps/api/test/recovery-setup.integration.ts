@@ -184,6 +184,47 @@ try {
   assert.equal(refused.status, 403);
   assert.equal(((await refused.json()) as { error: string }).error, "strong_factor_required");
 
+  // ── First run: a brand-new account with no factors signs in with email and sets up a Passkey at once ──
+  const dana = await member("dana");
+  await db.session.deleteMany({ where: { userId: dana.user.id } });
+  const danaSignIn = await emailFirstFactor(dana.user.email);
+  assert.equal(danaSignIn.status, 200, "No factors: the email sign-in is complete, no second step");
+  const danaCookie = `${sessionCookie}=${cookieOf(danaSignIn, sessionCookie)}`;
+  assert.equal(
+    (await post("/api/v1/me/passkeys/options", danaCookie)).status,
+    200,
+    "The account has no strong factor, so the email sign-in may set up its first Passkey",
+  );
+  assert.equal((await post("/api/v1/me/mfa/totp/setup", danaCookie)).status, 200);
+
+  // A GitHub or Discord sign-in without two-factor is the strongest factor an account without one has.
+  const erin = await member("erin");
+  await db.session.updateMany({
+    where: { userId: erin.user.id },
+    data: { factor: "OAUTH", authMethod: "GITHUB" },
+  });
+  assert.equal(
+    (await post("/api/v1/me/passkeys/options", erin.cookie)).status,
+    200,
+    "An OAuth sign-in with no strong factor on the account may set up a Passkey",
+  );
+  await db.passkeyCredential.create({
+    data: {
+      userId: erin.user.id,
+      credentialId: `cred-erin-${suffix}`,
+      publicKey: Buffer.from("key"),
+      counter: 0,
+      transports: [],
+      deviceType: "singleDevice",
+      backedUp: false,
+    },
+  });
+  assert.equal(
+    (await post("/api/v1/me/passkeys/options", erin.cookie)).status,
+    403,
+    "With a Passkey on the account, the weaker OAuth sign-in may not add another",
+  );
+
   console.log(
     "Recovery setup passed: lost authenticator replacement, administrator reset setup, and the ordinary-session boundary",
   );

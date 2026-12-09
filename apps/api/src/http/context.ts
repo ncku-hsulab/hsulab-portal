@@ -135,7 +135,9 @@ export function highRiskRefusal(
   if (!isRecentSignIn(auth.verifiedAt)) return "recent_login_required";
   if (auth.factor && STRONG_FACTORS.has(auth.factor)) return null;
   if (level === "admin") return "strong_factor_required";
-  if (auth.factor === "EMAIL") return auth.strongFactorAvailable ? "strong_factor_required" : null;
+  // The session's own weak method is the strongest it has: accepted only when the account has no strong factor.
+  if (auth.factor === "EMAIL" || auth.factor === "OAUTH")
+    return auth.strongFactorAvailable ? "strong_factor_required" : null;
   return "recent_login_required";
 }
 
@@ -227,7 +229,13 @@ export function sessionHelpers(
     if (!isActiveSession(session, allowRecovery)) return null;
     // Only a recent email sign-in needs to know whether a strong factor exists (see highRiskRefusal).
     let strongFactorAvailable: boolean | undefined;
-    if (via === "cookie" && session.factor === "EMAIL" && isRecentSignIn(session.verifiedAt)) {
+    // A weak sign-in (email code, or GitHub/Discord without two-factor) is accepted for a general high-risk
+    // step only when the account has no strong factor, so the first-run Passkey setup works.
+    if (
+      via === "cookie" &&
+      (session.factor === "EMAIL" || session.factor === "OAUTH") &&
+      isRecentSignIn(session.verifiedAt)
+    ) {
       const [passkeys, totp, identities] = await Promise.all([
         db.passkeyCredential.count({ where: { userId: session.userId } }),
         db.totpCredential.findUnique({

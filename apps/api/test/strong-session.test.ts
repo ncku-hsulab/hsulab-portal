@@ -54,3 +54,18 @@ test("email alone satisfies an ordinary high-risk action only without a strong f
     "strong_factor_required",
   );
 });
+
+test("a GitHub or Discord sign-in without two-factor is the strongest factor only when the account has none", () => {
+  assert.equal(
+    highRiskRefusal({ ...fresh, factor: "OAUTH", strongFactorAvailable: false }, "general"),
+    null,
+  );
+  assert.equal(
+    highRiskRefusal({ ...fresh, factor: "OAUTH", strongFactorAvailable: true }, "general"),
+    "strong_factor_required",
+  );
+  assert.equal(
+    highRiskRefusal({ ...fresh, factor: "OAUTH", strongFactorAvailable: false }, "admin"),
+    "strong_factor_required",
+  );
+});
