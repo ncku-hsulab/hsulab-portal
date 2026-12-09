@@ -315,6 +315,18 @@ export const CI_STEPS: CiStep[] = [
     run: "node apps/api/test/reauth-flow.integration.ts\n",
   },
   {
+    name: "Check OAuth sign-in, linking as a factor change and strong-session re-verification",
+    dbs: ["portal_oauth_flow_test"],
+    env: {},
+    run: "node apps/api/test/oauth-flow.integration.ts\n",
+  },
+  {
+    name: "Check the admin console: filters, paging and the strong-session gate",
+    dbs: ["portal_admin_console_test"],
+    env: {},
+    run: "node apps/api/test/admin-console.integration.ts\n",
+  },
+  {
     name: "step 57: node apps/api/test/app-routes-flow.integration.ts",
     dbs: [],
     env: {},

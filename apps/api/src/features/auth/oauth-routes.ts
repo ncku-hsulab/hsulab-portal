@@ -9,7 +9,7 @@ import {
   startOAuthSchema,
 } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json, isRecentlyVerified } from "../../http/context.ts";
+import { factorSetupRefusal, json } from "../../http/context.ts";
 import { equalHex, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { LIMITS } from "../../lib/api-policy.ts";
@@ -109,8 +109,12 @@ export function registerOAuthRoutes(
       if (purpose === "link") {
         const auth = await authenticateRequest(c);
         if (!auth) return c.json({ error: "unauthorized" }, 401);
-        // Same rule as registering a Passkey: linking a sign-in method needs a recent sign-in.
-        if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+        // A new sign-in method is a factor change (2026-12-09): the same rule as adding a Passkey or an
+        // authenticator. When the account already has a strong factor, the session must have verified
+        // with one in the last 10 minutes; only a first run (no strong factor yet) or a recovery sign-in
+        // may link without. Otherwise a mailbox alone could link its own 2FA'd account and become strong.
+        const refusal = factorSetupRefusal(auth);
+        if (refusal) return c.json({ error: refusal }, 403);
         const existing = await db.externalIdentity.count({
           where: { userId: auth.user.id, provider: providerEnum[key] },
         });
@@ -273,13 +277,16 @@ export function registerOAuthRoutes(
 
     if (linking) {
       const auth = await authenticateRequest(c);
-      if (
-        !auth ||
-        !isRecentlyVerified(auth) ||
-        auth.user.id !== record.userId ||
-        auth.sessionId !== record.sessionId
-      )
+      if (!auth || auth.user.id !== record.userId || auth.sessionId !== record.sessionId)
         return back(c, failPath, failParams("session"));
+      // The session that started it, checked again now: the same factor-change rule as at the start.
+      const refusal = factorSetupRefusal(auth);
+      if (refusal)
+        return back(
+          c,
+          failPath,
+          failParams(refusal === "strong_factor_required" ? "strong_factor_required" : "session"),
+        );
       try {
         await db.$transaction(async (tx) => {
           const identity = await tx.externalIdentity.create({

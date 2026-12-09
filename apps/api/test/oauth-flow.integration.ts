@@ -12,7 +12,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_email_flow_test";
+databaseUrl.pathname = "/portal_oauth_flow_test";
 const config = readConfig({
   ...process.env,
   DATABASE_URL: databaseUrl.href,
@@ -45,7 +45,11 @@ const suffix = randomUUID().slice(0, 8);
 const githubId = `9${Date.now()}`;
 const users: string[] = [];
 
-async function member(name: string) {
+async function member(
+  name: string,
+  factor: "PASSKEY" | "EMAIL" | "RECOVERY" = "PASSKEY",
+  passkey = false,
+) {
   const user = await db.user.create({
     data: {
       username: `oauth-${name}-${suffix}`,
@@ -62,10 +66,22 @@ async function member(name: string) {
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "EMAIL",
-      factor: "PASSKEY",
+      factor,
       expiresAt: new Date(Date.now() + 600_000),
     },
   });
+  if (passkey)
+    await db.passkeyCredential.create({
+      data: {
+        userId: user.id,
+        credentialId: `oauth-${name}-${suffix}-cred`,
+        publicKey: Buffer.from("test-only"),
+        counter: 0,
+        transports: [],
+        deviceType: "singleDevice",
+        backedUp: false,
+      },
+    });
   return { user, token };
 }
 
@@ -73,7 +89,14 @@ async function member(name: string) {
 async function roundTrip(
   purpose: "login" | "link" | "reauth",
   cookies: Record<string, string>,
-  options: { returnTo?: string; tamperState?: boolean; replay?: boolean; popup?: string } = {},
+  options: {
+    returnTo?: string;
+    tamperState?: boolean;
+    replay?: boolean;
+    popup?: string;
+    /** Runs between leaving for the provider and coming back (the callback re-checks). */
+    beforeCallback?: () => Promise<unknown>;
+  } = {},
 ) {
   const cookieHeader = (extra: Record<string, string> = {}) =>
     Object.entries({ ...cookies, ...extra })
@@ -98,6 +121,7 @@ async function roundTrip(
         }),
       },
     });
+  await options.beforeCallback?.();
   const callback = await call();
   const replay = options.replay ? await call() : null;
   return { start, callback, replay };
@@ -122,6 +146,49 @@ try {
     redirect(unlinked.callback).searchParams.get("returnTo"),
     "http://localhost:3002/interaction/x",
   );
+
+  // H1 (2026-12-09): a mailbox alone must not link its own 2FA'd GitHub account and so become a strong
+  // session (administrator, high-risk actions). Linking is a factor change: an account that has a strong
+  // factor links only from a session verified by one.
+  const attackerId = `7${Date.now()}`;
+  nextProfile = { id: attackerId, username: "attacker-gh", twoFactor: true };
+  const victim = await member("victim", "EMAIL", true);
+  const viaMailbox = await roundTrip("link", { [sessionCookie]: victim.token });
+  assert.equal(viaMailbox.start.status, 403);
+  assert.deepEqual(await viaMailbox.start.json(), { error: "strong_factor_required" });
+  assert.equal(await db.externalIdentity.count({ where: { userId: victim.user.id } }), 0);
+  // So the attacker's GitHub account never signs in as the victim.
+  const attackerLogin = await roundTrip("login", {});
+  assert.equal(redirect(attackerLogin.callback).searchParams.get("oauth_error"), "not_linked");
+  // The callback checks the session that started it again: weaker by the time it returns, refused.
+  const strongVictim = await member("victim-strong", "PASSKEY", true);
+  const downgraded = await roundTrip(
+    "link",
+    { [sessionCookie]: strongVictim.token },
+    {
+      beforeCallback: () =>
+        db.session.updateMany({
+          where: { tokenHash: sessionDigest(strongVictim.token) },
+          data: { factor: "EMAIL" },
+        }),
+    },
+  );
+  assert.equal(downgraded.start.status, 200);
+  assert.equal(
+    redirect(downgraded.callback).searchParams.get("oauth_error"),
+    "strong_factor_required",
+  );
+  assert.equal(await db.externalIdentity.count({ where: { userId: strongVictim.user.id } }), 0);
+  // First run (no strong factor yet) and a recovery sign-in may link.
+  const firstRun = await member("first-run", "EMAIL", false);
+  const firstLinked = await roundTrip("link", { [sessionCookie]: firstRun.token });
+  assert.equal(redirect(firstLinked.callback).searchParams.get("linked"), "github");
+  await db.externalIdentity.deleteMany({ where: { userId: firstRun.user.id } });
+  const recovering = await member("recovering", "RECOVERY", true);
+  const recoveryLinked = await roundTrip("link", { [sessionCookie]: recovering.token });
+  assert.equal(redirect(recoveryLinked.callback).searchParams.get("linked"), "github");
+  await db.externalIdentity.deleteMany({ where: { userId: recovering.user.id } });
+  nextProfile = { id: githubId, username: "alice-gh", twoFactor: false };
 
   // Linking needs a signed-in, recent session.
   const anonymousLink = await roundTrip("link", {});
