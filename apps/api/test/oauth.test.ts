@@ -55,7 +55,7 @@ test("a callback exchanges the code with the verifier and returns the stable ID"
     "http://localhost:5174/cb?code=abc&state=state-1&iss=https%3A%2F%2Fgithub.com%2Flogin%2Foauth",
   );
   const profile = await github.profileFromCallback(callback, "state-1", "the-verifier");
-  assert.deepEqual(profile, { id: "42", username: "octo" });
+  assert.deepEqual(profile, { id: "42", username: "octo", twoFactor: false });
   const token = calls.find((call) => call.url.endsWith("/access_token"));
   assert.match(token?.body ?? "", /code_verifier=the-verifier/);
   assert.match(token?.body ?? "", /code=abc/);

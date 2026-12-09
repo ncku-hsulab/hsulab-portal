@@ -2,7 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { assignedRolesSchema, errorSchema, userSchema } from "../../http/contracts.ts";
 import type { Authenticated, RouteContext } from "../../http/context.ts";
-import { isRecentlyVerified, json } from "../../http/context.ts";
+import { highRiskRefusal, json } from "../../http/context.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import { automationCreated, automationRevoked } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
@@ -83,7 +83,8 @@ export function registerAutomationRoutes({ app, db, authenticateRequest }: Route
     const auth = await authenticateRequest(c);
     if (!auth) return { error: "unauthorized", status: 401 };
     if (!hasAdminRole(auth) || auth.automation) return { error: "forbidden", status: 403 };
-    if (!isRecentlyVerified(auth)) return { error: "recent_login_required", status: 403 };
+    const refusal = highRiskRefusal(auth, "general");
+    if (refusal) return { error: refusal, status: 403 };
     return auth;
   }
 

@@ -251,6 +251,17 @@ function fakeDb() {
 
   const db = {
     ...client({}),
+    // Strong-factor lookups for a recent email sign-in: no passkey, and no 2FA-enabled identity.
+    passkeyCredential: {
+      async count() {
+        return 0;
+      },
+    },
+    externalIdentity: {
+      async count() {
+        return 0;
+      },
+    },
     async $transaction(work: unknown) {
       if (Array.isArray(work)) return Promise.all(work);
       const owner = {};
@@ -314,6 +325,7 @@ function signedInSession(fake: ReturnType<typeof fakeDb>, userId: string) {
     userId,
     tokenHash: sessionDigest(token),
     authMethod: "EMAIL",
+    factor: "PASSKEY",
     verifiedAt: new Date(Date.now() - 3_600_000),
     expiresAt: new Date(Date.now() + 86_400_000),
     revokedAt: null,

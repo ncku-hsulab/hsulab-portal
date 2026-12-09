@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
-import type { AuthMethod, Prisma } from "../../generated/prisma/client.ts";
+import type { AuthMethod, Prisma, SignInFactor } from "../../generated/prisma/client.ts";
 import {
   sessionCookieName,
   sessionDigest,
@@ -23,6 +23,27 @@ export const mfaCookieName = (origin: string) =>
   origin.startsWith("https:") ? "__Secure-hsulab_mfa" : "hsulab_mfa";
 
 export type ClientMeta = { userAgent: string | null; ipAddress: string | null };
+
+/**
+ * The factor a first sign-in method proves. OAuth is strong only when the provider account has
+ * two-factor sign-in on (the strong-session rule, 2026-12-09); TOTP and recovery codes are set by
+ * the second step, not by the method.
+ */
+export function factorFor(method: AuthMethod, twoFactor = false): SignInFactor {
+  switch (method) {
+    case "PASSKEY":
+      return "PASSKEY";
+    case "DEVICE":
+      return "DEVICE";
+    case "AUTOMATION_KEY":
+      return "AUTOMATION_KEY";
+    case "GITHUB":
+    case "DISCORD":
+      return twoFactor ? "OAUTH_2FA" : "OAUTH";
+    default:
+      return "EMAIL";
+  }
+}
 export type SignIn = { kind: "session"; token: string } | { kind: "mfa"; token: string };
 type Client = Prisma.TransactionClient;
 
@@ -35,6 +56,10 @@ export async function createSession(
     meta: ClientMeta;
     /** The sign-in that approved this one (用其他裝置核准): it already shows the result. */
     approvedFrom?: string | null;
+    /** OAuth only: the provider account has two-factor sign-in on. */
+    twoFactor?: boolean;
+    /** A second step's factor (TOTP or recovery code); defaults to the first factor's. */
+    factor?: SignInFactor;
   },
 ): Promise<string> {
   const token = sessionToken();
@@ -46,6 +71,7 @@ export async function createSession(
       userId: input.userId,
       tokenHash: sessionDigest(token),
       authMethod: input.method,
+      factor: input.factor ?? factorFor(input.method, input.twoFactor ?? false),
       recoveryOnly: user.mfaRecoveryRequired,
       userAgent: input.meta.userAgent,
       ipAddress: input.meta.ipAddress,
@@ -77,7 +103,13 @@ export async function createSession(
  */
 export async function prepareSignIn(
   tx: Client,
-  input: { userId: string; method: AuthMethod; meta: ClientMeta; returnTo?: string | null },
+  input: {
+    userId: string;
+    method: AuthMethod;
+    meta: ClientMeta;
+    returnTo?: string | null;
+    twoFactor?: boolean;
+  },
 ): Promise<SignIn> {
   // Decide whether MFA is required under the same lock as reset/re-enrollment.
   await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;

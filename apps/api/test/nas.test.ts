@@ -204,6 +204,7 @@ function permissionFixture() {
         return {
           id: randomUUID(),
           authMethod: "EMAIL",
+          factor: "PASSKEY",
           verifiedAt,
           recoveryOnly: false,
           revokedAt: null,

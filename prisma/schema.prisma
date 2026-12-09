@@ -72,6 +72,18 @@ enum UserStatus {
   DISABLED
 }
 
+/// What verified a sign-in. PASSKEY, TOTP, OAUTH_2FA and DEVICE are strong; the rest are not.
+enum SignInFactor {
+  PASSKEY
+  TOTP
+  OAUTH_2FA
+  OAUTH
+  EMAIL
+  RECOVERY
+  DEVICE
+  AUTOMATION_KEY
+}
+
 enum AuthMethod {
   EMAIL
   PASSKEY
@@ -320,6 +332,8 @@ model Session {
   userId                String             @db.Uuid
   user                  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   authMethod            AuthMethod
+  /// The factor that verified this sign-in, and the latest re-verification (strong session, 2026-12-09).
+  factor                SignInFactor       @default(EMAIL)
   recoveryOnly          Boolean            @default(false)
   /// Device identification shown in the sign-in list: raw User-Agent (truncated) and client IP.
   userAgent             String?
@@ -498,6 +512,8 @@ model ExternalIdentity {
   provider       IdentityProvider
   providerUserId String
   username       String
+  /// The provider account has two-factor sign-in on (GitHub two_factor_authentication, Discord mfa_enabled), read at sign-in.
+  twoFactor      Boolean          @default(false)
   createdAt      DateTime         @default(now())
   lastUsedAt     DateTime?
 

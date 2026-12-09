@@ -4,6 +4,7 @@ import type { Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
+import type { SignInFactor } from "../generated/prisma/client.ts";
 import type { Mailer } from "../lib/mail.ts";
 import type { AccessTokenResolver } from "../features/cli-access/tokens.ts";
 import {
@@ -52,6 +53,14 @@ export type Authenticated = {
   sessionId: string;
   method: string;
   verifiedAt: Date;
+  /** The factor that verified this cookie session (null for CLI and API-token requests). */
+  factor?: SignInFactor | null;
+  /**
+   * Cookie sessions verified only by email: whether the account has a strong factor it could use
+   * instead (Passkey, TOTP, or an OAuth account with two-factor on). Computed only for a recent
+   * email sign-in, where the answer decides a high-risk step-up.
+   */
+  strongFactorAvailable?: boolean | undefined;
   recoveryRequired: boolean;
   /** An automation test account (signs in only with its key; see features/automation). */
   automation: boolean;
@@ -93,6 +102,41 @@ export function isRecentlyVerified(
   // Neither is a script's API token.
   if (auth.via === "api_token") return false;
   return isRecentSignIn(auth.verifiedAt);
+}
+
+/** The factors that count as strong for a high-risk action (strong session, 2026-12-09). */
+export const STRONG_FACTORS: ReadonlySet<SignInFactor> = new Set<SignInFactor>([
+  "PASSKEY",
+  "TOTP",
+  "OAUTH_2FA",
+  "DEVICE",
+]);
+
+export type HighRiskRefusal =
+  | "cookie_session_required"
+  | "recent_login_required"
+  | "strong_factor_required";
+
+/**
+ * Why a high-risk action is refused, or null when it may proceed. It needs a cookie session verified
+ * within the sign-in window by a strong factor. Email alone is accepted for an ordinary high-risk
+ * action only when the account has no strong factor to use; an admin-level action (granting or
+ * removing administrators, resetting MFA, disabling or deleting accounts) always needs a strong
+ * factor, so the person is asked to set one up first.
+ */
+export function highRiskRefusal(
+  auth: Pick<
+    Authenticated,
+    "verifiedAt" | "via" | "automation" | "factor" | "strongFactorAvailable"
+  >,
+  level: "general" | "admin",
+): HighRiskRefusal | null {
+  if (auth.automation || auth.via !== "cookie") return "cookie_session_required";
+  if (!isRecentSignIn(auth.verifiedAt)) return "recent_login_required";
+  if (auth.factor && STRONG_FACTORS.has(auth.factor)) return null;
+  if (level === "admin") return "strong_factor_required";
+  if (auth.factor === "EMAIL") return auth.strongFactorAvailable ? "strong_factor_required" : null;
+  return "recent_login_required";
 }
 
 /** What every feature's routes receive from the app. */
@@ -162,6 +206,19 @@ export function sessionHelpers(
       },
     });
     if (!isActiveSession(session, allowRecovery)) return null;
+    // Only a recent email sign-in needs to know whether a strong factor exists (see highRiskRefusal).
+    let strongFactorAvailable: boolean | undefined;
+    if (via === "cookie" && session.factor === "EMAIL" && isRecentSignIn(session.verifiedAt)) {
+      const [passkeys, totp, identities] = await Promise.all([
+        db.passkeyCredential.count({ where: { userId: session.userId } }),
+        db.totpCredential.findUnique({
+          where: { userId: session.userId },
+          select: { confirmedAt: true },
+        }),
+        db.externalIdentity.count({ where: { userId: session.userId, twoFactor: true } }),
+      ]);
+      strongFactorAvailable = passkeys > 0 || Boolean(totp?.confirmedAt) || identities > 0;
+    }
     // An automation test account exists only as its key's CLI session: never a browser cookie,
     // and never a session some other sign-in method created.
     if (
@@ -183,6 +240,8 @@ export function sessionHelpers(
       sessionId: session.id,
       method: session.authMethod,
       verifiedAt: session.verifiedAt,
+      factor: session.factor,
+      strongFactorAvailable,
       recoveryRequired,
       automation: session.user.kind === "AUTOMATION",
       via,

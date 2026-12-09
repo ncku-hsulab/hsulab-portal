@@ -216,6 +216,7 @@ export function registerOAuthRoutes(
               provider: providerEnum[key],
               providerUserId: profile.id,
               username: profile.username,
+              twoFactor: profile.twoFactor,
             },
             select: { id: true },
           });
@@ -268,8 +269,8 @@ export function registerOAuthRoutes(
     const signIn = await db.$transaction(async (tx) => {
       await tx.externalIdentity.update({
         where: { id: identity.id },
-        // Keep the handle current; the stable ID stays the only match key.
-        data: { lastUsedAt: now, username: profile.username },
+        // Keep the handle and the 2FA state current; the stable ID stays the only match key.
+        data: { lastUsedAt: now, username: profile.username, twoFactor: profile.twoFactor },
       });
       await tx.auditEvent.create({
         data: {
@@ -285,6 +286,7 @@ export function registerOAuthRoutes(
         method: providerEnum[key],
         meta: clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS),
         returnTo: record.returnTo,
+        twoFactor: profile.twoFactor,
       });
     });
     applySignIn(c, config.PUBLIC_ORIGIN, signIn);

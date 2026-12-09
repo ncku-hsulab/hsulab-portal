@@ -89,6 +89,8 @@ export function registerMfaRoutes({ app, db, config, protection }: RouteContext)
             userId,
             method: challenge.method,
             meta: clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS),
+            // The second step is the factor that verified this session (TOTP or a recovery code).
+            factor: factor === "totp" ? "TOTP" : "RECOVERY",
           });
         });
       } catch (error) {

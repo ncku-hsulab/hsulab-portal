@@ -8,7 +8,12 @@ import { memberAdmitted, memberRule } from "../app-routes/member-access.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
-import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
+import {
+  json,
+  type RouteContext,
+  isRecentlyVerified,
+  highRiskRefusal,
+} from "../../http/context.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import {
   accessTokenSchema,
@@ -169,7 +174,10 @@ export function registerAccessTokenRoutes({
     async (c) => {
       const result = await signedIn(c, false);
       if ("response" in result) return result.response;
-      if (!isRecentlyVerified(result.auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(result.auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const created = await create(
         result.auth.user.id,
         c.req.valid("json"),
@@ -193,7 +201,10 @@ export function registerAccessTokenRoutes({
     async (c) => {
       const result = await signedIn(c, false);
       if ("response" in result) return result.response;
-      if (!isRecentlyVerified(result.auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(result.auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const { id } = c.req.valid("param");
       const rotated = await rotateToken(
         db,

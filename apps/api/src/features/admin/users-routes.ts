@@ -17,7 +17,7 @@ import {
 import { isAdministrator } from "../../lib/administrators.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json, isRecentlyVerified } from "../../http/context.ts";
+import { json, highRiskRefusal } from "../../http/context.ts";
 import { requestNasSync } from "../nas/sync.ts";
 import { accountActivated, accountRolesChanged, userCreated } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
@@ -281,8 +281,12 @@ export function registerAdminUserRoutes(context: RouteContext): void {
       const input = c.req.valid("json");
       const username = normalizedIdentity(input.username);
       // A new administrator, like a NAS tier, is a high-risk change: a recent identity check first.
-      if ((input.nasTier !== null || input.roles.includes("admin")) && !isRecentlyVerified(auth))
-        return c.json({ error: "recent_login_required" }, 403);
+      const createRefusal = input.roles.includes("admin")
+        ? highRiskRefusal(auth, "admin")
+        : input.nasTier !== null
+          ? highRiskRefusal(auth, "general")
+          : null;
+      if (createRefusal) return c.json({ error: createRefusal }, 403);
       const email = normalizedIdentity(input.email);
       let created;
       try {
@@ -359,8 +363,8 @@ export function registerAdminUserRoutes(context: RouteContext): void {
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const id = c.req.valid("param").id;
       const input = c.req.valid("json");
-      if (input.nasTier !== undefined && !isRecentlyVerified(auth))
-        return c.json({ error: "recent_login_required" }, 403);
+      const nasRefusal = input.nasTier !== undefined ? highRiskRefusal(auth, "general") : null;
+      if (nasRefusal) return c.json({ error: nasRefusal }, 403);
       try {
         const result = await db.$transaction(
           async (tx) => {
@@ -387,14 +391,6 @@ export function registerAdminUserRoutes(context: RouteContext): void {
                   JSON.stringify([...input.expectedRoles].sort()))
             )
               return { kind: "concurrent_change" as const };
-            // Granting or removing `admin` is a high-risk change: the recent identity check (the same five
-            // minutes as a Passkey sign-in), and the audit event below records the roles before and after.
-            if (
-              input.roles &&
-              input.roles.includes("admin") !== oldRoles.includes("admin") &&
-              !isRecentlyVerified(auth)
-            )
-              return { kind: "recent_login_required" as const };
             if (removesActiveAdmin(current.status, oldRoles, input.status, input.roles)) {
               const activeAdmins = await tx.user.count({
                 where: {
@@ -405,6 +401,14 @@ export function registerAdminUserRoutes(context: RouteContext): void {
               });
               if (activeAdmins <= 1) return { kind: "last_admin" as const };
             }
+            // Granting or removing `admin`, and disabling an account, are admin-level high-risk
+            // actions: a strong factor verified within the sign-in window (strong session, 2026-12-09).
+            const adminChange =
+              (input.roles !== undefined &&
+                input.roles.includes("admin") !== oldRoles.includes("admin")) ||
+              (input.status === "DISABLED" && current.status !== "DISABLED");
+            const refusal = adminChange ? highRiskRefusal(auth, "admin") : null;
+            if (refusal) return { kind: "high_risk" as const, refusal };
             const updated = await tx.user.update({
               where: { id },
               data: {
@@ -485,8 +489,7 @@ export function registerAdminUserRoutes(context: RouteContext): void {
         if (result.kind === "email_unverified") return c.json({ error: "email_unverified" }, 400);
         if (result.kind === "already_verified") return c.json({ error: "already_verified" }, 400);
         if (result.kind === "last_admin") return c.json({ error: "last_admin" }, 409);
-        if (result.kind === "recent_login_required")
-          return c.json({ error: "recent_login_required" }, 403);
+        if (result.kind === "high_risk") return c.json({ error: result.refusal }, 403);
         if (result.kind === "automation_admin")
           return c.json({ error: "automation_admin_not_allowed" }, 409);
         const user = result.user;

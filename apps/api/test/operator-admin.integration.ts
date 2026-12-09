@@ -93,7 +93,8 @@ try {
         userId,
         tokenHash: sessionDigest(token),
         authMethod: "EMAIL",
-        verifiedAt: new Date(Date.now() - 600_000),
+        factor: "PASSKEY",
+        verifiedAt: new Date(),
         expiresAt: new Date(Date.now() + 600_000),
       },
     });

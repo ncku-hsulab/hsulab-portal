@@ -35,6 +35,7 @@ function fixture(initialRoles = ["member", "website:admin"], verifiedAt = new Da
         return {
           id: randomUUID(),
           authMethod: "EMAIL",
+          factor: "PASSKEY",
           verifiedAt,
           recoveryOnly: false,
           revokedAt: null,

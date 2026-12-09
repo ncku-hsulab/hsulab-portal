@@ -2,7 +2,7 @@ import { hasOtherAdministrator, isAdministrator } from "../../lib/administrators
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema } from "../../http/contracts.ts";
-import { isRecentlyVerified, json, type RouteContext } from "../../http/context.ts";
+import { json, type RouteContext, highRiskRefusal } from "../../http/context.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { hasAdminRole } from "../../lib/security.ts";
@@ -389,7 +389,10 @@ export function registerUserDeletionRoutes({ app, db, config, authenticateReques
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(auth, "admin");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const id = c.req.valid("param").id;
       if (id === auth.user.id) return c.json({ error: "cannot_delete_self" }, 409);
       const deleted = await deleteUser(db, id, auth.user.id);

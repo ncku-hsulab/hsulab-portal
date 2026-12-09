@@ -5,7 +5,7 @@ import {
 } from "@simplewebauthn/server";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { Context } from "hono";
-import type { Prisma } from "../../generated/prisma/client.ts";
+import type { Prisma, SignInFactor } from "../../generated/prisma/client.ts";
 import {
   errorSchema,
   okSchema,
@@ -65,6 +65,7 @@ export function registerReauthRoutes({
     tx: Prisma.TransactionClient,
     auth: Authenticated,
     detail: Record<string, string>,
+    factor: SignInFactor,
   ): Promise<Date> {
     const now = new Date();
     const renewed = await tx.session.updateMany({
@@ -75,7 +76,7 @@ export function registerReauthRoutes({
         expiresAt: { gt: now },
         user: { status: "ACTIVE" },
       },
-      data: { verifiedAt: now },
+      data: { verifiedAt: now, factor },
     });
     if (renewed.count !== 1) throw new SessionEnded();
     await tx.auditEvent.create({
@@ -277,7 +278,7 @@ export function registerReauthRoutes({
             data: { counter: verification.authenticationInfo.newCounter, lastUsedAt: now },
           });
           if (used.count !== 1) throw stale;
-          return renew(tx, auth, { factor: "passkey" });
+          return renew(tx, auth, { factor: "passkey" }, "PASSKEY");
         });
         return c.json(
           {
@@ -343,7 +344,7 @@ export function registerReauthRoutes({
             purpose: "REAUTH",
           });
           if (!consumed) throw codeGone;
-          return renew(tx, auth, { factor: "email" });
+          return renew(tx, auth, { factor: "email" }, "EMAIL");
         });
         return c.json(result(auth, verifiedAt), 200);
       } catch (error) {
@@ -405,7 +406,10 @@ export function registerReauthRoutes({
             });
             return { kind: "wrong" as const };
           }
-          return { kind: "verified" as const, at: await renew(tx, auth, { factor }) };
+          return {
+            kind: "verified" as const,
+            at: await renew(tx, auth, { factor }, factor === "totp" ? "TOTP" : "RECOVERY"),
+          };
         });
         if (outcome.kind === "limited") return c.json({ error: "too_many_attempts" }, 429);
         if (outcome.kind === "wrong") return c.json({ error: "invalid_mfa_code" }, 400);

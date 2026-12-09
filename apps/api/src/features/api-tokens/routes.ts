@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
-import { isRecentlyVerified, json, type RouteContext } from "../../http/context.ts";
+import { json, type RouteContext, highRiskRefusal } from "../../http/context.ts";
 import { SCOPE_LABELS, TOKEN_SCOPES } from "../../lib/api-policy.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import {
@@ -95,7 +95,10 @@ export function registerApiTokenRoutes({ app, db, authenticateRequest }: RouteCo
       const result = await signedIn(c, false);
       if ("response" in result) return result.response;
       if (result.auth.automation) return c.json({ error: "automation_account" }, 403);
-      if (!isRecentlyVerified(result.auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(result.auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const created = await createApiToken(db, result.auth.user.id, c.req.valid("json"));
       return created ? c.json(created, 200) : c.json({ error: "too_many_tokens" }, 409);
     },
@@ -113,7 +116,10 @@ export function registerApiTokenRoutes({ app, db, authenticateRequest }: RouteCo
     async (c) => {
       const result = await signedIn(c, false);
       if ("response" in result) return result.response;
-      if (!isRecentlyVerified(result.auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(result.auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const rotated = await rotateApiToken(
         db,
         result.auth.user.id,

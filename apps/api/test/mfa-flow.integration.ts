@@ -34,7 +34,7 @@ const fakeGitHub: OAuthProvider = {
     return new URL(`https://github.test/authorize?state=${state}`);
   },
   async profileFromCallback() {
-    return { id: githubId, username: "mfa-gh" };
+    return { id: githubId, username: "mfa-gh", twoFactor: false };
   },
 };
 const mailer = {

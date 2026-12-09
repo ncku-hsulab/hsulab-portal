@@ -34,6 +34,7 @@ test("self-service credential changes reject stale sessions before credential wr
         return {
           id: sessionId,
           authMethod: "EMAIL",
+          factor: "PASSKEY",
           verifiedAt,
           expiresAt: new Date(now + 86_400_000),
           revokedAt: null,
@@ -89,7 +90,7 @@ test("self-service credential changes reject stale sessions before credential wr
       throw new Error("Stale sessions must not reach the provider");
     },
     async profileFromCallback() {
-      return { id: "proved-provider-account", username: "proved-owner" };
+      return { id: "proved-provider-account", username: "proved-owner", twoFactor: false };
     },
   };
   const app = createApp({

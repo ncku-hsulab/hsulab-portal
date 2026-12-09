@@ -6,7 +6,12 @@ export const providerKeys = ["github", "discord"] as const satisfies readonly Pr
 export const providerEnum = { github: "GITHUB", discord: "DISCORD" } as const;
 
 /** What we keep from a provider's account: its stable ID and a handle to show. */
-export type ProviderProfile = { id: string; username: string };
+export type ProviderProfile = {
+  id: string;
+  username: string;
+  /** The provider account has two-factor sign-in on (read at sign-in; a strong factor for a session). */
+  twoFactor: boolean;
+};
 
 type ProviderSpec = {
   server: oauth.AuthorizationServer;
@@ -31,7 +36,11 @@ const specs: Record<ProviderKey, ProviderSpec> = {
     userEndpoint: "https://api.github.com/user",
     profile: (body) =>
       isRecord(body) && typeof body.id === "number" && typeof body.login === "string"
-        ? { id: String(body.id), username: body.login }
+        ? {
+            id: String(body.id),
+            username: body.login,
+            twoFactor: body.two_factor_authentication === true,
+          }
         : null,
   },
   discord: {
@@ -44,7 +53,7 @@ const specs: Record<ProviderKey, ProviderSpec> = {
     userEndpoint: "https://discord.com/api/users/@me",
     profile: (body) =>
       isRecord(body) && typeof body.id === "string" && typeof body.username === "string"
-        ? { id: body.id, username: body.username }
+        ? { id: body.id, username: body.username, twoFactor: body.mfa_enabled === true }
         : null,
   },
 };

@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema, identitySchema, okSchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json, isRecentlyVerified } from "../../http/context.ts";
+import { json, highRiskRefusal } from "../../http/context.ts";
 import { providerKeys, type ProviderKey } from "../auth/oauth.ts";
 import { removeSignInMethod } from "./remove-sign-in-method.ts";
 
@@ -52,7 +52,10 @@ export function registerAccountIdentityRoutes(
     async (c) => {
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const { provider } = c.req.valid("param");
       const result = await removeSignInMethod(
         db,

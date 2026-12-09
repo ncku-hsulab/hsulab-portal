@@ -9,7 +9,7 @@ import {
   totpSetupSchema,
 } from "../../http/contracts.ts";
 import type { Authenticated, RouteContext } from "../../http/context.ts";
-import { json, isRecentlyVerified } from "../../http/context.ts";
+import { json, highRiskRefusal } from "../../http/context.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import {
   decryptSecret,
@@ -37,8 +37,8 @@ export function registerAccountMfaRoutes({
   async function signedIn(c: Context, recent: boolean, allowRecovery = false) {
     const auth = await authenticateRequest(c, allowRecovery);
     if (!auth) return { error: "unauthorized", status: 401 } as const;
-    if (recent && !isRecentlyVerified(auth))
-      return { error: "recent_login_required", status: 403 } as const;
+    const refusal = recent ? highRiskRefusal(auth, "general") : null;
+    if (refusal) return { error: refusal, status: 403 } as const;
     return { auth };
   }
 

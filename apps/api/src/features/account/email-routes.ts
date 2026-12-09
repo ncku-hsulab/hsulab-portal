@@ -2,7 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { LIMITS } from "../../lib/api-policy.ts";
 import type { Context } from "hono";
 import { errorSchema } from "../../http/contracts.ts";
-import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
+import { json, type RouteContext, highRiskRefusal } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { hasAdminRole, normalizedIdentity } from "../../lib/security.ts";
 import { overLimit } from "../../lib/rate-limit.ts";
@@ -128,7 +128,10 @@ export function registerEmailRoutes({
     async (c) => {
       const auth = await signedIn(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const result = await startEmailChange(db, config, mailer, {
         userId: auth.user.id,
         newEmail: normalizedIdentity(c.req.valid("json").email),
@@ -213,7 +216,10 @@ export function registerEmailRoutes({
       const auth = await signedIn(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const result = await startEmailChange(db, config, mailer, {
         userId: c.req.valid("param").id,
         newEmail: normalizedIdentity(c.req.valid("json").email),

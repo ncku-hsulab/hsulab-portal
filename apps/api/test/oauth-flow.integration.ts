@@ -21,7 +21,7 @@ const origin = "http://localhost:5174";
 const db = createDb(databaseUrl.href);
 
 // The provider account the next callback returns; the fake checks state like the real one.
-let nextProfile: ProviderProfile = { id: "0", username: "none" };
+let nextProfile: ProviderProfile = { id: "0", username: "none", twoFactor: false };
 const fakeGitHub: OAuthProvider = {
   key: "github",
   async authorizationUrl(state) {
@@ -109,7 +109,7 @@ try {
   const bob = await member("bob");
 
   // Unlinked GitHub accounts cannot sign in, and the continuation is kept for another try.
-  nextProfile = { id: githubId, username: "alice-gh" };
+  nextProfile = { id: githubId, username: "alice-gh", twoFactor: false };
   const unlinked = await roundTrip(
     "login",
     {},

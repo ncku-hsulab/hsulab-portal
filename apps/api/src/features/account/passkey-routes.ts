@@ -5,7 +5,7 @@ import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { errorSchema, okSchema, passkeySchema, renamePasskeySchema } from "../../http/contracts.ts";
 import { finalizePasskeyRegistration } from "../auth/passkey-flow.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json, isRecentlyVerified } from "../../http/context.ts";
+import { json, highRiskRefusal } from "../../http/context.ts";
 import { optionsSchema, passkeyResponseSchema } from "../auth/passkey.ts";
 import type { ProviderKey } from "../auth/oauth.ts";
 import { removeSignInMethod } from "./remove-sign-in-method.ts";
@@ -129,7 +129,10 @@ export function registerAccountPasskeyRoutes(
     async (c) => {
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const { id } = c.req.valid("param");
       const result = await removeSignInMethod(
         db,
@@ -154,7 +157,10 @@ export function registerAccountPasskeyRoutes(
     async (c) => {
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const credentials = await db.passkeyCredential.findMany({ where: { userId: auth.user.id } });
       const options = await generateRegistrationOptions({
         rpName: "HsuLab",
@@ -200,7 +206,10 @@ export function registerAccountPasskeyRoutes(
     async (c) => {
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+      {
+        const refusal = highRiskRefusal(auth, "general");
+        if (refusal) return c.json({ error: refusal }, 403);
+      }
       const input = c.req.valid("json");
       const challenge = await db.passkeyChallenge.findFirst({
         where: {
