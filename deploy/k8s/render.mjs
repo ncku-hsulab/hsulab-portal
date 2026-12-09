@@ -457,8 +457,6 @@ const inventory = {
   command: ["node", "apps/api/src/features/inventory/worker.ts"],
   env: [
     "DATABASE_URL",
-    // Not read by the worker since the administrator roster was removed; kept so the rendered manifest is unchanged.
-    "PUBLIC_ORIGIN",
     "SYNC_GITHUB_ORG",
     "SYNC_GITHUB_APP_ID",
     "SYNC_GITHUB_INSTALLATION_ID",

@@ -23,7 +23,6 @@ const preview = [
       keyId: KEY,
       revokedAtChainSeq: 2,
       revokedAtHeadHash: "n6t-XKCbB0Tn5mR6v8Pq0kR4bK8mV2Hq3Yx9Wd1Lz7Ec",
-      rosterVersion: 3,
     },
   },
 ];
@@ -58,15 +57,7 @@ describe("the document to sign", () => {
     const at = new Date("2026-12-09T10:00:00.789Z");
     const doc = revocationDocument(template!, at);
     expect(Object.keys(doc).sort()).toEqual(
-      [
-        "issuedAt",
-        "keyId",
-        "revokedAtChainSeq",
-        "revokedAtHeadHash",
-        "rosterVersion",
-        "type",
-        "userId",
-      ].sort(),
+      ["issuedAt", "keyId", "revokedAtChainSeq", "revokedAtHeadHash", "type", "userId"].sort(),
     );
     expect(doc.issuedAt).toBe("2026-12-09T10:00:00Z");
   });

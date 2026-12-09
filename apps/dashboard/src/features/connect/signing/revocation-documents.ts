@@ -1,7 +1,7 @@
 import { isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
 
 /**
- * The signed key-revocation documents (`hsulab.key-revocation/1`, protocol v0.9.1). Connect's
+ * The signed key-revocation documents (`hsulab.key-revocation/1`, protocol v0.15.0). Connect's
  * revoke-preview lists one template per key a revocation removes; the browser sets `issuedAt`,
  * signs each document and posts them with the revocation. Pure, so it is tested without a server.
  */
@@ -17,7 +17,6 @@ export type RevocationTemplate = {
     keyId: string;
     revokedAtChainSeq: number;
     revokedAtHeadHash: string;
-    rosterVersion: number;
   };
 };
 
@@ -27,7 +26,6 @@ const TEMPLATE_FIELDS = [
   "keyId",
   "revokedAtChainSeq",
   "revokedAtHeadHash",
-  "rosterVersion",
 ] as const;
 
 export class RevocationTemplateError extends Error {}
@@ -48,8 +46,7 @@ export function revocationTemplates(raw: unknown): RevocationTemplate[] {
       typeof doc.userId === "string" &&
       doc.keyId === item.keyId &&
       typeof doc.revokedAtChainSeq === "number" &&
-      typeof doc.revokedAtHeadHash === "string" &&
-      typeof doc.rosterVersion === "number";
+      typeof doc.revokedAtHeadHash === "string";
     if (!ok) throw new RevocationTemplateError("revoke-preview document is malformed");
     return {
       keyId: item.keyId,
@@ -59,7 +56,6 @@ export function revocationTemplates(raw: unknown): RevocationTemplate[] {
         keyId: item.keyId,
         revokedAtChainSeq: doc.revokedAtChainSeq as number,
         revokedAtHeadHash: doc.revokedAtHeadHash as string,
-        rosterVersion: doc.rosterVersion as number,
       },
     };
   });
@@ -71,7 +67,7 @@ export function revocationTimestamp(at: Date): string {
 }
 
 /**
- * The document to sign: the template's seven fields, with `issuedAt` set to `at`. Nothing else is
+ * The document to sign: the template's six fields, with `issuedAt` set to `at`. Nothing else is
  * carried over, so the signed bytes are exactly the protocol's document.
  */
 export function revocationDocument(template: RevocationTemplate, at: Date): JsonObject {
@@ -82,7 +78,6 @@ export function revocationDocument(template: RevocationTemplate, at: Date): Json
     keyId: doc.keyId,
     revokedAtChainSeq: doc.revokedAtChainSeq,
     revokedAtHeadHash: doc.revokedAtHeadHash,
-    rosterVersion: doc.rosterVersion,
     issuedAt: revocationTimestamp(at),
   };
 }
