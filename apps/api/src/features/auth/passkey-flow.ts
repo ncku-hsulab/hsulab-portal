@@ -4,6 +4,7 @@ import { passkeyAdded } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
 import { noticeNewDevice } from "./new-device.ts";
 import { countSession } from "./sign-in.ts";
+import { completeMfaRecovery } from "./mfa-recovery.ts";
 import { RECENT_SIGN_IN_MS, RECOVERY_SESSION_SECONDS } from "../../lib/security.ts";
 
 type RegisteredCredential = {
@@ -40,15 +41,17 @@ export async function finalizePasskeyRegistration(
 ): Promise<RegisteredPasskey | null> {
   return db.$transaction(async (tx) => {
     const now = new Date();
+    // Serialized with an MFA reset (the same User row lock): a reset after this point waits.
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;
+    // A recovery session may register: that is how it re-enrolls (factorSetupRefusal let it in).
     const session = await tx.session.count({
       where: {
         id: input.sessionId,
         userId: input.userId,
         revokedAt: null,
-        recoveryOnly: false,
         expiresAt: { gt: now },
         verifiedAt: { gte: new Date(now.getTime() - RECENT_SIGN_IN_MS) },
-        user: { status: "ACTIVE", mfaRecoveryRequired: false },
+        user: { status: "ACTIVE" },
       },
     });
     if (!session) return null;
@@ -85,6 +88,11 @@ export async function finalizePasskeyRegistration(
         credentialId: true,
         publicKey: true,
       },
+    });
+    await completeMfaRecovery(tx, {
+      userId: input.userId,
+      sessionId: input.sessionId,
+      factor: "PASSKEY",
     });
     await tx.auditEvent.create({
       data: {

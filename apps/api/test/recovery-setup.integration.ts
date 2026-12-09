@@ -9,6 +9,7 @@ import { createApp } from "../src/app.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
+import { finalizePasskeyRegistration } from "../src/features/auth/passkey-flow.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!isLocalTestHost(databaseUrl.host))
@@ -226,11 +227,101 @@ try {
     "With a Passkey on the account, the weaker OAuth sign-in may not add another",
   );
 
+  // ── Administrator reset, re-enrolled with a Passkey instead of an authenticator (issue #1) ──
+  const frank = await member("frank");
+  await enrollTotp(frank.cookie);
+  const frankReset = await post(`/api/v1/admin/users/${frank.user.id}/mfa/reset`, admin.cookie, {
+    reason: "Lost phone",
+  });
+  assert.equal(frankReset.status, 200);
+  assert.equal(
+    (await db.user.findUniqueOrThrow({ where: { id: frank.user.id } })).mfaRecoveryRequired,
+    true,
+    "The reset sets the one recovery state",
+  );
+  assert.equal(
+    await db.session.count({ where: { userId: frank.user.id, revokedAt: null } }),
+    0,
+    "The reset revokes every earlier session",
+  );
+  // Neither first factor escapes it: email and an old Passkey both give a restricted session.
+  const frankEmail = await emailFirstFactor(frank.user.email);
+  assert.equal(frankEmail.status, 200);
+  const frankToken = cookieOf(frankEmail, sessionCookie)!;
+  const frankCookie = `${sessionCookie}=${frankToken}`;
+  const frankSession = await db.session.findUniqueOrThrow({
+    where: { tokenHash: sessionDigest(frankToken) },
+  });
+  assert.equal(frankSession.recoveryOnly, true);
+  assert.equal(
+    (await app.request("/api/v1/me/sessions", { headers: { cookie: frankCookie } })).status,
+    401,
+    "A restricted session reaches no ordinary data",
+  );
+  const otherSession = await db.session.create({
+    data: {
+      userId: frank.user.id,
+      tokenHash: sessionDigest(sessionToken()),
+      authMethod: "PASSKEY",
+      factor: "PASSKEY",
+      recoveryOnly: true,
+      verifiedAt: new Date(),
+      expiresAt: new Date(Date.now() + 300_000),
+    },
+  });
+  // Registering a Passkey from the restricted session is the re-enrollment.
+  const options = await post("/api/v1/me/passkeys/options", frankCookie);
+  assert.equal(options.status, 200);
+  const { challengeId } = (await options.json()) as { challengeId: string };
+  const registered = await finalizePasskeyRegistration(db, {
+    challengeId,
+    sessionId: frankSession.id,
+    userId: frank.user.id,
+    credential: {
+      id: `cred-frank-${suffix}`,
+      publicKey: new Uint8Array([1, 2, 3]),
+      counter: 0,
+      transports: [],
+      deviceType: "singleDevice",
+      backedUp: false,
+      aaguid: null,
+    },
+  });
+  assert.ok(registered, "A restricted session may register the replacement Passkey");
+  assert.equal(
+    (await db.user.findUniqueOrThrow({ where: { id: frank.user.id } })).mfaRecoveryRequired,
+    false,
+    "The new Passkey clears the recovery state",
+  );
+  assert.equal(
+    (await db.session.findUniqueOrThrow({ where: { id: frankSession.id } })).recoveryOnly,
+    true,
+    "The session that re-enrolled stays restricted: sign in again for full access",
+  );
+  assert.ok(
+    (await db.session.findUniqueOrThrow({ where: { id: otherSession.id } })).revokedAt,
+    "Every other session ends",
+  );
+  const completed = await db.auditEvent.findFirst({
+    where: { actorId: frank.user.id, action: "mfa.recovery.complete" },
+  });
+  assert.deepEqual(completed?.detail, { factor: "PASSKEY" });
+  // Afterwards the next sign-in is an ordinary one.
+  const frankAgain = await emailFirstFactor(frank.user.email);
+  assert.equal(frankAgain.status, 200);
+  const againToken = cookieOf(frankAgain, sessionCookie)!;
+  assert.equal(
+    (await db.session.findUniqueOrThrow({ where: { tokenHash: sessionDigest(againToken) } }))
+      .recoveryOnly,
+    false,
+  );
+
   console.log(
-    "Recovery setup passed: lost authenticator replacement, administrator reset setup, and the ordinary-session boundary",
+    "Recovery setup passed: lost authenticator replacement, administrator reset setup (authenticator and Passkey), and the ordinary-session boundary",
   );
 } finally {
   await db.passkeyCredential.deleteMany({ where: { userId: { in: users } } });
+  await db.passkeyChallenge.deleteMany({ where: { userId: { in: users } } });
   await db.session.deleteMany({ where: { userId: { in: users } } });
   await db.user.deleteMany({ where: { id: { in: users } } });
   await db.$disconnect();

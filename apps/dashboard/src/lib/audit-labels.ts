@@ -45,7 +45,7 @@ const actions: Record<string, string> = {
   "mfa.totp.enable": "啟用驗證器",
   "mfa.totp.disable": "停用驗證器",
   "mfa.recovery_codes.regenerate": "重新產生復原碼",
-  "mfa.recovery.complete": "以復原碼恢復帳號",
+  "mfa.recovery.complete": "重設後完成重新設定",
   "admin.mfa.reset": "管理員重設驗證器",
   "session.revoke": "登出一個裝置",
   "session.revoke_all": "登出所有裝置",

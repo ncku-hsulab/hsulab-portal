@@ -23,6 +23,7 @@ import {
 } from "../../lib/mfa.ts";
 import { mfaChanged } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
+import { completeMfaRecovery } from "../auth/mfa-recovery.ts";
 import { isActiveSession, isRecentSignIn } from "../../lib/security.ts";
 
 /** The signed-in person's authenticator (TOTP) and recovery codes. */
@@ -193,15 +194,11 @@ export function registerAccountMfaRoutes({
           data: { confirmedAt: new Date(), lastUsedStep: step },
         });
         if (confirmed.count !== 1) return null;
-        await tx.user.update({ where: { id: auth.user.id }, data: { mfaRecoveryRequired: false } });
-        if (session.recoveryOnly || session.user.mfaRecoveryRequired) {
-          await tx.session.update({ where: { id: auth.sessionId }, data: { recoveryOnly: true } });
-          await tx.session.updateMany({
-            where: { userId: auth.user.id, id: { not: auth.sessionId }, revokedAt: null },
-            data: { revokedAt: new Date() },
-          });
-          await audit(tx, auth, "mfa.recovery.complete");
-        }
+        await completeMfaRecovery(tx, {
+          userId: auth.user.id,
+          sessionId: auth.sessionId,
+          factor: "TOTP",
+        });
         await audit(tx, auth, "mfa.totp.enable");
         await notify(tx, mfaChanged, {
           recipients: [auth.user.id],
