@@ -1,5 +1,5 @@
 import { mergeConfig, type Plugin } from "vite";
-import base from "../../../../vite.config.ts";
+import base from "../vite.config.ts";
 
 /**
  * DEV ONLY: pretend to be another device, for checking the device setup in a desktop browser.

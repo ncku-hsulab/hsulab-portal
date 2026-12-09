@@ -284,7 +284,7 @@ Device setup (2026-12-03), in `features/device-setup/`:
 Before a UI change is done:
 
 - `bun run check` passes at the repo root.
-- Check the dev mock (`apps/dashboard/src/features/connect/dev-mock/`) in a browser at four sizes:
+- Check the dev mock (`apps/dashboard/dev-mock/`) in a browser at four sizes:
   - **375 × 812 with touch emulation**;
   - **820 × 1180** (iPad portrait);
   - **1180 × 820** (iPad landscape);

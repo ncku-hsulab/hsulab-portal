@@ -3,9 +3,9 @@
  * Connect API (port 3002), so the Connect pages can be reviewed without either backend.
  * Nothing in the app imports this file, so it never reaches a production bundle.
  *
- *   bun src/features/connect/dev-mock/server.ts
+ *   bun dev-mock/server.ts
  *   VITE_CONNECT_ORIGIN=http://localhost:3012 \
- *     bunx vite --config src/features/connect/dev-mock/vite.config.ts --port 5181
+ *     bunx vite --config dev-mock/vite.config.ts --port 5181
  *
  * Ports default to 3011 (Portal) and 3012 (Connect) so a real local API on 3001 keeps running;
  * MOCK_PORTAL_PORT, MOCK_CONNECT_PORT and MOCK_ORIGIN override them. MOCK_CHAIN=empty starts
@@ -36,11 +36,11 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { keyWords, signerChainWords } from "../signing/fingerprint";
+import { keyWords, signerChainWords } from "../src/features/connect/signing/fingerprint";
 import { adminMock } from "./admin";
 import { guestPublicMock } from "./admin-guests";
 import { announcementsMock, announcementsState } from "./announcements";
-import { canonicalize, type JsonObject } from "../signing/jcs";
+import { canonicalize, type JsonObject } from "../src/features/connect/signing/jcs";
 
 const PORTAL_PORT = Number(process.env.MOCK_PORTAL_PORT ?? 3011);
 const CONNECT_PORT = Number(process.env.MOCK_CONNECT_PORT ?? 3012);

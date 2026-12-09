@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const sources = [...new Glob("**/*.{ts,tsx}").scanSync(src)]
-  .filter((path) => !path.endsWith("schema.gen.ts") && !path.includes("dev-mock/"))
+  .filter((path) => !path.endsWith("schema.gen.ts"))
   .map((path) => ({ path, text: Bun.file(src + path).text() }));
 
 // docs/UI-PATTERNS.md §6: a Passkey is never shown as a device sensor.
