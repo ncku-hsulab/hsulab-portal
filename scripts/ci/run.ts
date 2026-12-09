@@ -174,6 +174,12 @@ async function main() {
     PUBLIC_ORIGIN: "http://localhost:5174",
     HSULAB_CONNECT_VECTORS: vectors,
   };
+  // Bootstrap before any database work: a clean checkout has no node_modules and no generated Prisma
+  // client, so `migrate` would fail with "prisma: command not found".
+  for (const args of [["install", "--frozen-lockfile"], ["run", "db:generate"]]) {
+    const boot = spawnSync("bun", args, { cwd: root, stdio: "inherit", env: base_env });
+    if (boot.status !== 0) throw new Error(`bootstrap "bun ${args.join(" ")}" failed`);
+  }
   createDatabase(DEFAULT_DB);
   migrate(DEFAULT_DB);
 

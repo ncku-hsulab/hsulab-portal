@@ -7,18 +7,6 @@ export type CiStep = { name: string; run: string; dbs: string[]; env: Record<str
 
 export const CI_STEPS: CiStep[] = [
   {
-    name: "step 5: bun install --frozen-lockfile",
-    dbs: [],
-    env: {},
-    run: "bun install --frozen-lockfile\n",
-  },
-  {
-    name: "step 6: bun run db:generate && bun run db:deploy",
-    dbs: [],
-    env: {},
-    run: "bun run db:generate && bun run db:deploy\n",
-  },
-  {
     name: "step 8: bun run check",
     dbs: [],
     env: {},
