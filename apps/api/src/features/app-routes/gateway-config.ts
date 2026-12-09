@@ -382,6 +382,23 @@ export function parseCandidate(value: string): { host: string; port: number } | 
   return { host, port };
 }
 
+/**
+ * Lab infrastructure no member route may reach (2026-12-09): the management network (PVE, iLO and
+ * the switches), the NAS, and the cluster's pod and service ranges. Admin-created LAB and INFRA routes
+ * are not limited by this list.
+ */
+export const LAB_INFRA_RANGES = cidrs([
+  "10.70.1.0/24",
+  "10.70.0.46/32",
+  "10.42.0.0/16",
+  "10.43.0.0/16",
+]);
+
+/** Whether an IP upstream is lab infrastructure that a member route may not reach. Names are not checked here. */
+export function labInfrastructureAddress(host: string): boolean {
+  return LAB_INFRA_RANGES.some((network) => cidrContains(network, host));
+}
+
 export type CandidateProblem = "invalid_candidate" | TargetProblem;
 
 /** Why a machine's direct candidate may not be used: the same rules as an address upstream. */

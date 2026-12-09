@@ -281,6 +281,7 @@ export const routeErrors: Record<string, string> = {
   machine_owner_required: "只有機器擁有者或管理員可以把路由接到這台機器",
   zone_admin_only: "只有管理員可以把路由放在實驗室或基礎建設。",
   zone_needs_owner: "個人服務需要一位負責人（人員），先在設定指定負責人。",
+  member_upstream_refused: "個人服務不能指向實驗室的基礎設施，請改用其他位址。",
   zone_unavailable: "伺服器尚未設定這個網域。",
   infra_needs_sign_in: "基礎建設必須登入才能開啟，不能設為免登入。",
   infra_owner_admin_only: "基礎建設只能由管理員負責。",

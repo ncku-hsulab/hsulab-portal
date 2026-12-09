@@ -1,3 +1,4 @@
+import { labInfrastructureAddress } from "./gateway-config.ts";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
@@ -344,6 +345,8 @@ export function createRouteChanges(
     if (zone !== previous && !actor.admin && (zone !== "MEMBER" || previous !== null))
       throw new Refused({ kind: "invalid", problem: "zone_admin_only" });
     if (zone === "INFRA") return { ...input, zone, ingress: "WAN", namespace: "" };
+    if (zone === "MEMBER" && input.upstream && labInfrastructureAddress(input.upstream.host))
+      throw new Refused({ kind: "invalid", problem: "member_upstream_refused" });
     if (zone !== "MEMBER") return { ...input, zone, namespace: "" };
     if (zone === previous && input.namespace) return input;
     const prefix = await ownerPrefix();

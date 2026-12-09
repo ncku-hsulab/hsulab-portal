@@ -201,6 +201,8 @@ export type InputProblem =
   | "zone_unavailable"
   | "zone_admin_only"
   | "zone_needs_owner"
+  /** A member route may not point at lab infrastructure (LAB_INFRA_RANGES). */
+  | "member_upstream_refused"
   /** Personal prefix (個人網址) rules, personal-prefix.ts: its format, reserved names, holders. */
   | PrefixProblem
   /** A LAB route's label is some member's personal prefix (creating or renaming it). */
