@@ -108,7 +108,7 @@ export function parseMachine(value: unknown): Machine {
     arch: nullable(data.arch, str),
     daemonVersion: nullable(data.daemonVersion, str),
     online: bool(data.online),
-    transport: nullable(data.transport || null, oneOf(["quic", "tcp", "ws"] as const)),
+    transport: nullable(data.transport || null, oneOf(["quic", "tcp", "ws", "ws-tunnel"] as const)),
     lastOnlineAt: nullable(data.lastOnlineAt, str),
     policyVersion: num(data.policyVersion),
     disabled: optional(data.disabled, bool),
