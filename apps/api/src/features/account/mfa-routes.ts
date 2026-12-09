@@ -164,12 +164,15 @@ export function registerAccountMfaRoutes({
     }),
     async (c) => {
       if (!key) return c.json({ error: "mfa_not_configured" }, 503);
-      const result = await signedIn(c, true, true);
+      // Confirming completes the setup, so it follows the same rule as starting it (factorSetupRefusal).
+      const result = await signedIn(c, false, true);
       if (!("auth" in result))
         return result.status === 401
           ? c.json({ error: result.error }, 401)
           : c.json({ error: result.error }, 403);
       const { auth } = result;
+      const refusal = factorSetupRefusal(auth);
+      if (refusal) return c.json({ error: refusal }, 403);
       const totp = await db.totpCredential.findUnique({ where: { userId: auth.user.id } });
       if (!totp || totp.confirmedAt) return c.json({ error: "setup_not_started" }, 400);
       const step = totpStep(
@@ -226,9 +229,16 @@ export function registerAccountMfaRoutes({
           ? c.json({ error: result.error }, 401)
           : c.json({ error: result.error }, 403);
       const { auth } = result;
-      // Disabling replaces the factor, so a recovery sign-in may do it (and then set up the new one).
       const refusal = factorSetupRefusal(auth);
       if (refusal) return c.json({ error: refusal }, 403);
+      // A recovery sign-in may disable only the confirmed authenticator it replaces (then set up the new one);
+      // with none to replace, the recovery session is not authorised for this (2026-12-09).
+      if (auth.recoveryRequired || auth.factor === "RECOVERY") {
+        const confirmed = await db.totpCredential.count({
+          where: { userId: auth.user.id, confirmedAt: { not: null } },
+        });
+        if (confirmed === 0) return c.json({ error: "recovery_session_required" }, 401);
+      }
       const disabled = await db.$transaction(async (tx) => {
         if (!(await lockedSession(tx, auth, true))) return false;
         await tx.totpCredential.deleteMany({ where: { userId: auth.user.id } });
