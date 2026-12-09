@@ -6,7 +6,7 @@ import { every, exclusive, type JobCoordination, type ScheduledJob } from "../..
 import { routeAddress, routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import { CachedGeneration, SignedStream } from "../gateway/signed-stream.ts";
-import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
+import { isAdministrator, rosterAnchor, rosterStateFrom } from "../../lib/admin-roster.ts";
 import type { RosterEnvelope } from "./admin-roster.ts";
 import { signingPasskeyKeyIds } from "./device-link.ts";
 import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
@@ -94,8 +94,8 @@ export type DirectoryContent = {
   adminRoster: RosterEnvelope[];
   /**
    * Device-key revocations Connect reported, ascending by keyId (protocol v0.9.1). Each key carries its
-   * lowest chain position; `envelope` is the signed hsulab.key-revocation/1 document when there is one.
-   * hsulabd verifies the envelopes itself; an unsigned position is served as is.
+   * lowest chain position and the signed hsulab.key-revocation/1 document that proves it. Unsigned
+   * entries are never served (round 3); hsulabd verifies the envelopes itself.
    */
   revocations: DirectoryRevocation[];
 };
@@ -104,7 +104,7 @@ export type DirectoryRevocation = {
   keyId: string;
   chainSeq: number;
   headHash: string;
-  envelope?: Record<string, unknown>;
+  envelope: Record<string, unknown>;
 };
 
 type Client = Db | Prisma.TransactionClient;
@@ -122,7 +122,7 @@ const byKey =
 /** The content of the current generation, read in one REPEATABLE READ transaction. */
 export function readDirectory(
   db: Db,
-  config: Pick<Config, "APP_ROUTE_SUFFIX" | "APP_ROUTE_INTERNAL_SUFFIX">,
+  config: Pick<Config, "APP_ROUTE_SUFFIX" | "APP_ROUTE_INTERNAL_SUFFIX" | "PUBLIC_ORIGIN">,
   sealedFor: string,
 ): Promise<DirectoryContent> {
   return db.$transaction((tx) => directoryIn(tx, config, sealedFor), {
@@ -132,7 +132,7 @@ export function readDirectory(
 
 export async function directoryIn(
   tx: Client,
-  config: Pick<Config, "APP_ROUTE_SUFFIX" | "APP_ROUTE_INTERNAL_SUFFIX">,
+  config: Pick<Config, "APP_ROUTE_SUFFIX" | "APP_ROUTE_INTERNAL_SUFFIX" | "PUBLIC_ORIGIN">,
   sealedFor: string,
 ): Promise<DirectoryContent> {
   // The first read fixes the snapshot every later read sees.
@@ -199,9 +199,17 @@ export async function directoryIn(
     orderBy: { version: "asc" },
     select: { version: true, hash: true, issuedAt: true, envelope: true },
   });
-  // The verified state of this process (lib/admin-roster.ts): Connect gets the same administrators.
-  const rosterState = adminRosterState();
+  // M-6: the administrators come from the roster rows and watermark read above, in this same
+  // transaction, so the admin flags and the user rows always describe one snapshot.
+  const watermark = await tx.adminRosterWatermark.findUnique({ where: { id: 1 } });
+  const rosterState = await rosterStateFrom(
+    rosterRows,
+    watermark,
+    rosterAnchor(config.PUBLIC_ORIGIN ?? ""),
+  );
+  // Only signed positions: an entry without its envelope is never served (round 3).
   const revocationRows = await tx.connectKeyRevocation.findMany({
+    where: { envelope: { not: Prisma.DbNull } },
     orderBy: { keyId: "asc" },
     select: { keyId: true, chainSeq: true, headHash: true, envelope: true },
   });
@@ -247,16 +255,12 @@ export async function directoryIn(
       .map((row) => ({ sid: row.id, exp: Math.floor(row.expiresAt.getTime() / 1000) }))
       .sort(byKey((row) => row.sid)),
     adminRoster: rosterRows.map((row) => row.envelope as RosterEnvelope),
-    revocations: revocationRows.map((row) =>
-      row.envelope === null
-        ? { keyId: row.keyId, chainSeq: row.chainSeq, headHash: row.headHash }
-        : {
-            keyId: row.keyId,
-            chainSeq: row.chainSeq,
-            headHash: row.headHash,
-            envelope: row.envelope as Record<string, unknown>,
-          },
-    ),
+    revocations: revocationRows.map((row) => ({
+      keyId: row.keyId,
+      chainSeq: row.chainSeq,
+      headHash: row.headHash,
+      envelope: row.envelope as Record<string, unknown>,
+    })),
     machineRoutes: routes
       .flatMap((route) =>
         // A route with no address (an INFRA route with no INFRA suffix) is not in the directory.

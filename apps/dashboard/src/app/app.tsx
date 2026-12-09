@@ -213,7 +213,7 @@ function Screen({
     case "/admin/users":
       return <UsersPage currentUserId={me.id} onMeChanged={onMeChanged} />;
     case "/admin/administrators":
-      return <AdministratorsPage />;
+      return <AdministratorsPage currentUserId={me.id} />;
     case "/admin/apps":
     case "/services/apps":
       return (

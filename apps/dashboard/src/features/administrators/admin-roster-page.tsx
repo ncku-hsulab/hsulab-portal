@@ -6,22 +6,28 @@ import { PageState, useContentSwap } from "@ncku-hsulab/ui/loading";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
-import { listDeviceKeys } from "@/features/connect/api/client";
+import { listDeviceKeys, type RevokeOptions } from "@/features/connect/api/client";
 import {
   ADMIN_ROSTER_TYPE,
   getAdminRosterDraft,
-  getPendingAdminKeyRevocations,
+  getAdminRosterStatus,
   submitAdminRoster,
+  type AdminRosterStatus,
+  type PendingAdminRoster,
+  type UnsignedRevocation,
 } from "@/features/connect/api/admin-roster";
 import type { Review } from "@/features/connect/signing/describe";
 import { chainPasskeys, type Envelope } from "@/features/connect/signing/ceremony";
-import { openSignable, signingInput } from "@/features/connect/signing/document";
+import { openSignable, signingInput, type Signable } from "@/features/connect/signing/document";
+import { commitRevocationFor, prepareRevocation } from "@/features/connect/signing/revocation";
 import {
   chainRootMismatch,
   diffReview,
   draftedAdmins,
   draftedRevokedSigners,
+  nameOf,
   revokedSignerRows,
+  shortKeyId,
 } from "./roster-review";
 import { SigningSheet } from "@/features/connect/signing/signing-sheet";
 import type { Prepared } from "@/features/connect/signing/use-signing";
@@ -35,18 +41,28 @@ import {
   type AdminRosterPerson,
 } from "./client";
 
-/** Connect's pending revoked admin keys: its own status, read in the browser (the cache key is its own). */
-const pendingRevocationsKey = ["admin", "connect-pending-admin-revocations"] as const;
+/** Connect's roster status (pending version, revoked keys, unsigned revocations), read in the browser. */
+const rosterStatusKey = ["admin", "connect-roster-status"] as const;
+
+/** The options a catch-up revocation is signed with: the key only, nothing else is removed. */
+const CATCH_UP_OPTIONS: RevokeOptions = {
+  lost: false,
+  alsoRemoveApproved: false,
+  alsoRevokeGrants: false,
+};
 
 /**
  * 管理員 (2026-12-09). Before the first list, the administrators are the people with the `admin`
  * role; creating the list is one signed version. After it, every change is a new signed version
- * that the current administrators sign with a Passkey, and Connect stores it. Portal shows the
- * roster it has (the one Connect pushed), so the footer names the version that is in force.
+ * that the current administrators sign with a Passkey, and Connect stores it. A version that needs
+ * more than one signature waits for them; a revoked administrator key is caught up one prompt at a time.
  */
 
 /** One change to the list: its title, and the administrators it leaves (user IDs). */
 type Change = { title: string; admins: string[] };
+
+/** The revocations still to sign, and the one being signed now. */
+type CatchUp = { items: UnsignedRevocation[]; index: number };
 
 const dateText = (iso: string | null) =>
   iso
@@ -86,12 +102,16 @@ function removeChange(data: AdminRoster, person: AdminRosterPerson): Change {
 }
 
 /**
- * The draft from Connect, checked against Portal's own view before anything is signed: each
- * administrator's chain root must be one of that person's Passkeys. The signature is a Passkey
- * one only (never this browser's session key).
+ * A drafted version (from Connect for a new change, or the pending one it already holds), checked
+ * against Portal's own view before anything is signed: each administrator's chain root must be one
+ * of that person's Passkeys. The signature is a Passkey one only (never this browser's session key).
  */
-async function prepareChange(change: Change, data: AdminRoster): Promise<Prepared> {
-  const [draft, keys] = await Promise.all([getAdminRosterDraft(change.admins), listDeviceKeys()]);
+async function prepareDocument(
+  draft: Signable & { chains?: unknown[] },
+  data: AdminRoster,
+  note: string,
+): Promise<Prepared> {
+  const keys = await listDeviceKeys();
   const document = await openSignable(draft, ADMIN_ROSTER_TYPE);
   const drafted = draftedAdmins(document);
   const mismatch = chainRootMismatch(data.people, drafted);
@@ -107,8 +127,7 @@ async function prepareChange(change: Change, data: AdminRoster): Promise<Prepare
   const revoked = revokedSignerRows(data.people, draftedRevokedSigners(document));
   const review: Review = {
     sentence: [{ text: sentence }],
-    note:
-      data.genesis && data.status === "legacy" ? "簽署後會保存，下一版生效。" : "送出後立即生效。",
+    note,
     rows: [...rows, ...revoked],
     also: [],
     risks: [],
@@ -125,16 +144,58 @@ async function prepareChange(change: Change, data: AdminRoster): Promise<Prepare
   };
 }
 
-export function AdministratorsPage() {
+async function prepareChange(change: Change, data: AdminRoster): Promise<Prepared> {
+  const draft = await getAdminRosterDraft(change.admins);
+  return prepareDocument(
+    draft,
+    data,
+    data.genesis && data.status === "legacy" ? "簽署後會保存，下一版生效。" : "送出後立即生效。",
+  );
+}
+
+/** The pending version: already drafted and partly signed, this administrator adds a signature. */
+function preparePending(pending: PendingAdminRoster, data: AdminRoster): Promise<Prepared> {
+  return prepareDocument(pending.document, data, "取得全部所需簽署後，名單才會生效。");
+}
+
+/**
+ * One revocation's administrator-path document, for a Passkey prompt of its own. The revocation is
+ * signed as one document; several at once would need the session key, which this flow does not use.
+ */
+async function prepareCatchUp(keyId: string): Promise<Prepared> {
+  const prep = await prepareRevocation(keyId, CATCH_UP_OPTIONS);
+  const input = prep.inputs[0];
+  if (prep.inputs.length !== 1 || !input)
+    throw new Error("這筆撤銷需要多份簽署，請到金鑰頁面處理。");
+  return {
+    input,
+    chain: prep.chain,
+    chains: prep.chains.length ? prep.chains : undefined,
+    passkeyOnly: true,
+    review: {
+      sentence: [{ text: "撤銷這把管理員金鑰" }],
+      note: "",
+      rows: [],
+      also: [],
+      risks: [],
+      from: 0,
+      to: 0,
+    },
+  };
+}
+
+export function AdministratorsPage({ currentUserId }: { currentUserId: string }) {
   const [roster, reload] = useResource(loadAdminRoster, adminRosterKey, true, true);
-  const [pendingStatus, reloadPending] = useResource(
-    getPendingAdminKeyRevocations,
-    pendingRevocationsKey,
+  const [statusState, reloadStatus] = useResource(
+    getAdminRosterStatus,
+    rosterStatusKey,
     true,
     true,
   );
   const swap = useContentSwap(roster.status === "loading");
   const [change, setChange] = useState<Change | null>(null);
+  const [signingPending, setSigningPending] = useState(false);
+  const [catchUp, setCatchUp] = useState<CatchUp | null>(null);
   const [picking, setPicking] = useState(false);
   // The signed version Connect accepted but Portal has not stored yet: retried quietly.
   const [portalPending, setPortalPending] = useState<Envelope | null>(null);
@@ -148,15 +209,31 @@ export function AdministratorsPage() {
       />
     );
   const data = roster.value;
-  const pendingRevocations = pendingStatus.status === "ready" ? pendingStatus.value : [];
+  const status: AdminRosterStatus =
+    statusState.status === "ready"
+      ? statusState.value
+      : { pending: null, pendingRevokedKeys: [], unsignedRevocations: [] };
 
   function done() {
     toast.success("已更新管理員名單");
     setChange(null);
+    setSigningPending(false);
     reload();
-    reloadPending();
+    reloadStatus();
     // Portal learns the new version from Connect's push, which can land a moment after the signature.
     window.setTimeout(reload, 2000);
+  }
+
+  /** One revocation signed; the next one comes up, or the catch-up ends with the last. */
+  function catchUpDone() {
+    if (!catchUp) return;
+    if (catchUp.index + 1 < catchUp.items.length)
+      setCatchUp({ ...catchUp, index: catchUp.index + 1 });
+    else {
+      setCatchUp(null);
+      toast.success("已補簽全部撤銷");
+    }
+    reloadStatus();
   }
 
   /** Portal gets the same envelope once Connect has accepted it. A failure waits for a quiet retry. */
@@ -193,6 +270,48 @@ export function AdministratorsPage() {
     />
   );
 
+  const pendingSheet = signingPending && status.pending && (
+    <SigningSheet
+      open
+      onOpenChange={(open) => {
+        if (!open) setSigningPending(false);
+      }}
+      title="確認管理員名單"
+      machine="管理員名單"
+      signLabel="簽署並送出"
+      doneTitle="已簽署管理員名單"
+      link="管理員"
+      prepare={() => () => preparePending(status.pending!, data)}
+      submit={async (envelope) => {
+        await submitAdminRoster(envelope);
+        mirrorToPortal(envelope);
+      }}
+      onDone={done}
+    />
+  );
+
+  const current = catchUp?.items[catchUp.index];
+  const catchUpSheet = catchUp && current && (
+    <SigningSheet
+      key={catchUp.index}
+      open
+      onOpenChange={(open) => {
+        if (!open) setCatchUp(null);
+      }}
+      title="補簽撤銷"
+      description={`第 ${catchUp.index + 1} 筆，共 ${catchUp.items.length} 筆`}
+      machine="管理員金鑰"
+      signLabel="簽署撤銷"
+      doneTitle="已補簽這筆撤銷"
+      link="管理員"
+      prepare={() => () => prepareCatchUp(current.keyId)}
+      submit={async (envelope) => {
+        await commitRevocationFor(current.keyId, CATCH_UP_OPTIONS, [envelope]);
+      }}
+      onDone={catchUpDone}
+    />
+  );
+
   if (!data.genesis)
     return (
       <div className={swap.fade}>
@@ -211,9 +330,11 @@ export function AdministratorsPage() {
         : "";
 
   const candidates = data.people.filter((person) => !person.admin).sort(byId);
+  const pending = status.pending;
+  const alreadySigned = pending !== null && pending.signers.includes(currentUserId);
   return (
     <div className={swap.fade}>
-      {pendingRevocations.length > 0 && (
+      {status.pendingRevokedKeys.length > 0 && (
         <Notice
           tone="warning"
           className="mb-5"
@@ -229,6 +350,18 @@ export function AdministratorsPage() {
         >
           有管理員金鑰已撤銷，請簽署新版名單。
         </Notice>
+      )}
+      {pending && (
+        <Section
+          caption="待簽署的變更"
+          footer={`已有 ${pending.signers.length} 位管理員簽署，共需 ${pending.required} 位。`}
+        >
+          {alreadySigned ? (
+            <ActionRow label="等待另一位管理員確認" disabled onClick={() => undefined} />
+          ) : (
+            <ActionRow label="確認並簽署" onClick={() => setSigningPending(true)} />
+          )}
+        </Section>
       )}
       <Section
         caption="管理員"
@@ -256,6 +389,20 @@ export function AdministratorsPage() {
           />
         ))}
       </Section>
+      {status.unsignedRevocations.length > 0 && (
+        <Section
+          caption="撤銷待補簽"
+          footer={`${status.unsignedRevocations
+            .map((item) => `${nameOf(data.people, item.userId)} · 金鑰 ${shortKeyId(item.keyId)}`)
+            .join("、")}。每筆各需要一次 Passkey 簽署。`}
+        >
+          <ActionRow
+            label="補簽撤銷"
+            disabled={catchUp !== null}
+            onClick={() => setCatchUp({ items: status.unsignedRevocations, index: 0 })}
+          />
+        </Section>
+      )}
       <Section
         footer={`${statusNote}${statusNote ? " " : ""}新增或移除都要由一位管理員用 Passkey 簽署。`}
       >
@@ -286,6 +433,8 @@ export function AdministratorsPage() {
         </Section>
       </EditSheet>
       {sheet}
+      {pendingSheet}
+      {catchUpSheet}
     </div>
   );
 }

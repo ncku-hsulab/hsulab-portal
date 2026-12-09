@@ -144,7 +144,7 @@ export function registerAdminRosterRoutes({ app, db, authenticateRequest }: Rout
       method: "post",
       path: ADMIN_ROSTER_VERSIONS_PATH,
       description:
-        "Submits one signed administrator roster version (hsulab.admin-roster/1, the envelope Connect accepted) to Portal (管理員). Administrators of the current verified roster only. Stored only if the whole chain verifies from the pinned genesis and the version is the next one; the same version again changes nothing. 409 `roster_version_conflict`, `roster_version_gap`, `roster_chain_conflict`, `roster_issued_before_previous`, `roster_chain_invalid` or `roster_rollback` when it does not fit; 409 `roster_not_enabled` before the genesis is set.",
+        "Submits one signed administrator roster version (hsulab.admin-roster/1, the envelope Connect accepted) to Portal (管理員). Administrators of the current verified roster only. Stored only if the whole chain verifies from the pinned genesis and the version is the next one; the same version again changes nothing. 409 `roster_version_conflict`, `roster_version_gap`, `roster_chain_conflict`, `roster_issued_before_previous`, `roster_chain_invalid` or `roster_rollback` when it does not fit; Before the genesis is pinned in this release, only a legacy administrator (the `admin` role) may submit, from the browser; the bridge answers 409 `roster_not_pinned` until the pin.",
       request: { body: { content: { "application/json": { schema: rosterEnvelopeSchema } } } },
       responses: {
         200: json(
@@ -164,9 +164,13 @@ export function registerAdminRosterRoutes({ app, db, authenticateRequest }: Rout
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const state = adminRosterState();
-      if (state.status === "legacy") return c.json({ error: "roster_not_enabled" }, 409);
-      if (state.status !== "verified" || !state.roster.userIds.has(auth.user.id))
+      // H-2: before the genesis is pinned, the browser of a legacy administrator (the `admin` role) is
+      // the only writer; after the pin, only an administrator of the verified roster.
+      if (state.status === "legacy") {
+        if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      } else if (state.status !== "verified" || !state.roster.userIds.has(auth.user.id)) {
         return c.json({ error: "forbidden" }, 403);
+      }
       const parsed = parseRosterEnvelope(c.req.valid("json"));
       if (!parsed) return c.json({ error: "roster_invalid" }, 400);
       const result = await storeRosterVersions(db, [parsed], { actorId: auth.user.id });

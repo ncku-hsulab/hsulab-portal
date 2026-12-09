@@ -95,9 +95,18 @@ export function signRevocationDocuments(prep: RevocationPrep): Promise<Envelope[
 }
 
 /** Posts the revocation with its signed documents. Connect's refusals become one line each. */
-export async function commitRevocation(prep: RevocationPrep, documents: Envelope[]) {
+export function commitRevocation(prep: RevocationPrep, documents: Envelope[]) {
+  return commitRevocationFor(prep.keyId, prep.options, documents);
+}
+
+/** The same post, for a key whose documents were signed elsewhere in the page (the catch-up flow). */
+export async function commitRevocationFor(
+  keyId: string,
+  options: RevokeOptions,
+  documents: Envelope[],
+) {
   try {
-    return await revokeDeviceKey(prep.keyId, prep.options, documents);
+    return await revokeDeviceKey(keyId, options, documents);
   } catch (failure) {
     if (isConnectError(failure) && revocationMessage(failure.code)) {
       throw new SigningError(failure.code ?? "revocation", revocationMessage(failure.code)!);

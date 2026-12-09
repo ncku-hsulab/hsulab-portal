@@ -8521,7 +8521,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Submits one signed administrator roster version (hsulab.admin-roster/1, the envelope Connect accepted) to Portal (管理員). Administrators of the current verified roster only. Stored only if the whole chain verifies from the pinned genesis and the version is the next one; the same version again changes nothing. 409 `roster_version_conflict`, `roster_version_gap`, `roster_chain_conflict`, `roster_issued_before_previous`, `roster_chain_invalid` or `roster_rollback` when it does not fit; 409 `roster_not_enabled` before the genesis is set.
+         * @description Submits one signed administrator roster version (hsulab.admin-roster/1, the envelope Connect accepted) to Portal (管理員). Administrators of the current verified roster only. Stored only if the whole chain verifies from the pinned genesis and the version is the next one; the same version again changes nothing. 409 `roster_version_conflict`, `roster_version_gap`, `roster_chain_conflict`, `roster_issued_before_previous`, `roster_chain_invalid` or `roster_rollback` when it does not fit; Before the genesis is pinned in this release, only a legacy administrator (the `admin` role) may submit, from the browser; the bridge answers 409 `roster_not_pinned` until the pin.
          *
          *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
@@ -19564,7 +19564,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description The passkey key IDs the web terminal trusts for a machine's genesis: the user's signing passkeys, plus every current administrator's when `admins=1` (LAB). Signed-in, active accounts only; an unknown or inactive user gets [].
+         * @description The passkey key IDs the web terminal trusts for a machine's genesis: the user's signing passkeys, plus every current administrator's when `admins=1` (LAB). A user reads only their own; an administrator reads any user's and the administrators' (403 otherwise). Signed-in, active accounts only; an unknown or inactive user gets [].
          *
          *     **呼叫方式**：瀏覽器　**限流**：每分鐘 120 次（每人）
          */
@@ -20271,7 +20271,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope?, reason?}, the full set or the changed ones. Stored as the lowest position per key; a position is never raised and a row is never deleted. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes. 409 `revocation_user_conflict` when a key names another user than before.
+         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes. 409 `revocation_user_conflict` when a key names another user than before.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -23935,10 +23935,9 @@ export interface components {
                 keyId: string;
                 chainSeq: number;
                 headHash: string;
-                envelope?: {
+                envelope: {
                     [key: string]: unknown;
                 };
-                reason?: string;
             }[];
         };
         GuestSignInInfo: {

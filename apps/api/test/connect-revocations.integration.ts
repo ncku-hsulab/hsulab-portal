@@ -26,8 +26,9 @@ try {
   const keyId = "sha256:integration-key";
   const before = await generation();
 
+  const signed = { payload: "p", signatures: [{ type: "webauthn", keyId }] };
   const first = await storeRevocations(db, [
-    { userId: alice, keyId, chainSeq: 4, headHash: "head-4" },
+    { userId: alice, keyId, chainSeq: 4, headHash: "head-4", envelope: signed },
   ]);
   assert.deepEqual(first, { ok: true, stored: 1 });
   assert.equal((await generation()) > before, true, "a stored revocation moves the snapshot");
@@ -35,13 +36,15 @@ try {
   // A higher position changes nothing and moves no generation.
   const mid = await generation();
   assert.deepEqual(
-    await storeRevocations(db, [{ userId: alice, keyId, chainSeq: 9, headHash: "head-9" }]),
+    await storeRevocations(db, [
+      { userId: alice, keyId, chainSeq: 9, headHash: "head-9", envelope: signed },
+    ]),
     { ok: true, stored: 0 },
   );
   assert.equal(await generation(), mid);
 
   // A lower position with its envelope replaces the row.
-  const envelope = { payload: "p", signatures: [{ type: "webauthn", keyId }] };
+  const envelope = signed;
   assert.deepEqual(
     await storeRevocations(db, [
       { userId: alice, keyId, chainSeq: 2, headHash: "head-2", envelope },
@@ -55,7 +58,9 @@ try {
 
   // Another user under the same key is refused.
   assert.deepEqual(
-    await storeRevocations(db, [{ userId: randomUUID(), keyId, chainSeq: 1, headHash: "x" }]),
+    await storeRevocations(db, [
+      { userId: randomUUID(), keyId, chainSeq: 1, headHash: "x", envelope: signed },
+    ]),
     { ok: false, refusal: "revocation_user_conflict", keyId },
   );
 

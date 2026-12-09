@@ -11,11 +11,13 @@ import {
 
 const alice = randomUUID();
 const bob = randomUUID();
+const envelope = { payload: "p", signatures: [{ type: "webauthn", keyId: "sha256:k" }] };
 const item = (userId: string, keyId: string, chainSeq: number, headHash = "h"): RevocationItem => ({
   userId,
   keyId,
   chainSeq,
   headHash,
+  envelope,
 });
 
 test("a new key is written; a higher or equal position for a stored key is not", () => {
@@ -49,9 +51,13 @@ test("a key that names another user refuses the whole batch", () => {
   assert.deepEqual(inBatch, { ok: false, refusal: "revocation_user_conflict", keyId: "sha256:x" });
 });
 
-test("the body must name a user, a key, a position of at least 1 and a head hash", () => {
-  const good = { userId: alice, keyId: "sha256:a", chainSeq: 1, headHash: "h" };
+test("the body must name a user, a key, a position of at least 1, a head hash and its envelope", () => {
+  const good = { userId: alice, keyId: "sha256:a", chainSeq: 1, headHash: "h", envelope: { p: 1 } };
   assert.ok(revocationItemSchema.safeParse(good).success);
+  // H-4 / round 3: an unsigned entry is refused, and so is the dropped `reason` field.
+  const { envelope: _unsigned, ...unsigned } = good;
+  assert.equal(revocationItemSchema.safeParse(unsigned).success, false, "envelope is required");
+  assert.equal(revocationItemSchema.safeParse({ ...good, reason: "x" }).success, false);
   assert.equal(revocationItemSchema.safeParse({ ...good, chainSeq: 0 }).success, false);
   assert.equal(revocationItemSchema.safeParse({ ...good, userId: "not-a-uuid" }).success, false);
   assert.equal(

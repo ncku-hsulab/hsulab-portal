@@ -391,7 +391,10 @@ document (`{type, version, prevHash, admins:[{userId, chainRootKeyId}], issuedAt
 - A second path (review H3): `POST /api/v1/admin/admin-roster/versions` takes one signed envelope from an
   administrator of the current verified roster (session, as the other admin routes). It is stored only
   if the whole chain verifies and it is exactly the next version; the same version again is a no-op; a
-  different one answers 409. Before the genesis is set it answers 409 `roster_not_enabled`.
+  different one answers 409. Before the genesis is pinned in this release, only a legacy administrator
+  (the `admin` role) may submit, from the browser; the bridge (P9) answers 409 `roster_not_pinned` until
+  the pin (H-2). A version that needs more signatures (protocol v0.10.0 threshold) answers 409
+  `roster_threshold_unmet` and is not stored.
 - A version already stored with the same hash is accepted again and not stored twice. A stored
   version is never changed or deleted.
 - A batch that conflicts with what Portal stores changes nothing and answers 409 with one of
@@ -404,13 +407,15 @@ document (`{type, version, prevHash, admins:[{userId, chainRootKeyId}], issuedAt
   that stores it: a removed administrator loses admin in gateway-protected apps at once, and every
   replica's watcher reloads the roster and the next P1 snapshot carries it.
 **Device-key revocations (P10, protocol v0.9.1).** `POST /api/v1/connect-bridge/revocations` (scope
-`roster:write`) takes `{"revocations": [{userId, keyId, chainSeq, headHash, envelope?, reason?}]}`: the
-full set or the changed ones. Portal keeps the lowest chain position per key in `ConnectKeyRevocation`
+`roster:write`) takes `{"revocations": [{userId, keyId, chainSeq, headHash, envelope}]}`: the full set or
+the changed ones. Every entry carries its signed envelope (400 otherwise); `reason` is dropped
+(migration `202612100700_round3_roster_guard_and_revocations`). Portal keeps the lowest chain position per key in `ConnectKeyRevocation`
 (migration `202612100600_connect_key_revocations`): a position is never raised, a row is never deleted
 (triggers), and a key that names another user answers 409 `revocation_user_conflict`. A stored change
 bumps the directory generation. Portal does not verify the envelopes; hsulabd does. The signed directory
-snapshot carries them as `revocations: [{keyId, chainSeq, headHash, envelope?}]`, ascending by `keyId`,
-with `envelope` only where Connect sent one.
+snapshot carries them as `revocations: [{keyId, chainSeq, headHash, envelope}]`, ascending by `keyId`.
+Unsigned positions are never served. The administrator flags in the snapshot are derived from the roster
+rows and watermark read in the same transaction as the users (M-6).
 
 - `200 {"stored": n, "current": {"version", "hash"} | null}`; 400 `invalid_request` or `roster_invalid`;
   429 with `Retry-After`; 401/403/503 as above. A rollback answers 409 `roster_rollback`.

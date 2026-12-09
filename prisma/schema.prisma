@@ -1645,8 +1645,7 @@ model ConnectKeyRevocation {
   userId     String   @db.Uuid
   chainSeq   Int
   headHash   String   @db.VarChar(100)
-  envelope   Json?
-  reason     String?  @db.VarChar(100)
+  envelope   Json
   receivedAt DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 

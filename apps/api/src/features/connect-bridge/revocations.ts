@@ -15,8 +15,8 @@ import { bridgeLimits, take } from "./rate.ts";
  * Device-key revocations from HsuLab Connect (protocol v0.9.1). Connect posts the revocations it knows
  * (the full set, or the ones that changed) and Portal keeps them in the signed directory snapshot as
  * `revocations: [{keyId, chainSeq, headHash, envelope?}]`, which hsulabd reads. The store only lowers a
- * key's position and never deletes a row (ConnectKeyRevocation triggers). Portal does not verify the
- * envelopes: hsulabd does, and an unsigned revocation counts as served.
+ * key's position and never deletes a row (ConnectKeyRevocation triggers). Every entry must carry its
+ * signed envelope; Portal does not verify it (hsulabd does), but it refuses and never serves an unsigned one.
  */
 
 export const REVOCATIONS_PATH = "/api/v1/connect-bridge/revocations";
@@ -29,8 +29,7 @@ export const revocationItemSchema = z
     keyId: z.string().min(1).max(200),
     chainSeq: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
     headHash: z.string().min(1).max(100),
-    envelope: z.record(z.string(), z.unknown()).optional(),
-    reason: z.string().min(1).max(100).optional(),
+    envelope: z.record(z.string(), z.unknown()),
   })
   .strict();
 
@@ -97,11 +96,7 @@ export async function storeRevocations(
             userId: item.userId,
             chainSeq: item.chainSeq,
             headHash: item.headHash,
-            envelope:
-              item.envelope === undefined
-                ? Prisma.DbNull
-                : (item.envelope as Prisma.InputJsonValue),
-            reason: item.reason ?? null,
+            envelope: item.envelope as Prisma.InputJsonValue,
           };
           await tx.connectKeyRevocation.upsert({
             where: { keyId: item.keyId },
@@ -147,7 +142,7 @@ export function registerRevocationsBridgeRoute(app: OpenAPIHono, deps: BridgeDep
       path: REVOCATIONS_PATH,
       tags: ["connect-bridge"],
       security: bridgeSecurity,
-      description: `P10. Device-key revocations (scope \`roster:write\`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope?, reason?}, the full set or the changed ones. Stored as the lowest position per key; a position is never raised and a row is never deleted. Portal serves them in the directory snapshot as \`revocations\` and does not verify the envelopes. 409 \`revocation_user_conflict\` when a key names another user than before.`,
+      description: `P10. Device-key revocations (scope \`roster:write\`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. Portal serves them in the directory snapshot as \`revocations\` and does not verify the envelopes. 409 \`revocation_user_conflict\` when a key names another user than before.`,
       request: { body: { content: { "application/json": { schema: revocationsBodySchema } } } },
       responses: {
         200: {
@@ -189,7 +184,7 @@ export function registerRevocationsBridgeRoute(app: OpenAPIHono, deps: BridgeDep
     const body = revocationsBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid_request" }, 400);
     for (const item of body.data.revocations) {
-      if (item.envelope && JSON.stringify(item.envelope).length > MAX_ENVELOPE_BYTES)
+      if (JSON.stringify(item.envelope).length > MAX_ENVELOPE_BYTES)
         return c.json({ error: "invalid_request" }, 400);
     }
     const allowed = await take(deps.db, bridgeLimits.revocations);

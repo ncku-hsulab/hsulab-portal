@@ -34,7 +34,7 @@ const named = (name: string): Case => {
   return found;
 };
 
-const GOOD = "accepted: an administrator added, then another removed";
+const GOOD = "accepted: three administrators, two distinct users sign version 3";
 const REVOKED = "rejected: a passkey revoked by version 2 signs version 3";
 
 function parsedOf(item: Case): ParsedRosterVersion[] {
@@ -81,11 +81,24 @@ async function watermark() {
   return db.adminRosterWatermark.findUniqueOrThrow({ where: { id: 1 } });
 }
 
+/**
+ * An operator-level bypass of the watermark trigger (DISABLE TRIGGER, then restored): the only way to
+ * make the watermark run ahead of the stored chain, so the rollback path can be exercised.
+ */
+async function bypassWatermarkGuard(statement: string) {
+  await db.$executeRawUnsafe(`ALTER TABLE "AdminRosterWatermark" DISABLE TRIGGER USER`);
+  try {
+    await db.$executeRawUnsafe(statement);
+  } finally {
+    await db.$executeRawUnsafe(`ALTER TABLE "AdminRosterWatermark" ENABLE TRIGGER USER`);
+  }
+}
+
 /** A statement against the append-only table must be refused by the database. */
 async function refused(statement: string) {
   await assert.rejects(
     db.$executeRawUnsafe(statement),
-    /append-only|only moves up|is kept/,
+    /append-only|only moves up|is kept|is ahead of the stored roster|does not match the stored version/,
     statement,
   );
 }
@@ -126,6 +139,8 @@ try {
 
   // 3. The watermark never moves down, and is never deleted.
   await refused(`UPDATE "AdminRosterWatermark" SET "version" = 2, "hash" = 'x' WHERE "id" = 1`);
+  // H-6: the watermark never runs ahead of the stored chain, and must name a stored version's hash.
+  await refused(`UPDATE "AdminRosterWatermark" SET "version" = 4, "hash" = 'x' WHERE "id" = 1`);
   await refused(`DELETE FROM "AdminRosterWatermark"`);
 
   // 4. A chain that does not verify (a signed field changed) is refused and writes nothing.
@@ -156,20 +171,25 @@ try {
   assert.equal(await db.adminRosterWatermark.count({ where: { version: { gt: 0 } } }), 0);
   stop5();
 
-  // 6. Rollback: a stored chain shorter than the watermark fails; nobody is an administrator.
+  // 6. Rollback and recovery. The stored chain stops at version 2; the watermark (only reachable by
+  // a bypass of its trigger) names version 3's real hash. The state fails: nobody is an administrator.
+  // A longer valid chain that reaches the watermark with the matching hash restores service.
   await reset();
   const stop6 = await watch(good);
-  const full = parsedOf(good);
-  assert.equal((await storeRosterVersions(db, full)).ok, true);
-  // The watermark is raised past the stored head (a stored chain cut back below it is a rollback).
-  await db.$executeRawUnsafe(
-    `UPDATE "AdminRosterWatermark" SET "version" = 4, "hash" = 'not-a-real-hash' WHERE "id" = 1`,
+  const all6 = parsedOf(good);
+  assert.equal((await storeRosterVersions(db, all6.slice(0, 2))).ok, true);
+  await bypassWatermarkGuard(
+    `UPDATE "AdminRosterWatermark" SET "version" = 3, "hash" = '${all6[2]!.hash}' WHERE "id" = 1`,
   );
   const behind = await reloadAdminRoster(db);
   assert.deepEqual(behind, { status: "failed", reason: "rollback" });
   assert.equal(adminRosterState().status, "failed");
-  // The state stays failed for as long as the stored chain is behind the watermark.
+  // The state stays failed while the stored chain is behind the watermark.
   assert.deepEqual(await reloadAdminRoster(db), { status: "failed", reason: "rollback" });
+  // Recovery: the rest of the chain reaches the watermark, so the store accepts it.
+  const restored = await storeRosterVersions(db, all6);
+  assert.deepEqual(restored, { ok: true, stored: 1, current: { version: 3, hash: all6[2]!.hash } });
+  assert.equal(adminRosterState().status, "verified");
   stop6();
 
   // 7. A longer valid chain wins: the store accepts the rest of the chain and the state is verified.

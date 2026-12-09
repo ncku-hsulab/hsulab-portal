@@ -7,6 +7,7 @@ import {
   reloadAdminRoster,
 } from "../../lib/admin-roster.ts";
 import { verifyRosterChain, type RosterVerifier } from "../../lib/admin-roster-chain.ts";
+import { ADMIN_ROSTER_GENESIS } from "../../lib/admin-roster-genesis.ts";
 import { isTransactionWriteConflict, type Db } from "../../lib/db.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import {
@@ -377,6 +378,9 @@ export function registerAdminRosterBridgeRoute(app: OpenAPIHono, deps: BridgeDep
   app.post(ADMIN_ROSTER_PATH, async (c) => {
     const auth = await bridgeCaller(deps, c, "roster:write");
     if ("response" in auth) return auth.response;
+    // H-2: before the genesis is pinned, nothing the bridge sends is verified against a root of trust
+    // (the chain would vouch for itself). The only pre-pin write is the browser's, on the admin endpoint.
+    if (ADMIN_ROSTER_GENESIS === "") return c.json({ error: "roster_not_pinned" }, 409);
     const body = adminRosterBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid_request" }, 400);
     const parsed: ParsedRosterVersion[] = [];

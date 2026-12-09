@@ -113,10 +113,8 @@ export function setAdminRosterState(state: AdminRosterState): void {
 export type RosterAnchor = { genesis: string; rpId: string; origins: string[] };
 
 /**
- * Loads the state from the database. Legacy while no genesis is set. Otherwise the stored chain must
- * verify from the genesis, end at the stored head, and reach the high watermark: a chain shorter
- * than the watermark, or one whose hash at the watermark version differs, is a rollback and fails
- * (no administrators).
+ * Loads the state from the database. Legacy while no genesis is set. Otherwise see
+ * `rosterStateFrom`.
  */
 export async function loadAdminRosterState(
   db: Pick<Db, "adminRosterVersion" | "adminRosterWatermark">,
@@ -128,6 +126,28 @@ export async function loadAdminRosterState(
     orderBy: { version: "asc" },
     select: { version: true, hash: true, issuedAt: true, envelope: true },
   });
+  const watermark = await db.adminRosterWatermark.findUnique({ where: { id: 1 } });
+  return rosterStateFrom(rows, watermark, anchor, verify);
+}
+
+/**
+ * The roster state of rows and a watermark that were read together (one transaction, or the same
+ * snapshot). The stored chain must verify from the genesis, end at the stored head, and reach the high
+ * watermark: a chain shorter than the watermark, or one whose hash at the watermark version differs,
+ * is a rollback and fails (no administrators). Pure over its inputs apart from the verifier.
+ */
+export async function rosterStateFrom(
+  rows: readonly {
+    version: number;
+    hash: string;
+    issuedAt: Date;
+    envelope: unknown;
+  }[],
+  watermark: { version: number; hash: string } | null,
+  anchor: RosterAnchor,
+  verify: RosterVerifier = verifyRosterChain,
+): Promise<AdminRosterState> {
+  if (anchor.genesis === "") return { status: "legacy" };
   if (rows.length === 0) return { status: "failed", reason: "no_roster" };
   let result;
   try {
@@ -145,7 +165,6 @@ export async function loadAdminRosterState(
   if (result.version !== head.version || result.hash !== head.hash) {
     return { status: "failed", reason: "head_mismatch" };
   }
-  const watermark = await db.adminRosterWatermark.findUnique({ where: { id: 1 } });
   if (watermark && watermark.version > 0 && !reachesWatermark(rows, watermark)) {
     return { status: "failed", reason: "rollback" };
   }

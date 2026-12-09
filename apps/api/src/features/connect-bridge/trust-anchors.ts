@@ -73,7 +73,7 @@ export function registerTrustAnchorRoutes({ app, db, authenticateRequest }: Rout
       path: TRUST_ANCHORS_PATH,
       tags: ["connect-bridge"],
       description:
-        "The passkey key IDs the web terminal trusts for a machine's genesis: the user's signing passkeys, plus every current administrator's when `admins=1` (LAB). Signed-in, active accounts only; an unknown or inactive user gets [].",
+        "The passkey key IDs the web terminal trusts for a machine's genesis: the user's signing passkeys, plus every current administrator's when `admins=1` (LAB). A user reads only their own; an administrator reads any user's and the administrators' (403 otherwise). Signed-in, active accounts only; an unknown or inactive user gets [].",
       request: { query: trustAnchorsQuery },
       responses: {
         200: json(trustAnchorsSchema),
@@ -88,6 +88,14 @@ export function registerTrustAnchorRoutes({ app, db, authenticateRequest }: Rout
       if (auth.recoveryRequired || auth.user.status !== "ACTIVE" || auth.user.mfaRecoveryRequired)
         return c.json({ error: "forbidden" }, 403);
       const { userId, admins } = c.req.valid("query");
+      // L-1: a user reads only their own key IDs and no administrator's; an administrator reads any.
+      const callerIsAdmin = isAdministrator(
+        { id: auth.user.id, kind: auth.user.kind, status: auth.user.status },
+        auth.roles,
+        adminRosterState(),
+      );
+      if (!callerIsAdmin && (userId !== auth.user.id || admins === "1"))
+        return c.json({ error: "forbidden" }, 403);
       const keyIds = await trustAnchorKeyIds(db, userId, admins === "1");
       return c.json({ keyIds }, 200);
     },
