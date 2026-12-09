@@ -26,10 +26,14 @@ export const pkg = (path: string) =>
  * CI runner the first headless Chrome launch and the first bundle are slow (once, 10 s or more:
  * the 2026-12-09 "rapid taps" timeout was that, inside a 25 s test budget sized for the check). A
  * test's own timeout is therefore fixtureTimeout(sizes); the check's time is bounded by `page`.
+ *
+ * Loading the page is its own stage (`load`, until the fixture's code starts): the first page of a
+ * cold Chrome is slow too. On 2026-12-09 a runner took 42 s to start Chrome, and the first page then
+ * spent the whole 40 s check budget before the fixture ran ("no result"); the check was never late.
  */
-export const STAGE_MS = { build: 60_000, chrome: 60_000, page: 40_000 } as const;
+export const STAGE_MS = { build: 60_000, chrome: 60_000, load: 60_000, page: 40_000 } as const;
 export const fixtureTimeout = (sizes = 1) =>
-  STAGE_MS.build + sizes * (STAGE_MS.chrome + STAGE_MS.page) + 10_000;
+  STAGE_MS.build + sizes * (STAGE_MS.chrome + STAGE_MS.load + STAGE_MS.page) + 10_000;
 
 async function within<T>(promise: Promise<T>, ms: number, stage: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -54,7 +58,8 @@ export async function runFixture(code: string, sizes: string[]): Promise<string[
   let browser: ReturnType<typeof Bun.spawn> | undefined;
   try {
     const entry = join(directory, "fixture.tsx");
-    await writeFile(entry, code);
+    // Imports run first, so this marks the fixture's own code starting: the load stage ends there.
+    await writeFile(entry, `document.body.dataset.started = "1";\n${code}`);
     // Keep build resolver hooks outside the shared Bun test process.
     const bundler = join(directory, "bundle.ts");
     await writeFile(
@@ -105,7 +110,10 @@ await Bun.write(${JSON.stringify(join(directory, "fixture.js"))}, await bundle.o
           return new Response(javascript, { headers: { "content-type": "text/javascript" } });
         if (path !== "/") return new Response(null, { status: 404 });
         return new Response(
-          '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}[hidden]{display:none}</style></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>',
+          '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}[hidden]{display:none}</style></head><body><div id="root"></div>' +
+            // A module that fails to load or evaluate is reported, not waited for.
+            '<script>addEventListener("error", (e) => { document.body.dataset.result ??= "page error: " + e.message; });</script>' +
+            '<script type="module" src="/fixture.js"></script></body></html>',
           { headers: { "content-type": "text/html" } },
         );
       },
@@ -133,7 +141,7 @@ await Bun.write(${JSON.stringify(join(directory, "fixture.js"))}, await bundle.o
         "Chrome start",
       );
       lap(`Chrome ${size}`);
-      results.push(await resultOf(page));
+      results.push(await resultOf(page, () => lap(`load ${size}`)));
       lap(`page ${size}`);
       browser.kill();
       await browser.exited;
@@ -169,8 +177,11 @@ async function devtoolsPage(stderr: ReadableStream<Uint8Array>, url: string): Pr
   return socket;
 }
 
-/** Waits (at most STAGE_MS.page) for the fixture's result. */
-async function resultOf(socket: WebSocket): Promise<string> {
+/**
+ * Waits (at most STAGE_MS.load) for the fixture's code to start, calls `loaded`, then waits (at
+ * most STAGE_MS.page) for its result.
+ */
+async function resultOf(socket: WebSocket, loaded: () => void): Promise<string> {
   let id = 0;
   const evaluate = (expression: string) =>
     new Promise<unknown>((resolve) => {
@@ -193,18 +204,27 @@ async function resultOf(socket: WebSocket): Promise<string> {
         }),
       );
     });
-  try {
-    const deadline = Date.now() + STAGE_MS.page;
+  const poll = async (expression: string, ms: number, stage: string) => {
+    const deadline = Date.now() + ms;
     while (Date.now() < deadline) {
-      const result = await within(
-        evaluate("document.body?.dataset.result ?? null"),
-        Math.max(1, deadline - Date.now()),
-        "page result",
-      );
-      if (typeof result === "string") return result;
+      const value = await within(evaluate(expression), Math.max(1, deadline - Date.now()), stage);
+      if (typeof value === "string") return value;
       await Bun.sleep(50);
     }
-    return "no result";
+    return null;
+  };
+  try {
+    const started = await poll(
+      "document.body?.dataset.result ?? document.body?.dataset.started ?? null",
+      STAGE_MS.load,
+      "page load",
+    );
+    if (started === null) return `page did not load within ${STAGE_MS.load} ms`;
+    loaded();
+    return (
+      (await poll("document.body?.dataset.result ?? null", STAGE_MS.page, "page result")) ??
+      "no result"
+    );
   } finally {
     socket.close();
   }
