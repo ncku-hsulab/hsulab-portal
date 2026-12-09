@@ -69,20 +69,49 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
     );
   else {
     const data = resource.value;
-    if (view.name === "sso" || view.name === "sso-edit")
-      // The app's own single sign-on pages bring their header and way back.
-      content = data.app ? (
-        <NasSso
-          appId={data.app.id}
-          editing={view.name === "sso-edit"}
-          back={up}
-          goEdit={() => go({ name: "sso-edit" })}
-          onChange={reload}
+    // 設定 › 單一登入 (› 接入設定): pages below the 設定 tab, in the section's pane on wide
+    // screens and their own screens on phones (DESIGN.md §7).
+    const sso = view.name === "sso" || view.name === "sso-edit";
+    const settingsCrumb: Crumb = {
+      label: tabLabel.settings,
+      href: nasViewPath({ name: "settings" }),
+      onNavigate: () => back({ name: "settings" }),
+    };
+    const ssoCrumbs: Crumb[] =
+      view.name === "sso-edit"
+        ? [
+            root,
+            section,
+            settingsCrumb,
+            {
+              label: "單一登入",
+              href: nasViewPath({ name: "sso" }),
+              onNavigate: () => back({ name: "sso" }),
+            },
+            { label: "接入設定", href: "" },
+          ]
+        : [root, section, settingsCrumb, { label: "單一登入", href: "" }];
+    const ssoPage = sso && (
+      <>
+        <PageHeader
+          phoneTitle="bar"
+          breadcrumbs={ssoCrumbs}
+          title={view.name === "sso-edit" ? "接入設定" : "單一登入"}
         />
-      ) : (
-        <NasMissing text="尚未設定 NAS 單一登入" back={() => replace({ name: "settings" })} />
-      );
-    else if (view.name === "account") {
+        {data.app ? (
+          <NasSso
+            appId={data.app.id}
+            editing={view.name === "sso-edit"}
+            back={up}
+            goEdit={() => go({ name: "sso-edit" })}
+            onChange={reload}
+          />
+        ) : (
+          <NasMissing text="尚未設定 NAS 單一登入" back={() => replace({ name: "settings" })} />
+        )}
+      </>
+    );
+    if (view.name === "account") {
       const item = data.items.find((entry) => entry.userId === view.id);
       content = (
         <>
@@ -133,8 +162,11 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
               icon: tab === "accounts" ? UsersRound : Settings2,
               href: nasViewPath(tab === "accounts" ? { name: "list" } : { name: "settings" }),
             }))}
+            below={sso ? { key: view.name, depth: nasDepth(view) } : null}
           >
-            {view.name === "settings" ? (
+            {sso ? (
+              ssoPage
+            ) : view.name === "settings" ? (
               <NasSettingsView data={data} goSso={() => go({ name: "sso" })} reload={reload} />
             ) : (
               <>
@@ -148,10 +180,9 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
   }
 
   // The two tabs share one key, so switching keeps the header; deeper pages slide.
-  const viewKey =
-    view.name === "list" || view.name === "settings" ? "/admin/nas" : nasViewPath(view);
+  const viewKey = view.name === "account" ? nasViewPath(view) : "/admin/nas";
   return (
-    <ViewTransition viewKey={viewKey} depth={nasDepth(view)}>
+    <ViewTransition viewKey={viewKey} depth={view.name === "account" ? 1 : 0}>
       {content}
     </ViewTransition>
   );

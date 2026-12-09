@@ -49,7 +49,7 @@
       "dependencies": {
         "@hugeicons/core-free-icons": "4.4.0",
         "@hugeicons/react": "1.1.10",
-        "@ncku-hsulab/ui": "0.1.9",
+        "@ncku-hsulab/ui": "0.1.10",
         "@tanstack/react-query": "5.104.1",
         "@tanstack/react-virtual": "3.14.26",
         "@xterm/addon-fit": "0.11.0",
@@ -403,7 +403,7 @@
 
     "@marijn/find-cluster-break": ["@marijn/find-cluster-break@1.0.4", "", {}, "sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ=="],
 
-    "@ncku-hsulab/ui": ["@ncku-hsulab/ui@0.1.9", "https://npm.pkg.github.com/download/@ncku-hsulab/ui/0.1.9/cbc47688ef0e1154454c09d7d5778f2b30efd1d7", { "peerDependencies": { "@tanstack/react-virtual": "^3.14.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "lucide-react": "^1.48.0", "motion": "^13.4.4", "radix-ui": "^1.6.7", "react": "^19.3.0", "react-dom": "^19.3.0", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0", "tailwindcss": "^4.3.0", "tw-animate-css": "^1.4.0" } }, "sha512-nLmXsCMYiPE2NMsqyL751lUxs7Ou+KBMV1QCbGcxA8Ss6AMs+Slbgff6wNH4Dm9+Iejz4x6VVd2hb/w+0lRGOw=="],
+    "@ncku-hsulab/ui": ["@ncku-hsulab/ui@0.1.10", "https://npm.pkg.github.com/download/@ncku-hsulab/ui/0.1.10/f10640c69b06fc916c5dd09e5abcf3aa0d2d0b19", { "peerDependencies": { "@tanstack/react-virtual": "^3.14.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "lucide-react": "^1.48.0", "motion": "^13.4.4", "radix-ui": "^1.6.7", "react": "^19.3.0", "react-dom": "^19.3.0", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0", "tailwindcss": "^4.3.0", "tw-animate-css": "^1.4.0" } }, "sha512-OTilxuRMIJezxTreW6R7rQhZjzEPxj0arbleaBrChBq+HMN2wU4QRHIZd0zHr8EKR64ytFNpEa9XmAshITw2eA=="],
 
     "@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
 

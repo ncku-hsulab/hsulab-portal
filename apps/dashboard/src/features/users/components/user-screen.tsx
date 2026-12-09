@@ -142,7 +142,9 @@ export function UserScreen({
   const toTab = () => nav.back(at(tab));
 
   // A change is a page of its own, one level below its tab: its title, and its submit on the
-  // title's line.
+  // title's line. The section shows it below the tab (its own screen on phones, in the pane on
+  // wider screens).
+  let below: ReactNode = null;
   if (section) {
     const header = (submit?: ReactNode) => (
       <PageHeader
@@ -153,7 +155,7 @@ export function UserScreen({
       />
     );
     if (section === "username")
-      return (
+      below = (
         <>
           {header()}
           <Section
@@ -177,22 +179,23 @@ export function UserScreen({
           </div>
         </>
       );
-    if (section === "email") return <UserEmailSection user={user} header={header} />;
-    if (section === "prefix")
-      return (
+    else if (section === "email") below = <UserEmailSection user={user} header={header} />;
+    else if (section === "prefix")
+      below = (
         <UserPrefixSection user={user} header={() => header()} onBack={toTab} onChanged={changed} />
       );
-    return (
-      <UserChangeForm
-        key={`${user.id}:${section}`}
-        user={user}
-        change={section}
-        currentUserId={currentUserId}
-        onDone={toTab}
-        onChanged={changed}
-        header={header}
-      />
-    );
+    else
+      below = (
+        <UserChangeForm
+          key={`${user.id}:${section}`}
+          user={user}
+          change={section}
+          currentUserId={currentUserId}
+          onDone={toTab}
+          onChanged={changed}
+          header={header}
+        />
+      );
   }
 
   const passkeys = securityState.status === "ready" ? securityState.value.passkeys : null;
@@ -287,7 +290,14 @@ export function UserScreen({
           LayoutList,
         )}
         title={user.displayName}
-        crumbs={tab === "overview" ? crumbs : crumbs.slice(0, -1)}
+        crumbs={
+          section
+            ? crumbs.slice(0, tab === "overview" ? -1 : -2)
+            : tab === "overview"
+              ? crumbs
+              : crumbs.slice(0, -1)
+        }
+        below={section ? { key: section } : null}
         root="overview"
         phoneRoot="list+content"
         header={
@@ -321,7 +331,7 @@ export function UserScreen({
           />
         }
       >
-        {content}
+        {section ? below : content}
       </SectionLayout>
     </div>
   );

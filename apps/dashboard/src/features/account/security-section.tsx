@@ -15,8 +15,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
-import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
-import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { belowPath, SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { MyTokensPage } from "@/features/access-tokens/tokens-page";
 import { DeviceLinkRoutes } from "@/features/connect/signing-devices/device-link-routes";
 import { usePathname } from "@/hooks/use-pathname";
@@ -93,7 +92,8 @@ const tabOf = (route: RoutePath): SecurityTab =>
 /**
  * 帳號安全 (/security/**), a SectionLayout: tabs (or a split view) on wide screens, a drill-in
  * list on phones, where the section's own page is the settings-style overview. Pages below a
- * tab (a Passkey, a token, 建立權杖) have their own header and breadcrumbs, and slide in.
+ * tab (a Passkey, a token, 建立權杖) have their own header and breadcrumbs: their own screen on
+ * phones, pushed inside the pane under the section's header and tabs on wider screens.
  *
  * Every tab's read starts when the section opens, so switching tabs never waits.
  */
@@ -151,36 +151,34 @@ export function SecuritySection({
   }
 
   const shown = tabs.filter((item) => item.value !== "devices");
+  // 核准新電腦's steps are focus screens of their own, never inside the section.
+  if (tab === "devices" && !atTab) return content;
   return (
-    <ViewTransition viewKey={atTab ? "tabs" : `below/${tab}`} depth={atTab ? 0 : 1}>
-      {atTab ? (
-        <SectionLayout
-          label="帳號安全頁面"
+    <SectionLayout
+      label="帳號安全頁面"
+      title="帳號安全"
+      crumbs={securityCrumbs()}
+      header={
+        <PageHeader
+          phoneTitle="large"
+          breadcrumbs={securityCrumbs()}
           title="帳號安全"
-          crumbs={securityCrumbs()}
-          header={
-            <PageHeader
-              phoneTitle="large"
-              breadcrumbs={securityCrumbs()}
-              title="帳號安全"
-              info={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
-              refreshing={refreshing}
-            />
-          }
-          pages={shown.map((item) => ({
-            ...item,
-            badge:
-              item.value === "overview" ? <TabCount value={pendingChecks(checks)} /> : undefined,
-          }))}
-          value={tab}
-          root="overview"
-          phoneRoot="content"
-        >
-          {content}
-        </SectionLayout>
-      ) : (
-        content
-      )}
-    </ViewTransition>
+          info={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
+          refreshing={refreshing}
+        />
+      }
+      pages={shown.map((item) => ({
+        ...item,
+        badge: item.value === "overview" ? <TabCount value={pendingChecks(checks)} /> : undefined,
+      }))}
+      value={tab}
+      root="overview"
+      phoneRoot="content"
+      // A page below a tab (a Passkey, 全部登入裝置, a token): pushed inside the pane on wide
+      // screens, its own screen on phones (DESIGN.md §7).
+      below={atTab ? null : belowPath(pathname, current.href)}
+    >
+      {content}
+    </SectionLayout>
   );
 }

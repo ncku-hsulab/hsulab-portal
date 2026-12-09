@@ -14,10 +14,7 @@ import type { CreateApplicationInput, IconPresetInput } from "@/api/client";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
 import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
-import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
-import { DRILL_IN_QUERY, SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
-import { NavLevel } from "@ncku-hsulab/ui/navigation/nav-level";
-import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { SectionLayout, withIcons, type SectionBelow } from "@ncku-hsulab/ui/section-layout";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { Button } from "@ncku-hsulab/ui/button";
 import type { AppRoute, AppRoutesOverview } from "@/features/app-routes/client";
@@ -198,7 +195,6 @@ export function EntryScreen({
   createSso: (input: CreateApplicationInput) => Promise<boolean>;
   createError: string;
 }) {
-  const wide = useMediaQuery(DRILL_IN_QUERY);
   const kind = kindOf(app);
   const isRoute = kind === "route";
   const tabs = tabsOf(app, console);
@@ -614,8 +610,9 @@ export function EntryScreen({
     ...(sub ? [{ label: sub.title, href: "" }] : []),
   ]);
 
-  const section = (body: ReactNode) => (
+  const section = (body: ReactNode, below: SectionBelow | null) => (
     <SectionLayout
+      below={below}
       label={`${app.name} 的頁面`}
       value={tab}
       onSelect={(value) => nav.replace(at(value))}
@@ -696,33 +693,22 @@ export function EntryScreen({
 
   if (isRoute && ready && content) content = <div className={routeSwap.fade}>{content}</div>;
   // The tabs are one level (SectionLayout: siblings rise, phones drill in); a page below a tab is
-  // the item of a NavLevel over the tab, as deep below it as it sits (外部人員 › 訪客名單 › a
-  // guest), at every width (DESIGN.md §7).
+  // the section's `below` page, as deep below it as it sits (外部人員 › 訪客名單 › a guest):
+  // its own screen on phones, pushed inside the pane under the tabs on wider screens, with
+  // `‹ parent` over its title (DESIGN.md §7).
   const subKey = sub ? nav.hrefOf(view) : null;
   // A route's SSO 設定 sits under 存取, and its 接入設定 under that.
   const subDepth = view.name === "sso-edit" && isRoute ? 2 : Math.max(1, catalogDepth(view) - 1);
-  // Phones: a page below a tab is its own screen, titled by itself, with the tab as its back link.
-  if (!wide)
-    return (
-      <NavLevel open={subKey} depth={subDepth} list={section(content)}>
-        {sub && (
-          <>
-            <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={sub.title} info={sub.info} />
-            {sub.content}
-          </>
-        )}
-      </NavLevel>
-    );
-  // Wider: beside or under the tabs, the tab's own content or the page below it.
   return section(
-    <NavLevel open={subKey} depth={subDepth} list={content}>
-      {sub && (
-        <>
-          <TabIntro title={sub.title} info={sub.info} />
-          {sub.content}
-        </>
-      )}
-    </NavLevel>,
+    sub ? (
+      <>
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={sub.title} info={sub.info} />
+        {sub.content}
+      </>
+    ) : (
+      content
+    ),
+    subKey ? { key: subKey, depth: subDepth } : null,
   );
 }
 

@@ -61,7 +61,11 @@ One component system, SwiftUI style (2026-12-04): `PageHeader`, `ListToolbar`, a
 - Phones with a pinned title never leave loose lines on the page background: `status`, `subtitle` and `copyId` sit on one **summary card** (the section surface), with the actions at its top right. A page's own status lines are rows in a `Section`, or a Section's `footer` when all is well.
 - The top bar's title is centred when it fits between the leading and trailing items; otherwise it starts right after the leading item and truncates before the trailing ones.
 - Once the large title scrolls away, the compact title appears: on phones and tablets in the shell's top bar; on desktops in a sticky 48 px bar the header draws over the page. A title inside a fixed pane (the desktop mailbox) never scrolls away and never collapses.
-- The back link lives in the nav bar on phones: `‹ parent`, for pages two or more levels deep. A product's own page has no back link.
+- **Back (2026-12-09).** Every page two or more levels deep has `‹ parent` at every width, from one rule (`parentOf` the header's breadcrumbs, or its section's). A product's own page has no back link.
+  - Below 1024 px it lives in the shell's nav bar.
+  - From 1024 px, `PageHeader` draws it at the start of the breadcrumbs' line, and at the start of the compact bar once the title has scrolled away.
+  - A page below a section's tab, shown in the section's pane (§4), has it at the top of the pane instead: `‹ tab` over the page's small title.
+  - A double click on ‹ goes back one level.
 - Render `PageHeader` as a direct child of the page, so its sticky bar spans the whole page.
 - Page actions (`@ncku-hsulab/ui/nav-actions`, 2026-12-06):
   - ＋ `NavAddButton` for the page's one 新增; ⋯ `NavMoreMenu` for settings of the view (顯示最近使用) and rarer actions;
@@ -175,7 +179,12 @@ Primitive: `SectionLayout` (`@ncku-hsulab/ui/section-layout`). Use it for every 
   - `"list+content"`: the list, then the root page;
   - `"content+list"`: the root page, then the list under `listCaption`, as with a machine's 概覽 (usage and facts first, then 管理) (2026-12-06).
 - A split view's list may say each sub-page's state: `summary` (one short line, e.g. 已公開 2 個, 1 個請求待核准) and `tone` per page. The root page then does not repeat those rows.
-- Tabs and split-view items are siblings: the new sub-page rises in place. Only depth changes slide (a page below a tab is a `NavLevel` over it). One rule for every stage: DESIGN.md §7 of `@ncku-hsulab/ui` (2026-12-07).
+- Tabs and split-view items are siblings: the new sub-page rises in place. Only depth changes slide. One rule for every stage: DESIGN.md §7 of `@ncku-hsulab/ui` (2026-12-07).
+- **A page below a tab (2026-12-09)** (a machine's SSH 與終端機 › 可登入的人 › one person, 分享 › 簽署紀錄, 服務 › one service; an app's 存取 › 訪客名單; 帳號安全 › Passkey › one Passkey, 登入裝置 › 全部登入裝置; a member's 概覽 › 使用者名稱; NAS 帳號 › 設定 › 單一登入) is the section's `below` page, never a `NavLevel` over the whole section:
+  - pass `below={{ key, depth }}` (or `belowPath(pathname, tab.href)` when the path names the page) and render the page, with its own `PageHeader` whose breadcrumbs end at it, as the children; `value` stays the tab it sits under;
+  - phones (< 768 px): its own screen, sliding in over the tab, `‹ tab` in the nav bar;
+  - from 768 px: the header and the tabs (or the split view's list) stay, the tab stays selected, and only the pane changes, sliding in. The page's `PageHeader` becomes the pane's heading: `‹ tab` (or the page it was opened from), then its title at `TabIntro` size, its ⓘ (its own or its `TabIntro`'s), status, subtitle and actions. Back pops to the tab where it was scrolled; browser back and forward work the same;
+  - an object with its own header and tabs (a machine in Connect, a member, a token, a service in 服務狀態, a NAS account) is not a page below a tab: it opens as its own page, with `‹ parent` from the rule in §2. Ceremony screens (an access request, 核准新電腦) stay full screen.
 
 ### 4a. Panes: a tool that reads one item beside its list (2026-12-06)
 
@@ -192,7 +201,7 @@ Primitive: `SectionLayout` (`@ncku-hsulab/ui/section-layout`). Use it for every 
   - a reader draws its actions in the same bar, and an empty bar while nothing is open.
   - With two panes (1024–1279 px) the list's bar is the title and its search is a second fixed row (`subBar`).
 - Nothing chosen: `PaneEmpty`, an icon and one line with the keyboard hint as a small caption.
-- Below 1024 px (`PANES_QUERY`) the page is one list that drills into the reader (§4, a `NavLevel`). The shell's top bar holds the title.
+- Below 1024 px (`PANES_QUERY`) the page is one list that drills into the reader (a `NavLevel`: a list page and its items). The shell's top bar holds the title.
 
 ## 5. Sticky and scrolling
 

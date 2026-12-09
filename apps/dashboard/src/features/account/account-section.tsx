@@ -5,8 +5,7 @@ import type { RoutePath } from "@/app/routes";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Bell, HardDrive, Shield, UserRound, type LucideIcon } from "lucide-react";
 import { Row } from "@ncku-hsulab/ui/list";
-import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
-import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { belowPath, SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { getMyNas } from "@/features/nas/client";
 import { NasAccountPage } from "@/features/nas/account-page";
 import { getNotificationSettings } from "@/features/notifications/client";
@@ -75,33 +74,29 @@ export function AccountSection({
       <AccountPage me={me} goTo={navigate} onMeChanged={onMeChanged} />
     );
   return (
-    <ViewTransition viewKey={atTab ? "tabs" : `below/${tab}`} depth={atTab ? 0 : 1}>
-      {atTab ? (
-        <SectionLayout
-          label="個人資料頁面"
+    <SectionLayout
+      label="個人資料頁面"
+      title="個人資料"
+      crumbs={accountCrumbs()}
+      header={
+        <PageHeader
+          phoneTitle="large"
+          breadcrumbs={accountCrumbs()}
           title="個人資料"
-          crumbs={accountCrumbs()}
-          header={
-            <PageHeader
-              phoneTitle="large"
-              breadcrumbs={accountCrumbs()}
-              title="個人資料"
-              info="帳號資料、通知方式與 NAS 帳號。"
-              refreshing={refreshing}
-            />
-          }
-          pages={tabs}
-          value={tab}
-          root="profile"
-          phoneRoot="list+content"
-          // The phone tab 個人 stands for 帳號安全 too (it is not a tab of its own).
-          phoneRows={<Row key="security" icon={Shield} label="帳號安全" href="/security" />}
-        >
-          {content}
-        </SectionLayout>
-      ) : (
-        content
-      )}
-    </ViewTransition>
+          info="帳號資料、通知方式與 NAS 帳號。"
+          refreshing={refreshing}
+        />
+      }
+      pages={tabs}
+      value={tab}
+      root="profile"
+      phoneRoot="list+content"
+      // The phone tab 個人 stands for 帳號安全 too (it is not a tab of its own).
+      phoneRows={<Row key="security" icon={Shield} label="帳號安全" href="/security" />}
+      // A page below a tab (NAS 帳號 › 密碼): pushed inside the pane on wide screens.
+      below={atTab ? null : belowPath(pathname, current.href)}
+    >
+      {content}
+    </SectionLayout>
   );
 }

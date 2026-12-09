@@ -114,8 +114,9 @@ const tabOf = (page: MachinePage): MachinePage =>
  * changes below them.
  *
  * Two levels (DESIGN.md §7): the tabs are one level (SectionLayout: siblings rise, phones drill
- * in), and a page below a tab (a service, 簽署紀錄, a confirmation) is the item of a `NavLevel`
- * over it: it slides in from its tab and back out to it.
+ * in), and a page below a tab (a service, 簽署紀錄, a confirmation) is the section's `below`
+ * page: its own screen on phones, pushed inside the pane beside (or under) the tabs on wider
+ * screens, sliding in from its tab and back out to it.
  */
 export function MachineScreen({
   name,
@@ -190,6 +191,16 @@ export function MachineScreen({
           href: nav.href(at(tabOf(page))),
           onNavigate: () => nav.back(at(tabOf(page))),
         },
+        // 登入設定 sits below 可登入的人.
+        ...(page === "person"
+          ? [
+              {
+                label: pageLabels.people,
+                href: nav.href(at("people")),
+                onNavigate: () => nav.back(at("people")),
+              },
+            ]
+          : []),
         { label: deepTitle, href: "" },
       ]
     : machineCrumbs;
@@ -274,7 +285,8 @@ export function MachineScreen({
   const header = (
     <PageHeader
       phoneTitle="bar"
-      breadcrumbs={machineCrumbs}
+      // The whole trail, down to a page below a tab; its back link leads out of the machine.
+      breadcrumbs={crumbs}
       title={machine.name}
       refreshing={detail.status === "ready" && detail.refreshing}
       status={<StatusText label={state.label} tone={state.tone} />}
@@ -319,43 +331,56 @@ export function MachineScreen({
   );
   const pending = machine.pendingRequestCount ?? 0;
   const summaries = machineSummaries(machine, access.can("reduce"), viewer.id);
-  const tabbed =
-    tabs.length === 0 ? (
-      <>
-        {header}
-        {shown}
-      </>
-    ) : (
-      <SectionLayout
-        label={`${machine.name} 的頁面`}
-        title={machine.name}
-        crumbs={machineCrumbs}
-        header={header}
-        value={tabOf(page)}
-        root="overview"
-        // Phones: 概覽 is the root list (usage and facts, then 管理); wide screens: the split
-        // view's list says each sub-page's state, and 概覽 does not repeat it (2026-12-06).
-        phoneRoot="content+list"
-        listCaption={access.can("reduce") ? "管理" : "你可以使用"}
-        onSelect={(value) => nav.replace(at(value))}
-        pages={tabs.map((value) => ({
-          value,
-          label: pageLabels[value],
-          icon: pageIcons[value] ?? LayoutList,
-          href: nav.href(at(value)),
-          badge: value === "access" ? <TabCount value={pending} /> : undefined,
-          summary: summaries[value]?.text,
-          tone: summaries[value]?.tone,
-        }))}
-      >
-        {shown}
-      </SectionLayout>
-    );
-  return (
-    <NavLevel open={deep ? `${page}/${service ?? cid ?? ""}` : null} list={tabbed}>
+  // A page below a tab (deep): its own header, whose crumbs end at it. Phones show it as its own
+  // screen; tablets and desktops keep the machine's header and tabs and push it in the pane.
+  const deepPage = (
+    <>
       <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={deepTitle} />
       {shown}
-    </NavLevel>
+    </>
+  );
+  if (tabs.length === 0)
+    return (
+      <NavLevel
+        open={deep ? `${page}/${service ?? cid ?? ""}` : null}
+        list={
+          <>
+            {header}
+            {shown}
+          </>
+        }
+      >
+        {deepPage}
+      </NavLevel>
+    );
+  return (
+    <SectionLayout
+      label={`${machine.name} 的頁面`}
+      title={machine.name}
+      crumbs={machineCrumbs}
+      header={header}
+      value={tabOf(page)}
+      root="overview"
+      // Phones: 概覽 is the root list (usage and facts, then 管理); wide screens: the split
+      // view's list says each sub-page's state, and 概覽 does not repeat it (2026-12-06).
+      phoneRoot="content+list"
+      listCaption={access.can("reduce") ? "管理" : "你可以使用"}
+      onSelect={(value) => nav.replace(at(value))}
+      pages={tabs.map((value) => ({
+        value,
+        label: pageLabels[value],
+        icon: pageIcons[value] ?? LayoutList,
+        href: nav.href(at(value)),
+        badge: value === "access" ? <TabCount value={pending} /> : undefined,
+        summary: summaries[value]?.text,
+        tone: summaries[value]?.tone,
+      }))}
+      below={
+        deep ? { key: `${page}/${service ?? cid ?? ""}`, depth: page === "person" ? 2 : 1 } : null
+      }
+    >
+      {deep ? deepPage : shown}
+    </SectionLayout>
   );
 }
 
