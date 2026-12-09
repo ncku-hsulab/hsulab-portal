@@ -8,7 +8,7 @@
 
 export type Permission = "VIEW" | "FORWARD" | "SSH";
 export type MachineKind = "PERSONAL" | "LAB";
-export type Transport = "quic" | "tcp" | "ws";
+export type Transport = "quic" | "tcp" | "ws" | "ws-tunnel";
 
 export type Machine = {
   id: string;

@@ -345,6 +345,7 @@ function transportText(transport: string | null | undefined) {
   if (transport === "quic") return "QUIC";
   if (transport === "tcp") return "TCP（備用）";
   if (transport === "ws") return "WebSocket（備用）";
+  if (transport === "ws-tunnel") return "WebSocket（經代理）";
   return undefined;
 }
 
@@ -374,7 +375,9 @@ function ConnectPath({
       </div>
       {online && fallback && (
         <p className="text-[13px] text-muted-foreground">
-          目前不是 QUIC，所在網路可能擋住了 UDP，改用備用路徑。
+          {transport === "ws-tunnel"
+            ? "所在網路的代理會檢查加密連線，改走經代理的通道。"
+            : "目前不是 QUIC，所在網路可能擋住了 UDP，改用備用路徑。"}
         </p>
       )}
       {!online && lastOnlineAt && (

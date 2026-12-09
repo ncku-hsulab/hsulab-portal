@@ -198,7 +198,7 @@ type MockMachine = {
   kind: "PERSONAL" | "LAB";
   owner: typeof people.me;
   online: boolean;
-  transport: "quic" | "tcp" | null;
+  transport: "quic" | "tcp" | "ws" | "ws-tunnel" | null;
   lastOnlineAt: string | null;
   os: string;
   arch: string;
