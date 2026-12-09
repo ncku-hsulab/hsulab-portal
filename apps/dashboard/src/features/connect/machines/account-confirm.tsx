@@ -116,7 +116,7 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
       {back}
       <Section
         caption="hsulabd 只會執行這一步"
-        info={`之後要復原：在 SSH 的「由 HsuLab 建立的帳號」刪除 ${value.account}，簽署後連同家目錄一起刪除；或在機器上執行 hsulab machine accounts remove ${value.account}。`}
+        info={`之後要復原：在 SSH 的「由 HsuLab 建立的帳號」刪除 ${value.account}，簽署後連同家目錄一起刪除；或在機器上執行 hsulab connect machine accounts remove ${value.account}。`}
       >
         <ValueRow icon={Server} label="機器" value={machine.name} />
         <ValueRow icon={UserRound} label="帳號" value={value.account} mono />

@@ -4,10 +4,10 @@
  * flag the CLI does not have. Placeholders in angle brackets stand for one argument.
  */
 export const cliCommands = {
-  addHere: "hsulab machine add",
-  addOverSsh: "hsulab machine add --ssh user@host --name gpu1",
-  joinToken: "hsulab machine join-token --count 10 --expires 1h",
-  joinWithToken: "hsulab machine add --kind LAB --join-secret <token>",
+  addHere: "hsulab connect machine add",
+  addOverSsh: "hsulab connect machine add --ssh user@host --name gpu1",
+  joinToken: "hsulab connect machine join-token --count 10 --expires 1h",
+  joinWithToken: "hsulab connect machine add --kind LAB --join-secret <token>",
 } as const;
 
 /** What the copy button copies: the command up to its first placeholder, ready for the value. */

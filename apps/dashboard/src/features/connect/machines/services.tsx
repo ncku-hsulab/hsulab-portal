@@ -186,7 +186,7 @@ export function ServicePage({
       {access.grantee && (
         <Section
           caption="我的電腦"
-          info="套用到你所有已登入的電腦；hsulab connect off 可以單獨關閉一台。"
+          info="套用到你所有已登入的電腦；hsulab connect service unmount 可以單獨關閉一台。"
         >
           <MountSwitch machineId={machine.id} service={service} onChanged={() => void refresh()} />
         </Section>

@@ -80,7 +80,7 @@ export function AutoCreateRow({
     <ToggleRow
       icon={UsersRound}
       label="自動建立帳號"
-      info={`連線的人如果這台機器沒有和他 HsuLab 帳號同名的帳號，hsulab ssh 會請他在瀏覽器確認，確認後 hsulabd 才以這個名稱建立帳號（有家目錄${groups.length ? `，並加入群組 ${groups.join("、")}` : ""}）。只在沒有同名帳號時才建立；root 與系統帳號永遠不會建立。確認要在 2 分鐘內完成。開啟要簽署，關閉立即生效。`}
+      info={`連線的人如果這台機器沒有和他 HsuLab 帳號同名的帳號，hsulab connect ssh 會請他在瀏覽器確認，確認後 hsulabd 才以這個名稱建立帳號（有家目錄${groups.length ? `，並加入群組 ${groups.join("、")}` : ""}）。只在沒有同名帳號時才建立；root 與系統帳號永遠不會建立。確認要在 2 分鐘內完成。開啟要簽署，關閉立即生效。`}
       detail={
         on
           ? "第一次登入時，同名帳號不存在才請他確認建立"

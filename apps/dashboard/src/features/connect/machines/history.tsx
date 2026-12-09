@@ -32,7 +32,7 @@ export function HistoryPage({ machine }: MachineProps) {
         info={
           versions.status === "ready" &&
           versions.value.some((version) => version.source === "local_reset")
-            ? "每一版簽署過的設定。要回到舊版，就再簽署一次。「本機重設」：在機器上執行 hsulab machine reset-lock，由機器金鑰簽署。"
+            ? "每一版簽署過的設定。要回到舊版，就再簽署一次。「本機重設」：在機器上執行 hsulab connect machine reset-lock，由機器金鑰簽署。"
             : "每一版簽署過的設定。要回到舊版，就再簽署一次。"
         }
       />

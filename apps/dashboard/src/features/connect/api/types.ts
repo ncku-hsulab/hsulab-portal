@@ -462,7 +462,7 @@ export type PolicyVersion = {
   signedAt: string;
   signerName: string | null;
   signerDevice: string | null;
-  /** `local_reset`: signed by the machine key (`hsulab machine reset-lock`), 「本機重設」. */
+  /** `local_reset`: signed by the machine key (`hsulab connect machine reset-lock`), 「本機重設」. */
   source: "signed" | "local_reset";
   summary: string | null;
   headHash: string;

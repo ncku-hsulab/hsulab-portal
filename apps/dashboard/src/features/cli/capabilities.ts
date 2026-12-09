@@ -30,7 +30,7 @@ export const capabilities: Capability[] = [
     icon: Cable,
     name: "HsuLab Connect",
     line: "加入機器、連到分享給你的服務、用 SSH 連線。",
-    example: "hsulab machine add --ssh user@host",
+    example: "hsulab connect machine add --ssh user@host",
   },
   {
     icon: FileText,

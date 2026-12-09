@@ -325,7 +325,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         eyebrow={eyebrow}
         hero={hero()}
         title="輸入機器上的代碼"
-        lead="在要加入的機器上執行 hsulab machine add，終端機會顯示 8 個字的代碼。"
+        lead="在要加入的機器上執行 hsulab connect machine add，終端機會顯示 8 個字的代碼。"
         action={{
           label: "繼續",
           disabled: typed.length !== CODE_LENGTH,
@@ -474,7 +474,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         }
         lead={
           notFound
-            ? "代碼可能打錯或已過期。請在機器上重新執行 hsulab machine add。"
+            ? "代碼可能打錯或已過期。請在機器上重新執行 hsulab connect machine add。"
             : state === "rate-limited"
               ? "嘗試太頻繁，請等一分鐘後再試。"
               : state === "no-admin-signers"
@@ -702,7 +702,7 @@ function Settings({
         />
         <ToggleRow
           label="用 HsuLab 帳號登入"
-          info="有權限的人用 hsulab ssh 免密碼登入，憑證 1 小時自動更新。"
+          info="有權限的人用 hsulab connect ssh 免密碼登入，憑證 1 小時自動更新。"
           checked={defaults.ssh && defaults.portalCert}
           disabled={!defaults.ssh}
           onChange={(value) => set({ portalCert: value })}
