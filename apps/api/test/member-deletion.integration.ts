@@ -114,6 +114,8 @@ try {
   await role("admin");
   await role("member");
   const admin = await person("admin", "admin");
+  // Job failures are IT notifications: only administrators with the switch on hear them.
+  await db.user.update({ where: { id: admin.id }, data: { itNotifications: true } });
   const member = await person("member");
   const leaver = await person("leaver");
   const adminToken = await session(admin.id);

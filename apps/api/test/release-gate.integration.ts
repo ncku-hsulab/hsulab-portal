@@ -59,6 +59,8 @@ try {
       email: "gate-admin@hsulab.test",
       displayName: "Gate admin",
       status: "ACTIVE",
+      // IT notifications reach only administrators who turned the switch on.
+      itNotifications: true,
       roles: { create: [{ role: { connect: { key: "admin" } } }] },
     },
   });

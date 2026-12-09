@@ -74,6 +74,8 @@ async function adminCookie(name: string, verifiedAgoMs: number) {
       displayName: name,
       status: "ACTIVE",
       emailVerifiedAt: new Date(),
+      // IT notifications (automation accounts) reach only administrators with the switch on.
+      itNotifications: true,
       roles: { create: [{ role: { connect: { key: "admin" } } }] },
     },
   });
