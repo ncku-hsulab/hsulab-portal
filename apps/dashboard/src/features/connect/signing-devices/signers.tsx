@@ -509,7 +509,7 @@ export function ResetSigningGroup({ passkeys }: { passkeys: Passkey[] }) {
           ]}
           kept={[
             "你的入口帳號、Passkey 與登入方式",
-            "你的機器：在每台機器上執行 hsulab machine reset-lock，換成新的簽署者",
+            "你的機器：在每台機器上執行 hsulab connect machine reset-lock，換成新的簽署者",
           ]}
         />
       )}

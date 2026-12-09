@@ -190,7 +190,7 @@ export function MachinesPage({
           title="還沒有加入的機器"
           info={
             <>
-              在電腦上執行 <code className={code}>hsulab machine add</code>
+              在電腦上執行 <code className={code}>hsulab connect machine add</code>
               ，或從筆電用 SSH 加入伺服器。
             </>
           }

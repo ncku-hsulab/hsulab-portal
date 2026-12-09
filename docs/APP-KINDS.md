@@ -79,7 +79,7 @@ HsuLab 透過 OIDC 或 SAML 與服務連結。登入由服務自己檢查：服�
 
 ## 4. 加入機器
 
-1. 在電腦上執行 `hsulab machine add --ssh user@host`（建議），或在機器上執行 `sudo hsulab machine add` 取得 8 碼代碼。
+1. 在電腦上執行 `hsulab connect machine add --ssh user@host`（建議），或在機器上執行 `sudo hsulab connect machine add` 取得 8 碼代碼。
 2. 頁面顯示是哪台機器要求加入，以及它的金鑰指紋。
 3. 你確認後**簽署**。機器從此只接受你（與你指定的簽署者）簽署的設定。
 4. 機器上線，可以選它作為自架服務的目的。
