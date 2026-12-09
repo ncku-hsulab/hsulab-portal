@@ -88,7 +88,7 @@ test("409 last_admin reports the server guard and never retries", async () => {
   ).rejects.toMatchObject({
     status: 409,
     code: "last_admin",
-    message: "最後一位啟用中的 admin 不可停用，也不可移除 admin 角色。",
+    message: "這是最後一位能簽署名單的管理員，請先新增另一位管理員。",
   });
   expect(calls).toBe(1);
 });
