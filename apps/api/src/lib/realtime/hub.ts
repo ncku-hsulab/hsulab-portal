@@ -52,6 +52,8 @@ const DEFAULTS: Required<Omit<HubOptions, "now">> = {
 
 /** How far back each read looks for rows whose transaction committed late. */
 const LOOKBACK_MS = 30_000;
+/** Rows per page of a read. */
+const DRAIN_PAGE = 500;
 
 /** Reads that ran, for tests and metrics. */
 export type HubStats = { drains: number; delivered: number };
@@ -206,9 +208,11 @@ export class EventHub {
   }
 
   /**
-   * Ids come from a sequence, and transactions commit in any order: a smaller id can become
-   * visible after a larger one was delivered. So each read also looks back over the last
-   * `LOOKBACK_MS` of rows and skips the ids already delivered.
+   * Ids come from a sequence, and transactions commit in any order: a smaller id can become visible
+   * after a larger one was delivered. So after the cursor reads the newer rows, one bounded look-back
+   * page covers the last `LOOKBACK_MS` and delivers only ids not yet seen. The cursor read pages until it
+   * is exhausted and stops if a page does not move the cursor; the look-back never moves the cursor, so
+   * a burst of rows cannot keep the read going (2026-12-09 regression).
    */
   private async drainOnce() {
     await this.head();
@@ -217,24 +221,35 @@ export class EventHub {
     for (const [id, at] of this.seen) if (at < now - 2 * LOOKBACK_MS) this.seen.delete(id);
     for (;;) {
       const rows = await this.db.realtimeEvent.findMany({
-        where: {
-          OR: [{ id: { gt: this.lastId! } }, { createdAt: { gt: new Date(now - LOOKBACK_MS) } }],
-        },
+        where: { id: { gt: this.lastId! } },
         orderBy: { id: "asc" },
-        take: 500,
+        take: DRAIN_PAGE,
       });
-      const fresh = rows.filter((row) => !this.seen.has(row.id));
-      if (fresh.length) {
-        // Role audiences are checked against roles as they are now.
-        if (fresh.some((row) => row.roles.length)) await this.refreshRoles();
-        for (const row of fresh) {
-          this.seen.set(row.id, now);
-          for (const connection of this.connections) this.offer(connection, row);
-        }
-      }
-      const newest = rows.at(-1)?.id;
-      if (newest !== undefined && newest > this.lastId!) this.lastId = newest;
-      if (rows.length < 500) return;
+      if (rows.length === 0) break;
+      await this.deliver(rows, now);
+      const newest = rows.at(-1)!.id;
+      // A page that does not move the cursor ends the read rather than repeating itself.
+      if (newest <= this.lastId!) break;
+      this.lastId = newest;
+      if (rows.length < DRAIN_PAGE) break;
+    }
+    const late = await this.db.realtimeEvent.findMany({
+      where: { id: { lte: this.lastId! }, createdAt: { gt: new Date(now - LOOKBACK_MS) } },
+      orderBy: { id: "asc" },
+      take: DRAIN_PAGE,
+    });
+    await this.deliver(late, now);
+  }
+
+  /** Hands rows not yet delivered to the streams whose viewers may see them. */
+  private async deliver(rows: StoredEvent[], now: number) {
+    const fresh = rows.filter((row) => !this.seen.has(row.id));
+    if (!fresh.length) return;
+    // Role audiences are checked against roles as they are now.
+    if (fresh.some((row) => row.roles.length)) await this.refreshRoles();
+    for (const row of fresh) {
+      this.seen.set(row.id, now);
+      for (const connection of this.connections) this.offer(connection, row);
     }
   }
 
