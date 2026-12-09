@@ -134,6 +134,9 @@ export class EventHub {
       await this.replay(connection, lastEventId, head);
     this.connections.add(connection);
     this.enforceCap(viewer.userId);
+    // Registered: from here on this stream receives every event (and counts toward the cap). Clients
+    // and tests wait for this instead of guessing how long subscribing takes.
+    this.safeSend(connection, { comment: "ready" });
     await this.db.session
       .updateMany({
         where: { id: viewer.sessionId },

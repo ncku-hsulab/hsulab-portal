@@ -80,7 +80,9 @@ reconnect or `resync` refetches every Connect query.
   for `everyone`.
 - **Wire format:** `id: <row id>`, `event: <kind>`, `data: <json>`. A `: ping` comment every
   25 s keeps Cloudflare (100 s idle) and the k8s Service from closing it. No other work happens
-  for an idle connection.
+  for an idle connection. A `: ready` comment follows once the hub has registered the stream: from
+  then on it receives every event and counts toward the per-person cap (the response itself starts
+  before that).
 - **Resume:** `Last-Event-ID` replays rows after that id (from the table, so any replica can
   serve it) if they are within the replay window (10 minutes, 500 rows). Older or unknown: one
   `resync` event, and the client refetches everything it shows.

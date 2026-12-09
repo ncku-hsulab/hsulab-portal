@@ -86,6 +86,12 @@ async function open(api: ReturnType<typeof replica>["api"], token: string, lastE
     ended = true;
   })();
   const events = () => frames.filter((frame) => frame.event);
+  // The response starts before the hub registers the stream; `: ready` says it is subscribed.
+  const readyBy = Date.now() + 3_000;
+  while (!frames.some((frame) => frame.comment === "ready")) {
+    if (ended || Date.now() > readyBy) throw new Error("stream never became ready");
+    await pause(5);
+  }
   return {
     frames,
     events,
@@ -165,7 +171,6 @@ try {
   const aliceOnB = await open(b.api, alice.token);
   const bobOnA = await open(a.api, bob.token);
   streams.push(aliceOnB, bobOnA);
-  await pause(50);
 
   // An event committed through replica A reaches Alice's stream on replica B.
   const started = Date.now();

@@ -83,3 +83,24 @@ test("a burst of more than 500 events drains completely and the read ends", asyn
   assert.equal(delivered.at(-1), "1200");
   stop();
 });
+
+test("a stream says `: ready` once registered, and the cap replaces in registration order", async () => {
+  let clock = Date.parse("2026-12-09T10:00:00Z");
+  const hub = new EventHub(fakeDb([]), bus, { now: () => clock++, maxPerUser: 2 });
+  const viewer = { userId: "u1", sessionId: "s1", roles: [] };
+  const opened: { frames: Frame[]; closed: boolean }[] = [];
+  for (let index = 0; index < 3; index++) {
+    const tab = { frames: [] as Frame[], closed: false };
+    opened.push(tab);
+    await hub.connect(viewer, {
+      send: (frame) => void tab.frames.push(frame),
+      close: () => void (tab.closed = true),
+    });
+    // Ready before connect returns: nothing sent later can be missed by a client waiting for it.
+    assert.deepEqual(tab.frames[0], { comment: "ready" });
+  }
+  assert.ok(opened[0]!.closed, "the first registered gives way");
+  assert.ok(opened[0]!.frames.some((frame) => "event" in frame && frame.event === "replaced"));
+  assert.ok(!opened[1]!.closed && !opened[2]!.closed);
+  await hub.stop();
+});
