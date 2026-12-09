@@ -71,6 +71,7 @@ try {
       userId: operator.id,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",
+      factor: "PASSKEY",
       expiresAt: new Date(Date.now() + 3600000),
     },
   });
