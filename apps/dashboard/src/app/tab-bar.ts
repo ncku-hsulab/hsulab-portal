@@ -39,6 +39,7 @@ export const tabPriority: { [C in ConsoleContext]: TabId<C>[] } = {
     "/admin/tokens",
     "/admin/sync",
     "/admin/audit",
+    "/admin/notifications",
     "/admin/system",
     "/status",
     "/docs",

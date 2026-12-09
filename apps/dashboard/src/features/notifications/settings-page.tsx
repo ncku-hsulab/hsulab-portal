@@ -2,8 +2,8 @@ import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Moon } from "lucide-react";
-import { FieldRow, Section, ToggleRow } from "@ncku-hsulab/ui/list";
+import { History, Moon, Server } from "lucide-react";
+import { FieldRow, NavigationRow, Section, ToggleRow } from "@ncku-hsulab/ui/list";
 import { PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import {
@@ -13,6 +13,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ncku-hsulab/ui/select";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
+import { accountCrumbs } from "@/features/account/crumbs";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -24,6 +27,7 @@ import {
   type NotificationSettings,
   type QuietHours,
 } from "./client";
+import { NotificationLogPage } from "./log-view";
 import { PushDevices } from "./push-devices";
 
 export const settingsKey = notificationSettingsKey;
@@ -40,8 +44,38 @@ const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Taipei";
 
-/** 個人資料 › 通知設定 (a tab of the account section): which channels each kind of notification uses, quiet hours and devices. */
+const BASE = "/account/notifications";
+type View = { name: "settings" } | { name: "history" };
+const parseView = (pathname: string): View =>
+  pathname.slice(BASE.length).split("/").filter(Boolean)[0] === "history"
+    ? { name: "history" }
+    : { name: "settings" };
+const viewPath = (view: View) => (view.name === "history" ? `${BASE}/history` : BASE);
+
+/**
+ * 個人資料 › 通知設定 (a tab of the account section): which channels each kind of notification
+ * uses, quiet hours and devices; 紀錄 (what was sent) is the page below it.
+ */
 export function NotificationSettingsPage() {
+  const { view, go, back } = useNestedPages(parseView, viewPath);
+  return (
+    <ViewTransition viewKey={viewPath(view)} depth={view.name === "settings" ? 0 : 1}>
+      {view.name === "history" ? (
+        <NotificationLogPage
+          scope="mine"
+          crumbs={accountCrumbs(
+            { label: "通知設定", href: BASE, onNavigate: () => back({ name: "settings" }) },
+            { label: "紀錄", href: viewPath(view) },
+          )}
+        />
+      ) : (
+        <Settings openHistory={() => go({ name: "history" })} />
+      )}
+    </ViewTransition>
+  );
+}
+
+function Settings({ openHistory }: { openHistory: () => void }) {
   const queryClient = useQueryClient();
   const [settings, reload] = useResource(getNotificationSettings, settingsKey, false, true);
   // The row being saved (`category:channel`, or "quiet"): only it waits (its switch takes no
@@ -73,6 +107,26 @@ export function NotificationSettingsPage() {
     >
       {settings.status === "ready" && (
         <>
+          <Section label="紀錄">
+            <NavigationRow
+              icon={History}
+              title="紀錄"
+              href={`${BASE}/history`}
+              onNavigate={openHistory}
+            />
+          </Section>
+          {settings.value.it.available && (
+            <Section label="IT">
+              <ToggleRow
+                icon={Server}
+                label="IT／基礎設施人員"
+                info="系統告警、背景工作、自動化帳號、新成員與管理安全的通知；關閉時不會收到。"
+                checked={settings.value.it.enabled}
+                busy={saving === "it"}
+                onChange={(it) => void save("it", { it })}
+              />
+            </Section>
+          )}
           <Matrix
             settings={settings.value}
             saving={saving}

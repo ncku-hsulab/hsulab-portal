@@ -8,7 +8,7 @@ const DAY = 24 * HOUR;
 
 function users({ me, people }: MockContext) {
   return [
-    { ...me, status: "ACTIVE", nasTier: "ADMIN" },
+    { ...me, status: "ACTIVE", nasTier: "ADMIN", itNotifications: true },
     {
       id: people.wang!.id,
       username: people.wang!.username,

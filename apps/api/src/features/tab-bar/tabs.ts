@@ -27,6 +27,7 @@ export const consoleTabIds = [
   "/admin/tokens",
   "/admin/sync",
   "/admin/audit",
+  "/admin/notifications",
   "/admin/system",
   "/status",
   "/docs",

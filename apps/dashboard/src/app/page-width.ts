@@ -42,6 +42,7 @@ export const routeWidth: Record<RoutePath, PageWidth> = {
   "/admin/tokens": "narrow",
   "/admin/sync": "narrow",
   "/admin/audit": "wide",
+  "/admin/notifications": "wide",
   "/docs": "wide",
   "/connect": "wide",
   "/security/devices": "narrow",

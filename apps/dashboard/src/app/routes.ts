@@ -32,6 +32,7 @@ export type RoutePath =
   | "/admin/tokens"
   | "/admin/sync"
   | "/admin/audit"
+  | "/admin/notifications"
   | "/docs"
   | "/connect"
   | "/security/devices";
@@ -65,6 +66,7 @@ const labels: Record<RoutePath, string> = {
   "/admin/tokens": "權杖",
   "/admin/sync": "同步中心",
   "/admin/audit": "稽核紀錄",
+  "/admin/notifications": "通知紀錄",
   "/docs": "說明文件",
   "/connect": "HsuLab Connect",
   "/security/devices": "核准新電腦",
@@ -100,6 +102,8 @@ const nestedSections: RoutePath[] = [
   "/announcements",
   "/notifications",
   "/account/nas",
+  // 通知設定 › 紀錄: /account/notifications/history.
+  "/account/notifications",
   "/security/passkeys",
   // 登入裝置 › 全部登入裝置: /security/sessions/all.
   "/security/sessions",

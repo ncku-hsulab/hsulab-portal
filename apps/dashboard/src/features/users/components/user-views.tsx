@@ -6,6 +6,7 @@ import {
   MonitorSmartphone,
   RotateCcw,
   Send,
+  Server,
   ShieldCheck,
   Smartphone,
   ToggleRight,
@@ -136,6 +137,18 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
             title="NAS"
             value={nasLabel(user.nasTier)}
             {...row(tab("nas"))}
+          />
+        </Section>
+      )}
+      {user.roles.includes("admin") && user.itNotifications !== undefined && (
+        // Read-only: each administrator sets it in 個人資料 › 通知設定.
+        <Section label="通知">
+          <ValueRow
+            icon={Server}
+            label="IT／基礎設施人員"
+            value={user.itNotifications ? "開啟" : "關閉"}
+            tone={user.itNotifications ? "default" : "muted"}
+            info="開啟的管理員才會收到系統告警、背景工作與管理通知；由本人在通知設定切換。"
           />
         </Section>
       )}

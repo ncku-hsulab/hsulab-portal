@@ -775,6 +775,7 @@
                 "/admin/tokens",
                 "/admin/sync",
                 "/admin/audit",
+                "/admin/notifications",
                 "/admin/system",
                 "/status",
                 "/docs"
@@ -4948,6 +4949,7 @@
                     "/admin/tokens",
                     "/admin/sync",
                     "/admin/audit",
+                    "/admin/notifications",
                     "/admin/system",
                     "/status",
                     "/docs"
@@ -15734,6 +15736,7 @@
                       "/cli",
                       "/cli/devices",
                       "/admin/audit",
+                      "/admin/notifications",
                       "/connect",
                       "/security/devices",
                       "/",

@@ -1625,6 +1625,109 @@ const pushDevices: {
   failing: boolean;
 }[] = [];
 
+/** 個人資料 › 通知設定's 「IT／基礎設施人員」 (MOCK_IT=off starts it off). */
+let mockIt = process.env.MOCK_IT !== "off";
+const mockArchived = new Set<string>(["9e8d7c6b-0000-4000-8000-000000000004"]);
+const logChannel = (channel: string, result: string, reason: string | null = null) => ({
+  channel,
+  result,
+  reason,
+  at: result === "delivered" ? iso(-5 * 60_000) : null,
+});
+/** 通知紀錄: a few days of what was sent, with each channel's result. */
+function mockLog(all: boolean, url: URL) {
+  const recipients = [people.me, people.wang, people.li, people.chen];
+  const rows = [
+    [
+      "alerts.system_alert",
+      "系統告警",
+      "NAS 備份超過 26 小時未完成",
+      0,
+      ["delivered", ["delivered"], null],
+    ],
+    [
+      "security.new_sign_in",
+      "新裝置登入",
+      "新裝置登入：Safari · iOS",
+      1,
+      ["delivered", ["skipped", "no_device"], null],
+    ],
+    [
+      "announcement.posted",
+      "公告",
+      "維護：週六 02:00 NAS 重新開機",
+      2,
+      ["delivered", ["delivered"], ["delivered"]],
+    ],
+    [
+      "membership.user_created",
+      "新帳號",
+      "新帳號等待啟用：陳同學",
+      0,
+      ["delivered", ["failed", "push_rejected"], null],
+    ],
+    [
+      "account.roles_changed",
+      "角色變更",
+      "你的角色已變更",
+      3,
+      ["delivered", ["pending"], ["skipped", "turned_off"]],
+    ],
+    [
+      "mailbox.new_message",
+      "新信件",
+      "新信件 · 週會投影片",
+      1,
+      [["skipped", "turned_off"], ["delivered"], null],
+    ],
+    [
+      "connect.access_request",
+      "存取請求",
+      "王小明 要求使用 gpu1",
+      0,
+      ["delivered", ["delivered"], null],
+    ],
+    [
+      "system.nas_sync_error",
+      "NAS 同步錯誤",
+      "NAS 同步錯誤：chen",
+      0,
+      ["delivered", ["skipped", "archived"], null],
+    ],
+  ] as const;
+  const person = url.searchParams.get("recipient");
+  const topic = url.searchParams.get("topic");
+  const channel = url.searchParams.get("channel");
+  const items = Array.from({ length: 24 }, (_, index) => {
+    const [key, label, title, who, [inbox, push, email]] = rows[index % rows.length]!;
+    const recipient = recipients[(who + Math.floor(index / rows.length)) % recipients.length]!;
+    const result = (value: unknown, name: string) => {
+      if (value === null) return [];
+      const [state, reason] = Array.isArray(value) ? value : [value, null];
+      return [logChannel(name, state as string, (reason as string | null) ?? null)];
+    };
+    return {
+      id: `7a000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      topic: key,
+      topicLabel: label,
+      title,
+      recipient: { id: recipient.id, username: recipient.username, displayName: recipient.name },
+      createdAt: iso(-index * 5 * HOUR - 7 * 60_000),
+      channels: [...result(inbox, "inbox"), ...result(push, "push"), ...result(email, "email")],
+    };
+  }).filter(
+    (item) =>
+      (all ? !person || item.recipient.id === person : item.recipient.id === people.me.id) &&
+      (!topic || item.topic === topic) &&
+      (!channel || item.channels.some((entry) => entry.channel === channel)),
+  );
+  return {
+    items,
+    nextCursor: null,
+    topics: rows.map(([key, label]) => ({ key, label })),
+  };
+}
+
 const mockNotifications = [
   {
     id: "9e8d7c6b-0000-4000-8000-000000000003",
@@ -1656,7 +1759,17 @@ const mockNotifications = [
     createdAt: iso(-30 * 60_000),
     readAt: null,
   },
-];
+  {
+    id: "9e8d7c6b-0000-4000-8000-000000000004",
+    topic: "account.roles_changed",
+    category: "account",
+    title: "你的角色已變更",
+    body: "管理員為你加上了「實驗室成員」。",
+    url: "/account",
+    createdAt: iso(-26 * HOUR),
+    readAt: iso(-25 * HOUR),
+  },
+] as { id: string; category: string; readAt: string | null; [key: string]: unknown }[];
 
 // Portal ----------------------------------------------------------------------------------------
 const mockMail = [
@@ -1971,8 +2084,13 @@ createServer(async (req, res) => {
     return send(res, 200, { accepts: session.acceptsSignInRequests });
   }
   // Notification settings and push devices (the device setup's step 2). MOCK_PUSH=off: no keys.
+  if (path === "/me/notification-preferences" && req.method === "PUT") {
+    const input = await body(req);
+    if (typeof input.it === "boolean") mockIt = input.it;
+  }
   if (path === "/me/notification-preferences")
     return send(res, 200, {
+      it: { available: me.roles.includes("admin"), enabled: mockIt },
       categories: [
         {
           category: "security",
@@ -2020,10 +2138,35 @@ createServer(async (req, res) => {
   if (/^\/me\/push-subscriptions\/[^/]+\/test$/.test(path) && req.method === "POST")
     return send(res, 200, { sent: true });
   if (path === "/notifications/unread-count") return send(res, 200, { unread: 2 });
+  if (path === "/me/notification-log") return send(res, 200, mockLog(false, url));
+  if (path === "/admin/notification-log") return send(res, 200, mockLog(true, url));
+  if (
+    ["/notifications/archive", "/notifications/unarchive"].includes(path) &&
+    req.method === "POST"
+  ) {
+    const ids = ((await body(req)).ids ?? []) as string[];
+    for (const id of ids)
+      if (path.endsWith("/unarchive")) mockArchived.delete(id);
+      else mockArchived.add(id);
+    return send(res, 200, { changed: ids.length });
+  }
+  if (path === "/notifications/archive-read" && req.method === "POST") {
+    const read = mockNotifications.filter((item) => item.readAt && !mockArchived.has(item.id));
+    for (const item of read) mockArchived.add(item.id);
+    return send(res, 200, { changed: read.length });
+  }
+  if (path === "/notifications/read-count")
+    return send(res, 200, {
+      read: mockNotifications.filter((item) => item.readAt && !mockArchived.has(item.id)).length,
+    });
   if (path === "/notifications") {
     // The overviews' unread notifications and firing alerts (console).
     const category = url.searchParams.get("category");
-    const items = mockNotifications.filter((item) => !category || item.category === category);
+    const archived = url.searchParams.get("scope") === "archived";
+    const items = mockNotifications
+      .filter((item) => mockArchived.has(item.id) === archived)
+      .filter((item) => !category || item.category === category)
+      .map((item) => ({ ...item, archivedAt: mockArchived.has(item.id) ? iso(-HOUR) : null }));
     return send(res, 200, {
       items,
       nextCursor: null,

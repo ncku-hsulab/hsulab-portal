@@ -90,6 +90,14 @@ const loadAuditPage = () =>
   }));
 export const AuditPage = lazy(timedImport("AuditPage", loadAuditPage));
 
+const loadNotificationLogPage = () =>
+  import("@/features/notifications/log-page").then((module) => ({
+    default: module.AdminNotificationLogPage,
+  }));
+export const NotificationLogPage = lazy(
+  timedImport("NotificationLogPage", loadNotificationLogPage),
+);
+
 const loadCliSection = () =>
   import("@/features/cli/cli-section").then((module) => ({ default: module.CliSection }));
 export const CliSection = lazy(timedImport("CliSection", loadCliSection));
@@ -133,6 +141,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/sync": loadSyncPage,
   "/status": loadStatusPage,
   "/admin/audit": loadAuditPage,
+  "/admin/notifications": loadNotificationLogPage,
   // 說明文件 is the docs site (opened in a new tab): no page to load.
   "/docs": () => Promise.resolve(),
   "/connect": loadConnectPage,

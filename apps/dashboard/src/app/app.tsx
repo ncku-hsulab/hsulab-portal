@@ -112,6 +112,7 @@ import {
   SyncPage,
   StatusPage,
   AuditPage,
+  NotificationLogPage,
   ConnectPage,
   ConsoleOverview,
   prepareRouteComponent,
@@ -235,6 +236,8 @@ function Screen({
       return <StatusPage isAdmin={me.roles.includes("admin")} trail={trail} />;
     case "/admin/audit":
       return <AuditPage />;
+    case "/admin/notifications":
+      return <NotificationLogPage />;
     case "/docs":
       // 說明文件 is the docs site; its old addresses leave before the app starts (main.tsx).
       return null;
@@ -270,6 +273,7 @@ const ownHeader = new Set<RoutePath>([
   "/admin/apps",
   "/admin/users",
   "/admin/audit",
+  "/admin/notifications",
   "/admin/mailboxes",
   "/admin/nas",
   "/admin/sync",

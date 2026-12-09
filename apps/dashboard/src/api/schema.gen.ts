@@ -2547,7 +2547,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        route: "/mailbox" | "/account" | "/account/nas" | "/account/notifications" | "/notifications" | "/announcements" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/cli-sessions" | "/security/tokens" | "/admin/users" | "/admin/administrators" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/status" | "/cli" | "/cli/devices" | "/admin/audit" | "/connect" | "/security/devices" | "/" | "/services/apps" | "/services/routes" | "/admin" | "/admin/connect";
+                        route: "/mailbox" | "/account" | "/account/nas" | "/account/notifications" | "/notifications" | "/announcements" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/cli-sessions" | "/security/tokens" | "/admin/users" | "/admin/administrators" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/status" | "/cli" | "/cli/devices" | "/admin/audit" | "/admin/notifications" | "/connect" | "/security/devices" | "/" | "/services/apps" | "/services/routes" | "/admin" | "/admin/connect";
                         /** @enum {string} */
                         code: "chunk_fetch_failed" | "syntax_error" | "uninitialized_binding" | "undefined_reference" | "render_failed";
                         /** @enum {string} */
@@ -21161,7 +21161,7 @@ export interface components {
         };
         TabBar: {
             workspace: ("/account" | "/" | "/mailbox" | "/announcements" | "/services/apps" | "/connect" | "/cli" | "/status" | "/docs")[];
-            console: ("/admin" | "/" | "/admin/users" | "/admin/apps" | "/admin/connect" | "/admin/mailboxes" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/audit" | "/admin/system" | "/status" | "/docs")[];
+            console: ("/admin" | "/" | "/admin/users" | "/admin/apps" | "/admin/connect" | "/admin/mailboxes" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/audit" | "/admin/notifications" | "/admin/system" | "/status" | "/docs")[];
         };
         Session: {
             /** Format: uuid */
@@ -22122,7 +22122,7 @@ export interface components {
         } | {
             /** @enum {string} */
             context: "console";
-            tabs: ("/admin" | "/" | "/admin/users" | "/admin/apps" | "/admin/connect" | "/admin/mailboxes" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/audit" | "/admin/system" | "/status" | "/docs")[];
+            tabs: ("/admin" | "/" | "/admin/users" | "/admin/apps" | "/admin/connect" | "/admin/mailboxes" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/audit" | "/admin/notifications" | "/admin/system" | "/status" | "/docs")[];
         };
         UserDeletion: {
             user: {

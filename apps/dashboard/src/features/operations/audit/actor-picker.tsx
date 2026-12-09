@@ -16,10 +16,14 @@ export function ActorPicker({
   open,
   onOpenChange,
   onPick,
+  title = "選擇操作者",
+  description = "只顯示這個人做的操作。",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (id: string) => void;
+  title?: string;
+  description?: string;
 }) {
   const [text, setText] = useState("");
   const query = useDeferredValue(text.trim());
@@ -34,8 +38,8 @@ export function ActorPicker({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-3 sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>選擇操作者</DialogTitle>
-          <DialogDescription>只顯示這個人做的操作。</DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <label className="relative flex h-11 items-center rounded-full bg-muted/70 focus-within:inset-ring focus-within:inset-ring-ring/60">
           <Search

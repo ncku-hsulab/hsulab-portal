@@ -10,7 +10,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import { ArrowUpRight, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { ActionRow, NavigationRow, RowIcon, Section } from "@ncku-hsulab/ui/list";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
@@ -91,12 +91,15 @@ export function NotificationDetail({
   item,
   crumbs,
   onOpenLink,
-  onDelete,
+  archived,
+  onArchive,
 }: {
   item: InboxItem;
   crumbs: { label: string; href: string; onNavigate?: () => void }[];
   onOpenLink: (url: string) => void;
-  onDelete: () => void;
+  /** It is in 封存: the action moves it back to the inbox. */
+  archived: boolean;
+  onArchive: () => void;
 }) {
   return (
     <>
@@ -124,7 +127,11 @@ export function NotificationDetail({
             onClick={() => onOpenLink(item.url!)}
           />
         )}
-        <ActionRow icon={Trash2} label="刪除" destructive onClick={onDelete} />
+        {archived ? (
+          <ActionRow icon={ArchiveRestore} label="移回收件匣" onClick={onArchive} />
+        ) : (
+          <ActionRow icon={Archive} label="封存" onClick={onArchive} />
+        )}
       </Section>
     </>
   );
