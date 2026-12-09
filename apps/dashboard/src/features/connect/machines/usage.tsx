@@ -240,8 +240,8 @@ function useNow(stepMs: number) {
 }
 
 /**
- * The 即時 / 24 小時 control. It lives in the page's title row (MachineHeader actions); the range
- * and the live stream are owned by the page so the title row and the panel agree.
+ * The 即時 / 24 小時 control. It sits in the content right above the charts it controls (full
+ * width on phones, like iOS Health), never in the title bar; the page owns the range and stream.
  */
 export function UsageRange({
   range,
@@ -257,6 +257,8 @@ export function UsageRange({
     <Segmented
       label="時間範圍"
       size="sm"
+      stretch
+      className="w-full sm:w-64"
       value={range}
       onChange={onChange}
       options={[

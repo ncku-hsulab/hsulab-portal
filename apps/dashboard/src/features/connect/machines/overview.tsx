@@ -19,7 +19,7 @@ import { SpecSection } from "./hardware";
  */
 export function OverviewPage({ machine, access, viewer, reload }: MachineProps) {
   const [requesting, setRequesting] = useState(false);
-  // The range and the live stream belong to the page: the title row holds the control, the panel
+  // The range and the live stream belong to the page: the control sits above the panel, the panel
   // draws. Gated like the panel itself, so a viewer with no access opens no stream.
   const [range, setRange] = useState<Range>(machine.online ? "live" : "24h");
   const canSee = access.can("reduce") || access.grantee;
@@ -57,12 +57,7 @@ export function OverviewPage({ machine, access, viewer, reload }: MachineProps) 
 
   return (
     <>
-      <MachineHeader
-        title="概覽"
-        actions={
-          machine.online ? <UsageRange range={range} onChange={setRange} live={live} /> : undefined
-        }
-      />
+      <MachineHeader title="概覽" />
       {!machine.relayHealthy && (
         <Notice tone="warning" className="mb-5">
           暫時收不到機器回報，狀態可能不是最新的。
@@ -73,6 +68,11 @@ export function OverviewPage({ machine, access, viewer, reload }: MachineProps) 
         <Notice className="mb-5">
           {`已生效、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
         </Notice>
+      )}
+      {machine.online && (
+        <div className="mb-5">
+          <UsageRange range={range} onChange={setRange} live={live} />
+        </div>
       )}
       <UsagePanel machine={machine} range={range} live={live} />
       <CliLeftovers machine={machine} viewerId={viewer.id} />
