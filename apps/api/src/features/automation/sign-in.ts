@@ -5,6 +5,7 @@ import { LIMITS } from "../../lib/api-policy.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { sessionDigest, sessionToken } from "../../lib/security.ts";
+import { countSession } from "../auth/sign-in.ts";
 import {
   CLI_CLIENT_ID,
   CLI_FULL_SCOPE,
@@ -130,6 +131,7 @@ export async function automationSignIn(
       },
       select: { id: true },
     });
+    countSession("AUTOMATION_KEY", false);
     await tx.auditEvent.create({
       data: {
         actorId: user.id,

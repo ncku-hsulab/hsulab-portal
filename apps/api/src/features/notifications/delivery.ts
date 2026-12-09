@@ -44,6 +44,9 @@ const deliveries = metrics.counter(
   "Notification deliveries settled, by channel (email, push) and state (sent, skipped, failed, retry, wait).",
   ["channel", "state"],
 );
+for (const channel of ["email", "push"])
+  for (const state of ["sent", "skipped", "failed", "retry", "wait"])
+    deliveries.inc({ channel, state }, 0);
 
 export const DELIVERY_TOPIC = "notification-delivery";
 /** Deliveries sent at once in one pass (each may reach several devices). */

@@ -56,6 +56,9 @@ const mail = metrics.counter(
   "Mail handed to the provider, by kind (code, notice) and result (sent, rejected, limited, unknown).",
   ["kind", "result"],
 );
+// At 0 from the start, so a restart's first failed mail still counts in increase().
+for (const kind of ["code", "notice"])
+  for (const result of ["sent", "rejected", "limited", "unknown"]) mail.inc({ kind, result }, 0);
 
 const mailResult = (error: unknown) =>
   error instanceof MailFailure && /^(rejected|limited|unknown)$/.test(error.kind)

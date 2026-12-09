@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createApp } from "../src/app.ts";
-import { areaOf, stepResult } from "../src/features/observability/http-metrics.ts";
+import { areaOf, stepResult, streamKind } from "../src/features/observability/http-metrics.ts";
 import { observeMailer } from "../src/features/observability/runtime-metrics.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
@@ -50,6 +50,28 @@ test("sign-in results and areas come from status codes and route patterns", () =
   assert.equal(stepResult(503, null), "error");
   assert.equal(areaOf("/api/v1/admin/apps/:id"), "admin");
   assert.equal(areaOf("unmatched"), "other");
+});
+
+test("long polls and SSE stay out of the latency histogram", () => {
+  assert.equal(streamKind("GET", "/api/v1/events", "text/event-stream; charset=utf-8"), "sse");
+  assert.equal(streamKind("GET", "/api/v1/gateway-agent/stream", "application/json"), "long_poll");
+  assert.equal(streamKind("GET", "/api/v1/connect-bridge/stream", null), "long_poll");
+  assert.equal(streamKind("GET", "/api/v1/auth/sign-in/requests/:id", null), "long_poll");
+  assert.equal(streamKind("POST", "/api/v1/gateway-agent/report", "application/json"), null);
+});
+
+test("event counters exist at 0 before their first event", async () => {
+  await import("../src/features/auth/sign-in.ts");
+  await import("../src/features/notifications/delivery.ts");
+  const text = metrics.render();
+  // increase() cannot see a series whose first sample is already 1.
+  assert.match(text, /hsulab_portal_auth_steps_total\{step="passkey",result="failure"\} 0\n/);
+  assert.match(text, /hsulab_portal_sessions_created_total\{method="passkey",recovery="no"\} 0\n/);
+  assert.match(text, /hsulab_portal_sessions_created_total\{method="cli",recovery="no"\} 0\n/);
+  assert.match(
+    text,
+    /hsulab_portal_notification_deliveries_total\{channel="push",state="failed"\} 0\n/,
+  );
 });
 
 test("/metrics needs the scrape bearer and labels requests by route pattern", async () => {

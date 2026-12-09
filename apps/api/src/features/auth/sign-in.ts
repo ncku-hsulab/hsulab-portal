@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
-import type { AuthMethod, Prisma, SignInFactor } from "../../generated/prisma/client.ts";
+import type { Prisma, SignInFactor } from "../../generated/prisma/client.ts";
+import { AuthMethod } from "../../generated/prisma/enums.ts";
 import {
   sessionCookieName,
   sessionDigest,
@@ -13,9 +14,18 @@ import { noticeNewDevice } from "./new-device.ts";
 
 const sessionsCreated = metrics.counter(
   "hsulab_portal_sessions_created_total",
-  "Portal sessions created (sign-ins completed), by method and whether recovery-only.",
+  "Portal sessions created (sign-ins completed), by method (cli: a CLI sign-in) and whether recovery-only.",
   ["method", "recovery"],
 );
+// Present at 0 from the start, so the first sign-in after a restart counts in increase().
+for (const method of [...Object.values(AuthMethod), "cli"])
+  for (const recovery of ["no", "yes"])
+    sessionsCreated.inc({ method: method.toLowerCase(), recovery }, 0);
+
+/** Every place that creates a Portal session counts it here. */
+export function countSession(method: AuthMethod | "cli", recoveryOnly: boolean): void {
+  sessionsCreated.inc({ method: method.toLowerCase(), recovery: recoveryOnly ? "yes" : "no" });
+}
 
 export const MFA_SECONDS = 300;
 export const mfaCookiePath = "/api/v1/auth/mfa";
@@ -89,10 +99,7 @@ export async function createSession(
     ...input.meta,
   });
   // Counted inside the transaction: a rollback after this is rare and only over-counts by one.
-  sessionsCreated.inc({
-    method: input.method.toLowerCase(),
-    recovery: user.mfaRecoveryRequired ? "yes" : "no",
-  });
+  countSession(input.method, user.mfaRecoveryRequired);
   return token;
 }
 

@@ -245,6 +245,13 @@ try {
   assert.equal(await signIn(login.id), true);
   assert.equal(await signIn(login.id), false, "authentication challenge is one-use");
   assert.equal(await db.session.count({ where: { userId: user.id, authMethod: "PASSKEY" } }), 1);
+  assert.equal(
+    await db.session.count({
+      where: { userId: user.id, authMethod: "PASSKEY", factor: "PASSKEY" },
+    }),
+    1,
+    "a Passkey sign-in is a strong session",
+  );
 
   const stale = await db.passkeyChallenge.create({
     data: {

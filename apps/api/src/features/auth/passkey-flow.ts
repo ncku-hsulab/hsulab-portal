@@ -3,6 +3,7 @@ import { passkeyProvider } from "../account/passkey-providers.ts";
 import { passkeyAdded } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
 import { noticeNewDevice } from "./new-device.ts";
+import { countSession } from "./sign-in.ts";
 import { RECENT_SIGN_IN_MS, RECOVERY_SESSION_SECONDS } from "../../lib/security.ts";
 
 type RegisteredCredential = {
@@ -147,6 +148,8 @@ export async function finalizePasskeyLogin(
           userId: input.userId,
           tokenHash: input.tokenHash,
           authMethod: "PASSKEY",
+          // Without it the column default (EMAIL) made every Passkey sign-in a weak session.
+          factor: "PASSKEY",
           recoveryOnly: user.mfaRecoveryRequired,
           userAgent: input.userAgent,
           ipAddress: input.ipAddress,
@@ -156,6 +159,7 @@ export async function finalizePasskeyLogin(
         },
         select: { id: true },
       });
+      countSession("PASSKEY", user.mfaRecoveryRequired);
       await noticeNewDevice(tx, {
         userId: input.userId,
         sessionId: session.id,

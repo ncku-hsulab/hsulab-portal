@@ -1,6 +1,7 @@
 import type { Adapter, AdapterPayload } from "oidc-provider";
 import type { Db } from "../../lib/db.ts";
 import { isActiveSession, sessionDigest, sessionToken } from "../../lib/security.ts";
+import { countSession } from "../auth/sign-in.ts";
 import { CLI_SESSION_SECONDS, cliSessionLabel } from "./client.ts";
 import { readApprovedLink, type ApprovedLink } from "./device-link-approval.ts";
 
@@ -184,6 +185,7 @@ export async function createCliSession(
       },
       select: { id: true },
     });
+    countSession("cli", false);
     await tx.cliSession.create({
       data: {
         sessionId: created.id,

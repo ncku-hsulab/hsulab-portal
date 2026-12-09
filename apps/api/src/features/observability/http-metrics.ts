@@ -15,7 +15,7 @@ const requests = metrics.counter(
 );
 const duration = metrics.histogram(
   "hsulab_portal_http_request_duration_seconds",
-  "API response time by area (first path segment after /api/v1), streams excluded.",
+  "API response time by area (first path segment after /api/v1), streams and long polls excluded.",
   ["area"],
   LATENCY_BUCKETS,
 );
@@ -25,8 +25,8 @@ const inFlight = metrics.gauge(
 );
 const streams = metrics.counter(
   "hsulab_portal_http_streams_total",
-  "Long-lived responses (Server-Sent Events) started, by route pattern.",
-  ["route"],
+  "Long-lived responses by route pattern and kind (sse: Server-Sent Events, long_poll: waits for a change).",
+  ["route", "kind"],
 );
 const authSteps = metrics.counter(
   "hsulab_portal_auth_steps_total",
@@ -58,6 +58,25 @@ const AUTH_STEPS: Record<string, string> = {
   "POST /api/v1/gateway-agent/redeem": "app_session",
 };
 
+const STEP_RESULTS = ["success", "failure", "limited", "error"] as const;
+// Every step and result from the start: a counter series that first appears at 1 is invisible to
+// increase() and rate(), so the first sign-in after a restart would never be counted.
+for (const step of new Set(Object.values(AUTH_STEPS)))
+  for (const result of STEP_RESULTS) authSteps.inc({ step, result }, 0);
+
+/**
+ * Endpoints that hold the request open until something changes (up to 20–25 s, then 204). Their
+ * time is the wait, not work: in the latency histogram they would put p95 at its top bucket.
+ * They are counted with the streams instead.
+ */
+const LONG_POLLS = new Set([
+  "GET /api/v1/gateway-agent/stream",
+  "GET /api/v1/gateway-agent/state",
+  "GET /api/v1/connect-bridge/stream",
+  "GET /api/v1/admin/app-routes/sync",
+  "GET /api/v1/auth/sign-in/requests/:id",
+]);
+
 /** success, failure (refused: wrong code, expired, unknown), limited (429) or error (5xx). */
 export function stepResult(status: number, location: string | null): string {
   if (status >= 500) return "error";
@@ -72,6 +91,16 @@ export function stepResult(status: number, location: string | null): string {
 export function areaOf(route: string): string {
   const match = /^\/api\/v1\/([a-z0-9-]+)/.exec(route);
   return match?.[1] ?? "other";
+}
+
+/** `sse`, `long_poll`, or null for an ordinary request (timed in the latency histogram). */
+export function streamKind(
+  method: string,
+  route: string,
+  contentType: string | null,
+): "sse" | "long_poll" | null {
+  if ((contentType ?? "").startsWith("text/event-stream")) return "sse";
+  return LONG_POLLS.has(`${method} ${route}`) ? "long_poll" : null;
 }
 
 const routeOf = (c: Context) => {
@@ -93,8 +122,8 @@ export function httpMetrics(): MiddlewareHandler {
       const route = routeOf(c);
       const method = c.req.method;
       requests.inc({ route, method, code: String(status) });
-      const stream = (c.res.headers.get("content-type") ?? "").startsWith("text/event-stream");
-      if (stream) streams.inc({ route });
+      const kind = streamKind(method, route, c.res.headers.get("content-type"));
+      if (kind) streams.inc({ route, kind });
       else duration.observe((performance.now() - started) / 1000, { area: areaOf(route) });
       const step = AUTH_STEPS[`${method} ${route}`];
       if (step) authSteps.inc({ step, result: stepResult(status, c.res.headers.get("location")) });

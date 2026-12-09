@@ -30,6 +30,7 @@ const callbacks = metrics.counter(
   "Sign-in hand-overs from Portal to an app (session cookie set), by result.",
   ["result"],
 );
+for (const result of ["success", "refused", "error"]) callbacks.inc({ result }, 0);
 /**
  * Access-check results by status: `allow` (2xx), `sign_in` (3xx: sent to sign in), `denied`
  * (401/403), `limited` (429), `unavailable` (503: maintenance page, route updating, ingress
