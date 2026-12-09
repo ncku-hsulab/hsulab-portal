@@ -1071,27 +1071,18 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
     );
 
   await resetLimits();
-  // Two events inside the 250 ms window: one change for both requests.
-  const firstSent = send({
+  // The coalescer's batch order is tested directly in machine-upstream.test.ts. Here, check
+  // the HTTP write and its audit without assuming how quickly two requests can reach PostgreSQL.
+  const addresses = await send({
     type: "machine.addresses_changed",
     machineId,
-    services: [{ service: "jupyter", directCandidate: "10.70.0.21:8888" }],
+    services: [
+      { service: "jupyter", directCandidate: "10.70.0.20:8888" },
+      { service: "ssh", directCandidate: null },
+    ],
   });
-  await new Promise((resolve) => setTimeout(resolve, 60));
-  const [first5, second5] = await Promise.all([
-    firstSent,
-    send({
-      type: "machine.addresses_changed",
-      machineId,
-      services: [
-        { service: "jupyter", directCandidate: "10.70.0.20:8888" },
-        { service: "ssh", directCandidate: null },
-      ],
-    }),
-  ]);
-  assert.equal(first5.status, 200);
-  assert.deepEqual(await first5.json(), { routes: 2 });
-  assert.deepEqual(await second5.json(), { routes: 2 }, "the same batch");
+  assert.equal(addresses.status, 200);
+  assert.deepEqual(await addresses.json(), { routes: 2 });
   assert.deepEqual(await candidates(), {
     nb: "10.70.0.20:8888",
     nb2: "10.70.0.20:8888",
@@ -1101,7 +1092,7 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
   const addressAudits = await db.auditEvent.findMany({
     where: { action: "app_route.machine_address" },
   });
-  assert.equal(addressAudits.length, 2, "merged: the newest candidate only");
+  assert.equal(addressAudits.length, 2, "one audit per changed route");
   assert.ok(addressAudits.every((row) => (row.detail as { source?: string }).source === "MACHINE"));
   // The same addresses again change nothing.
   assert.deepEqual(

@@ -87,7 +87,8 @@ async function open(api: ReturnType<typeof replica>["api"], token: string, lastE
   })();
   const events = () => frames.filter((frame) => frame.event);
   // The response starts before the hub registers the stream; `: ready` says it is subscribed.
-  const readyBy = Date.now() + 3_000;
+  // Generous waits: CI runs steps in parallel, so a busy machine is slow, not wrong. Latency has its own check.
+  const readyBy = Date.now() + 10_000;
   while (!frames.some((frame) => frame.comment === "ready")) {
     if (ended || Date.now() > readyBy) throw new Error("stream never became ready");
     await pause(5);
@@ -98,7 +99,7 @@ async function open(api: ReturnType<typeof replica>["api"], token: string, lastE
     get ended() {
       return ended;
     },
-    async next(match: (frame: Frame) => boolean, what: string, timeoutMs = 3_000) {
+    async next(match: (frame: Frame) => boolean, what: string, timeoutMs = 10_000) {
       const deadline = Date.now() + timeoutMs;
       for (;;) {
         const found = frames.find(match);
@@ -144,7 +145,7 @@ try {
   const alice = await person(["member"]);
   const bob = await person(["member", "admin"]);
   const until = async (check: () => boolean, what: string) => {
-    const deadline = Date.now() + 3_000;
+    const deadline = Date.now() + 10_000;
     while (!check()) {
       if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
       await pause(10);

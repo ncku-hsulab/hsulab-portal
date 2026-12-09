@@ -10,7 +10,8 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_role_flow_test";
+if (databaseUrl.pathname !== "/portal_sign_in_removal_test")
+  throw new Error("Use the dedicated portal_sign_in_removal_test database");
 const db = createDb(databaseUrl.href);
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
 assert.equal(await db.user.count(), 0, "Sign-in removal requires an empty isolated database");

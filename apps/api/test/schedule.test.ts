@@ -3,6 +3,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
 import { every } from "../src/lib/schedule.ts";
 
+/** Waits until `check` holds, up to 2 s: a busy machine (CI runs checks in parallel) is slow, not wrong. */
+async function until(check: () => boolean) {
+  for (const deadline = Date.now() + 2_000; !check() && Date.now() < deadline;) await sleep(5);
+}
+
 test("a job never overlaps itself and a wake during a run triggers exactly one more", async () => {
   let active = 0;
   let peak = 0;
@@ -14,12 +19,13 @@ test("a job never overlaps itself and a wake during a run triggers exactly one m
     await new Promise<void>((resolve) => (release = resolve));
     active--;
   });
-  await sleep(5);
+  await until(() => runs === 1);
   assert.equal(runs, 1);
   job.wake();
   job.wake();
   job.wake();
   release();
+  await until(() => runs === 2);
   await sleep(5);
   assert.equal(runs, 2, "wakes while running coalesce into one follow-up run");
   release();
@@ -42,7 +48,7 @@ test("stop waits for the run in progress and prevents later runs", async () => {
     },
     { initialDelayMs: 0 },
   );
-  await sleep(5);
+  await until(() => runs === 1);
   await job.stop();
   assert.equal(finished, true);
   const after = runs;
@@ -62,7 +68,7 @@ test("a failing run is logged without its message and the job keeps running", as
     runs++;
     throw new TypeError("secret upstream detail");
   });
-  await sleep(20);
+  await until(() => runs >= 2);
   await job.stop();
   assert.ok(runs >= 2);
   assert.ok(written.every((line) => !line.includes("secret")));
@@ -154,11 +160,11 @@ test("a replica without the lock asks again at the takeover retry, not the job's
       },
     },
   );
-  await sleep(45);
+  await until(() => asked >= 3);
   assert.equal(runs, 0, "another replica holds it");
   assert.ok(asked >= 3, `it keeps asking (asked ${asked})`);
   holder = true;
-  await sleep(20);
+  await until(() => runs === 1);
   assert.equal(runs, 1, "the holder died: it takes over and runs once");
   const settled = asked;
   await sleep(40);

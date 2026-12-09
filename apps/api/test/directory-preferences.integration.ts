@@ -13,7 +13,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (
   !isLocalTestHost(databaseUrl.host) ||
-  !["/portal_email_flow_test", "/portal_role_flow_test"].includes(databaseUrl.pathname)
+  databaseUrl.pathname !== "/portal_directory_preferences_test"
 )
   throw new Error("Use the dedicated local container test database");
 const db = createDb(databaseUrl.href);

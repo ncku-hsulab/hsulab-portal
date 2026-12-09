@@ -22,10 +22,7 @@ import {
 } from "../src/features/mailbox/storage.ts";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
-if (
-  !isLocalTestHost(url.host) ||
-  !["/portal_email_flow_test", "/portal_role_flow_test"].includes(url.pathname)
-)
+if (!isLocalTestHost(url.host) || url.pathname !== "/portal_mailbox_flow_test")
   throw new Error("Use the dedicated container test database");
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.S3_ENDPOINT ?? ""))
   throw new Error("Use the local/CI private S3 container");

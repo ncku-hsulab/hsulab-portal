@@ -6,7 +6,7 @@ import { readInventoryConfig } from "../src/lib/config.ts";
 import { syncGithubMembership } from "../src/features/inventory/github-membership.ts";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
-if (!isLocalTestHost(url.host) || url.pathname !== "/portal_inventory_test")
+if (!isLocalTestHost(url.host) || url.pathname !== "/portal_github_membership_test")
   throw new Error("Use the isolated inventory database");
 const db = createDb(url.href);
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });

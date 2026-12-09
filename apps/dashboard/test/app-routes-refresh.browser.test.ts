@@ -1,18 +1,10 @@
-import { fixtureTimeout } from "./browser-fixture";
+import { chrome, fixtureTimeout, readFixturePage } from "./browser-fixture";
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AppRoutesOverview } from "../src/features/app-routes/client";
-
-const chrome = [
-  process.env.CHROME_BIN,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  Bun.which("chromium"),
-  Bun.which("google-chrome"),
-].find((path): path is string => Boolean(path && existsSync(path)));
 
 test.skipIf(!chrome)(
   "a route page polls only while a gateway is behind, and refreshes keep an input draft",
@@ -146,7 +138,6 @@ test.skipIf(!chrome)(
     const patches: unknown[] = [];
     let documentCount = 0;
     let unexpectedRequests = 0;
-    let browser: ReturnType<typeof Bun.spawn> | undefined;
     let server: ReturnType<typeof Bun.serve> | undefined;
     try {
       await writeFile(
@@ -176,6 +167,7 @@ window.fetch = (input, init) => {
   return originalFetch(input, init);
 };
 const refetch = () => queryClient.refetchQueries({ queryKey: ["admin", "app-routes"], exact: true });
+document.body.dataset.started = "1";
 const root = document.getElementById("root");
 createRoot(root).render(<QueryClientProvider client={queryClient}><TooltipProvider><ReauthProvider userId="admin"><CatalogPage base="/admin/apps" goTo={() => {}} viewer={{ id: "admin", isAdmin: true }} /></ReauthProvider></TooltipProvider></QueryClientProvider>);
 const check = (condition, message) => { if (!condition) throw new Error(message); };
@@ -333,23 +325,8 @@ await Bun.write(output, bundle.outputs[0]);
           return new Response(null, { status: 404 });
         },
       });
-      browser = Bun.spawn(
-        [
-          chrome!,
-          "--headless",
-          "--no-sandbox",
-          "--no-first-run",
-          "--disable-extensions",
-          `--user-data-dir=${join(directory, "profile")}`,
-          "--dump-dom",
-          "--virtual-time-budget=10000",
-          `${server.url.origin}/admin/apps/a/${appId}`,
-        ],
-        { stdout: "pipe", stderr: "ignore" },
-      );
-      const html = await new Response(browser.stdout).text();
-      expect(await browser.exited).toBe(0);
-      expect(html.match(/data-result="([^"]*)"/)?.[1]).toBe("PASS");
+      const result = await readFixturePage(`${server.url.origin}/admin/apps/a/${appId}`, directory);
+      expect(result).toBe("PASS");
       expect(gets.waiting).toBeGreaterThan(0);
       expect(gets.applied).toBeGreaterThan(0);
       expect(gets.offline).toBeGreaterThan(0);
@@ -358,7 +335,6 @@ await Bun.write(output, bundle.outputs[0]);
       expect(documentCount).toBe(1);
       expect(unexpectedRequests).toBe(0);
     } finally {
-      browser?.kill();
       server?.stop(true);
       await rm(directory, { recursive: true, force: true });
     }

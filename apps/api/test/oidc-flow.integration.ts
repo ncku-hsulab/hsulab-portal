@@ -1,4 +1,5 @@
 import { isLocalTestHost } from "./support/local-db.ts";
+import { freePort } from "./support/free-port.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { importJWK, jwtVerify } from "jose";
@@ -11,10 +12,12 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_role_flow_test";
+if (databaseUrl.pathname !== "/portal_oidc_flow_test")
+  throw new Error("Use the dedicated portal_oidc_flow_test database");
 // Exercise production HTTPS cookies behind the same trusted TLS-offloading proxy boundary.
 const issuer = "https://portal.hsulab.test";
-const transportOrigin = "http://127.0.0.1:33002";
+const port = await freePort();
+const transportOrigin = `http://127.0.0.1:${port}`;
 const redirect = "http://127.0.0.1:5173/auth/callback";
 const clientSecret = randomBytes(32).toString("hex");
 const clientAuth = `Basic ${Buffer.from(`flow-client:${clientSecret}`).toString("base64")}`;
@@ -26,7 +29,7 @@ const config = readConfig({
   // Its own dashboard origin on the issuer's host: host-only sessions must share it.
   PUBLIC_ORIGIN: issuer,
   OIDC_ISSUER: issuer,
-  OIDC_PORT: "33002",
+  OIDC_PORT: String(port),
   TRUST_PROXY: "true",
   TRUSTED_PROXY_IPS: "127.0.0.1",
   WEBSITE_DIRECTORY_CLIENT_ID: "flow-client",
@@ -101,7 +104,7 @@ await db.session.create({
   },
 });
 const server = createOidcServer(config, db);
-await new Promise<void>((resolve) => server.listen(33002, "127.0.0.1", resolve));
+await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
 const cookies = new Map([
   [sessionCookieName(config.PUBLIC_ORIGIN), { value: centralToken, path: "/" }],
 ]);

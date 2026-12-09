@@ -1,6 +1,5 @@
-import { fixtureTimeout } from "./browser-fixture";
+import { chrome, fixtureTimeout, readFixturePage } from "./browser-fixture";
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,20 +11,12 @@ import { fileURLToPath } from "node:url";
  * signed action is in progress neither Esc nor the exit dismisses it. (The pinned actions at
  * 375 px need the app's CSS; the screenshots check them.)
  */
-const chrome = [
-  process.env.CHROME_BIN,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  Bun.which("chromium"),
-  Bun.which("google-chrome"),
-].find((path): path is string => Boolean(path && existsSync(path)));
-
 test.skipIf(!chrome)(
   "ceremonies hide the shell, honour Esc and the exit, and lock while signing",
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "connect-ceremony-"));
     const dashboard = fileURLToPath(new URL("../", import.meta.url));
     let server: ReturnType<typeof Bun.serve> | undefined;
-    let browser: ReturnType<typeof Bun.spawn> | undefined;
     try {
       const entry = join(directory, "fixture.tsx");
       await writeFile(
@@ -35,6 +26,7 @@ import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { useFocusLayoutState } from ${JSON.stringify(Bun.resolveSync("@ncku-hsulab/ui/focus-layout", dashboard))};
 import { CeremonyOverlay, Ceremony } from ${JSON.stringify(Bun.resolveSync("@ncku-hsulab/ui/full-screen", dashboard))};
+document.body.dataset.started = "1";
 const log = { exits: 0, cancels: 0 };
 const control = {};
 function Host() {
@@ -152,31 +144,13 @@ await Bun.write(${JSON.stringify(join(directory, "fixture.js"))}, await bundle.o
         },
       });
       for (const size of ["1280,900", "375,812"]) {
-        browser = Bun.spawn(
-          [
-            chrome!,
-            "--headless",
-            "--no-sandbox",
-            "--no-first-run",
-            "--disable-extensions",
-            `--user-data-dir=${join(directory, "profile")}`,
-            "--dump-dom",
-            "--virtual-time-budget=10000",
-            `--window-size=${size}`,
-            server.url.href,
-          ],
-          { stdout: "pipe", stderr: "ignore" },
-        );
-        const html = await new Response(browser.stdout).text();
-        expect(await browser.exited).toBe(0);
-        expect(html.match(/data-result="([^"]*)"/)?.[1]).toBe("PASS");
+        expect(await readFixturePage(server.url.href, directory, size)).toBe("PASS");
       }
     } finally {
-      browser?.kill();
       server?.stop(true);
       await rm(directory, { recursive: true, force: true });
     }
   },
   // A fresh runner's first Chrome launch can take 10 s or more (see fixtureTimeout).
-  fixtureTimeout(),
+  fixtureTimeout(2),
 );

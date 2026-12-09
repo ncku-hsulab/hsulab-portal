@@ -12,8 +12,11 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 // A dedicated local container database (any local port; CI picks a free port), never the app's.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.hostname !== "127.0.0.1" || databaseUrl.pathname !== "/portal_api_tokens_test")
-  throw new Error("Use the dedicated local container database portal_api_tokens_test");
+if (
+  databaseUrl.hostname !== "127.0.0.1" ||
+  databaseUrl.pathname !== "/portal_sign_in_protection_test"
+)
+  throw new Error("Use the dedicated local container database portal_sign_in_protection_test");
 const db = createDb(databaseUrl.href);
 const base = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
 const run = randomUUID().slice(0, 8);

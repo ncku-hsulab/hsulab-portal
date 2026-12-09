@@ -3,12 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { CI_STEPS } from "../../../scripts/ci/steps.ts";
+import { CI_STEPS, validateSteps } from "../../../scripts/ci/steps.ts";
 
 /*
  * Every test file runs in CI (2026-12-09: 20 integration tests had silently never run). A test is
  * run when `bun run ci` names it: a step in scripts/ci/steps.ts, a package.json script those steps
- * call (`bun run check`), or a file already run that starts it (check-receive.mjs runs
+ * call (the parts of `bun run check`), or a file already run that starts it (check-receive.mjs runs
  * check-db-roles.mjs). Unit tests run through globs, so they must live where a glob finds them.
  */
 
@@ -89,12 +89,11 @@ test("unit tests live where their runner's glob finds them", () => {
   const dashboard = JSON.parse(readFileSync(join(root, "apps/dashboard/package.json"), "utf8")) as {
     scripts: Record<string, string>;
   };
-  // The globs this test relies on, called by `bun run check` (step "bun run check").
+  // The globs this test relies on, called by the parts of `bun run check` that CI runs as steps.
   assert.equal(root_.scripts.test, "node --test apps/api/test/*.test.ts");
   assert.equal(dashboard.scripts.test, "bun test");
   assert.ok(root_.scripts.check?.includes("bun run test"));
   assert.ok(root_.scripts.check?.includes("bun run --cwd apps/dashboard test"));
-  assert.ok(CI_STEPS.some((step) => step.run.trim() === "bun run check"));
   // `bun test` in apps/dashboard finds every *.test.* below it unless bunfig narrows it.
   assert.ok(
     !all.includes("apps/dashboard/bunfig.toml") ||
@@ -110,4 +109,25 @@ test("unit tests live where their runner's glob finds them", () => {
       !path.startsWith("apps/dashboard/"),
   );
   assert.deepEqual(stray, [], "a unit test outside apps/api/test/*.test.ts or apps/dashboard");
+});
+
+test("CI runs every part of bun run check, each as its own parallel step", () => {
+  const root_ = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  const lines = CI_STEPS.flatMap((step) => step.run.split("\n").map((line) => line.trim()));
+  const parts = root_.scripts.check?.split(" && ") ?? [];
+  assert.ok(parts.length > 1);
+  for (const part of parts) assert.ok(lines.includes(part), `no CI step runs "${part}"`);
+});
+
+test("CI steps can run in parallel: unique names, known needs, a database each", () => {
+  validateSteps(CI_STEPS);
+});
+
+test("CI rejects dependency cycles before launching any checks", () => {
+  assert.throws(
+    () => validateSteps([{ name: "build", dbs: [], env: {}, run: "", needs: ["build"] }]),
+    /Circular dependencies/,
+  );
 });

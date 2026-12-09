@@ -1,4 +1,5 @@
 import { isLocalTestHost } from "./support/local-db.ts";
+import { freePort } from "./support/free-port.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -16,7 +17,7 @@ if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_cli_sessions_test";
 const issuer = "https://portal.hsulab.test";
-const port = 33013;
+const port = await freePort();
 const transportOrigin = `http://127.0.0.1:${port}`;
 const portalResource = `${issuer}/api`;
 const websiteResource = "https://hsulab.test/api";

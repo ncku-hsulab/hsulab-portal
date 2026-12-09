@@ -1,17 +1,9 @@
-import { fixtureTimeout } from "./browser-fixture";
+import { chrome, fixtureTimeout, readFixturePage } from "./browser-fixture";
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-
-const chrome = [
-  process.env.CHROME_BIN,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  Bun.which("chromium"),
-  Bun.which("google-chrome"),
-].find((path): path is string => Boolean(path && existsSync(path)));
 
 test.skipIf(!chrome)(
   "username settings sheet adapts to desktop/mobile and retries only refresh without reloading",
@@ -22,7 +14,6 @@ test.skipIf(!chrome)(
     let mutationCount = 0;
     let refreshCount = 0;
     let documentCount = 0;
-    let browser: ReturnType<typeof Bun.spawn> | undefined;
     let server: ReturnType<typeof Bun.serve> | undefined;
     try {
       await writeFile(
@@ -50,6 +41,7 @@ function Fixture() {
     <UsernameEditor username="member" onChanged={refresh} /></>}
   </ReauthProvider></TooltipProvider></QueryClientProvider>;
 }
+document.body.dataset.started = "1";
 const root = document.getElementById("root");
 createRoot(root).render(<Fixture />);
 const check = (condition, message) => { if (!condition) throw new Error(message); };
@@ -148,24 +140,12 @@ try {
       });
       for (const size of [null, "1280,900", "390,844"]) {
         mutationCount = refreshCount = documentCount = 0;
-        browser = Bun.spawn(
-          [
-            chrome!,
-            "--headless",
-            "--no-sandbox",
-            "--no-first-run",
-            "--disable-extensions",
-            `--user-data-dir=${join(directory, "profile")}`,
-            "--dump-dom",
-            "--virtual-time-budget=10000",
-            ...(size ? [`--window-size=${size}`] : []),
-            `${server.url.href}${size ? "?account" : ""}`,
-          ],
-          { stdout: "pipe", stderr: "ignore" },
+        const result = await readFixturePage(
+          `${server.url.href}${size ? "?account" : ""}`,
+          directory,
+          size ?? undefined,
         );
-        const html = await new Response(browser.stdout).text();
-        expect(await browser.exited).toBe(0);
-        expect(html.match(/data-result="([^"]*)"/)?.[1]).toBe("PASS");
+        expect(result).toBe("PASS");
         expect({ mutationCount, refreshCount, documentCount }).toEqual({
           mutationCount: 1,
           refreshCount: 2,
@@ -173,11 +153,10 @@ try {
         });
       }
     } finally {
-      browser?.kill();
       server?.stop(true);
       await rm(directory, { recursive: true, force: true });
     }
   },
   // A fresh runner's first Chrome launch can take 10 s or more (see fixtureTimeout).
-  fixtureTimeout(),
+  fixtureTimeout(3),
 );
