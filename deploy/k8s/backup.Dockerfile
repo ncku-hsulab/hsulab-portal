@@ -1,9 +1,14 @@
 # syntax=docker/dockerfile:1
 FROM oven/bun:1.4.4 AS sdk
 WORKDIR /app
-COPY package.json bun.lock ./
+COPY package.json bun.lock .npmrc ./
 COPY apps/dashboard/package.json ./apps/dashboard/package.json
-RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
+# The lockfile includes @ncku-hsulab/ui (GitHub Packages): the token is a BuildKit secret, in no
+# layer, and no install script runs while it is mounted (as in the app Dockerfile). Only the S3
+# client is taken from this stage.
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    --mount=type=secret,id=node_auth_token,env=NODE_AUTH_TOKEN \
+    bun install --frozen-lockfile --ignore-scripts
 RUN bun build node_modules/@aws-sdk/client-s3/dist-cjs/index.js --target=node --format=cjs --outfile=/s3.cjs
 
 FROM node:24.20.0-bookworm-slim AS node

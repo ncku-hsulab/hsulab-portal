@@ -37,6 +37,8 @@ jobs:
           file: deploy/k8s/backup.Dockerfile
           platforms: linux/amd64
           push: true
+          # Only for `bun install` (@ncku-hsulab/ui); a BuildKit secret never lands in a layer.
+          secrets: node_auth_token=${{ secrets.GITHUB_TOKEN }}
           tags: ghcr.io/ncku-hsulab/hsulab-backup:${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/ncku-hsulab/hsulab-portal
           cache-from: type=gha,scope=hsulab-backup
