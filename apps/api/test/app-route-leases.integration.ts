@@ -68,6 +68,7 @@ async function bearerFor(userId: string) {
       userId,
       tokenHash: sessionDigest(sessionToken()),
       authMethod: "EMAIL",
+      factor: "PASSKEY",
       expiresAt: new Date(Date.now() + 3_600_000),
     },
   });

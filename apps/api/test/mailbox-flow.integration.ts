@@ -99,6 +99,7 @@ try {
             id: sessions[index]!,
             tokenHash: sessionDigest(index === 0 ? cookie : sessionToken()),
             authMethod: "EMAIL",
+            factor: "PASSKEY",
             expiresAt: new Date(Date.now() + 3600_000),
           },
         },

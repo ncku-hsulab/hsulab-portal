@@ -44,6 +44,7 @@ test("SAML writes and creation take the shared username lock before app-specific
         return {
           id: randomUUID(),
           authMethod: "EMAIL",
+          factor: "PASSKEY",
           verifiedAt: new Date(),
           recoveryOnly: false,
           revokedAt: null,

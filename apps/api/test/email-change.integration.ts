@@ -63,6 +63,7 @@ async function person(name: string, options: { admin?: boolean; recent?: boolean
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "EMAIL",
+      factor: "PASSKEY",
       verifiedAt: options.recent ? new Date() : new Date(Date.now() - 3_600_000),
       expiresAt: new Date(Date.now() + 86_400_000),
     },

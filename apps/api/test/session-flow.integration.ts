@@ -37,6 +37,7 @@ async function login(userId: string) {
       userId,
       tokenHash: sessionDigest(token),
       authMethod: "EMAIL",
+      factor: "PASSKEY",
       expiresAt: new Date(Date.now() + 600_000),
     },
   });

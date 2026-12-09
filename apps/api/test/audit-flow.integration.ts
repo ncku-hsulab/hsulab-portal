@@ -35,6 +35,7 @@ async function account(role: "admin" | "member") {
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "EMAIL",
+      factor: "PASSKEY",
       expiresAt: new Date(Date.now() + 600_000),
     },
   });

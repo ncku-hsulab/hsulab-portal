@@ -48,6 +48,7 @@ try {
       create: {
         tokenHash: sessionDigest("people-fixture-admin"),
         authMethod: "EMAIL",
+        factor: "PASSKEY",
         expiresAt: new Date(Date.now() + 600_000),
       },
     },
@@ -59,6 +60,7 @@ try {
       create: {
         tokenHash: sessionDigest("people-fixture-viewer"),
         authMethod: "EMAIL",
+        factor: "PASSKEY",
         expiresAt: new Date(Date.now() + 600_000),
       },
     },

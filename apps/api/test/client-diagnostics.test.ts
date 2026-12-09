@@ -24,6 +24,7 @@ test("client diagnostics require a session and origin, reject raw data and cap w
               expiresAt: new Date(Date.now() + 600_000),
               revokedAt: null,
               authMethod: "EMAIL",
+              factor: "PASSKEY",
               verifiedAt: new Date(),
               user: { id: actorId, status: "ACTIVE", roles: [] },
             }
@@ -98,6 +99,7 @@ test("slow-request reports keep only templates and timings, capped per person", 
           expiresAt: new Date(Date.now() + 600_000),
           revokedAt: null,
           authMethod: "EMAIL",
+          factor: "PASSKEY",
           verifiedAt: new Date(),
           user: { id: actorId, status: "ACTIVE", roles: [] },
         };

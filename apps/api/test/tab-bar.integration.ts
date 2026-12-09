@@ -51,6 +51,7 @@ try {
           create: {
             tokenHash: sessionDigest(tokens[index]!),
             authMethod: "EMAIL",
+            factor: "PASSKEY",
             expiresAt: new Date(Date.now() + 600_000),
           },
         },

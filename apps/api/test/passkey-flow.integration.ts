@@ -41,6 +41,7 @@ try {
       userId: user.id,
       tokenHash: sessionDigest(rawSessionToken),
       authMethod: "EMAIL",
+      factor: "PASSKEY",
       expiresAt: new Date(Date.now() + 600_000),
     },
   });

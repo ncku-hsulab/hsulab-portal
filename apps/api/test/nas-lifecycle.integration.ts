@@ -66,6 +66,7 @@ async function session(userId: string, recent = true) {
       userId,
       tokenHash: sessionDigest(token),
       authMethod: "EMAIL",
+      factor: "PASSKEY",
       expiresAt: new Date(Date.now() + 600_000),
       verifiedAt: recent ? new Date() : new Date(0),
     },

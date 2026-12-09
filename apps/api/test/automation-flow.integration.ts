@@ -268,6 +268,7 @@ try {
       userId: bot.id,
       tokenHash: sessionDigest(cookieToken),
       authMethod: "EMAIL",
+      factor: "PASSKEY",
       expiresAt: new Date(Date.now() + 3_600_000),
     },
   });

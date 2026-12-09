@@ -61,6 +61,7 @@ async function member(name: string) {
       userId: user.id,
       tokenHash: sessionDigest(token),
       authMethod: "EMAIL",
+      factor: "PASSKEY",
       expiresAt: new Date(Date.now() + 600_000),
     },
   });

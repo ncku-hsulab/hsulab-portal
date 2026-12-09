@@ -65,6 +65,7 @@ function fixture() {
         return {
           id: sessionId,
           authMethod: "EMAIL",
+          factor: "PASSKEY",
           verifiedAt,
           recoveryOnly,
           revokedAt,
