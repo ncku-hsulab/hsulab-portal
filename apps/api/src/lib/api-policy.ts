@@ -675,6 +675,12 @@ export const RAW_ROUTE_POLICIES: Record<string, Policy> = {
   "POST /api/v1/gateway-agent/sessions/revoke": internal(["gateway_agent"]),
   "POST /api/v1/gateway-agent/usage": internal(["gateway_agent"]),
   "POST /api/v1/gateway-agent/probe-results": internal(["gateway_agent"]),
+  // The mail worker (one handler for the whole prefix, app.all): MAILBOX_STORAGE_TOKEN, plus a signed
+  // assertion naming the person for mailbox reads and changes.
+  "GET /api/v1/internal/mail/*": internal(["webhook"]),
+  "POST /api/v1/internal/mail/*": internal(["webhook"]),
+  "PATCH /api/v1/internal/mail/*": internal(["webhook"]),
+  "DELETE /api/v1/internal/mail/*": internal(["webhook"]),
 };
 Object.assign(POLICIES, RAW_ROUTE_POLICIES);
 
@@ -686,13 +692,16 @@ type Compiled = {
   params: string[];
   key: string;
   policy: Policy;
+  rank: number;
 };
 
 const compiled: Compiled[] = Object.entries(POLICIES)
   .map(([key, policy]) => {
     const [method = "", path = ""] = key.split(" ");
     const params: string[] = [];
-    const source = path
+    // A trailing `/*` is a whole prefix served by one handler (app.all), matched last.
+    const prefix = path.endsWith("/*");
+    const source = (prefix ? path.slice(0, -2) : path)
       .split(/(\{[^}]+\})/)
       .map((part) => {
         const name = /^\{([^}]+)\}$/.exec(part)?.[1];
@@ -701,10 +710,11 @@ const compiled: Compiled[] = Object.entries(POLICIES)
         return "([^/]+)";
       })
       .join("");
-    return { method, pattern: new RegExp(`^${source}$`), params, key, policy };
+    const pattern = new RegExp(`^${source}${prefix ? "/.+" : ""}$`);
+    return { method, pattern, params, key, policy, rank: params.length + (prefix ? 100 : 0) };
   })
-  // Literal paths before parameterised ones: /admin/app-routes/sync before /{id}.
-  .sort((a, b) => a.params.length - b.params.length);
+  // Literal paths before parameterised ones (/admin/app-routes/sync before /{id}), prefixes last.
+  .sort((a, b) => a.rank - b.rank);
 
 export type Matched = { key: string; policy: Policy; params: Record<string, string> };
 

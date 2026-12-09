@@ -54,14 +54,22 @@ test("every operation has a policy, and every policy an operation", () => {
   assert.deepEqual(stale, [], "these policies name no operation");
 });
 
+/** Middleware (app.use), which Hono lists as ALL routes too: not endpoints of their own. */
+const MIDDLEWARE = new Set(["/api/v1/*", "/api/v1/me/*", "*", "/*"]);
+/** Methods an app.all handler is declared for, one policy each. */
+const ALL_METHODS = ["GET", "POST", "PATCH", "DELETE"];
+
 /** Every route the app registered, OpenAPI or plain, as "METHOD /path" with `{param}` placeholders. */
 const registered = () =>
   new Set(
     app.routes
-      .filter((route) => route.method !== "ALL")
-      .map(
-        (route) => `${route.method} ${route.path.replace(/:([A-Za-z_]+)(?:\{[^}]*\})?/g, "{$1}")}`,
-      ),
+      .filter((route) => !(route.method === "ALL" && MIDDLEWARE.has(route.path)))
+      .flatMap((route) => {
+        const path = route.path.replace(/:([A-Za-z_]+)(?:\{[^}]*\})?/g, "{$1}");
+        return route.method === "ALL"
+          ? ALL_METHODS.map((method) => `${method} ${path}`)
+          : [`${route.method} ${path}`];
+      }),
   );
 
 test("every /api/v1 route declares who may call it, and every declaration names a route", () => {
@@ -69,7 +77,7 @@ test("every /api/v1 route declares who may call it, and every declaration names 
   assert.ok(routes.length > 250, `found only ${routes.length} routes`);
   const undeclared = routes.filter((key) => {
     const [method, path] = key.split(" ") as [string, string];
-    const sample = path.replace(/\{[^}]+\}/g, "x");
+    const sample = path.replace(/\{[^}]+\}/g, "x").replace(/\*$/, "x/y");
     const matched = policyFor(method, sample);
     return !matched || matched.key !== key || matched.policy.callers.length === 0;
   });
