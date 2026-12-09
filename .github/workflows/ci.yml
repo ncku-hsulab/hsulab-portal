@@ -22,8 +22,8 @@ jobs:
           POSTGRES_USER: portal
           POSTGRES_PASSWORD: ci-only-password
           POSTGRES_DB: portal_role_flow_test
-        ports: [55432:5432]
-        options: --health-cmd "pg_isready -U portal -d portal_role_flow_test" --health-interval 5s --health-timeout 3s --health-retries 20
+        ports: ['55432:5432']
+        options: '--health-cmd "pg_isready -U portal -d portal_role_flow_test" --health-interval 5s --health-timeout 3s --health-retries 20'
       icon-s3:
         image: rustfs/rustfs:1.0.0
         env:
@@ -31,7 +31,7 @@ jobs:
           RUSTFS_SECRET_KEY: ci-icon-secret-key-only-not-production
           RUSTFS_VOLUMES: /data
           RUSTFS_CONSOLE_ENABLE: "false"
-        ports: [59000:9000]
+        ports: ['59000:9000']
     env:
       DATABASE_URL: postgresql://portal:ci-only-password@127.0.0.1:55432/portal_role_flow_test
       OTP_SECRET: ci-only-otp-secret-at-least-32-characters
