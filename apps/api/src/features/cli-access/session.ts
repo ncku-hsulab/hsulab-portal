@@ -5,7 +5,15 @@ import { CLI_SESSION_SECONDS, cliSessionLabel } from "./client.ts";
 import { readApprovedLink, type ApprovedLink } from "./device-link-approval.ts";
 
 type AuthMethod = Parameters<Db["session"]["create"]>[0]["data"]["authMethod"];
-type ApprovingSession = { id: string; userId: string; authMethod: AuthMethod; verifiedAt: Date };
+type Factor = NonNullable<Parameters<Db["session"]["create"]>[0]["data"]["factor"]>;
+type ApprovingSession = {
+  id: string;
+  userId: string;
+  authMethod: AuthMethod;
+  verifiedAt: Date;
+  /** The factor that verified the approving browser session: the CLI session carries it too. */
+  factor: Factor;
+};
 /** A CLI session's scope: FULL for `hsulab login`, CONNECT for the `connect` scope only. */
 export type CliScopeName = "FULL" | "CONNECT";
 export type CliDevice = {
@@ -31,6 +39,8 @@ export type PendingCliApproval = {
   userId: string;
   authMethod: AuthMethod;
   verifiedAt: string;
+  /** Absent in approvals stored before factors were recorded: those count as email. */
+  factor?: Factor;
   device: CliDevice;
   /** 核准並加入簽名裝置: the passkey-signed device link, handed to the CLI with its tokens. */
   deviceLink?: ApprovedLink;
@@ -47,6 +57,7 @@ export function pendingBinding(
     userId: approving.userId,
     authMethod: approving.authMethod,
     verifiedAt: approving.verifiedAt.toISOString(),
+    factor: approving.factor,
     device,
     ...(deviceLink && { deviceLink }),
   };
@@ -134,6 +145,7 @@ export async function activateCliGrant(
       userId: pending.userId,
       authMethod: pending.authMethod,
       verifiedAt: new Date(pending.verifiedAt),
+      factor: pending.factor ?? "EMAIL",
     },
     pending.device,
     grantId,
@@ -161,8 +173,9 @@ export async function createCliSession(
         userId: approving.userId,
         tokenHash: sessionDigest(sessionToken()),
         authMethod: approving.authMethod,
-        // The CLI is exactly as fresh as the sign-in that approved it, never "now".
+        // The CLI is exactly as fresh, and as strong, as the sign-in that approved it, never "now".
         verifiedAt: approving.verifiedAt,
+        factor: approving.factor,
         expiresAt: new Date(now.getTime() + CLI_SESSION_SECONDS * 1000),
         userAgent: cliSessionLabel(device.name),
         // Never asked to approve a sign-in (lib/device.ts isCliSession).

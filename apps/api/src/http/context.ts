@@ -53,7 +53,10 @@ export type Authenticated = {
   sessionId: string;
   method: string;
   verifiedAt: Date;
-  /** The factor that verified this cookie session (null for CLI and API-token requests). */
+  /**
+   * The factor that verified the session: a browser session's own, a CLI session's approving browser's
+   * (absent for API-token requests).
+   */
   factor?: SignInFactor | null;
   /**
    * Cookie sessions verified only by email: whether the account has a strong factor it could use

@@ -459,11 +459,13 @@ test("connect admin: the P6 claim takes the effective roles (one rule with the d
       roles: ["admin"],
       sessionId: "s",
       verifiedAt: new Date("2026-11-29T12:00:00.900Z"),
+      factor: "PASSKEY",
     },
     "https://portal.hsulab.net",
     "https://connect.hsulab.net",
   );
   assert.equal(claims.admin, true);
+  assert.deepEqual(claims.amr, ["passkey"], "the factor behind auth_time");
   assert.equal(
     claims.auth_time,
     Date.parse("2026-11-29T12:00:00Z") / 1000,

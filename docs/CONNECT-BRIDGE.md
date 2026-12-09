@@ -394,7 +394,14 @@ JWT header `{"alg":"ES256","kid":"<RFC 7638 thumbprint>","typ":"JWT"}`. Claims, 
 `iss` (the Portal origin, `https://portal.hsulab.net`), `aud` (the resource, a string), `sub` (user
 UUID), `username`, `roles` (role **keys**, sorted), `admin` (has the `admin` role at issuance),
 `sid` (the Portal session UUID: the browser session, or the CLI's own session), `auth_time`,
-`iat`, `exp` (`exp − iat = 300`). No `nbf`, no `jti`.
+`amr`, `iat`, `exp` (`exp − iat = 300`). No `nbf`, no `jti`.
+
+`amr` (2026-12-09, strong session) is a one-element array naming the factor behind `auth_time`:
+`passkey`, `totp`, `oauth_2fa` (GitHub/Discord with two-factor on), `oauth`, `email`, `recovery`,
+`device` (approved on another signed-in device) or `automation_key`. A CLI session carries the factor
+of the browser session that approved it. Strong factors are `passkey`, `totp`, `oauth_2fa` and
+`device`; Connect decides which of them its own high-risk actions accept. Connect must accept the
+claim before a Portal with it is deployed (its token parser refuses unknown members).
 
 `auth_time` (Unix seconds, floored) is that session's `verifiedAt`, the same value Portal's
 ten-minute recent-verification rule reads. It moves only with a real verification:

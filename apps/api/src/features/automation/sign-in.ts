@@ -122,6 +122,7 @@ export async function automationSignIn(
         userId: user.id,
         tokenHash: sessionDigest(sessionToken()),
         authMethod: "AUTOMATION_KEY",
+        factor: "AUTOMATION_KEY",
         verifiedAt: now,
         expiresAt: new Date(now.getTime() + AUTOMATION_SESSION_SECONDS * 1000),
         userAgent: `自動化測試 · ${key.label}`.slice(0, 200),

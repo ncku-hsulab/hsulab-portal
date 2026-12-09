@@ -37,13 +37,20 @@ export type ConnectClaims = {
    * and OAuth refresh leave it as is.
    */
   auth_time: number;
+  /**
+   * The factor that verified the session at `auth_time` (RFC 8176 style, one Portal name): passkey,
+   * totp, oauth_2fa (GitHub/Discord with two-factor on), oauth, email, recovery, device (approved on
+   * another signed-in device) or automation_key. A CLI session carries its approving browser's.
+   * Connect reads it for its own high-risk gate (2026-12-09 strong session).
+   */
+  amr: string[];
   iat: number;
   exp: number;
 };
 
 /** The claims, exactly the ones Connect accepts (it rejects unknown members). */
 export function connectClaims(
-  auth: Pick<Authenticated, "user" | "roles" | "sessionId" | "verifiedAt">,
+  auth: Pick<Authenticated, "user" | "roles" | "sessionId" | "verifiedAt" | "factor">,
   issuer: string,
   audience: string,
   now = new Date(),
@@ -58,6 +65,7 @@ export function connectClaims(
     admin: hasAdminRole({ roles: auth.roles }),
     sid: auth.sessionId,
     auth_time: Math.floor(auth.verifiedAt.getTime() / 1000),
+    amr: [(auth.factor ?? "EMAIL").toLowerCase()],
     iat,
     exp: iat + CONNECT_TOKEN_SECONDS,
   };
@@ -100,7 +108,7 @@ export function registerConnectTokenRoutes(context: RouteContext, deps: BridgeDe
       path: CONNECT_TOKEN_PATH,
       tags: ["connect-bridge"],
       description:
-        "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.",
+        "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, amr, iat, exp.",
       request: { body: json(tokenRequestSchema) },
       responses: {
         200: json(tokenSchema),

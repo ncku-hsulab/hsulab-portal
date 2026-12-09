@@ -37,6 +37,7 @@ type BrowserSession = {
   userId: string;
   authMethod: Parameters<typeof pendingBinding>[1]["authMethod"];
   verifiedAt: Date;
+  factor: Parameters<typeof pendingBinding>[1]["factor"];
 };
 
 export class CliInteractionError extends Error {}
