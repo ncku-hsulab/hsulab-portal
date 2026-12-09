@@ -283,7 +283,10 @@ export function PatternsPage({ route }: PageProps) {
         <ActionRow icon={Plus} label="新增規則" onClick={() => setAdding(true)} />
       </Section>
       {group("DENY").length > 0 && (
-        <Section caption="排除" info="排除優先於允許規則，靠規則進來的人立即失去存取；邀請或手動加入的人不受影響。">
+        <Section
+          caption="排除"
+          info="排除優先於允許規則，靠規則進來的人立即失去存取；邀請或手動加入的人不受影響。"
+        >
           {rows("DENY")}
         </Section>
       )}
