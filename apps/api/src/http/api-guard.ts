@@ -191,12 +191,11 @@ export function apiGuard({
     const method = c.req.method;
     const path = c.req.path;
     const matched = policyFor(method, path);
-    const policy = matched?.policy;
-    if (
-      policy?.callers.length &&
-      policy.callers.every((caller) => SERVICE_CALLERS.includes(caller))
-    )
-      return next();
+    // Default deny: every /api/v1 route declares who may call it in lib/api-policy.ts. A route with
+    // no declaration is answered as if it did not exist, before any handler or lookup runs.
+    if (!matched || matched.policy.callers.length === 0) return c.json({ error: "not_found" }, 404);
+    const policy = matched.policy;
+    if (policy.callers.every((caller) => SERVICE_CALLERS.includes(caller))) return next();
 
     const caller = callerOf(c, config);
 
@@ -205,7 +204,7 @@ export function apiGuard({
     let tokenUser: string | null = null;
     if (caller.kind === "token") {
       // Decided before any lookup: an operation that never takes tokens costs nothing to refuse.
-      if (!policy?.scope || !policy.callers.includes("api_token"))
+      if (!policy.scope || !policy.callers.includes("api_token"))
         return c.json({ error: "api_token_not_allowed" }, 403);
       const grant = await apiTokenOf(c, db, config);
       if (!grant) throw new InvalidBearerToken();
@@ -219,11 +218,10 @@ export function apiGuard({
     }
 
     // 1b. A CLI session limited to `connect` (route scope, the same rule as an API token's): only
-    // the operations that allow it. Default deny: an operation missing from the policy table is
-    // refused for it too. A bearer that is not valid is left to the handler's own 401.
+    // the operations that allow it. A bearer that is not valid is left to the handler's own 401.
     if (caller.kind === "session" && bearerToken(c) !== null) {
       const auth = await authenticateRequest(c).catch(() => null);
-      if (auth?.cliScope === "CONNECT" && (!policy || !connectSessionMayCall(policy))) {
+      if (auth?.cliScope === "CONNECT" && !connectSessionMayCall(policy)) {
         c.header("WWW-Authenticate", `Bearer error="insufficient_scope", scope="full"`);
         return c.json({ error: "insufficient_scope", scope: "full" }, 403);
       }
@@ -243,10 +241,10 @@ export function apiGuard({
               .then((auth) => auth?.user.id ?? null)
               .catch(() => null)),
     };
-    for (const name of policy?.limits ?? []) {
+    for (const name of policy.limits ?? []) {
       const rule = LIMITS[name];
       if (rule.enforce !== "policy") continue;
-      const subject = await subjectOf(rule, matched as Matched, who);
+      const subject = await subjectOf(rule, matched, who);
       if (subject === null) continue;
       const hit = await count(rule, subject);
       if (hit.limited) {
@@ -263,7 +261,7 @@ export function apiGuard({
       if (sends) await signalLimited(c, caller, source, path).catch(() => undefined);
     }
     // What a script changed with an API token, beside the feature's own audit.
-    if (tokenId && !isRead(method) && c.res.status < 400 && matched)
+    if (tokenId && !isRead(method) && c.res.status < 400)
       await db.auditEvent
         .create({
           data: {

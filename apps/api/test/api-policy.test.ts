@@ -6,6 +6,7 @@ import { portalDocument } from "../src/http/openapi-doc.ts";
 import {
   ANNOUNCEMENT_POLICIES,
   describeLimit,
+  RAW_ROUTE_POLICIES,
   LIMITS,
   POLICIES,
   policyFor,
@@ -48,9 +49,51 @@ test("every operation has a policy, and every policy an operation", () => {
   const missing = [...keys].filter((key) => !POLICIES[key]);
   assert.deepEqual(missing, [], "add these to lib/api-policy.ts");
   const stale = Object.keys(POLICIES).filter(
-    (key) => !keys.has(key) && !(key in ANNOUNCEMENT_POLICIES),
+    (key) => !keys.has(key) && !(key in ANNOUNCEMENT_POLICIES) && !(key in RAW_ROUTE_POLICIES),
   );
   assert.deepEqual(stale, [], "these policies name no operation");
+});
+
+/** Every route the app registered, OpenAPI or plain, as "METHOD /path" with `{param}` placeholders. */
+const registered = () =>
+  new Set(
+    app.routes
+      .filter((route) => route.method !== "ALL")
+      .map(
+        (route) => `${route.method} ${route.path.replace(/:([A-Za-z_]+)(?:\{[^}]*\})?/g, "{$1}")}`,
+      ),
+  );
+
+test("every /api/v1 route declares who may call it, and every declaration names a route", () => {
+  const routes = [...registered()].filter((key) => key.split(" ")[1]!.startsWith("/api/v1/"));
+  assert.ok(routes.length > 250, `found only ${routes.length} routes`);
+  const undeclared = routes.filter((key) => {
+    const [method, path] = key.split(" ") as [string, string];
+    const sample = path.replace(/\{[^}]+\}/g, "x");
+    const matched = policyFor(method, sample);
+    return !matched || matched.key !== key || matched.policy.callers.length === 0;
+  });
+  assert.deepEqual(undeclared, [], "declare these in lib/api-policy.ts (the guard refuses them)");
+  const all = registered();
+  const stale = Object.keys(POLICIES).filter((key) => !all.has(key));
+  assert.deepEqual(stale, [], "these policies name no route");
+});
+
+test("the API guard refuses a route with no declaration before its handler runs", async () => {
+  const local = createApp({
+    db: createDb(config.DATABASE_URL),
+    config,
+    mailer: { async sendCode() {}, async sendNotice() {} },
+  });
+  let ran = false;
+  local.get("/api/v1/undeclared-for-test", (c) => {
+    ran = true;
+    return c.json({ ok: true });
+  });
+  const response = await local.request("/api/v1/undeclared-for-test");
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "not_found" });
+  assert.equal(ran, false);
 });
 
 test("the public document hides internal operations and lists categories in order", () => {

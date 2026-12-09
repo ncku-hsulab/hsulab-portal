@@ -645,6 +645,28 @@ export const ANNOUNCEMENT_POLICIES: Record<string, Policy> = {
 };
 Object.assign(POLICIES, ANNOUNCEMENT_POLICIES);
 
+/**
+ * Routes registered with plain `app.get`/`app.post` (not OpenAPI operations): each still declares who may
+ * call it, because the API guard refuses any /api/v1 route with no policy (default deny). Each checks its
+ * own credential; these rows only make the declaration explicit. Merged into POLICIES.
+ */
+export const RAW_ROUTE_POLICIES: Record<string, Policy> = {
+  // GitHub/Discord send the browser back here; the state cookie is the only input trusted.
+  "GET /api/v1/auth/oauth/{provider}/callback": internal(["browser"]),
+  // A route's sign-in step: the browser's Portal session decides, then a one-time code goes to the agent.
+  "GET /api/v1/gateway/authorize": internal(["browser"]),
+  // The realtime stream: the session cookie only (bearer refused by the route).
+  "GET /api/v1/events": internal(["browser"]),
+  // Prometheus with the metrics token (a shared secret, like a webhook).
+  "GET /api/v1/internal/metrics": internal(["webhook"]),
+  "GET /api/v1/gateway-agent/state": internal(["gateway_agent"]),
+  "POST /api/v1/gateway-agent/redeem": internal(["gateway_agent"]),
+  "POST /api/v1/gateway-agent/sessions/revoke": internal(["gateway_agent"]),
+  "POST /api/v1/gateway-agent/usage": internal(["gateway_agent"]),
+  "POST /api/v1/gateway-agent/probe-results": internal(["gateway_agent"]),
+};
+Object.assign(POLICIES, RAW_ROUTE_POLICIES);
+
 // ── Lookup ───────────────────────────────────────────────────────────────────────────────
 
 type Compiled = {
