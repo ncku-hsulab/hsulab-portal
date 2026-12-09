@@ -31,46 +31,48 @@ test("chain roots: the body names a user, a sha256 root and a whole generation",
 
 test("chain roots: a new user and a higher generation are written", () => {
   assert.deepEqual(planChainRoots([], [item(alice, rootA, 1)]), {
-    ok: true,
     writes: [item(alice, rootA, 1)],
+    refused: [],
   });
   const stored = [{ userId: alice, rootKeyId: rootA, chainGeneration: 1 }];
   assert.deepEqual(planChainRoots(stored, [item(alice, rootB, 2)]), {
-    ok: true,
     writes: [item(alice, rootB, 2)],
+    refused: [],
   });
 });
 
 test("chain roots: the same generation with the same root changes nothing", () => {
   const stored = [{ userId: alice, rootKeyId: rootA, chainGeneration: 3 }];
-  assert.deepEqual(planChainRoots(stored, [item(alice, rootA, 3)]), { ok: true, writes: [] });
+  assert.deepEqual(planChainRoots(stored, [item(alice, rootA, 3)]), { writes: [], refused: [] });
 });
 
-test("chain roots: a lower generation, or another root at the same one, refuses the batch", () => {
+test("chain roots: a lower generation, or another root at the same one, refuses that user only", () => {
   const stored = [
     { userId: alice, rootKeyId: rootA, chainGeneration: 3 },
     { userId: bob, rootKeyId: rootA, chainGeneration: 1 },
   ];
+  // Bob moves up and is stored; Alice goes back and is refused alone.
   assert.deepEqual(planChainRoots(stored, [item(bob, rootB, 2), item(alice, rootA, 2)]), {
-    ok: false,
-    refusal: "chain_root_lower_generation",
-    userId: alice,
+    writes: [item(bob, rootB, 2)],
+    refused: [{ userId: alice, error: "chain_root_lower_generation" }],
   });
   assert.deepEqual(planChainRoots(stored, [item(alice, rootB, 3)]), {
-    ok: false,
-    refusal: "chain_root_conflict",
-    userId: alice,
+    writes: [],
+    refused: [{ userId: alice, error: "chain_root_conflict" }],
   });
 });
 
 test("chain roots: within a batch the highest generation per user is the one kept", () => {
   assert.deepEqual(planChainRoots([], [item(alice, rootA, 1), item(alice, rootB, 4)]), {
-    ok: true,
     writes: [item(alice, rootB, 4)],
+    refused: [],
   });
-  assert.deepEqual(planChainRoots([], [item(alice, rootA, 2), item(alice, rootB, 2)]), {
-    ok: false,
-    refusal: "chain_root_conflict",
-    userId: alice,
-  });
+  // Two roots at one generation: that user is refused; the other users of the batch are not.
+  assert.deepEqual(
+    planChainRoots([], [item(alice, rootA, 2), item(alice, rootB, 2), item(bob, rootA, 1)]),
+    {
+      writes: [item(bob, rootA, 1)],
+      refused: [{ userId: alice, error: "chain_root_conflict" }],
+    },
+  );
 });

@@ -23261,6 +23261,162 @@
         ]
       }
     },
+    "/api/v1/me/key-revocations": {
+      "post": {
+        "description": "The signed device-key revocations (hsulab.key-revocation/1, protocol v0.9.1) that Connect has accepted, the same documents, as the second delivery path (the browser mirrors them after Connect accepts). Body `{documents: [{payload, signatures, chains?}]}`, up to 32. Each payload must be the canonical signed document and its `userId` must be the caller, or the caller must be an administrator of the verified roster (a catch-up of an administrator's key). Portal stores them in the same store as Connect's push, keeping the lowest position per key and never raising one; signatures are not verified here (hsulabd verifies them). Answers `{stored, refused}`; an entry whose key names another user than before is refused by itself (`revocation_user_conflict`).\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "documents": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "payload": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 16384
+                        },
+                        "signatures": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "minItems": 1,
+                          "maxItems": 16
+                        },
+                        "chains": {
+                          "type": "array",
+                          "items": {},
+                          "maxItems": 16
+                        }
+                      },
+                      "required": [
+                        "payload",
+                        "signatures"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 32
+                  }
+                },
+                "required": [
+                  "documents"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stored": {
+                      "type": "integer"
+                    },
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "keyId": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "error": {
+                            "type": "string",
+                            "enum": [
+                              "revocation_user_conflict"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "keyId",
+                          "userId",
+                          "error"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "stored",
+                    "refused"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
     "/api/v1/cli/automation/challenge": {
       "post": {
         "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：每分鐘 30 次（每人）",
@@ -37761,7 +37917,7 @@
           "內部"
         ],
         "security": [],
-        "description": "P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes. 409 `revocation_user_conflict` when a key names another user than before.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "description": "P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. An entry whose key names another user than before is refused by itself: the answer is `{stored, refused: [{keyId, userId, error: \"revocation_user_conflict\"}]}` and the rest is stored. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "requestBody": {
           "content": {
             "application/json": {
@@ -37773,7 +37929,7 @@
         },
         "responses": {
           "200": {
-            "description": "Stored (or already known)",
+            "description": "Processed: the stored count and the refused entries",
             "content": {
               "application/json": {
                 "schema": {
@@ -37781,10 +37937,37 @@
                   "properties": {
                     "stored": {
                       "type": "integer"
+                    },
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "keyId": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "error": {
+                            "type": "string",
+                            "enum": [
+                              "revocation_user_conflict"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "keyId",
+                          "userId",
+                          "error"
+                        ]
+                      }
                     }
                   },
                   "required": [
-                    "stored"
+                    "stored",
+                    "refused"
                   ]
                 }
               }
@@ -37820,16 +38003,6 @@
               }
             }
           },
-          "409": {
-            "description": "Conflicts with the stored revocations",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectBridgeError"
-                }
-              }
-            }
-          },
           "429": {
             "description": "Limit reached",
             "content": {
@@ -37841,7 +38014,7 @@
             }
           },
           "503": {
-            "description": "Bridge not configured",
+            "description": "Bridge not configured, or a concurrent write: retry the batch",
             "content": {
               "application/json": {
                 "schema": {
@@ -37862,7 +38035,7 @@
           "內部"
         ],
         "security": [],
-        "description": "Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. 409 `chain_root_lower_generation` when a user's generation is below the stored one, and `chain_root_conflict` for another root at the same generation; the whole batch is then refused. Served in the directory snapshot as `chainRoots`.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "description": "Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, error}]}`, with `error` `chain_root_lower_generation` (below the stored generation) or `chain_root_conflict` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as `chainRoots`.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "requestBody": {
           "content": {
             "application/json": {
@@ -37874,7 +38047,7 @@
         },
         "responses": {
           "200": {
-            "description": "Stored (or already known)",
+            "description": "Processed: the stored count and the refused users",
             "content": {
               "application/json": {
                 "schema": {
@@ -37882,10 +38055,34 @@
                   "properties": {
                     "stored": {
                       "type": "integer"
+                    },
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "error": {
+                            "type": "string",
+                            "enum": [
+                              "chain_root_lower_generation",
+                              "chain_root_conflict"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "error"
+                        ]
+                      }
                     }
                   },
                   "required": [
-                    "stored"
+                    "stored",
+                    "refused"
                   ]
                 }
               }
@@ -37921,16 +38118,6 @@
               }
             }
           },
-          "409": {
-            "description": "Conflicts with the stored chain roots",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectBridgeError"
-                }
-              }
-            }
-          },
           "429": {
             "description": "Limit reached",
             "content": {
@@ -37942,7 +38129,7 @@
             }
           },
           "503": {
-            "description": "Bridge not configured",
+            "description": "Bridge not configured, or a concurrent write: retry the batch",
             "content": {
               "application/json": {
                 "schema": {

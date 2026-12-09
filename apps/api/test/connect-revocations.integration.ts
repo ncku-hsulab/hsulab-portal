@@ -23,14 +23,15 @@ try {
   await db.$executeRawUnsafe(`ALTER TABLE "ConnectKeyRevocation" ENABLE TRIGGER USER`);
 
   const alice = randomUUID();
-  const keyId = "sha256:integration-key";
+  // Per run, so the audit count below is this run's alone on a database that keeps earlier runs.
+  const keyId = `sha256:integration-key-${randomUUID()}`;
   const before = await generation();
 
   const signed = { payload: "p", signatures: [{ type: "webauthn", keyId }] };
   const first = await storeRevocations(db, [
     { userId: alice, keyId, chainSeq: 4, headHash: "head-4", envelope: signed },
   ]);
-  assert.deepEqual(first, { ok: true, stored: 1 });
+  assert.deepEqual(first, { ok: true, stored: 1, refused: [] });
   assert.equal((await generation()) > before, true, "a stored revocation moves the snapshot");
 
   // A higher position changes nothing and moves no generation.
@@ -39,7 +40,7 @@ try {
     await storeRevocations(db, [
       { userId: alice, keyId, chainSeq: 9, headHash: "head-9", envelope: signed },
     ]),
-    { ok: true, stored: 0 },
+    { ok: true, stored: 0, refused: [] },
   );
   assert.equal(await generation(), mid);
 
@@ -49,26 +50,41 @@ try {
     await storeRevocations(db, [
       { userId: alice, keyId, chainSeq: 2, headHash: "head-2", envelope },
     ]),
-    { ok: true, stored: 1 },
+    { ok: true, stored: 1, refused: [] },
   );
   const row = await db.connectKeyRevocation.findUniqueOrThrow({ where: { keyId } });
   assert.equal(row.chainSeq, 2);
   assert.equal(row.headHash, "head-2");
   assert.deepEqual(row.envelope, envelope);
 
-  // Another user under the same key is refused.
+  // Another user under the same key is refused for that entry; the other entries of the batch are stored.
+  const other = randomUUID();
+  const otherKey = "sha256:integration-other-key";
   assert.deepEqual(
     await storeRevocations(db, [
-      { userId: randomUUID(), keyId, chainSeq: 1, headHash: "x", envelope: signed },
+      { userId: other, keyId, chainSeq: 1, headHash: "x", envelope: signed },
+      { userId: other, keyId: otherKey, chainSeq: 3, headHash: "y", envelope: signed },
     ]),
-    { ok: false, refusal: "revocation_user_conflict", keyId },
+    {
+      ok: true,
+      stored: 1,
+      refused: [{ keyId, userId: other, error: "revocation_user_conflict" }],
+    },
+  );
+  assert.equal(await db.connectKeyRevocation.count({ where: { keyId: otherKey } }), 1);
+  assert.equal(
+    await db.auditEvent.count({
+      where: { action: "connect.revocations.refused", targetId: keyId },
+    }),
+    1,
+    "the refused entry is audited",
   );
 
   // The database refuses a raise, a delete and a truncation.
   await refused(`UPDATE "ConnectKeyRevocation" SET "chainSeq" = 7 WHERE "keyId" = '${keyId}'`);
   await refused(`DELETE FROM "ConnectKeyRevocation"`);
   await refused(`TRUNCATE "ConnectKeyRevocation"`);
-  assert.equal(await db.connectKeyRevocation.count(), 1);
+  assert.equal(await db.connectKeyRevocation.count(), 2, "one row per key");
 
   console.log("connect revocations integration: ok");
 } finally {

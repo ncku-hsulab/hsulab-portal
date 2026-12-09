@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { readConfig } from "../src/lib/config.ts";
+import { LIMITS } from "../src/lib/api-policy.ts";
 import { createDb } from "../src/lib/db.ts";
+import { forgetKnownLimits } from "../src/lib/rate-limit.ts";
 import {
   finalizePasskeyLogin,
   finalizePasskeyRegistration,
@@ -10,9 +12,8 @@ import {
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
-  throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_role_flow_test";
+if (databaseUrl.hostname !== "127.0.0.1" && databaseUrl.hostname !== "localhost")
+  throw new Error("This integration check runs only against a local database");
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
 const db = createDb(databaseUrl.href);
 assert.equal(
@@ -258,11 +259,8 @@ try {
     null,
   );
 
-  const recent = await db.passkeyChallenge.count({
-    where: { purpose: "AUTHENTICATE", createdAt: { gt: new Date(Date.now() - 60_000) } },
-  });
-  assert.ok(recent < 999, "isolated test database must have room below the minute limit");
-  const fillerIds = Array.from({ length: 999 - recent }, () => randomUUID());
+  // No global cap: stored challenges well past the old 1000-a-minute cap do not stop a sign-in.
+  const fillerIds = Array.from({ length: 1200 }, () => randomUUID());
   authChallengeIds.push(...fillerIds);
   await db.passkeyChallenge.createMany({
     data: fillerIds.map((id) => ({
@@ -272,30 +270,21 @@ try {
       expiresAt: new Date(Date.now() + 120_000),
     })),
   });
+  // The test app has no socket, so every request counts under one address: its per-address budget.
+  await db.rateLimitBucket.deleteMany({ where: { key: { startsWith: "passkey-options:" } } });
+  forgetKnownLimits(db);
   const options = () =>
     app.request("/api/v1/auth/passkey/options", {
       method: "POST",
       headers: { origin: config.PUBLIC_ORIGIN },
     });
-  const responses = await Promise.all(Array.from({ length: 8 }, () => options()));
-  for (const response of responses.filter((item) => item.status === 200)) {
-    const body: unknown = await response.json();
-    if (
-      typeof body === "object" &&
-      body !== null &&
-      "challengeId" in body &&
-      typeof body.challengeId === "string"
-    )
-      authChallengeIds.push(body.challengeId);
+  for (let i = 0; i < LIMITS.passkeyOptions.limit; i++) {
+    const response = await options();
+    assert.equal(response.status, 200, `request ${i + 1} is within the address budget`);
+    const body = (await response.json()) as { challengeId: string };
+    authChallengeIds.push(body.challengeId);
   }
-  assert.equal(responses.filter((response) => response.status === 200).length, 1);
-  assert.equal(responses.filter((response) => response.status === 429).length, 7);
-  assert.equal(
-    await db.passkeyChallenge.count({
-      where: { purpose: "AUTHENTICATE", createdAt: { gt: new Date(Date.now() - 60_000) } },
-    }),
-    1000,
-  );
+  assert.equal((await options()).status, 429, "an address past its budget is refused");
   const revokePath = (id: string) => `/api/v1/me/passkeys/${id}/revoke`;
   const revoke = (id: string, origin = config.PUBLIC_ORIGIN) =>
     app.request(revokePath(id), {

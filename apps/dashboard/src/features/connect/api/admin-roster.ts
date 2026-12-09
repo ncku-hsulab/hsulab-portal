@@ -84,7 +84,9 @@ const unsignedList = (list: unknown): UnsignedRevocation[] =>
 
 /** Connect's refusal, as a line for the administrator (only the codes the roster page shows). */
 export function rosterRefusalMessage(code: string | undefined): string | undefined {
-  return code === "roster_threshold_unmet" ? "還需要另一位管理員確認。" : undefined;
+  if (code === "roster_threshold_unmet") return "還需要另一位管理員確認。";
+  if (code === "roster_admin_unsignable") return "名單上每位管理員都需要 Passkey。";
+  return undefined;
 }
 
 const pairs = (list: unknown, key: string) =>
@@ -111,7 +113,14 @@ export async function getAdminRosterStatus(): Promise<AdminRosterStatus> {
   const pending =
     pendingRaw && typeof pendingRaw === "object" && pendingRaw.document
       ? {
-          document: pendingRaw.document as Signable & { chains?: unknown[] },
+          // Every chain proof Connect sent travels with the document: each listed administrator needs one.
+          document: {
+            ...(pendingRaw.document as Signable & { chains?: unknown[] }),
+            ...(Array.isArray(pendingRaw.chains) &&
+            !Array.isArray((pendingRaw.document as { chains?: unknown }).chains)
+              ? { chains: pendingRaw.chains }
+              : {}),
+          },
           signers: Array.isArray(pendingRaw.signers)
             ? pendingRaw.signers.filter((id): id is string => typeof id === "string")
             : [],

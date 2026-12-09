@@ -5,7 +5,6 @@ import {
 } from "@simplewebauthn/server";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { setCookie } from "hono/cookie";
-import { isTransactionWriteConflict } from "../../lib/db.ts";
 import { errorSchema, userSchema } from "../../http/contracts.ts";
 import {
   RECOVERY_SESSION_SECONDS,
@@ -18,7 +17,8 @@ import {
 import { passkeyCanSign } from "../connect-bridge/device-link.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { finalizePasskeyLogin } from "./passkey-flow.ts";
-import { Prisma } from "../../generated/prisma/client.ts";
+import { LIMITS } from "../../lib/api-policy.ts";
+import { overLimit, sourceKey } from "../../lib/rate-limit.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { optionsSchema, passkeyAssertionSchema } from "./passkey.ts";
@@ -41,41 +41,26 @@ export function registerPasskeyLoginRoutes({
       responses: { 200: json(optionsSchema), 429: json(errorSchema) },
     }),
     async (c) => {
-      // The page asks for two challenges at once (the autofill request and the one kept ready
-      // for the button), so a serialization conflict is retried rather than refused.
-      for (let attempt = 1; ; attempt++) {
-        try {
-          const issued = await db.$transaction(
-            async (tx) => {
-              const count = await tx.passkeyChallenge.count({
-                where: {
-                  purpose: "AUTHENTICATE",
-                  createdAt: { gt: new Date(Date.now() - 60_000) },
-                },
-              });
-              if (count >= 1000) return null;
-              const options = await generateAuthenticationOptions({
-                rpID,
-                userVerification: "required",
-                timeout: 60_000,
-              });
-              const challenge = await tx.passkeyChallenge.create({
-                data: {
-                  purpose: "AUTHENTICATE",
-                  challenge: options.challenge,
-                  expiresAt: new Date(Date.now() + 120_000),
-                },
-              });
-              return { challengeId: challenge.id, options };
-            },
-            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-          );
-          return issued ? c.json(issued, 200) : c.json({ error: "rate_limited" }, 429);
-        } catch (error) {
-          if (!isTransactionWriteConflict(error)) throw error;
-          if (attempt >= 3) return c.json({ error: "rate_limited" }, 429);
-        }
-      }
+      // Limited per visitor address (LIMITS.passkeyOptions), never globally: one address that floods
+      // this route cannot stop other people from signing in.
+      const source = sourceKey(
+        clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress,
+      );
+      if (await overLimit(db, LIMITS.passkeyOptions, source))
+        return c.json({ error: "rate_limited" }, 429);
+      const options = await generateAuthenticationOptions({
+        rpID,
+        userVerification: "required",
+        timeout: 60_000,
+      });
+      const challenge = await db.passkeyChallenge.create({
+        data: {
+          purpose: "AUTHENTICATE",
+          challenge: options.challenge,
+          expiresAt: new Date(Date.now() + 120_000),
+        },
+      });
+      return c.json({ challengeId: challenge.id, options }, 200);
     },
   );
 

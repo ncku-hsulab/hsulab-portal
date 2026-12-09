@@ -173,7 +173,10 @@ export function registerAdminRosterRoutes({ app, db, authenticateRequest }: Rout
       }
       const parsed = parseRosterEnvelope(c.req.valid("json"));
       if (!parsed) return c.json({ error: "roster_invalid" }, 400);
-      const result = await storeRosterVersions(db, [parsed], { actorId: auth.user.id });
+      const result = await storeRosterVersions(db, [parsed], {
+        actorId: auth.user.id,
+        browserGenesis: true,
+      });
       if (!result.ok) {
         return c.json(
           { error: result.refusal },

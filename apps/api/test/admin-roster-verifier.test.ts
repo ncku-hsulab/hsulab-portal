@@ -1,5 +1,5 @@
-// The protocol's admin-roster verifier (v0.9.0, WASI) against its own test vectors
-// (fixtures/admin-roster-vectors.json, copied from hsulab-connect-protocol v0.9.0 testdata/vectors).
+// The protocol's admin-roster verifier (v0.12.0, WASI) against its own test vectors
+// (fixtures/admin-roster-vectors.json, copied from hsulab-connect-protocol v0.12.0 testdata/vectors).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";

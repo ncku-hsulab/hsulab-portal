@@ -20,6 +20,23 @@ export class JcsError extends Error {
 
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 
+/**
+ * A string with a lone UTF-16 surrogate (from a `\uD800`-style escape or raw text): not Unicode text,
+ * so not RFC 8785 input. The Go peer (pkg/jcs) refuses it too.
+ */
+export const hasLoneSurrogate = (text: string): boolean =>
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text);
+
+/** An own, enumerable data property, even for `__proto__`: assignment would set the prototype instead. */
+function defineMember(object: JsonObject, key: string, value: Json): void {
+  Object.defineProperty(object, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
 /** Parses JSON text, refusing anything the canonical form cannot represent. */
 export function parseStrict(text: string): Json {
   let at = 0;
@@ -43,6 +60,7 @@ export function parseStrict(text: string): Json {
       const char = text[at]!;
       if (char === '"') {
         at++;
+        if (hasLoneSurrogate(out)) return fail("lone surrogate");
         return out;
       }
       if (char.charCodeAt(0) < 0x20) fail("control character in string");
@@ -105,7 +123,7 @@ export function parseStrict(text: string): Json {
         space();
         if (text[at] !== ":") fail("expected :");
         at++;
-        object[key] = value();
+        defineMember(object, key, value());
         space();
         if (text[at] === ",") {
           at++;

@@ -411,17 +411,31 @@ document (`{type, version, prevHash, admins:[{userId, chainRootKeyId}], issuedAt
 the changed ones. Every entry carries its signed envelope (400 otherwise); `reason` is dropped
 (migration `202612100700_round3_roster_guard_and_revocations`). Portal keeps the lowest chain position per key in `ConnectKeyRevocation`
 (migration `202612100600_connect_key_revocations`): a position is never raised, a row is never deleted
-(triggers), and a key that names another user answers 409 `revocation_user_conflict`. A stored change
-bumps the directory generation. Portal does not verify the envelopes; hsulabd does. The signed directory
+(triggers). A key that names another user is refused by itself: the answer is 200 `{stored, refused:
+[{keyId, userId, error: "revocation_user_conflict"}]}`, the rest of the batch is stored, and each refusal
+is audited (`connect.revocations.refused`). A stored change bumps the directory generation. The same store
+takes the signed documents the browser mirrors after Connect accepts them (`POST /api/v1/me/key-revocations`,
+below). Portal does not verify the envelopes; hsulabd does. The signed directory
 snapshot carries them as `revocations: [{keyId, chainSeq, headHash, envelope}]`, ascending by `keyId`.
 Unsigned positions are never served. The administrator flags in the snapshot are derived from the roster
 rows and watermark read in the same transaction as the users (M-6).
+
+**Browser delivery of revocations (review E-1).** After Connect accepts the signed `hsulab.key-revocation/1`
+documents (revoking a key, or the catch-up of an administrator's key), the browser posts the same documents to
+`POST /api/v1/me/key-revocations` with `{documents: [{payload, signatures, chains?}]}` (at most 32; session
+and origin check). Each document's payload must be the canonical base64url JSON of the protocol's document
+(strict fields), and its `userId` must be the caller, or the caller must be an administrator of the verified
+roster. Portal does not verify the signatures (hsulabd does). Stored in the same `ConnectKeyRevocation` store
+(lowest position per key, never raised) and answered like the bridge: `{stored, refused}`. A failed post is
+retried quietly in the browser and then dropped; Connect's push carries the same revocations.
 
 **Chain roots (round 3).** `POST /api/v1/connect-bridge/chain-roots` (scope `roster:write`) takes
 `{"chainRoots": [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Portal keeps the
 latest per user in `ConnectChainRoot` (migration `202612100800_connect_chain_roots`); `generation` is
 Connect's per-user counter and only goes up. A lower generation, or another root at the same one, answers
-409 (`chain_root_lower_generation`, `chain_root_conflict`) and nothing in the batch is stored. The snapshot
+refused for that user alone: the answer is 200 `{stored, refused: [{userId, error}]}` with `error`
+`chain_root_lower_generation` or `chain_root_conflict`, the other users are stored, and each refusal is
+audited (`connect.chain_roots.refused`). A concurrent write answers 503 and the batch is retried. The snapshot
 carries them as `chainRoots: [{userId, rootKeyId, generation}]`, ascending by `userId`. The exact Connect
 payload is to be confirmed by Connect; this endpoint follows the shape given for round 3.
 

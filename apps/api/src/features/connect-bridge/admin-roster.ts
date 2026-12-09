@@ -211,7 +211,11 @@ export type StoreResult =
   | { ok: true; stored: number; current: { version: number; hash: string } | null }
   | {
       ok: false;
-      refusal: RosterRefusal | "roster_chain_invalid" | "roster_verifier_unavailable";
+      refusal:
+        | RosterRefusal
+        | "roster_chain_invalid"
+        | "roster_verifier_unavailable"
+        | "roster_not_pinned";
       version: number;
     };
 
@@ -219,6 +223,12 @@ export type StoreOptions = {
   verify?: RosterVerifier;
   /** The account that asked, for the audit trail of a refusal (null for Connect's push). */
   actorId?: string | null;
+  /**
+   * The browser's genesis submission before a genesis is pinned (legacy administrators; the release flow
+   * checks the genesis by hand before pinning). Only a batch of exactly one version may then anchor on
+   * itself; any other pre-pin batch is refused. Never set by the bridge.
+   */
+  browserGenesis?: boolean;
 };
 
 /**
@@ -250,10 +260,20 @@ export async function storeRosterVersions(
         const chain = [...rows, ...plan.store];
         const head = chain.at(-1);
         if (head) {
+          // Only the pinned genesis anchors a chain. Before the pin, the browser's single-version genesis
+          // submission verifies against itself; no other batch is anchored on its own first version.
+          const genesisHash =
+            anchor.genesis || (options.browserGenesis && chain.length === 1 ? chain[0]!.hash : "");
+          if (genesisHash === "")
+            return {
+              ok: false as const,
+              refusal: "roster_not_pinned" as const,
+              version: head.version,
+            };
           let verdict;
           try {
             verdict = await verify({
-              genesisHash: anchor.genesis || chain[0]!.hash,
+              genesisHash,
               versions: chain.map((item) => item.envelope),
               rpId: anchor.rpId,
               origins: anchor.origins,

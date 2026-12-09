@@ -3,8 +3,11 @@ import { canonicalJson } from "../app-routes/gateway-config.ts";
 /**
  * The RFC 8785 subset HsuLab Connect signs (hsulab-connect docs/PROTOCOL.md §3.2): integers only
  * (|n| ≤ 2^53−1, -0 written as 0), no duplicate keys, no trailing data, keys sorted by UTF-16
- * code units. `parseStrict` rejects what JSON.parse would silently accept; serialization is
- * Portal's `canonicalJson`, which gives the same bytes for such values.
+ * code units. `parseStrict` rejects what JSON.parse would silently accept (duplicate keys, lone
+ * surrogates, which are not Unicode text and which the Go verifier turns into U+FFFD). Members are
+ * defined as own properties, so a `__proto__` key stays a member (plain assignment would set the
+ * prototype and drop it). Serialization is Portal's `canonicalJson`, which gives the same bytes for
+ * such values.
  */
 
 export type JsonValue =
@@ -16,6 +19,23 @@ export type JsonValue =
   | { [key: string]: JsonValue };
 
 export class JcsError extends Error {}
+
+/**
+ * A string with a lone UTF-16 surrogate, from a `\uD800`-style escape or raw text. Such a string is
+ * not Unicode text (RFC 8785 input is well-formed); the Go peer (pkg/jcs) cannot represent it either.
+ */
+export const hasLoneSurrogate = (text: string): boolean =>
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text);
+
+/** An own, enumerable data property, even for `__proto__`: assignment would set the prototype instead. */
+function defineMember(object: Record<string, JsonValue>, key: string, value: JsonValue): void {
+  Object.defineProperty(object, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
 
 export function parseStrict(text: string): JsonValue {
   let at = 0;
@@ -44,7 +64,7 @@ export function parseStrict(text: string): JsonValue {
         space();
         if (text[at] !== ":") fail("expected colon");
         at++;
-        out[key] = value();
+        defineMember(out, key, value());
         space();
         if (text[at] === ",") {
           at++;
@@ -103,7 +123,9 @@ export function parseStrict(text: string): JsonValue {
     if (!match || [...match[0]].some((char) => char.charCodeAt(0) < 0x20))
       return fail("invalid string");
     at += match[0].length;
-    return JSON.parse(match[0]) as string;
+    const decoded = JSON.parse(match[0]) as string;
+    if (hasLoneSurrogate(decoded)) return fail("lone surrogate");
+    return decoded;
   };
   const result = value();
   space();

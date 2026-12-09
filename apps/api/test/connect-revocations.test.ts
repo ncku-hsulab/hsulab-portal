@@ -27,28 +27,48 @@ test("a new key is written; a higher or equal position for a stored key is not",
     item(alice, "sha256:a", 5),
     item(bob, "sha256:b", 2),
   ]);
-  assert.deepEqual(plan.ok && plan.writes.map((w) => [w.keyId, w.chainSeq]), [["sha256:b", 2]]);
+  assert.deepEqual(
+    plan.writes.map((w) => [w.keyId, w.chainSeq]),
+    [["sha256:b", 2]],
+  );
+  assert.deepEqual(plan.refused, []);
 });
 
 test("a lower position for a stored key is written (the lowest is kept)", () => {
   const stored = [{ keyId: "sha256:a", userId: alice, chainSeq: 5 }];
   const plan = planRevocations(stored, [item(alice, "sha256:a", 2, "lower")]);
-  assert.ok(plan.ok);
-  assert.deepEqual(plan.ok && plan.writes.map((w) => [w.chainSeq, w.headHash]), [[2, "lower"]]);
+  assert.deepEqual(
+    plan.writes.map((w) => [w.chainSeq, w.headHash]),
+    [[2, "lower"]],
+  );
 });
 
 test("within one batch the lowest position per key wins", () => {
   const plan = planRevocations([], [item(alice, "sha256:a", 4), item(alice, "sha256:a", 1)]);
-  assert.ok(plan.ok);
-  assert.deepEqual(plan.ok && plan.writes.map((w) => w.chainSeq), [1]);
+  assert.deepEqual(
+    plan.writes.map((w) => w.chainSeq),
+    [1],
+  );
 });
 
-test("a key that names another user refuses the whole batch", () => {
+test("a key that names another user refuses that entry only, the rest is stored", () => {
   const stored = [{ keyId: "sha256:a", userId: alice, chainSeq: 3 }];
   const plan = planRevocations(stored, [item(bob, "sha256:a", 1), item(bob, "sha256:c", 1)]);
-  assert.deepEqual(plan, { ok: false, refusal: "revocation_user_conflict", keyId: "sha256:a" });
+  assert.deepEqual(
+    plan.writes.map((w) => w.keyId),
+    ["sha256:c"],
+  );
+  assert.deepEqual(plan.refused, [
+    { keyId: "sha256:a", userId: bob, error: "revocation_user_conflict" },
+  ]);
   const inBatch = planRevocations([], [item(alice, "sha256:x", 2), item(bob, "sha256:x", 1)]);
-  assert.deepEqual(inBatch, { ok: false, refusal: "revocation_user_conflict", keyId: "sha256:x" });
+  assert.deepEqual(
+    inBatch.writes.map((w) => [w.userId, w.chainSeq]),
+    [[alice, 2]],
+  );
+  assert.deepEqual(inBatch.refused, [
+    { keyId: "sha256:x", userId: bob, error: "revocation_user_conflict" },
+  ]);
 });
 
 test("the body must name a user, a key, a position of at least 1, a head hash and its envelope", () => {

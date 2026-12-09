@@ -1,6 +1,6 @@
 // Chain roots (round 3) against the database: the store keeps the latest per user, bumps the directory
-// generation only when it changed, refuses a lower generation for the whole batch, and the database
-// refuses a delete, a truncate and a lowering update.
+// generation only when it changed, refuses a lower generation per user (the rest of the batch is stored,
+// each refusal is audited), and the database refuses a delete, a truncate and a lowering update.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { storeChainRoots } from "../src/features/connect-bridge/chain-roots.ts";
@@ -32,7 +32,7 @@ try {
 
   assert.deepEqual(
     await storeChainRoots(db, [{ userId: alice, rootKeyId: rootA, generation: 1 }]),
-    { ok: true, stored: 1 },
+    { ok: true, stored: 1, refused: [] },
   );
   assert.equal((await generation()) > before, true, "a new root moves the snapshot");
 
@@ -40,42 +40,58 @@ try {
   const mid = await generation();
   assert.deepEqual(
     await storeChainRoots(db, [{ userId: alice, rootKeyId: rootA, generation: 1 }]),
-    { ok: true, stored: 0 },
+    { ok: true, stored: 0, refused: [] },
   );
   assert.equal(await generation(), mid);
 
   // A higher generation with a new root replaces the row.
   assert.deepEqual(
     await storeChainRoots(db, [{ userId: alice, rootKeyId: rootB, generation: 2 }]),
-    { ok: true, stored: 1 },
+    { ok: true, stored: 1, refused: [] },
   );
   const row = await db.connectChainRoot.findUniqueOrThrow({ where: { userId: alice } });
   assert.equal(row.rootKeyId, rootB);
   assert.equal(row.chainGeneration, 2);
 
-  // A lower generation refuses the whole batch: Bob's new row is not written either.
+  // A lower generation refuses that user only: Bob's new row is stored, Alice's stays, and the refusal is audited.
   const afterAlice = await generation();
   assert.deepEqual(
     await storeChainRoots(db, [
       { userId: bob, rootKeyId: rootA, generation: 1 },
       { userId: alice, rootKeyId: rootA, generation: 1 },
     ]),
-    { ok: false, refusal: "chain_root_lower_generation", userId: alice },
+    {
+      ok: true,
+      stored: 1,
+      refused: [{ userId: alice, error: "chain_root_lower_generation" }],
+    },
   );
-  assert.equal(await db.connectChainRoot.count({ where: { userId: bob } }), 0);
-  assert.equal(await generation(), afterAlice, "a refused batch moves nothing");
+  assert.equal(await db.connectChainRoot.count({ where: { userId: bob } }), 1);
+  assert.equal(
+    (await db.connectChainRoot.findUniqueOrThrow({ where: { userId: alice } })).rootKeyId,
+    rootB,
+    "the refused user keeps its stored root",
+  );
+  assert.equal(await generation(), afterAlice + 1n, "only the stored entry moves the generation");
+  assert.equal(
+    await db.auditEvent.count({
+      where: { action: "connect.chain_roots.refused", targetId: alice },
+    }),
+    1,
+    "the refusal is audited",
+  );
 
-  // Another root at the same generation is refused.
+  // Another root at the same generation is refused for that user.
   assert.deepEqual(
     await storeChainRoots(db, [{ userId: alice, rootKeyId: rootA, generation: 2 }]),
-    { ok: false, refusal: "chain_root_conflict", userId: alice },
+    { ok: true, stored: 0, refused: [{ userId: alice, error: "chain_root_conflict" }] },
   );
 
   // The database refuses a delete, a truncate, and an update that lowers the generation.
   await refused(`DELETE FROM "ConnectChainRoot"`);
   await refused(`TRUNCATE "ConnectChainRoot"`);
   await refused(`UPDATE "ConnectChainRoot" SET "chainGeneration" = 1 WHERE "userId" = '${alice}'`);
-  assert.equal(await db.connectChainRoot.count(), 1);
+  assert.equal(await db.connectChainRoot.count(), 2, "Alice and Bob, one row each");
 
   console.log("connect chain roots integration: ok");
 } finally {

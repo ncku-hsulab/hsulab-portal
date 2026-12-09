@@ -100,6 +100,11 @@ export const LIMITS = {
   tokenRotate: limit("token-rotate", 30, HOUR, "user", "policy"),
   /** Passkey challenges for approving a sign-in. */
   signInApprovalOptions: limit("signin-approval-options", 10, MINUTE, "user"),
+  /**
+   * Passkey sign-in challenges, per visitor address only: the options request names no account. Loose
+   * (the sign-in page asks for two at once), and it counts one address, so no visitor can block others.
+   */
+  passkeyOptions: limit("passkey-options", 600, MINUTE, "ip"),
   /** 重新檢查 a custom domain: each one asks public DNS resolvers. */
   customHostCheck: limit("custom-host-check", 30, MINUTE, "user", "policy"),
   /** Key sign-in challenges per automation test account (counted from the stored challenges). */
@@ -293,6 +298,7 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/me/sessions": scoped("帳號", "profile:read"),
   "POST /api/v1/me/sessions/revoke-all": p("帳號", S),
   "POST /api/v1/me/sessions/{id}/revoke": p("帳號", S),
+  "POST /api/v1/me/key-revocations": p("帳號", S),
   "GET /api/v1/me/cli-sessions": p("帳號", S),
   "POST /api/v1/me/cli-sessions/{id}/revoke": p("帳號", S),
   "PUT /api/v1/me/cli-sessions/{id}/scope": p("帳號", S),
