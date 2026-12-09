@@ -63,7 +63,7 @@ export function effectivePolicy(machine: MachineDetail) {
 
 export type Effective = ReturnType<typeof effectivePolicy>;
 
-/** One active reduction in words, for the overview's 「已生效、尚未簽入」 line. */
+/** One active reduction in words, for the overview's 「已送出、尚未簽入」 line. */
 export function reductionLabel(reduction: Pick<Reduction, "kind" | "target">): string {
   switch (reduction.kind) {
     case "disable_ssh":

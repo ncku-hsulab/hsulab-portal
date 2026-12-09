@@ -709,7 +709,7 @@ function Settings({
         />
         <ToggleRow
           label="允許管理員連線"
-          info="管理員一律看得到狀態；開啟後也能轉發連接埠或 SSH 連入。"
+          info="管理員一律看得到狀態；開啟後能連到已發布的服務。SSH 與 root 在加入後設定。"
           checked={defaults.admins}
           onChange={(value) => set({ admins: value })}
         />

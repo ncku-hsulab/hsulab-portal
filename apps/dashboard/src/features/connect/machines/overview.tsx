@@ -66,7 +66,7 @@ export function OverviewPage({ machine, access, viewer, reload }: MachineProps) 
       <HandoverStatus machine={machine} access={access} reload={reload} />
       {reductions.length > 0 && (
         <Notice className="mb-5">
-          {`已生效、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
+          {`已送出、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
         </Notice>
       )}
       {machine.online && (
