@@ -1,3 +1,4 @@
+import { adminRosterState, isAdministrator, noOtherSigningAdmin } from "../../lib/admin-roster.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema } from "../../http/contracts.ts";
@@ -190,8 +191,15 @@ export async function userDeletionPreview(
 
 type Deleted = { nasQueued: boolean; appsHandedOver: number; mailboxesHandedOver: number };
 
-/** Deletes the account with everything the preview lists; null when it no longer exists. */
-export async function deleteUser(db: Db, id: string, actorId: string): Promise<Deleted | null> {
+/**
+ * Deletes the account with everything the preview lists; null when it no longer exists. Refused
+ * with `last_admin` when the account is the last administrator who can sign a roster change.
+ */
+export async function deleteUser(
+  db: Db,
+  id: string,
+  actorId: string,
+): Promise<Deleted | null | { refused: "last_admin" }> {
   const result = await db.$transaction(
     async (tx) => {
       // The NAS reconciler claims an account under this lock; it skips while we hold it.
@@ -203,6 +211,16 @@ export async function deleteUser(db: Db, id: string, actorId: string): Promise<D
         where: { id },
         include: { nasAccount: true, roles: { include: { role: true } } },
       });
+      const rosterState = adminRosterState();
+      if (
+        isAdministrator(
+          user,
+          user.roles.map((row) => row.role.key),
+          rosterState,
+        ) &&
+        (await noOtherSigningAdmin(tx, rosterState, id))
+      )
+        return { refused: "last_admin" as const };
       const admin = await tx.role.upsert({
         where: { key: "admin" },
         create: { key: "admin", label: "Administrator" },
@@ -323,7 +341,7 @@ export async function deleteUser(db: Db, id: string, actorId: string): Promise<D
     },
     { timeout: 20_000 },
   );
-  if (result?.nasQueued) requestNasSync();
+  if (result && "nasQueued" in result && result.nasQueued) requestNasSync();
   return result;
 }
 
@@ -358,7 +376,7 @@ export function registerUserDeletionRoutes({ app, db, config, authenticateReques
       method: "post",
       path: "/api/v1/admin/users/{id}/delete",
       description:
-        "Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self). The NAS account is deleted in the background.",
+        "Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self), nor the last administrator who can sign a roster change (409 last_admin). The NAS account is deleted in the background.",
       request: { params },
       responses: {
         200: json(userDeletedSchema),
@@ -376,6 +394,7 @@ export function registerUserDeletionRoutes({ app, db, config, authenticateReques
       const id = c.req.valid("param").id;
       if (id === auth.user.id) return c.json({ error: "cannot_delete_self" }, 409);
       const deleted = await deleteUser(db, id, auth.user.id);
+      if (deleted && "refused" in deleted) return c.json({ error: deleted.refused }, 409);
       if (!deleted) return c.json({ error: "not_found" }, 404);
       return c.json({ ok: true as const, ...deleted }, 200);
     },

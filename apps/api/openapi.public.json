@@ -4531,6 +4531,14 @@
           "genesis": {
             "type": "boolean"
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "legacy",
+              "verified",
+              "failed"
+            ]
+          },
           "version": {
             "type": [
               "integer",
@@ -4584,6 +4592,7 @@
         },
         "required": [
           "genesis",
+          "status",
           "version",
           "hash",
           "issuedAt",
@@ -4610,6 +4619,12 @@
           },
           "admin": {
             "type": "boolean"
+          },
+          "passkeyKeyIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -4617,7 +4632,8 @@
           "name",
           "email",
           "passkeyReady",
-          "admin"
+          "admin",
+          "passkeyKeyIds"
         ]
       },
       "AutomationChallenge": {
@@ -17788,7 +17804,7 @@
     },
     "/api/v1/admin/users/{id}/delete": {
       "post": {
-        "description": "Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self). The NAS account is deleted in the background.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "description": "Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self), nor the last administrator who can sign a roster change (409 last_admin). The NAS account is deleted in the background.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -18517,6 +18533,141 @@
         ]
       }
     },
+    "/api/v1/admin/admin-roster/reminders/{id}": {
+      "post": {
+        "description": "Sends an administrator without a signing Passkey a reminder to set one up, before the first list is signed (管理員). Admins only; only while no roster exists.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ]
+      }
+    },
     "/api/v1/cli/automation/challenge": {
       "post": {
         "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：每分鐘 30 次（每人）",
@@ -19135,6 +19286,16 @@
             }
           },
           "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "OK",
             "content": {
               "application/json": {

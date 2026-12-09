@@ -2,7 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import type { Db } from "../../lib/db.ts";
-import { activeRoster, isAdministrator } from "../../lib/admin-roster.ts";
+import { adminRosterState, administratorWhere, isAdministrator } from "../../lib/admin-roster.ts";
 import { signingPasskeyKeyIds } from "./device-link.ts";
 
 /**
@@ -28,17 +28,6 @@ const trustAnchorsSchema = z
   .openapi("ConnectTrustAnchors");
 
 /**
- * The administrators as a where clause: the roster's people once it exists (the rule in
- * lib/admin-roster.ts, ACTIVE accounts are filtered by the caller), the `admin` role before.
- */
-function administratorWhere() {
-  const roster = activeRoster();
-  return roster
-    ? { kind: "PERSON" as const, id: { in: [...roster.userIds] } }
-    : { kind: "PERSON" as const, roles: { some: { role: { key: "admin" } } } };
-}
-
-/**
  * The key IDs of one person's signing passkeys, plus, with `withAdmins`, those of every current
  * administrator. An account that is not ACTIVE, or must recover its sign-in methods, counts as
  * absent (the same test the directory uses for `status`). Read-only and cheap: no writes.
@@ -48,11 +37,12 @@ export async function trustAnchorKeyIds(
   userId: string,
   withAdmins: boolean,
 ): Promise<string[]> {
+  const state = adminRosterState();
   const rows = await db.user.findMany({
     where: {
       status: "ACTIVE",
       mfaRecoveryRequired: false,
-      OR: [{ id: userId }, ...(withAdmins ? [administratorWhere()] : [])],
+      OR: [{ id: userId }, ...(withAdmins ? [administratorWhere(state)] : [])],
     },
     select: {
       id: true,
@@ -61,7 +51,6 @@ export async function trustAnchorKeyIds(
     },
   });
   // The administrator rule again, over the rows the query found (the query alone is not the rule).
-  const roster = activeRoster();
   const counted = rows.filter(
     (row) =>
       row.id === userId ||
@@ -69,7 +58,7 @@ export async function trustAnchorKeyIds(
         isAdministrator(
           { id: row.id, kind: "PERSON", status: "ACTIVE" },
           row.roles.map((link) => link.role.key),
-          roster,
+          state,
         )),
   );
   return signingPasskeyKeyIds(

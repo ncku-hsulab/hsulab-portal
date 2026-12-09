@@ -1,9 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
-import { isAdministrator, readLatestRoster } from "../../lib/admin-roster.ts";
+import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import { passkeyCanSign, passkeyKeyId } from "../connect-bridge/device-link.ts";
+import { adminRosterPasskey } from "../notifications/catalog.ts";
+import { notify } from "../notifications/notify.ts";
 
 /**
  * 管理員 (2026-12-09): who the administrators are, from the signed roster once it exists. Read-only
@@ -21,12 +23,15 @@ const personSchema = z
     passkeyReady: z.boolean(),
     /** An administrator by the rule right now. */
     admin: z.boolean(),
+    /** The key IDs of this person's Passkeys that can sign (the chain roots a version may name). */
+    passkeyKeyIds: z.array(z.string()),
   })
   .openapi("AdminRosterPerson");
 
 export const adminRosterSchema = z
   .object({
     genesis: z.boolean(),
+    status: z.enum(["legacy", "verified", "failed"]),
     version: z.number().int().nullable(),
     hash: z.string().nullable(),
     issuedAt: z.iso.datetime().nullable(),
@@ -58,8 +63,12 @@ export function registerAdminRosterRoutes({ app, db, authenticateRequest }: Rout
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      const [roster, people] = await Promise.all([
-        readLatestRoster(db),
+      const state = adminRosterState();
+      const [stored, people] = await Promise.all([
+        db.adminRosterVersion.findFirst({
+          orderBy: { version: "desc" },
+          select: { version: true, hash: true, issuedAt: true, envelope: true },
+        }),
         db.user.findMany({
           where: { status: "ACTIVE", kind: "PERSON", mfaRecoveryRequired: false },
           orderBy: { displayName: "asc" },
@@ -89,35 +98,92 @@ export function registerAdminRosterRoutes({ app, db, authenticateRequest }: Rout
           name: person.displayName,
           email: person.email,
           passkeyReady: usable.length > 0,
+          passkeyKeyIds: keyIds.get(person.id) ?? [],
           admin: isAdministrator(
             person,
             person.roles.map((row) => row.role.key),
-            roster,
+            state,
           ),
         };
       });
-      const latest = roster
-        ? await db.adminRosterVersion.findUnique({
-            where: { version: roster.version },
-            select: { envelope: true },
-          })
-        : null;
-      const signers = new Set(latest ? latestSignatureKeyIds(latest) : []);
+      const signers = new Set(stored ? latestSignatureKeyIds(stored) : []);
       const signer = people.find((person) =>
         keyIds.get(person.id)!.some((keyId) => signers.has(keyId)),
       );
       return c.json(
         {
-          genesis: roster !== null,
-          version: roster?.version ?? null,
-          hash: roster?.hash ?? null,
-          issuedAt: roster?.issuedAt.toISOString() ?? null,
+          // `genesis`: a signed roster is stored. `status`: whether its list decides who is an
+          // administrator now (legacy: the genesis is not set in this release; failed: the stored
+          // chain does not verify, so nobody is one).
+          genesis: stored !== null,
+          status: state.status === "unloaded" ? "failed" : state.status,
+          version: stored?.version ?? null,
+          hash: stored?.hash ?? null,
+          issuedAt: stored?.issuedAt.toISOString() ?? null,
           signedBy: signer ? { userId: signer.id, name: signer.displayName } : null,
           admins: rows.filter((row) => row.admin),
           people: rows,
         },
         200,
       );
+    },
+  );
+
+  // Before the genesis: a reminder to an administrator who cannot sign yet (a notification, once a day).
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: `${ADMIN_ROSTER_PATH}/reminders/{id}`,
+      description:
+        "Sends an administrator without a signing Passkey a reminder to set one up, before the first list is signed (管理員). Admins only; only while no roster exists.",
+      request: { params: z.object({ id: z.uuid() }) },
+      responses: {
+        200: json(z.object({ ok: z.literal(true) })),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+        409: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      const { id } = c.req.valid("param");
+      const result = await db.$transaction(async (tx) => {
+        if (adminRosterState().status !== "legacy" || (await tx.adminRosterVersion.count()) > 0)
+          return "not_before_genesis" as const;
+        const person = await tx.user.findUnique({
+          where: { id },
+          include: {
+            roles: { include: { role: true } },
+            passkeys: { select: { publicKey: true } },
+          },
+        });
+        if (!person || person.kind !== "PERSON") return "not_found" as const;
+        if (
+          !isAdministrator(
+            person,
+            person.roles.map((row) => row.role.key),
+            adminRosterState(),
+          )
+        )
+          return "not_found" as const;
+        if (person.passkeys.some((row) => passkeyCanSign(new Uint8Array(row.publicKey))))
+          return "already_ready" as const;
+        const day = new Date().toISOString().slice(0, 10);
+        await notify(tx, adminRosterPasskey, {
+          recipients: [id],
+          subject: { type: "user", id },
+          actorId: auth.user.id,
+          data: {},
+          dedupeKey: `admin.roster_passkey:${id}:${day}`,
+        });
+        return "sent" as const;
+      });
+      if (result === "not_found") return c.json({ error: "not_found" }, 404);
+      if (result !== "sent") return c.json({ error: result }, 409);
+      return c.json({ ok: true as const }, 200);
     },
   );
 }

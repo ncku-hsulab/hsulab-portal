@@ -171,6 +171,18 @@ export const mfaChanged = defineTopic({
   }),
 });
 
+/** A remind to set up a Passkey before the administrator list can be signed (管理員, 2026-12-09). */
+export const adminRosterPasskey = defineTopic({
+  key: "admin.roster_passkey",
+  category: "security",
+  data: z.object({}),
+  url: () => "/account/security/passkeys",
+  render: () => ({
+    title: "請設定 Passkey 以便簽署管理員名單",
+    body: "實驗室要建立管理員名單，需要每位管理員用 Passkey 簽署。請在「安全性」中新增一把 Passkey。",
+  }),
+});
+
 export const linkedAccountChanged = defineTopic({
   key: "security.linked_account_changed",
   category: "security",
@@ -1046,6 +1058,7 @@ const all: readonly Topic<unknown>[] = [
   passkeyAdded,
   passkeyRemoved,
   mfaChanged,
+  adminRosterPasskey,
   linkedAccountChanged,
   accessTokenExpiring,
   apiTokenExpiring,

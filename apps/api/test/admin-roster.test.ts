@@ -3,9 +3,11 @@ import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
 import {
   ADMIN_ROSTER_TYPE,
+  AdminRosterNotLoadedError,
+  administratorWhere,
   isAdministrator,
-  rosterPayloadAdmins,
-  setActiveRoster,
+  setAdminRosterState,
+  type AdminRosterState,
   type RosterView,
 } from "../src/lib/admin-roster.ts";
 import { effectiveRoles } from "../src/lib/security.ts";
@@ -63,25 +65,47 @@ function version(
   return parsed;
 }
 
-const roster = (userIds: string[], version = 1): RosterView => ({
+const view = (userIds: string[], version = 1): RosterView => ({
   version,
   hash: "h",
   issuedAt: at("2026-12-09T10:00:00Z"),
+  admins: userIds.map((userId) => ({ userId, chainRootKeyId: `sha256:${"1".repeat(64)}` })),
   userIds: new Set(userIds),
 });
+const verified = (userIds: string[], version = 1): AdminRosterState => ({
+  status: "verified",
+  roster: view(userIds, version),
+});
+const LEGACY: AdminRosterState = { status: "legacy" };
+const FAILED: AdminRosterState = { status: "failed", reason: "head_mismatch" };
 
-test("admin rule before the genesis: the admin role, never an automation account", () => {
+test("a process that has not loaded the roster refuses to answer who is an administrator", () => {
   const person = { id: alice, kind: "PERSON", status: "ACTIVE" };
-  assert.equal(isAdministrator(person, ["admin"], null), true);
-  assert.equal(isAdministrator(person, ["member"], null), false);
+  assert.throws(
+    () => isAdministrator(person, ["admin"], { status: "unloaded" }),
+    AdminRosterNotLoadedError,
+  );
+  assert.throws(() => administratorWhere({ status: "unloaded" }), AdminRosterNotLoadedError);
+});
+
+test("legacy (no genesis set): the admin role decides, never for an automation account", () => {
+  const person = { id: alice, kind: "PERSON", status: "ACTIVE" };
+  assert.equal(isAdministrator(person, ["admin"], LEGACY), true);
+  assert.equal(isAdministrator(person, ["member"], LEGACY), false);
   assert.equal(
-    isAdministrator({ id: alice, kind: "AUTOMATION", status: "ACTIVE" }, ["admin"], null),
+    isAdministrator({ id: alice, kind: "AUTOMATION", status: "ACTIVE" }, ["admin"], LEGACY),
     false,
   );
 });
 
-test("admin rule after the genesis: the roster names the administrator, stored role rows are ignored", () => {
-  const current = roster([alice, bob]);
+test("failed (a stored chain does not verify): nobody is an administrator, not even by role", () => {
+  const person = { id: alice, kind: "PERSON", status: "ACTIVE" };
+  assert.equal(isAdministrator(person, ["admin"], FAILED), false);
+  assert.equal(isAdministrator(person, [], FAILED), false);
+});
+
+test("verified: the latest roster names the administrators; stored role rows are ignored", () => {
+  const current = verified([alice, bob]);
   assert.equal(isAdministrator({ id: alice, kind: "PERSON", status: "ACTIVE" }, [], current), true);
   // A stored admin role on someone the roster does not name grants nothing.
   assert.equal(
@@ -100,28 +124,35 @@ test("admin rule after the genesis: the roster names the administrator, stored r
   );
 });
 
+test("administratorWhere matches the rule in each state", () => {
+  assert.deepEqual(administratorWhere(LEGACY), {
+    kind: "PERSON",
+    roles: { some: { role: { key: "admin" } } },
+  });
+  assert.deepEqual(administratorWhere(FAILED), { id: { in: [] } });
+  assert.deepEqual(administratorWhere(verified([alice])), {
+    kind: "PERSON",
+    status: "ACTIVE",
+    id: { in: [alice] },
+  });
+});
+
 test("effectiveRoles: the derived admin key replaces stored rows, other roles stay", () => {
   const person = { id: alice, kind: "PERSON", status: "ACTIVE" };
-  const current = roster([alice]);
+  const current = verified([alice]);
   assert.deepEqual(effectiveRoles(person, ["member", "admin"], current), ["member", "admin"]);
   assert.deepEqual(effectiveRoles({ ...person, id: bob }, ["member", "admin"], current), [
     "member",
   ]);
-  // Without a roster the stored role decides, as before.
-  assert.deepEqual(effectiveRoles(person, ["member", "admin"], null), ["member", "admin"]);
-  // The snapshot is the default source.
-  setActiveRoster(current);
+  assert.deepEqual(effectiveRoles(person, ["member", "admin"], LEGACY), ["member", "admin"]);
+  // The process state is the default source.
+  setAdminRosterState(current);
   try {
     assert.deepEqual(effectiveRoles({ ...person, id: bob }, ["admin"]), []);
     assert.deepEqual(effectiveRoles(person, ["admin"]), ["admin"]);
   } finally {
-    setActiveRoster(null);
+    setAdminRosterState({ status: "legacy" });
   }
-});
-
-test("payload admins are read from the roster document", () => {
-  const bytes = payloadOf(rosterDoc(1, [alice, bob], ""));
-  assert.deepEqual(rosterPayloadAdmins(bytes.toString("base64url")), [alice, bob]);
 });
 
 test("a genesis parses; its hash is base64url(SHA-256) of the payload bytes", () => {

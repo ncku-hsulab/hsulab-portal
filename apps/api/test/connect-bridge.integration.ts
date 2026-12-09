@@ -139,7 +139,13 @@ assert.ok(first.token.startsWith(BRIDGE_TOKEN_PREFIX));
 const stored = await db.bridgeCredential.findUniqueOrThrow({ where: { id: first.item.id } });
 assert.equal(stored.tokenHash, bridgeTokenDigest(first.token), "only the hash is kept");
 assert.ok(!JSON.stringify(stored).includes(first.token));
-assert.deepEqual(stored.scopes, ["stream:read", "notify:write", "leases:write", "routes:write"]);
+assert.deepEqual(stored.scopes, [
+  "stream:read",
+  "notify:write",
+  "leases:write",
+  "routes:write",
+  "roster:write",
+]);
 assert.equal(
   (
     await api.request(

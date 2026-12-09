@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { AdminRosterState } from "../src/lib/admin-roster.ts";
+
+const LEGACY: AdminRosterState = { status: "legacy" };
 import {
   CLI_CLIENT_ID,
   CLI_CONNECT_SCOPE,
@@ -98,7 +101,7 @@ test("the Connect token mint refuses personal API tokens", () => {
 test("automation accounts drop the admin role everywhere", () => {
   const automation = { id: "a", kind: "AUTOMATION", status: "ACTIVE" };
   const person = { id: "p", kind: "PERSON", status: "ACTIVE" };
-  assert.deepEqual(effectiveRoles(automation, ["member", "admin"], null), ["member"]);
-  assert.deepEqual(effectiveRoles(automation, ["admin"], null), []);
-  assert.deepEqual(effectiveRoles(person, ["member", "admin"], null), ["member", "admin"]);
+  assert.deepEqual(effectiveRoles(automation, ["member", "admin"], LEGACY), ["member"]);
+  assert.deepEqual(effectiveRoles(automation, ["admin"], LEGACY), []);
+  assert.deepEqual(effectiveRoles(person, ["member", "admin"], LEGACY), ["member", "admin"]);
 });

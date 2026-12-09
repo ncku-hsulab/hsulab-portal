@@ -457,6 +457,8 @@ const inventory = {
   command: ["node", "apps/api/src/features/inventory/worker.ts"],
   env: [
     "DATABASE_URL",
+    // The administrator roster's passkey RP (lib/admin-roster.ts): the GitHub admin team follows it.
+    "PUBLIC_ORIGIN",
     "SYNC_GITHUB_ORG",
     "SYNC_GITHUB_APP_ID",
     "SYNC_GITHUB_INSTALLATION_ID",

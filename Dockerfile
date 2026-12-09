@@ -20,6 +20,14 @@ COPY apps/dashboard/webterm.version ./
 COPY apps/dashboard/scripts/webterm.sh ./scripts/
 RUN --mount=type=cache,target=/go/pkg/mod scripts/webterm.sh
 
+# The administrator roster verifier (hsulab-connect-protocol cmd/rosterverify, WASI), from the version
+# pinned in apps/api/rosterverify.version. Portal runs it to verify the signed roster (lib/admin-roster-chain.ts).
+FROM golang:1.27-bookworm AS rosterverify
+WORKDIR /src/apps/api
+COPY apps/api/rosterverify.version ./
+COPY apps/api/scripts/rosterverify.sh ./scripts/
+RUN --mount=type=cache,target=/go/pkg/mod scripts/rosterverify.sh
+
 FROM dependencies AS build
 COPY . .
 COPY --from=webterm /src/apps/dashboard/public/webterm ./apps/dashboard/public/webterm
@@ -39,6 +47,7 @@ ARG PORTAL_VERSION
 ENV NODE_ENV=production HOST=0.0.0.0 PORTAL_VERSION=$PORTAL_VERSION
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/apps/api ./apps/api
+COPY --from=rosterverify --chown=node:node /src/apps/api/wasm ./apps/api/wasm
 COPY --from=build --chown=node:node /app/packages ./packages
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/package.json /app/prisma.config.ts ./

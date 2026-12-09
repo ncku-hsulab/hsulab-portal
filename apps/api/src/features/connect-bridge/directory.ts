@@ -6,8 +6,8 @@ import { every, exclusive, type JobCoordination, type ScheduledJob } from "../..
 import { routeAddress, routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import { CachedGeneration, SignedStream } from "../gateway/signed-stream.ts";
-import { isAdministrator, type RosterView } from "../../lib/admin-roster.ts";
-import { rosterOf, type RosterEnvelope } from "./admin-roster.ts";
+import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
+import type { RosterEnvelope } from "./admin-roster.ts";
 import { signingPasskeyKeyIds } from "./device-link.ts";
 import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
 
@@ -186,7 +186,8 @@ export async function directoryIn(
     orderBy: { version: "asc" },
     select: { version: true, hash: true, issuedAt: true, envelope: true },
   });
-  const roster: RosterView | null = rosterOf(rosterRows);
+  // The verified state of this process (lib/admin-roster.ts): Connect gets the same administrators.
+  const rosterState = adminRosterState();
   return {
     // Changing what a snapshot contains (a new field, a new rule) needs a migration that bumps
     // ConnectDirectoryState.generation; otherwise Connect keeps the older snapshot (2026-12-02).
@@ -202,7 +203,7 @@ export async function directoryIn(
         name: user.displayName,
         picture: null,
         roles: user.roles.map((row) => row.roleId).sort(),
-        // The administrator rule (lib/admin-roster.ts), read from this snapshot's own roster.
+        // The administrator rule (lib/admin-roster.ts), over the verified roster.
         admin: isAdministrator(
           {
             id: user.id,
@@ -210,7 +211,7 @@ export async function directoryIn(
             status: user.status === "ACTIVE" && !user.mfaRecoveryRequired ? "ACTIVE" : "DISABLED",
           },
           user.roles.map((row) => row.role.key),
-          roster,
+          rosterState,
         ),
         hasPasskey: user.passkeys.length > 0,
         passkeyKeyIds: signingPasskeyKeyIds(

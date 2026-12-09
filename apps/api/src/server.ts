@@ -20,7 +20,7 @@ import { startReleaseHoldNotices } from "./features/app-routes/release-holds.ts"
 import { startGatewayHousekeeping } from "./features/gateway/access-state.ts";
 import { startDirectoryUsage } from "./features/app-directory/routes.ts";
 import { DIRECTORY_TOPIC, startConnectHousekeeping } from "./features/connect-bridge/directory.ts";
-import { watchActiveRoster } from "./lib/admin-roster.ts";
+import { rosterAnchor, watchActiveRoster } from "./lib/admin-roster.ts";
 import { startPersonalPrefixDns } from "./features/app-routes/personal-prefix-dns.ts";
 import { cloudflareDnsProvider } from "./features/app-routes/dns-provider.ts";
 import {
@@ -48,6 +48,7 @@ const coordination: JobCoordination = { locks: bus, changes: bus.changes(JOBS_CH
 // before the first request, then kept current whenever the directory generation moves.
 const stopRosterWatch = await watchActiveRoster(db, {
   changes: bus.changes(GATEWAY_CHANNEL),
+  anchor: rosterAnchor(config.PUBLIC_ORIGIN),
   topic: DIRECTORY_TOPIC,
 });
 const app = createApp({

@@ -2,10 +2,14 @@ import { createHash } from "node:crypto";
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import {
   ADMIN_ROSTER_TYPE,
-  reloadActiveRoster,
-  rosterPayloadAdmins,
-  type RosterView,
+  currentRosterAnchor,
+  reloadAdminRoster,
 } from "../../lib/admin-roster.ts";
+import {
+  verifyRosterChain,
+  type ChainRevoked,
+  type RosterVerifier,
+} from "../../lib/admin-roster-chain.ts";
 import { isTransactionWriteConflict, type Db } from "../../lib/db.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import {
@@ -34,6 +38,7 @@ export const MAX_ROSTER_VERSIONS = 200;
 const MAX_PAYLOAD_CHARS = 64 * 1024;
 const MAX_SIGNATURES = 16;
 const MAX_ADMINS = 64;
+const MAX_REVOCATIONS = 500;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const HASH = /^[A-Za-z0-9_-]{43}$/;
 
@@ -66,8 +71,28 @@ const rosterDocumentSchema = z
   })
   .strict();
 
+const chainRevokedSchema = z
+  .object({
+    keyId: z.string().min(1).max(200),
+    revokedAtChainSeq: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    revokedAtHeadHash: z.string().min(1).max(100),
+  })
+  .strict();
+
+/**
+ * Connect's revocation positions for the chain (protocol v0.8.0 `chainRevoked`, `rosterRevokedAt`).
+ * Both are optional: a push without them keeps the stored positions. A push with them replaces
+ * the stored positions (Connect's latest view).
+ */
 export const adminRosterBodySchema = z
-  .object({ versions: z.array(z.unknown()).min(1).max(MAX_ROSTER_VERSIONS) })
+  .object({
+    versions: z.array(z.unknown()).min(1).max(MAX_ROSTER_VERSIONS),
+    chainRevoked: z.array(chainRevokedSchema).max(MAX_REVOCATIONS).optional(),
+    rosterRevokedAt: z
+      .record(z.string().min(1).max(200), z.number().int().min(0).max(Number.MAX_SAFE_INTEGER))
+      .refine((value) => Object.keys(value).length <= MAX_REVOCATIONS)
+      .optional(),
+  })
   .strict()
   .openapi("ConnectAdminRosterBatch");
 
@@ -187,23 +212,23 @@ export function planRosterVersions(
   return { ok: true, store };
 }
 
-/** The roster the rule uses, from the stored rows (ascending) or null before the genesis. */
-export function rosterOf(
-  rows: readonly { version: number; hash: string; issuedAt: Date; envelope: unknown }[],
-): RosterView | null {
-  const latest = rows.at(-1);
-  if (!latest) return null;
-  return {
-    version: latest.version,
-    hash: latest.hash,
-    issuedAt: latest.issuedAt,
-    userIds: new Set(rosterPayloadAdmins((latest.envelope as { payload: string }).payload)),
-  };
-}
-
 export type StoreResult =
   | { ok: true; stored: number; current: { version: number; hash: string } | null }
-  | { ok: false; refusal: RosterRefusal; version: number };
+  | {
+      ok: false;
+      refusal: RosterRefusal | "roster_chain_invalid" | "roster_verifier_unavailable";
+      version: number;
+    };
+
+export type StoreOptions = {
+  /** Connect's positions for this push; absent keeps the stored ones. */
+  revocations?:
+    | { chainRevoked: ChainRevoked[]; rosterRevokedAt: Record<string, number> }
+    | undefined;
+  verify?: RosterVerifier;
+  /** The verification clock (tests pin it; the route uses the current time). */
+  now?: Date;
+};
 
 /**
  * Stores a batch in one serializable transaction, bumps the directory generation (the snapshot
@@ -213,17 +238,68 @@ export type StoreResult =
 export async function storeRosterVersions(
   db: Db,
   incoming: readonly ParsedRosterVersion[],
+  options: StoreOptions = {},
 ): Promise<StoreResult> {
+  const verify = options.verify ?? verifyRosterChain;
+  const now = options.now ?? new Date();
+  const anchor = currentRosterAnchor();
   let result: StoreResult;
   try {
     result = await db.$transaction(
       async (tx) => {
         const rows = await tx.adminRosterVersion.findMany({
           orderBy: { version: "asc" },
-          select: { version: true, hash: true, issuedAt: true },
+          select: { version: true, hash: true, issuedAt: true, envelope: true },
         });
         const plan = planRosterVersions(rows, incoming);
         if (!plan.ok) return plan;
+        // The whole chain must verify before anything is written: the stored versions, the new
+        // ones, and the revocation positions this push carries (or the stored ones).
+        const stored = await tx.adminRosterRevocation.findUnique({ where: { id: 1 } });
+        const chainRevoked = options.revocations?.chainRevoked ?? stored?.chainRevoked ?? [];
+        const rosterRevokedAt =
+          options.revocations?.rosterRevokedAt ?? stored?.rosterRevokedAt ?? {};
+        const chain = [
+          ...rows.map((row) => row.envelope),
+          ...plan.store.map((item) => item.envelope),
+        ];
+        const head = [...rows, ...plan.store].at(-1);
+        if (head) {
+          let verdict;
+          try {
+            verdict = await verify({
+              genesisHash: anchor.genesis || [...rows, ...plan.store][0]!.hash,
+              versions: chain,
+              chainRevoked: chainRevoked as ChainRevoked[],
+              rosterRevokedAt: rosterRevokedAt as Record<string, number>,
+              rpId: anchor.rpId,
+              origins: anchor.origins,
+              now,
+            });
+          } catch {
+            return {
+              ok: false as const,
+              refusal: "roster_verifier_unavailable" as const,
+              version: head.version,
+            };
+          }
+          if (!verdict.ok || verdict.version !== head.version || verdict.hash !== head.hash) {
+            return {
+              ok: false as const,
+              refusal: "roster_chain_invalid" as const,
+              version: head.version,
+            };
+          }
+        }
+        if (options.revocations) {
+          await tx.adminRosterRevocation.update({
+            where: { id: 1 },
+            data: {
+              chainRevoked: options.revocations.chainRevoked as Prisma.InputJsonValue,
+              rosterRevokedAt: options.revocations.rosterRevokedAt as Prisma.InputJsonValue,
+            },
+          });
+        }
         if (plan.store.length) {
           await tx.adminRosterVersion.createMany({
             data: plan.store.map((item) => ({
@@ -255,7 +331,7 @@ export async function storeRosterVersions(
     else throw error;
   }
   if (result.ok) {
-    await reloadActiveRoster(db);
+    await reloadAdminRoster(db, verify, now);
   } else {
     console.error("admin roster refused", result.refusal, result.version);
     await db.auditEvent.create({
@@ -279,7 +355,7 @@ export function registerAdminRosterBridgeRoute(app: OpenAPIHono, deps: BridgeDep
       path: ADMIN_ROSTER_PATH,
       tags: ["connect-bridge"],
       security: bridgeSecurity,
-      description: `P9. The signed administrator roster (scope \`roster:write\`): Connect's verified versions of \`hsulab.admin-roster/1\`, ascending, from the genesis. At most ${MAX_ROSTER_VERSIONS} per request. Portal checks the structure, the hash chain (prevHash is the hash of the previous payload) and the issuedAt order, and stores what is new; a version already stored with the same hash is accepted again. Signatures are verified by Connect and by every machine, not here. A conflicting batch answers 409 and changes nothing.`,
+      description: `P9. The signed administrator roster (scope \`roster:write\`): Connect's versions of \`hsulab.admin-roster/1\`, ascending, from the genesis, with \`chainRevoked\` and \`rosterRevokedAt\` (protocol v0.8.0 revocation positions; both or neither). Portal verifies the whole chain (stored and new) with the protocol's verifier before it stores anything: a chain that does not verify, or does not start at the configured genesis, answers 409 \`roster_chain_invalid\`. A conflicting batch answers 409 and changes nothing. 503 \`roster_verifier_unavailable\` when the verifier cannot run.`,
       request: { body: { content: { "application/json": { schema: adminRosterBodySchema } } } },
       responses: {
         200: {
@@ -331,10 +407,23 @@ export function registerAdminRosterBridgeRoute(app: OpenAPIHono, deps: BridgeDep
       if (!version) return c.json({ error: "roster_invalid" }, 400);
       parsed.push(version);
     }
+    // The two revocation fields come together or not at all, so a push never half-replaces them.
+    if ((body.data.chainRevoked === undefined) !== (body.data.rosterRevokedAt === undefined)) {
+      return c.json({ error: "invalid_request" }, 400);
+    }
+    const revocations =
+      body.data.chainRevoked !== undefined && body.data.rosterRevokedAt !== undefined
+        ? { chainRevoked: body.data.chainRevoked, rosterRevokedAt: body.data.rosterRevokedAt }
+        : undefined;
     const allowed = await take(deps.db, bridgeLimits.adminRoster);
     if (!allowed.ok) return rateLimited(c, allowed.retryAfterSeconds);
-    const result = await storeRosterVersions(deps.db, parsed);
-    if (!result.ok) return c.json({ error: result.refusal }, 409);
+    const result = await storeRosterVersions(deps.db, parsed, { revocations });
+    if (!result.ok) {
+      return c.json(
+        { error: result.refusal },
+        result.refusal === "roster_verifier_unavailable" ? 503 : 409,
+      );
+    }
     return c.json({ stored: result.stored, current: result.current }, 200);
   });
 }

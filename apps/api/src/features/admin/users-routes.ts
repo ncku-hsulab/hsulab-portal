@@ -14,7 +14,12 @@ import {
   removesActiveAdmin,
   effectiveRoles,
 } from "../../lib/security.ts";
-import { activeRoster, isAdministrator, readLatestRoster } from "../../lib/admin-roster.ts";
+import {
+  adminRosterState,
+  administratorWhere,
+  isAdministrator,
+  noOtherSigningAdmin,
+} from "../../lib/admin-roster.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json, isRecentlyVerified } from "../../http/context.ts";
@@ -58,10 +63,10 @@ export function userListWhere(filter: {
       ],
     });
   if (filter.status) and.push({ status: filter.status });
-  const roster = activeRoster();
-  // Once the roster exists, `admin` is who it names (the administrator rule), never a stored role row.
-  if (filter.role === "admin" && roster)
-    and.push({ id: { in: [...roster.userIds] }, kind: "PERSON", status: "ACTIVE" });
+  const rosterState = adminRosterState();
+  // Once the roster governs (genesis set), `admin` is who the rule names, never a stored role row.
+  if (filter.role === "admin" && rosterState.status !== "legacy")
+    and.push(administratorWhere(rosterState));
   else if (filter.role) and.push({ roles: { some: { role: { key: filter.role } } } });
   if (filter.passkey === "yes") and.push({ passkeys: { some: {} } });
   if (filter.passkey === "no") and.push({ passkeys: { none: {} } });
@@ -290,7 +295,7 @@ export function registerAdminUserRoutes(context: RouteContext): void {
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const input = c.req.valid("json");
       // Once the roster exists, administrators are named there, not by a role row.
-      if (input.roles.includes("admin") && (await readLatestRoster(db)))
+      if (input.roles.includes("admin") && adminRosterState().status !== "legacy")
         return c.json(ADMIN_ROSTER_REQUIRED, 409);
       const username = normalizedIdentity(input.username);
       if (input.nasTier !== null && !isRecentlyVerified(auth))
@@ -390,17 +395,18 @@ export function registerAdminUserRoutes(context: RouteContext): void {
               return { kind: "email_unverified" as const };
             if (input.status === "PENDING" && current.emailVerifiedAt)
               return { kind: "already_verified" as const };
-            // Once the roster exists, the admin rule decides who is an administrator: a request
-            // may not change that (it goes through the roster screen) and stored admin rows are not written.
-            const roster = await readLatestRoster(tx);
+            // Once the roster governs, the admin rule decides who is an administrator: a request may
+            // not change that (it goes through the roster screen) and stored admin rows are not written.
+            const rosterState = adminRosterState();
+            const governed = rosterState.status !== "legacy";
             const currentKeys = current.roles.map((row) => row.role.key);
             if (
-              roster &&
+              governed &&
               input.roles &&
-              input.roles.includes("admin") !== isAdministrator(current, currentKeys, roster)
+              input.roles.includes("admin") !== isAdministrator(current, currentKeys, rosterState)
             )
               return { kind: "admin_roster_required" as const };
-            const storedRoles = input.roles?.filter((key) => !roster || key !== "admin");
+            const storedRoles = input.roles?.filter((key) => !governed || key !== "admin");
             // Team roles are kept as they are: they are managed under 系統設定 › 角色.
             const oldRoles = systemRoleKeys(current);
             if (
@@ -410,18 +416,14 @@ export function registerAdminUserRoutes(context: RouteContext): void {
                   JSON.stringify([...input.expectedRoles].sort()))
             )
               return { kind: "concurrent_change" as const };
-            if (roster) {
-              // Disabling the last administrator of the roster would leave the lab without one.
-              if (input.status === "DISABLED" && isAdministrator(current, currentKeys, roster)) {
-                const others = await tx.user.count({
-                  where: {
-                    id: { in: [...roster.userIds].filter((other) => other !== id) },
-                    status: "ACTIVE",
-                    kind: "PERSON",
-                  },
-                });
-                if (others < 1) return { kind: "last_admin" as const };
-              }
+            if (governed) {
+              // Disabling the last administrator who can sign would leave no one to change the roster.
+              if (
+                input.status === "DISABLED" &&
+                isAdministrator(current, currentKeys, rosterState) &&
+                (await noOtherSigningAdmin(tx, rosterState, id))
+              )
+                return { kind: "last_admin" as const };
             } else if (removesActiveAdmin(current.status, oldRoles, input.status, input.roles)) {
               const activeAdmins = await tx.user.count({
                 where: {

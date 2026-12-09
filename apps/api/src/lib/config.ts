@@ -1,3 +1,4 @@
+import { ADMIN_ROSTER_GENESIS } from "./admin-roster-genesis.ts";
 import { BlockList } from "node:net";
 import { z } from "zod";
 
@@ -221,18 +222,21 @@ const envSchema = z.object({
 
 export type Config = z.infer<typeof envSchema>;
 
-const inventorySchema = envSchema.pick({
-  DATABASE_URL: true,
-  SYNC_GITHUB_ORG: true,
-  SYNC_GITHUB_APP_ID: true,
-  SYNC_GITHUB_INSTALLATION_ID: true,
-  SYNC_GITHUB_PRIVATE_KEY_PEM: true,
-  SYNC_GITHUB_MEMBERSHIP_ENABLED: true,
-  SYNC_GITHUB_ADMIN_TEAM: true,
-  SYNC_CLOUDFLARE_ACCOUNT_ID: true,
-  SYNC_CLOUDFLARE_TOKEN: true,
-  SYNC_INTERVAL_MINUTES: true,
-});
+const inventorySchema = envSchema
+  .pick({
+    DATABASE_URL: true,
+    SYNC_GITHUB_ORG: true,
+    SYNC_GITHUB_APP_ID: true,
+    SYNC_GITHUB_INSTALLATION_ID: true,
+    SYNC_GITHUB_PRIVATE_KEY_PEM: true,
+    SYNC_GITHUB_MEMBERSHIP_ENABLED: true,
+    SYNC_GITHUB_ADMIN_TEAM: true,
+    SYNC_CLOUDFLARE_ACCOUNT_ID: true,
+    SYNC_CLOUDFLARE_TOKEN: true,
+    SYNC_INTERVAL_MINUTES: true,
+  })
+  // Needed only to verify the administrator roster (lib/admin-roster.ts): see validateInventoryConfig.
+  .extend({ PUBLIC_ORIGIN: envSchema.shape.PUBLIC_ORIGIN.optional() });
 export type InventoryConfig = z.infer<typeof inventorySchema>;
 
 /** The worker does not receive identity, session, mail or S3 secrets. */
@@ -243,6 +247,8 @@ export function readInventoryConfig(source: NodeJS.ProcessEnv = process.env): In
 }
 
 function validateInventoryConfig(config: InventoryConfig): void {
+  if (ADMIN_ROSTER_GENESIS !== "" && !config.PUBLIC_ORIGIN)
+    throw new Error("PUBLIC_ORIGIN is required once the administrator roster genesis is set");
   const github = [
     config.SYNC_GITHUB_APP_ID,
     config.SYNC_GITHUB_INSTALLATION_ID,

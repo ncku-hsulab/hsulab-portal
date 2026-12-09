@@ -1,3 +1,4 @@
+import { adminRosterState, isAdministrator, noOtherSigningAdmin } from "../../lib/admin-roster.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema, okSchema, resetMfaSchema, userSecuritySchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -71,6 +72,7 @@ export function registerAdminSecurityRoutes({ app, db, authenticateRequest }: Ro
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
+        409: json(errorSchema),
       },
     }),
     async (c) => {
@@ -81,8 +83,22 @@ export function registerAdminSecurityRoutes({ app, db, authenticateRequest }: Ro
       const { reason } = c.req.valid("json");
       // Persist recovery state atomically with credential/session revocation.
       const target = await db.$transaction(async (tx) => {
-        const user = await tx.user.findUnique({ where: { id } });
+        const user = await tx.user.findUnique({
+          where: { id },
+          include: { roles: { include: { role: true } } },
+        });
         if (!user) return null;
+        // Forcing recovery takes an administrator out of the roster's signers (lib/admin-roster.ts).
+        const rosterState = adminRosterState();
+        if (
+          isAdministrator(
+            user,
+            user.roles.map((row) => row.role.key),
+            rosterState,
+          ) &&
+          (await noOtherSigningAdmin(tx, rosterState, id))
+        )
+          return "last_admin" as const;
         await tx.user.update({ where: { id }, data: { mfaRecoveryRequired: true } });
         await tx.totpCredential.deleteMany({ where: { userId: id } });
         await tx.recoveryCode.deleteMany({ where: { userId: id } });
@@ -111,6 +127,7 @@ export function registerAdminSecurityRoutes({ app, db, authenticateRequest }: Ro
         });
         return user;
       });
+      if (target === "last_admin") return c.json({ error: "last_admin" }, 409);
       if (!target) return c.json({ error: "not_found" }, 404);
       return c.json({ ok: true as const }, 200);
     },

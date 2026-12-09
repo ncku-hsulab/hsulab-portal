@@ -1,3 +1,4 @@
+import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import type { Mailer } from "../../lib/mail.ts";
@@ -71,6 +72,7 @@ async function load(db: Db, ids: string[]) {
           recipient: {
             select: {
               id: true,
+              kind: true,
               email: true,
               emailVerifiedAt: true,
               status: true,
@@ -176,7 +178,11 @@ async function attempt(
     options.topics,
   );
   if (!rendered || !isCategory(row.category)) return { state: "SKIPPED", code: "unknown_topic" };
-  const isAdmin = recipient.roles.some((row) => row.role.key === "admin");
+  const isAdmin = isAdministrator(
+    { id: recipient.id, kind: recipient.kind, status: recipient.status },
+    recipient.roles.map((row) => row.role.key),
+    adminRosterState(),
+  );
   if (adminOnlyTopic(rendered.topic) && !isAdmin) return { state: "SKIPPED", code: "not_admin" };
   const channel: Channel = delivery.channel === "EMAIL" ? "email" : "push";
   // Switched off after it was queued: the current choice wins.

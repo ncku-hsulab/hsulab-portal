@@ -1,3 +1,4 @@
+import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
 import type { Db } from "../../lib/db.ts";
 import { publish } from "../../lib/realtime/events.ts";
 import { spendActionToken } from "./action-tokens.ts";
@@ -31,6 +32,8 @@ export async function performAction(
   const recipient = await db.user.findUnique({
     where: { id: spent.recipientId },
     select: {
+      id: true,
+      kind: true,
       status: true,
       mfaRecoveryRequired: true,
       roles: { select: { role: { select: { key: true } } } },
@@ -40,7 +43,12 @@ export async function performAction(
     !recipient ||
     recipient.status !== "ACTIVE" ||
     recipient.mfaRecoveryRequired ||
-    (adminOnlyTopic(topic) && !recipient.roles.some((row) => row.role.key === "admin"))
+    (adminOnlyTopic(topic) &&
+      !isAdministrator(
+        { id: recipient.id, kind: recipient.kind, status: recipient.status },
+        recipient.roles.map((row) => row.role.key),
+        adminRosterState(),
+      ))
   )
     return { ok: false, error: "forbidden", url };
   const context = {

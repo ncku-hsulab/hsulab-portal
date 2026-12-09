@@ -1,7 +1,7 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "../../lib/db.ts";
 import { CONNECT_CHANGE_KINDS, publish, type RealtimeEvent } from "../../lib/realtime/events.ts";
-import { activeRoster } from "../../lib/admin-roster.ts";
+import { adminRosterState } from "../../lib/admin-roster.ts";
 import {
   bridgeCaller,
   bridgeErrorSchema,
@@ -41,12 +41,21 @@ export const machineChangesSchema = z
 export type MachineChange = z.infer<typeof changeSchema>;
 
 /**
- * The administrators' audience (lib/admin-roster.ts): before the genesis, the `admin` role as
- * before; afterwards the roster's people, since stored admin rows no longer count.
+ * The administrators' audience (lib/admin-roster.ts): the roster's people once a verified roster
+ * exists, the `admin` role while there is no genesis, nobody while a stored chain fails to verify.
  */
 function administratorAudience(): { roles: string[]; userIds: string[] } {
-  const roster = activeRoster();
-  return roster ? { roles: [], userIds: [...roster.userIds] } : { roles: ["admin"], userIds: [] };
+  const state = adminRosterState();
+  switch (state.status) {
+    case "verified":
+      return { roles: [], userIds: [...state.roster.userIds] };
+    case "legacy":
+      return { roles: ["admin"], userIds: [] };
+    case "failed":
+      return { roles: [], userIds: [] };
+    case "unloaded":
+      throw new Error("admin roster not loaded");
+  }
 }
 
 /**

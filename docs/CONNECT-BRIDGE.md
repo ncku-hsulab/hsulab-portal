@@ -128,14 +128,17 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   `users` holds ACTIVE and DISABLED accounts (never PENDING); an account that must recover its
   sign-in methods is DISABLED. `roles` in a user are role **IDs**; `roles[].name` is the role's
   label. `admin` is the one administrator rule (`isAdministrator`, lib/admin-roster.ts), read from the
-  roster in this same snapshot: before the genesis, the person holds the role with key `admin`;
-  from the genesis on, the person is named in the latest roster version, is an ACTIVE PERSON
-  account, and stored `admin` rows are ignored. Automation accounts are never administrators. The
+  process's roster state: `legacy` while `ADMIN_ROSTER_GENESIS` (lib/admin-roster-genesis.ts) is
+  empty, the person holds the role with key `admin`; once the genesis is set, `verified` means the
+  person is named in the latest version of a chain that verifies from that genesis, is an ACTIVE
+  PERSON account, and stored `admin` rows are ignored; `failed` (a stored chain does not verify, or
+  there is none) means nobody is an administrator. A process that has not loaded the state throws
+  rather than falling back to role rows. Automation accounts are never administrators. The
   P6 `admin` claim uses the same rule. A DISABLED user gets `admin: false` and no token. Granting or
   removing a role, renaming a role's key, or deleting the role bumps the generation (UserRole and
   Role triggers); a roster version bumps it in the transaction that stores it.
-  `adminRoster` is the complete chain, ascending: Connect verifies every signature and pins the
-  genesis hash in its release; Portal checks only the structure and the hash chain.
+  `adminRoster` is the complete chain, ascending, as stored: Connect verifies every signature and
+  pins the genesis hash in its release; Portal verifies the same chain itself (below).
   `hasPasskey` is true when the person has at least one passkey (a stored PasskeyCredential;
   Portal has no disabled state, removing one deletes it; the same test sign-in and
   re-verification use). Per the 2026-11-30 decision their signing chain is then rooted in a
@@ -366,8 +369,18 @@ document (`{type, version, prevHash, admins:[{userId, chainRootKeyId}], issuedAt
 - Portal decodes each payload strictly and computes its hash, `base64url(SHA-256(payload bytes))`,
   which the next version names as `prevHash` (the genesis has `prevHash` ""). It checks the
   structure, that versions are contiguous from 1, that each `prevHash` continues the stored chain,
-  and that `issuedAt` does not go back. **It does not verify signatures:** Connect and every
-  machine do that before they use a version.
+  and that `issuedAt` does not go back.
+- **It verifies the whole chain, stored and new, before it stores anything.** The protocol's
+  verifier (hsulab-connect-protocol `cmd/rosterverify` at `apps/api/rosterverify.version`, built as
+  WASI into `apps/api/wasm`) replays the signatures, passkey chain proofs and revocation positions.
+  The push carries `chainRevoked` and `rosterRevokedAt` (protocol v0.8.0; both or neither; a push
+  without them keeps the stored positions, one with them replaces the stored positions). A chain
+  that does not verify, or does not start at `ADMIN_ROSTER_GENESIS` when that is set, answers 409
+  `roster_chain_invalid`. A verifier that cannot run answers 503 `roster_verifier_unavailable`.
+  Both change nothing.
+- On load, every replica verifies the stored chain with the same verifier (on each roster
+  notification and every 30 s). A stored chain that fails gives no administrators, and it is logged.
+  A DB attacker who deletes the newest rows is healed by Connect's next re-push (every 10 minutes).
 - A version already stored with the same hash is accepted again and not stored twice. A stored
   version is never changed or deleted.
 - A batch that conflicts with what Portal stores changes nothing and answers 409 with one of
@@ -375,7 +388,9 @@ document (`{type, version, prevHash, admins:[{userId, chainRootKeyId}], issuedAt
   `prevHash` that does not continue the chain), `roster_version_gap` (a missing earlier version;
   send from the genesis) or `roster_issued_before_previous`. Each refusal is logged and written to
   the audit trail (`admin_roster.refused`).
-- A stored version bumps `ConnectDirectoryState.generation` in the same transaction, so every
+- A stored version (and any revocation change) bumps the gateway access generation (the
+  `gateway_auth_admin_roster` trigger) and `ConnectDirectoryState.generation`, in the transaction
+  that stores it: a removed administrator loses admin in gateway-protected apps at once, and every
   replica's watcher reloads the roster and the next P1 snapshot carries it.
 - `200 {"stored": n, "current": {"version", "hash"} | null}`; 400 `invalid_request` or `roster_invalid`;
   429 with `Retry-After`; 401/403/503 as above.

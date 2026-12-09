@@ -5,7 +5,7 @@ import { createApp } from "../src/app.ts";
 import { updateUserSchema } from "../src/http/contracts.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
-import { setActiveRoster } from "../src/lib/admin-roster.ts";
+import { setAdminRosterState, type AdminRosterState } from "../src/lib/admin-roster.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
 import { notificationFakes } from "./notification-fakes.ts";
 
@@ -116,15 +116,19 @@ function fixture(
     oauthProviders: new Map(),
   });
   // The in-process snapshot the session's roles read, from the same roster as the database.
-  setActiveRoster(
+  setAdminRosterState(
     roster
       ? {
-          version: 1,
-          hash: "genesis",
-          issuedAt: new Date("2026-12-09T10:00:00Z"),
-          userIds: new Set(roster),
+          status: "verified",
+          roster: {
+            version: 1,
+            hash: "genesis",
+            issuedAt: new Date("2026-12-09T10:00:00Z"),
+            admins: roster.map((userId) => ({ userId, chainRootKeyId: "root" })),
+            userIds: new Set(roster),
+          },
         }
-      : null,
+      : ({ status: "legacy" } satisfies AdminRosterState),
   );
   return {
     target,
@@ -218,7 +222,7 @@ test("after the genesis, granting the admin role is refused; the roster is the o
     assert.deepEqual(await response.json(), { error: "admin_roster_required" });
     assert.deepEqual(f.effects, []);
   } finally {
-    setActiveRoster(null);
+    setAdminRosterState({ status: "legacy" });
   }
 });
 
@@ -232,6 +236,6 @@ test("after the genesis, changes that leave administrators alone still go throug
     assert.equal(response.status, 200);
     assert.deepEqual(f.effects, ["update", "revoke", "audit"]);
   } finally {
-    setActiveRoster(null);
+    setAdminRosterState({ status: "legacy" });
   }
 });

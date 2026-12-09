@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { activeRoster, isAdministrator, type RosterView } from "./admin-roster.ts";
+import { adminRosterState, isAdministrator, type AdminRosterState } from "./admin-roster.ts";
 
 export const SESSION_COOKIE = "__Host-hsulab_session";
 // Central sign-in lasts 30 days so apps can renew silently the next day; revocation,
@@ -75,10 +75,10 @@ export function hasAdminRole(auth: { roles: readonly string[] } | null): boolean
 export function effectiveRoles(
   user: { id: string; kind: string; status: string },
   roleKeys: readonly string[],
-  roster: RosterView | null = activeRoster(),
+  state: AdminRosterState = adminRosterState(),
 ): string[] {
   const others = roleKeys.filter((key) => key !== "admin");
-  return isAdministrator(user, roleKeys, roster) ? [...others, "admin"] : others;
+  return isAdministrator(user, roleKeys, state) ? [...others, "admin"] : others;
 }
 
 export function removesActiveAdmin(

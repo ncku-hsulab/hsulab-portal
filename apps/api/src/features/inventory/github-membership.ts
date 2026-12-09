@@ -1,3 +1,4 @@
+import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
 import { z } from "zod";
 import type { InventoryConfig } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
@@ -109,7 +110,9 @@ export async function syncGithubMembership(
   const base = `/orgs/${org}`;
   const identities = await db.externalIdentity.findMany({
     where: { provider: "GITHUB", user: { status: "ACTIVE", emailVerifiedAt: { not: null } } },
-    include: { user: { select: { roles: { include: { role: true } } } } },
+    include: {
+      user: { select: { id: true, kind: true, status: true, roles: { include: { role: true } } } },
+    },
     take: 5001,
   });
   const grants = await db.githubGrant.findMany({
@@ -154,7 +157,7 @@ export async function syncGithubMembership(
     if (
       identity &&
       config.SYNC_GITHUB_ADMIN_TEAM &&
-      identity.user.roles.some((row) => row.role.key === "admin")
+      isAdministrator(identity.user, roleKeysOf(identity.user), adminRosterState())
     )
       wanted.add(config.SYNC_GITHUB_ADMIN_TEAM);
     const rawMembership = await call(
@@ -262,7 +265,8 @@ export async function syncGithubMembership(
         active &&
         (scope === "" ||
           (scope === config.SYNC_GITHUB_ADMIN_TEAM &&
-            live?.user.roles.some((row) => row.role.key === "admin"))),
+            live !== null &&
+            isAdministrator(live.user, roleKeysOf(live.user), adminRosterState()))),
       );
       if ((action === "add") !== stillWanted) throw new InventoryError("desired_state_changed", 60);
       await db.githubGrant.upsert({
@@ -355,4 +359,9 @@ export async function syncGithubMembership(
   }
   const snapshot = await collectGithub(org, token, signal, meter.metered, Number.POSITIVE_INFINITY);
   return { ...snapshot, membership: { invited, addedTeams, removed, reviews } };
+}
+
+/** The role keys of an account as the administrator rule reads them. */
+function roleKeysOf(user: { roles: readonly { role: { key: string } }[] }): string[] {
+  return user.roles.map((row) => row.role.key);
 }
