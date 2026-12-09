@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { classifyTraverse } from "@ncku-hsulab/ui/navigation/history";
-import { chrome, pkg, runFixture, source } from "./browser-fixture";
+import { chrome, fixtureTimeout, pkg, runFixture, source } from "./browser-fixture";
 
 test("only the app's own back animates; a swipe or the browser's buttons never do", () => {
   const at = (index: number) => ({ key: String(index), index });
@@ -145,5 +145,5 @@ try {
     );
     expect(results).toEqual(["PASS"]);
   },
-  30_000,
+  fixtureTimeout(),
 );

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chrome, pkg, runFixture, source } from "./browser-fixture";
+import { chrome, fixtureTimeout, pkg, runFixture, source } from "./browser-fixture";
 
 /**
  * The keyboard tracker in a real browser. Desktop Chrome has no software keyboard, so the
@@ -122,5 +122,5 @@ document.body.dataset.result = failures.length ? failures.join(" | ") : "PASS";
     );
     expect(results).toEqual(["PASS"]);
   },
-  30_000,
+  fixtureTimeout(),
 );

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chrome, pkg, runFixture, source } from "./browser-fixture";
+import { chrome, fixtureTimeout, pkg, runFixture } from "./browser-fixture";
 
 /*
  * Regression (2026-12-02, reported from an iPhone): tapping quickly between pages sometimes left
@@ -81,6 +81,7 @@ try {
     );
     expect(results).toEqual(["PASS"]);
   },
-  // About 6 s of taps and settling plus the build: fail fast instead of hanging a runner.
-  25_000,
+  // The check itself is about 5 s of taps (each round fails within 2 s if a view sticks); the
+  // fixture bounds the build, Chrome's start and the page separately (see fixtureTimeout).
+  fixtureTimeout(),
 );

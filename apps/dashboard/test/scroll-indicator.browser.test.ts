@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { edgeInsets, thumbGeometry } from "@ncku-hsulab/ui/scroll-indicator";
-import { chrome, pkg, runFixture, source } from "./browser-fixture";
+import { chrome, fixtureTimeout, pkg, runFixture, source } from "./browser-fixture";
 
 test("the indicator runs between the bars pinned at the edges", () => {
   const view = { top: 56, bottom: 747 };
@@ -107,5 +107,5 @@ try {
     );
     expect(results).toEqual(["PASS"]);
   },
-  30_000,
+  fixtureTimeout(),
 );

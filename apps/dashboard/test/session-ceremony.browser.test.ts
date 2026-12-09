@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chrome, runFixture, source } from "./browser-fixture";
+import { chrome, fixtureTimeout, runFixture, source } from "./browser-fixture";
 
 /*
  * Login-bound browser signing in a real browser (PROTOCOL.md 12.3): with this browser's key the
@@ -90,5 +90,5 @@ try {
     );
     expect(results).toEqual(["PASS", "PASS", "PASS"]);
   },
-  120_000,
+  fixtureTimeout(3),
 );

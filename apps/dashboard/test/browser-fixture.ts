@@ -22,6 +22,28 @@ export const pkg = (path: string) =>
   JSON.stringify(Bun.resolveSync(`@ncku-hsulab/ui/${path}`, dashboard));
 
 /**
+ * Each stage has its own deadline, so a slow machine is told apart from a failing check. On a fresh
+ * CI runner the first headless Chrome launch and the first bundle are slow (once, 10 s or more:
+ * the 2026-12-09 "rapid taps" timeout was that, inside a 25 s test budget sized for the check). A
+ * test's own timeout is therefore fixtureTimeout(sizes); the check's time is bounded by `page`.
+ */
+export const STAGE_MS = { build: 60_000, chrome: 60_000, page: 40_000 } as const;
+export const fixtureTimeout = (sizes = 1) =>
+  STAGE_MS.build + sizes * (STAGE_MS.chrome + STAGE_MS.page) + 10_000;
+
+async function within<T>(promise: Promise<T>, ms: number, stage: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`browser fixture: ${stage} took over ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Bundles a TSX fixture with the dashboard's resolution, serves it, and loads it in headless
  * Chrome at each window size. The fixture sets `document.body.dataset.result` to "PASS" or to
  * what failed; returns that value per size.
@@ -55,13 +77,24 @@ if (!bundle.success) { console.error(bundle.logs); process.exit(1); }
 await Bun.write(${JSON.stringify(join(directory, "fixture.js"))}, await bundle.outputs[0].text());
 `,
     );
+    const timings: string[] = [];
+    let started = performance.now();
+    const lap = (stage: string) => {
+      timings.push(`${stage} ${Math.round(performance.now() - started)} ms`);
+      started = performance.now();
+    };
     const built = Bun.spawn([process.execPath, bundler], {
       cwd: dashboard,
       stdout: "ignore",
       stderr: "pipe",
     });
-    const errors = await new Response(built.stderr).text();
-    if ((await built.exited) !== 0) throw new Error(`fixture did not build: ${errors}`);
+    try {
+      const errors = await within(new Response(built.stderr).text(), STAGE_MS.build, "build");
+      if ((await built.exited) !== 0) throw new Error(`fixture did not build: ${errors}`);
+    } finally {
+      built.kill();
+    }
+    lap("build");
     const javascript = await readFile(join(directory, "fixture.js"), "utf8");
     server = Bun.serve({
       port: 0,
@@ -94,10 +127,20 @@ await Bun.write(${JSON.stringify(join(directory, "fixture.js"))}, await bundle.o
         ],
         { stdout: "ignore", stderr: "pipe" },
       );
-      results.push(await resultOf(browser.stderr as ReadableStream<Uint8Array>, server.url.href));
+      const page = await within(
+        devtoolsPage(browser.stderr as ReadableStream<Uint8Array>, server.url.href),
+        STAGE_MS.chrome,
+        "Chrome start",
+      );
+      lap(`Chrome ${size}`);
+      results.push(await resultOf(page));
+      lap(`page ${size}`);
       browser.kill();
       await browser.exited;
     }
+    // Where a slow run spent its time, so CI logs show it (the checks' own time is the page lap).
+    if (timings.some((timing) => Number(timing.split(" ").at(-2)) > 5_000))
+      console.warn(`browser fixture timings: ${timings.join(", ")}`);
     return results;
   } finally {
     browser?.kill();
@@ -106,8 +149,8 @@ await Bun.write(${JSON.stringify(join(directory, "fixture.js"))}, await bundle.o
   }
 }
 
-/** Opens the page through the DevTools endpoint Chrome prints, and waits for its result. */
-async function resultOf(stderr: ReadableStream<Uint8Array>, url: string): Promise<string> {
+/** Opens the page through the DevTools endpoint Chrome prints. */
+async function devtoolsPage(stderr: ReadableStream<Uint8Array>, url: string): Promise<WebSocket> {
   const reader = stderr.getReader();
   let printed = "";
   let port: string | undefined;
@@ -123,6 +166,11 @@ async function resultOf(stderr: ReadableStream<Uint8Array>, url: string): Promis
   ).json()) as { webSocketDebuggerUrl: string };
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
+  return socket;
+}
+
+/** Waits (at most STAGE_MS.page) for the fixture's result. */
+async function resultOf(socket: WebSocket): Promise<string> {
   let id = 0;
   const evaluate = (expression: string) =>
     new Promise<unknown>((resolve) => {
@@ -146,9 +194,13 @@ async function resultOf(stderr: ReadableStream<Uint8Array>, url: string): Promis
       );
     });
   try {
-    const deadline = Date.now() + 40_000;
+    const deadline = Date.now() + STAGE_MS.page;
     while (Date.now() < deadline) {
-      const result = await evaluate("document.body?.dataset.result ?? null");
+      const result = await within(
+        evaluate("document.body?.dataset.result ?? null"),
+        Math.max(1, deadline - Date.now()),
+        "page result",
+      );
       if (typeof result === "string") return result;
       await Bun.sleep(50);
     }

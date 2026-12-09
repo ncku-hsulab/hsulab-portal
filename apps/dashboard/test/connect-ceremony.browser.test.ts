@@ -1,3 +1,4 @@
+import { fixtureTimeout } from "./browser-fixture";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -177,5 +178,6 @@ await Bun.write(${JSON.stringify(join(directory, "fixture.js"))}, await bundle.o
       await rm(directory, { recursive: true, force: true });
     }
   },
-  30000,
+  // A fresh runner's first Chrome launch can take 10 s or more (see fixtureTimeout).
+  fixtureTimeout(),
 );
