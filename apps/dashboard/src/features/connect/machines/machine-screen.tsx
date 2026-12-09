@@ -23,6 +23,7 @@ import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
 import type { Names } from "../signing/describe";
 import { machinePageLabels, type ConnectView, type MachinePage } from "../views";
 import { AccessPage } from "./access";
+import { AdminsPage } from "./admins";
 import { AccountConfirmPage } from "./account-confirm";
 import { ActivityPage } from "./activity";
 import { HistoryPage } from "./history";
@@ -83,7 +84,7 @@ const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
 };
 /** The tab a page sits under: 簽署紀錄 under 存取, a confirmation under 本機帳號, a service under 服務. */
 const tabOf = (page: MachinePage): MachinePage =>
-  page === "history"
+  page === "history" || page === "admins"
     ? "access"
     : page === "confirm" || page === "people" || page === "person"
       ? "ssh"
@@ -160,6 +161,7 @@ export function MachineScreen({
   // Pages below a tab (簽署紀錄 under 存取, a confirmation under 本機帳號, a service).
   const deep =
     page === "history" ||
+    page === "admins" ||
     page === "confirm" ||
     page === "service" ||
     page === "people" ||
@@ -213,6 +215,9 @@ export function MachineScreen({
       break;
     case "history":
       content = <HistoryPage {...props} />;
+      break;
+    case "admins":
+      content = <AdminsPage {...props} />;
       break;
     case "ssh":
       content = <SshPage {...props} />;

@@ -63,7 +63,7 @@ const timeFormat = new Intl.DateTimeFormat("zh-TW", {
 export function line(event: ActivityEvent) {
   const what =
     event.kind === "SSH"
-      ? "SSH"
+      ? sshWhat(event)
       : event.kind === "FORWARD"
         ? `轉發${event.service ? ` ${event.service}` : ""}`
         : event.kind === "ROUTE"
@@ -71,7 +71,7 @@ export function line(event: ActivityEvent) {
           : event.kind;
   const bytes = event.bytesIn + event.bytesOut;
   return [
-    event.person,
+    who(event),
     what,
     event.deviceLabel ? `從 ${event.deviceLabel}` : null,
     event.durationSec ? spanText(event.durationSec) : event.durationSec === null ? "進行中" : null,
@@ -81,9 +81,15 @@ export function line(event: ActivityEvent) {
     .join(" · ");
 }
 
+/** SSH and the local account when the tunnel named it (PROTOCOL.md 12.28): 「SSH · root」. */
+const sshWhat = (event: ActivityEvent) => (event.account ? `SSH · ${event.account}` : "SSH");
+/** The person, and 「管理員」 when they came in as a Portal administrator, not through their own access. */
+const who = (event: ActivityEvent) =>
+  event.grantId === "admin" ? `${event.person}（管理員）` : event.person;
+
 const what = (event: ActivityEvent) =>
   event.kind === "SSH"
-    ? "SSH"
+    ? sshWhat(event)
     : event.kind === "FORWARD"
       ? `轉發${event.service ? ` ${event.service}` : ""}`
       : event.kind === "ROUTE"
@@ -116,6 +122,8 @@ export type ActivityEntry = {
 
 const sameTarget = (a: ActivityEvent, b: ActivityEvent) =>
   a.person === b.person &&
+  a.grantId === b.grantId &&
+  a.account === b.account &&
   a.kind === b.kind &&
   a.service === b.service &&
   a.device === b.device &&
@@ -246,7 +254,7 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
     <DataTableRow
       cells={{
         time,
-        who: event.person,
+        who: who(event),
         what: entryWhat(entry),
         device: event.deviceLabel,
         duration: (
@@ -257,7 +265,7 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
         traffic: entryTraffic(entry),
       }}
       compact={{
-        title: `${event.person} · ${entryWhat(entry)}`,
+        title: `${who(event)} · ${entryWhat(entry)}`,
         subtitle:
           [entryDuration(entry), event.deviceLabel].filter(Boolean).join(" · ") || undefined,
         trailing: time,

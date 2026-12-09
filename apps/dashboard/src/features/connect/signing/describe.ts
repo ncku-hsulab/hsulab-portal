@@ -79,6 +79,68 @@ const same = (a: Json | undefined, b: Json | undefined) =>
   canonicalize(a ?? null) === canonicalize(b ?? null);
 const list = (words: string[]) => words.join("、");
 
+/**
+ * Administrator access (PROTOCOL.md 12.28): who (every current Portal administrator), the accounts, root, services,
+ * and that it has no expiry. Widening reads as one sentence with its rows; closing says what ends.
+ */
+function adminItem(base: JsonObject, next: JsonObject, machine: string): Item {
+  const read = (doc: JsonObject) => {
+    const admins = isObject(doc.adminsAllowed) ? doc.adminsAllowed : {};
+    const all = strs(admins.sshAccounts);
+    return {
+      accounts: all.filter((account) => account !== "root"),
+      root: all.includes("root"),
+      forward: admins.tunnel === true,
+    };
+  };
+  const [was, now] = [read(base), read(next)];
+  const widens =
+    now.accounts.some((account) => !was.accounts.includes(account)) ||
+    (now.root && !was.root) ||
+    (now.forward && !was.forward);
+  if (!widens) {
+    const ends: string[] = [];
+    if (was.root && !now.root) ends.push("以 root 登入");
+    const gone = was.accounts.filter((account) => !now.accounts.includes(account));
+    if (gone.length) ends.push(`以 ${list(gone)} 登入`);
+    if (was.forward && !now.forward) ends.push("連到已發布的服務");
+    return {
+      sentence: [{ text: `${machine}：Portal 管理員不能再${ends.length ? list(ends) : "存取"}。` }],
+      rows: [{ label: "生效", value: "設備套用後，相關連線立即中斷" }],
+    };
+  }
+  const does: string[] = [];
+  // Root is already its own clause; SSH names only the other accounts then.
+  if (now.accounts.length) does.push(`用 SSH 登入 ${list(now.accounts)}`);
+  if (now.forward) does.push("連到已發布的服務");
+  const sentence: Phrase[] = now.root
+    ? [
+        { text: "所有現任 Portal 管理員可用 " },
+        { text: "root", strong: true },
+        { text: ` 操作整台設備（${machine}）` },
+        ...(does.length ? [{ text: `，並可${does.join("、")}` }] : []),
+        { text: "，" },
+        { text: "不限期", strong: true },
+        { text: "。" },
+      ]
+    : [
+        { text: `讓所有現任 Portal 管理員在 ${machine} 上${does.join("並")}，` },
+        { text: "不限期", strong: true },
+        { text: "。" },
+      ];
+  const rows: ReviewRow[] = [
+    { label: "設備", value: machine },
+    { label: "對象", value: "所有現任 Portal 管理員" },
+    { label: "本機帳號", value: now.accounts.length ? list(now.accounts) : "無" },
+    { label: "root", value: now.root ? "是" : "否", tone: now.root ? "warn" : undefined },
+    { label: "已發布服務", value: now.forward ? "可以連" : "不能連" },
+    { label: "有效期限", value: "不限期，直到關閉", tone: "warn" },
+  ];
+  const risks = ["不限期：之後成為管理員的人也包括在內，直到你關閉。"];
+  if (now.root) risks.push(`root：管理員可以完全控制 ${machine}，包括讀取所有人的檔案。`);
+  return { sentence, rows, risks };
+}
+
 function grantItem(grant: JsonObject, issuedAt: string, names: Names): Item {
   const who = names.person(grantee(grant.grantee));
   const permissions = strs(grant.permissions) as Permission[];
@@ -303,24 +365,7 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
     )
       items.push({ sentence: [{ text: `其他變更：ssh.${key}` }] });
 
-  if (!same(base.adminsAllowed, next.adminsAllowed)) {
-    const admins = isObject(next.adminsAllowed) ? next.adminsAllowed : {};
-    const accounts = strs(admins.sshAccounts);
-    items.push(
-      admins.tunnel === true
-        ? {
-            sentence: [
-              {
-                text: `允許管理員連線到 ${machine}${accounts.length ? `，並可用 ${list(accounts)} 登入` : ""}。`,
-              },
-            ],
-            risks: [
-              `允許管理員：所有管理員都可以開啟到 ${machine} 的轉發${accounts.length ? "與 SSH" : ""}。`,
-            ],
-          }
-        : { sentence: [{ text: `不再允許管理員連線到 ${machine}。` }] },
-    );
-  }
+  if (!same(base.adminsAllowed, next.adminsAllowed)) items.push(adminItem(base, next, machine));
   if (!same(base.signers, next.signers)) {
     const added = (Array.isArray(next.signers) ? next.signers : []).filter(
       (signer) =>

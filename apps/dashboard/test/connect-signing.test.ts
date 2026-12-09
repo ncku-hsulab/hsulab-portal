@@ -21,6 +21,7 @@ import {
   signingInput,
 } from "../src/features/connect/signing/document";
 import { describeChange } from "../src/features/connect/signing/describe";
+import { isHighRisk } from "../src/features/connect/signing/high-risk";
 import {
   fingerprintIndexes,
   fingerprintWords,
@@ -354,6 +355,43 @@ describe("Connect drafts", () => {
     const review = describeChange(opened, { ...next, futureField: [2] }, names);
     expect(review.sentence.map((phrase) => phrase.text).join("")).toBe("關閉 gpu1 的 SSH 服務。");
     expect(review.also).toContain("其他變更：futureField");
+  });
+
+  // PROTOCOL.md 12.28: each administrator control changes its own field, and the review names who, which
+  // accounts, root and that it has no expiry.
+  test("administrator controls change one field each and read without expiry", () => {
+    const ssh = applyChange(base, { kind: "set-admin-ssh", accounts: ["alice", "root"] });
+    expect(ssh.adminsAllowed).toEqual({ tunnel: false, sshAccounts: ["alice"] });
+    expect((ssh.ssh as JsonObject).portalCert).toBe(true);
+    const root = applyChange(ssh, { kind: "set-admin-root", on: true });
+    expect(root.adminsAllowed).toEqual({ tunnel: false, sshAccounts: ["alice", "root"] });
+    const review = describeChange(ssh, root, names);
+    expect(review.sentence.map((phrase) => phrase.text).join("")).toContain(
+      "所有現任 Portal 管理員可用 root 操作整台設備",
+    );
+    expect(review.rows).toContainEqual({ label: "對象", value: "所有現任 Portal 管理員" });
+    expect(review.rows).toContainEqual({ label: "root", value: "是", tone: "warn" });
+    expect(review.rows).toContainEqual({
+      label: "有效期限",
+      value: "不限期，直到關閉",
+      tone: "warn",
+    });
+    const forward = applyChange(root, { kind: "set-admin-forward", on: true });
+    expect(forward.adminsAllowed).toEqual({ tunnel: true, sshAccounts: ["alice", "root"] });
+    // Root off keeps alice and the services; the accounts kept when only alice changes.
+    const rootOff = applyChange(forward, { kind: "set-admin-root", on: false });
+    expect(rootOff.adminsAllowed).toEqual({ tunnel: true, sshAccounts: ["alice"] });
+    expect(describeChange(forward, rootOff, names).sentence[0]!.text).toBe(
+      "gpu1：Portal 管理員不能再以 root 登入。",
+    );
+    const bob = applyChange(forward, { kind: "set-admin-ssh", accounts: ["bob"] });
+    expect(bob.adminsAllowed).toEqual({ tunnel: true, sshAccounts: ["bob", "root"] });
+    // 關閉管理員 SSH takes root too and leaves the services.
+    const off = applyChange(forward, { kind: "set-admin-ssh", accounts: [], off: true });
+    expect(off.adminsAllowed).toEqual({ tunnel: true, sshAccounts: [] });
+    expect(isHighRisk(forward, off)).toBe(false);
+    expect(isHighRisk(ssh, root)).toBe(true);
+    expect(isHighRisk(root, forward)).toBe(true);
   });
 
   test("a temporary SSH grant reads as one sentence with its end time", () => {

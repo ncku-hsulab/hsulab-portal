@@ -4,14 +4,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { NavIconButton } from "@ncku-hsulab/ui/nav-actions";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
-import {
-  NavigationRow,
-  ProfileRow,
-  RowButton,
-  Section,
-  ToggleRow,
-  ValueRow,
-} from "@ncku-hsulab/ui/list";
+import { NavigationRow, ProfileRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { errorMessage } from "@/lib/errors";
 import { listRequests, revokeGrant } from "../api/client";
 import type { Grant } from "../api/types";
@@ -19,8 +12,8 @@ import { grantWords, grantWordsFor, inTime, left } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { Columns } from "../lib/ui";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
-import { usePolicySigner } from "./policy-signer";
-import { effectivePolicy, useReductions } from "./reductions";
+import { adminState, adminSummary } from "./admins";
+import { effectivePolicy } from "./reductions";
 import { ShareSheet } from "./share-sheet";
 import { DocLink } from "@/features/docs/doc-link";
 
@@ -29,8 +22,6 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
   const [sharing, setSharing] = useState(false);
   const [ending, setEnding] = useState<Grant | null>(null);
   const [busy, setBusy] = useState(false);
-  const signer = usePolicySigner(machine);
-  const reducer = useReductions(machine);
   const effective = effectivePolicy(machine);
   const refresh = useConnectRefresh();
   const [requests] = useConnect(["requests", "incoming"], (signal) =>
@@ -43,14 +34,13 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
         )
       : [];
   const grants = machine.grants.filter((grant) => !grant.revokedAt);
-  const admins = machine.policy?.adminsAllowed;
 
   async function end() {
     if (!ending) return;
     setBusy(true);
     try {
       await revokeGrant(machine.id, ending.id);
-      toast.success("已結束 · 1 秒內生效");
+      toast.success("已送出 · 結束存取");
       void refresh();
       setEnding(null);
     } catch (failure) {
@@ -61,6 +51,7 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
   }
 
   const history = { name: "machine", machine: machine.name, page: "history" } as const;
+  const adminsView = { name: "machine", machine: machine.name, page: "admins" } as const;
   return (
     <>
       <MachineHeader
@@ -139,42 +130,20 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
       </Section>
 
       <Columns>
-        {admins && (
+        {machine.policy && (
           <Section
-            caption="管理員"
-            info="管理員一律看得到這台機器的狀態；這裡決定他們能否轉發連接埠或 SSH 連入。開啟需要簽署，關閉立即生效。"
+            caption="Portal 管理員"
+            info="管理員一律看得到這台設備的狀態；這裡決定他們能否 SSH 登入、以 root 登入或連到服務。不限期，直到關閉。"
           >
-            {access.can("reduce") ? (
-              <ToggleRow
-                icon={ShieldCheck}
-                label="允許管理員連線"
-                detail={
-                  !effective.adminsTunnel && !access.can("sign")
-                    ? "只有擁有者或簽署者可以開啟"
-                    : effective.adminsTunnel
-                      ? "實驗室管理員可以連線協助"
-                      : "管理員只看得到狀態"
-                }
-                checked={effective.adminsTunnel}
-                busy={reducer.busy("disable_admins")}
-                disabled={!effective.adminsTunnel && !access.can("sign")}
-                onChange={(value) =>
-                  value
-                    ? signer.sign("允許管理員連線", {
-                        kind: "set-admins",
-                        tunnel: true,
-                        sshAccounts: admins.sshAccounts,
-                      })
-                    : void reducer.reduce("disable_admins", "管理員不能再連線到 " + machine.name)
-                }
-              />
-            ) : (
-              <ValueRow
-                icon={ShieldCheck}
-                label="管理員連線"
-                value={effective.adminsTunnel ? "允許" : "不允許"}
-              />
-            )}
+            <NavigationRow
+              icon={ShieldCheck}
+              title="管理員存取"
+              value={adminSummary(
+                adminState(machine, effective.adminsAccounts, effective.adminsTunnel),
+              )}
+              href={nav.href(adminsView)}
+              onNavigate={() => nav.go(adminsView)}
+            />
           </Section>
         )}
 
@@ -184,7 +153,7 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
             info={
               <>
                 這台機器只接受簽署者用 Passkey 簽署的變更，入口和 HsuLab Connect
-                都無法自行擴大存取。縮小存取不需簽署，立即生效。{" "}
+                都無法自行擴大存取。縮小存取不需簽署。{" "}
                 <DocLink topic="connect-signing" section="mechanism" variant="info" />
               </>
             }
@@ -247,7 +216,6 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
         confirmLabel="結束存取"
         onConfirm={() => void end()}
       />
-      {signer.sheet}
     </>
   );
 }

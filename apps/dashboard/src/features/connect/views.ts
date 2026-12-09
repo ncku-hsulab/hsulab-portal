@@ -10,6 +10,7 @@ export type MachinePage =
   | "service"
   | "access"
   | "history"
+  | "admins"
   | "ssh"
   | "confirm"
   | "people"
@@ -61,6 +62,8 @@ export function parseConnectView(
       return { name: "machine", machine, page: "service", service: parts[3] };
     if (parts[2] === "access" && parts[3] === "history")
       return { name: "machine", machine, page: "history" };
+    if (parts[2] === "access" && parts[3] === "admins")
+      return { name: "machine", machine, page: "admins" };
     // I4: the CLI without a TTY prints this page for the person to approve an account creation.
     // It is a page under SSH (the approval link is kept as printed).
     if (parts[2] === "accounts" && parts[3] === "confirm" && parts[4] && uuid.test(parts[4]))
@@ -99,6 +102,7 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
       const root = `${base}/m/${view.machine}`;
       if (view.page === "overview") return root;
       if (view.page === "history") return `${root}/access/history`;
+      if (view.page === "admins") return `${root}/access/admins`;
       if (view.page === "handover") return `${root}/settings/handover`;
       if (view.page === "service") return `${root}/services/${view.service ?? ""}`;
       if (view.page === "confirm") return `${root}/accounts/confirm/${view.cid ?? ""}`;
@@ -126,7 +130,7 @@ export const inConsole = (view: ConnectView) =>
 /** Where 「‹」 leads. */
 export function parentView(view: ConnectView): ConnectView {
   if (view.name === "machine") {
-    if (view.page === "history") return { ...view, page: "access" };
+    if (view.page === "history" || view.page === "admins") return { ...view, page: "access" };
     if (view.page === "service")
       return { name: "machine", machine: view.machine, page: "services" };
     if (view.page === "confirm" || view.page === "people" || view.page === "person")
@@ -151,6 +155,7 @@ export const machinePageLabels: Record<MachinePage, string> = {
   service: "服務",
   access: "分享",
   history: "簽署紀錄",
+  admins: "Portal 管理員",
   ssh: "SSH 與終端機",
   confirm: "建立本機帳號",
   people: "可登入的人",

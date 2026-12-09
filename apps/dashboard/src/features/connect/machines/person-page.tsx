@@ -213,7 +213,7 @@ export function PersonPage({ machine, access, nav, userId }: MachineProps & { us
       )}
 
       {canSign && changed && (
-        <Section caption="變更" footer={rootish ? undefined : "需要簽署，簽署後立即生效。"}>
+        <Section caption="變更" footer={rootish ? undefined : "需要簽署。"}>
           <Row
             label={
               <>
@@ -266,7 +266,7 @@ export function PersonPage({ machine, access, nav, userId }: MachineProps & { us
       )}
 
       {canSign && person.accounts.length > 0 && (
-        <Section caption="停用" footer="立即生效，進行中的連線會中斷。">
+        <Section caption="停用" footer="送出後，設備會中斷進行中的連線。">
           {person.accounts.map((name) => {
             const target = granteeAccount(person.userId, name);
             return (
@@ -277,11 +277,7 @@ export function PersonPage({ machine, access, nav, userId }: MachineProps & { us
                 busy={reducer.busy("remove_grantee_account", target)}
                 onClick={() =>
                   void reducer
-                    .reduce(
-                      "remove_grantee_account",
-                      `${who} 不能再以本機帳號 ${name} 登入`,
-                      target,
-                    )
+                    .reduce("remove_grantee_account", `停止 ${who} 以本機帳號 ${name} 登入`, target)
                     .then(() => nav.go({ name: "machine", machine: machine.name, page: "people" }))
                 }
               />

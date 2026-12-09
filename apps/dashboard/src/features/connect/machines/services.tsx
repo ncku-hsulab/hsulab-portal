@@ -136,7 +136,7 @@ export function ServicePage({
           caption="自架服務"
           info={
             access.can("reduce") && service.protocol === "HTTP"
-              ? "自架服務把一個 HTTPS 網址經入口接到這個服務，網址能否免登入由自架服務決定。開啟需要簽署，關閉立即生效，已接上的網址會停止。"
+              ? "自架服務把一個 HTTPS 網址經入口接到這個服務，網址能否免登入由自架服務決定。開啟需要簽署，關閉不需簽署，已接上的網址會停止。"
               : undefined
           }
         >
@@ -163,7 +163,7 @@ export function ServicePage({
                     })
                   : void reducer.reduce(
                       "unpublish_route",
-                      `${service.name} 的自架服務已停止`,
+                      `停止 ${service.name} 的自架服務`,
                       service.name,
                     )
               }
@@ -210,10 +210,10 @@ export function ServicePage({
           hold={false}
           confirmLabel="移除"
           onDelete={async () => {
-            // Removing a service only takes access away: it applies at once, unsigned.
+            // Removing a service only takes access away: it is sent unsigned.
             const done = await reducer.reduce(
               "remove_service",
-              `${service.name} 已移除`,
+              `移除 ${service.name}`,
               service.name,
             );
             if (done) nav.replace(list);

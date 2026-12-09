@@ -1,6 +1,7 @@
 import {
   BadgeCheck,
   Clock,
+  ShieldCheck,
   SquareTerminal,
   TriangleAlert,
   UserRound,
@@ -63,7 +64,7 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
             info={
               <>
                 SSH 經 HsuLab Connect 中繼加密轉送，機器不需公開 IP，也不開放連入的連接埠。開啟要用
-                Passkey 簽署，關閉立即生效並中斷進行中的連線。{" "}
+                Passkey 簽署；關閉不需簽署，設備收到後中斷進行中的連線。{" "}
                 <DocLink topic="connect-signing" section="mechanism" variant="info" />
               </>
             }
@@ -80,7 +81,7 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
             onChange={(value) =>
               value
                 ? signer.sign("開啟 SSH", { kind: "set-ssh", enabled: true })
-                : void reducer.reduce("disable_ssh", `${machine.name} 的 SSH 已關閉`)
+                : void reducer.reduce("disable_ssh", `關閉 ${machine.name} 的 SSH`)
             }
           />
         ) : (
@@ -109,7 +110,7 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
         <div id="local-accounts">
           <Section
             caption="登入帳號"
-            info="每個人用 hsulab ssh 登入時，以右邊的本機帳號進入這台機器。找不到：機器上沒有這個帳號；未回報：機器還沒回報（離線或 hsulabd 較舊）。新增或更換要簽署，移除立即生效。"
+            info="每個人用 hsulab ssh 登入時，以右邊的本機帳號進入這台機器。找不到：機器上沒有這個帳號；未回報：機器還沒回報（離線或 hsulabd 較舊）。新增或更換要簽署，移除不需簽署。"
           >
             <PortalCertRow
               machine={machine}
@@ -156,6 +157,27 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
         </Section>
       )}
 
+      {/* Each source of the viewer's own logins on its own row (PROTOCOL.md 12.28): an administrator who also holds a
+          share sees both, and which account each gives. */}
+      {on &&
+        (machine.sshLogins.length > 1 || machine.sshLogins.some((s) => s.source === "admin")) && (
+          <Section
+            caption="你的登入方式"
+            info="ssh 帳號@機器 會用第一個允許該帳號的方式：擁有者、分享，最後是 Portal 管理員。管理員登入要用 Passkey，並記在「活動」。"
+          >
+            {machine.sshLogins.map((login) => (
+              <ValueRow
+                key={`${login.source}:${login.grantId}`}
+                icon={login.source === "admin" ? ShieldCheck : UserRound}
+                label={sourceWords[login.source]}
+                value={login.accounts.length ? login.accounts.join("、") : "沒有帳號"}
+                mono={login.accounts.length > 0}
+                tone={login.accounts.length ? "default" : "muted"}
+              />
+            ))}
+          </Section>
+        )}
+
       {/* 4. How to connect, last. */}
       {on && (
         <Section
@@ -179,6 +201,8 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
     </>
   );
 }
+
+const sourceWords = { owner: "擁有者", grant: "分享", admin: "Portal 管理員" } as const;
 
 /**
  * The web terminal (PROTOCOL.md 12.8): its own document, opened in this tab (full screen on a
@@ -232,7 +256,7 @@ function PortalCertRow({
     <ToggleRow
       icon={BadgeCheck}
       label="用 HsuLab 帳號登入"
-      info="hsulab ssh 向入口取得 1 小時有效的 SSH 憑證並自動更新；這台機器信任入口簽發的憑證，所以不用密碼或金鑰。你自己的金鑰和密碼照常可用。開啟要簽署，關閉立即生效。"
+      info="hsulab ssh 向入口取得 1 小時有效的 SSH 憑證並自動更新；這台機器信任入口簽發的憑證，所以不用密碼或金鑰。你自己的金鑰和密碼照常可用。開啟要簽署，關閉不需簽署。"
       detail={
         !effective.portalCert && !access.can("sign")
           ? "只有擁有者或簽署者可以開啟"
@@ -246,7 +270,7 @@ function PortalCertRow({
       onChange={(value) =>
         value
           ? signer.sign("開啟 HsuLab 帳號登入", { kind: "set-portal-cert", enabled: true })
-          : void reducer.reduce("disable_portal_cert", "HsuLab 帳號登入已關閉")
+          : void reducer.reduce("disable_portal_cert", "關閉 HsuLab 帳號登入")
       }
     />
   );

@@ -332,9 +332,36 @@ export function parseMachineDetail(value: unknown): MachineDetail {
           };
         }),
         loginAccounts: nullable(sshd.loginAccounts, (raw) => list(raw, str)),
+        rootLogin: rootLoginOf(sshd.rootLogin),
         reportedAt: nullable(sshd.reportedAt, str),
       };
     }),
+    sshLogins:
+      optional(data.sshLogins, (raw) =>
+        list(raw, (item) => {
+          const entry = obj(item);
+          return {
+            source: oneOf(["owner", "grant", "admin"] as const)(entry.source),
+            grantId: str(entry.grantId),
+            accounts: list(entry.accounts, str),
+            sameNameDefault: optional(entry.sameNameDefault, bool) ?? false,
+          };
+        }),
+      ) ?? [],
+    adminAccess:
+      optional(data.adminAccess, (raw) =>
+        nullable(raw, (value) => {
+          const admin = obj(value);
+          return {
+            sshEnabled: bool(admin.sshEnabled),
+            portalCert: bool(admin.portalCert),
+            accounts: list(admin.accounts, str),
+            root: bool(admin.root),
+            forward: bool(admin.forward),
+            rootLogin: rootLoginOf(admin.rootLogin),
+          };
+        }),
+      ) ?? null,
     addresses: list(data.addresses, str),
     services: list(data.services, service),
     grants: list(data.grants, parseGrant),
@@ -548,6 +575,11 @@ export function parseEnrollmentApproval(value: unknown): EnrollmentApproval {
   };
 }
 
+/** `rootLogin`: allowed, refused, or null (not reported; an unknown word reads as not reported). */
+function rootLoginOf(value: unknown): "allowed" | "refused" | null {
+  return value === "allowed" || value === "refused" ? value : null;
+}
+
 export function parseActivity(value: unknown): ActivityEvent {
   const data = obj(value);
   return {
@@ -559,6 +591,7 @@ export function parseActivity(value: unknown): ActivityEvent {
     device: nullable(data.device, str),
     deviceLabel: nullable(data.deviceLabel, str),
     grantId: nullable(data.grantId, str),
+    account: optional(data.account, (raw) => nullable(raw, str)) ?? null,
     durationSec: nullable(data.durationSec, num),
     bytesIn: num(data.bytesIn),
     bytesOut: num(data.bytesOut),

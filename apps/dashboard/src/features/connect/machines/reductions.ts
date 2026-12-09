@@ -40,6 +40,8 @@ export function effectivePolicy(machine: MachineDetail) {
     sshEnabled: Boolean(policy?.ssh.enabled) && !has("disable_ssh"),
     portalCert: Boolean(policy?.ssh.portalCert) && !has("disable_portal_cert"),
     adminsTunnel: Boolean(policy?.adminsAllowed.tunnel) && !has("disable_admins"),
+    /** The administrators' accounts with disable_admins folded in (it ends their SSH too). */
+    adminsAccounts: has("disable_admins") ? [] : (policy?.adminsAllowed.sshAccounts ?? []),
     sharedServer: Boolean(policy?.ssh.sharedServer.enabled) && !has("disable_shared_server"),
     services: machine.services
       .filter((service) => !removedServices.has(service.name))
@@ -73,7 +75,7 @@ export function reductionLabel(reduction: Pick<Reduction, "kind" | "target">): s
     case "unpublish_route":
       return `停止 ${reduction.target} 的自架服務`;
     case "disable_admins":
-      return "不允許管理員連線";
+      return "停止所有管理員存取";
     case "disable_shared_server":
       return "關閉自動建立帳號";
     case "remove_grantee_account":
@@ -96,8 +98,8 @@ export function useReductions(machine: MachineDetail) {
         ...(made.get(machine.id) ?? []),
         { reduction, atVersion: machine.policyVersion },
       ]);
-      toast.success(`已生效 · ${label}`, {
-        // The title says it applied; only an offline machine needs a word more.
+      // A reduction has no acknowledgement from the machine: it is 「已送出」, never 「已生效」 (Q4, PROTOCOL.md 12.28).
+      toast.success(`已送出 · ${label}`, {
         description: machine.online ? undefined : `${machine.name} 離線，上線時會先套用這項。`,
       });
       void refresh();

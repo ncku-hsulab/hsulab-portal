@@ -75,6 +75,7 @@ function machinePages(base: "/connect" | "/admin/connect"): RouteEntry[] {
     { path: `${m}/services/:service`, title: (params) => p(params, "service") },
     { path: `${m}/access`, title: machinePageLabels.access, tab: true },
     { path: `${m}/access/history`, title: machinePageLabels.history },
+    { path: `${m}/access/admins`, title: machinePageLabels.admins },
     { path: `${m}/ssh`, title: machinePageLabels.ssh, tab: true },
     { path: `${m}/ssh/people`, title: machinePageLabels.people },
     { path: `${m}/ssh/people/:cid`, title: machinePageLabels.person },

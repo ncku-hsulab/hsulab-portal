@@ -172,13 +172,44 @@ export type SshdStatus = {
    * see it. A convenience for choosing an account, never an authorization.
    */
   loginAccounts: string[] | null;
+  /**
+   * Whether the machine's sshd lets root log in (`sshd -T` PermitRootLogin, PROTOCOL.md 12.28). Null when an older
+   * hsulabd did not report it: root for administrators is then not offered.
+   */
+  rootLogin: "allowed" | "refused" | null;
   reportedAt: string | null;
+};
+
+/** `sshLogins`: one source of the caller's SSH access and its accounts (PROTOCOL.md 12.28). */
+export type SshLoginSource = {
+  source: "owner" | "grant" | "admin";
+  /** `owner`, `admin` or the grant's ID: what a tunnel names. */
+  grantId: string;
+  accounts: string[];
+  sameNameDefault: boolean;
+};
+
+/**
+ * `adminAccess`: what every current Portal administrator may do here, read from the signed policy (PROTOCOL.md
+ * 12.28). `accounts` exclude root; `root` is its own control; `forward` is adminsAllowed.tunnel.
+ */
+export type AdminAccess = {
+  sshEnabled: boolean;
+  portalCert: boolean;
+  accounts: string[];
+  root: boolean;
+  forward: boolean;
+  rootLogin: "allowed" | "refused" | null;
 };
 
 export type MachineDetail = Machine & {
   inventory: Inventory | null;
   /** Null when the caller has no SSH access. */
   sshLogin: SshLogin | null;
+  /** Every source of the caller's SSH access; empty without any (and from a Connect before v0.20.0). */
+  sshLogins: SshLoginSource[];
+  /** Null in limited views, before a policy is stored, and from a Connect before v0.20.0. */
+  adminAccess: AdminAccess | null;
   /** Null until the machine's first report. */
   sshd: SshdStatus | null;
   addresses: string[];
@@ -441,6 +472,8 @@ export type ActivityEvent = {
   /** Label of the device the session used. */
   deviceLabel: string | null;
   grantId: string | null;
+  /** The local account of an SSH session, when the tunnel named it (PROTOCOL.md 12.28). */
+  account: string | null;
   durationSec: number | null;
   bytesIn: number;
   bytesOut: number;

@@ -81,6 +81,7 @@ export const pageRules: Record<MachinePage, PageRule> = {
   service: { requires: ["view_all"] },
   access: { requires: ["reduce", "approve"], fallback: "overview", tab: true },
   history: { requires: ["reduce"], fallback: "overview" },
+  admins: { requires: ["reduce"], fallback: "overview" },
   ssh: { requires: ["view_all"], tab: true },
   confirm: { requires: ["view_all"] },
   people: { requires: ["reduce"], fallback: "ssh" },

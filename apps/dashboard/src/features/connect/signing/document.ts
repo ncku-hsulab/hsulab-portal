@@ -140,6 +140,10 @@ export type PolicyChange =
   | { kind: "set-ssh"; enabled: boolean }
   | { kind: "set-portal-cert"; enabled: boolean }
   | { kind: "set-admins"; tunnel: boolean; sshAccounts: string[] }
+  /** Administrators' accounts other than root (root stays); `off` takes every account, root too (PROTOCOL.md 12.28). */
+  | { kind: "set-admin-ssh"; accounts: string[]; off?: boolean }
+  | { kind: "set-admin-root"; on: boolean }
+  | { kind: "set-admin-forward"; on: boolean }
   | { kind: "set-shared-server"; enabled: boolean; groups: string[] }
   | { kind: "set-account-map"; accountMap: AccountMapEntry[] }
   | { kind: "set-ssh-account"; userId: string; accounts: string[] };
@@ -239,6 +243,19 @@ function grantJson(grant: GrantInput): JsonObject {
   return out;
 }
 
+/** The account the root control adds and removes (policy.RootAccount). */
+export const ROOT = "root";
+
+const strs = (value: Json | undefined): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+
+/** An administrator login needs SSH and HsuLab certificates on: they are turned on in the same version. */
+function turnOnCertificateLogins(next: JsonObject) {
+  const ssh = object(next, "ssh");
+  ssh.enabled = true;
+  ssh.portalCert = true;
+}
+
 export function applyChange(draft: JsonObject, change: PolicyChange): JsonObject {
   const next = structuredClone(draft);
   switch (change.kind) {
@@ -275,6 +292,28 @@ export function applyChange(draft: JsonObject, change: PolicyChange): JsonObject
       break;
     case "set-admins":
       next.adminsAllowed = { tunnel: change.tunnel, sshAccounts: [...change.sshAccounts] };
+      break;
+    case "set-admin-ssh": {
+      // policy.SetAdminAccounts; `off` is 「關閉管理員 SSH」, root included.
+      const admins = object(next, "adminsAllowed");
+      const accounts = change.off
+        ? []
+        : [...new Set(change.accounts.filter((account) => account !== ROOT))];
+      const root = !change.off && strs(admins.sshAccounts).includes(ROOT);
+      admins.sshAccounts = root ? [...accounts, ROOT] : accounts;
+      if (accounts.length > 0) turnOnCertificateLogins(next);
+      break;
+    }
+    case "set-admin-root": {
+      // policy.SetAdminRoot: the other accounts stay.
+      const admins = object(next, "adminsAllowed");
+      const others = strs(admins.sshAccounts).filter((account) => account !== ROOT);
+      admins.sshAccounts = change.on ? [...others, ROOT] : others;
+      if (change.on) turnOnCertificateLogins(next);
+      break;
+    }
+    case "set-admin-forward":
+      object(next, "adminsAllowed").tunnel = change.on;
       break;
     case "set-shared-server":
       object(next, "ssh").sharedServer = { enabled: change.enabled, groups: [...change.groups] };

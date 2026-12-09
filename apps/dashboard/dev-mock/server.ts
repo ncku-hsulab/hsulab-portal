@@ -21,7 +21,8 @@
  * first sample after 6 s, samples in the old relay shape (`at`), 403, 429 (Retry-After 20), 503,
  * or a full 5-minute window at once (by default only the latest stored sample, as Connect sends).
  * `curl -X POST 'localhost:3012/__mock/machine-event?name=gpu1&change=offline|online|transport|update|old|applied'`
- * changes a machine and sends Portal's realtime `connect` event (GET /api/v1/events), as Connect's P8 would. MOCK_TAMPER_WORDS=1 serves wrong
+ * changes a machine and sends Portal's realtime `connect` event (GET /api/v1/events), as Connect's P8 would. MOCK_ADMINS=on
+ * starts gpu1 with administrator SSH (lab, root) and services. MOCK_TAMPER_WORDS=1 serves wrong
  * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
  * Passkey `canSign: false` (an algorithm Connect cannot verify). MOCK_SLOW_PASSKEYS=<ms> delays
  * the Passkey list, for the loading frames. MOCK_LATENCY_MS=<ms> slows every Portal read and
@@ -730,6 +731,10 @@ const machines: MockMachine[] = [
     ],
   }),
 ];
+// MOCK_ADMINS=on starts gpu1 with administrator SSH as lab and root, and services (PROTOCOL.md 12.28).
+if (process.env.MOCK_ADMINS === "on")
+  for (const m of machines)
+    if (m.name === "gpu1") m.adminsAllowed = { tunnel: true, sshAccounts: ["lab", "root"] };
 const aliases: Record<string, string> = { "old-gpu": "gpu1" };
 
 /**
@@ -852,7 +857,43 @@ function sshFacts(m: MockMachine) {
                 exists: username !== "lab" && username !== "li",
                 system: m.name === "gpu1" && username === "chen",
               })),
+      // gpu1's sshd allows root; lab-a100's older hsulabd does not report it; the others refuse it.
+      loginAccounts: m.name === "lab-a100" ? null : ["chen", "lab", me.username, "xiaoming"].sort(),
+      rootLogin: m.name === "gpu1" ? "allowed" : m.name === "lab-a100" ? null : "refused",
       reportedAt: iso(),
+    },
+  };
+}
+
+/** `sshLogins` and `adminAccess` (PROTOCOL.md 12.28): each source of the caller's logins, and the admin controls. */
+function adminFacts(m: MockMachine) {
+  const facts = sshFacts(m);
+  const admin = m.adminsAllowed.sshAccounts;
+  const sshLogins = [
+    ...(facts.sshLogin
+      ? [
+          {
+            source: relation(m).mine ? "owner" : "grant",
+            grantId: relation(m).mine
+              ? "owner"
+              : (m.grants.find((g) => g.grantee.id === me.id)?.id ?? ""),
+            ...facts.sshLogin,
+          },
+        ]
+      : []),
+    ...(me.roles.includes("admin") && m.ssh.enabled && admin.length
+      ? [{ source: "admin", grantId: "admin", accounts: admin, sameNameDefault: false }]
+      : []),
+  ];
+  return {
+    sshLogins,
+    adminAccess: {
+      sshEnabled: m.ssh.enabled,
+      portalCert: m.ssh.portalCert,
+      accounts: admin.filter((name) => name !== "root"),
+      root: admin.includes("root"),
+      forward: m.adminsAllowed.tunnel,
+      rootLogin: facts.sshd?.rootLogin ?? null,
     },
   };
 }
@@ -1097,6 +1138,7 @@ function detailJson(m: MockMachine) {
     },
     inventory: m.inventory,
     ...sshFacts(m),
+    ...adminFacts(m),
     addresses: m.addresses,
     services: m.services.map((service) => ({
       ...service,
@@ -2946,7 +2988,9 @@ createServer(async (req, res) => {
         service: index % 3 === 1 ? "jupyter" : index % 3 === 2 ? "jupyter.hsulab.net" : null,
         device: index % 4 === 3 ? null : keyId(index % 2 ? "wang-mba" : "chen-x1"),
         deviceLabel: index % 4 === 3 ? null : index % 2 ? "MacBook Air" : "ThinkPad X1",
-        grantId: null,
+        // Every sixth SSH login is an administrator's, as root (PROTOCOL.md 12.28).
+        grantId: index % 6 === 0 ? "admin" : null,
+        account: index % 3 === 0 ? (index % 6 === 0 ? "root" : "chen") : null,
         durationSec: index < 2 ? null : 600 + index * 300,
         bytesIn: index % 5 === 4 ? 0 : 12_000_000 + index * 3_000_000,
         bytesOut: index % 5 === 4 ? 0 : 2_000_000 + index * 500_000,
