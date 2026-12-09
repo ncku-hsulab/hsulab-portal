@@ -6,10 +6,11 @@ import { cancelRequest, getRequest } from "../api/client";
 import type { AccessRequest, RequesterDevice } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { ago, durationLabel, grantEnd, inTime } from "../lib/format";
-import { Ceremony, CeremonyRoute, FlowHero } from "../lib/ceremony-stage";
 import { STREAM_DOWN_REFRESH_MS, useConnect, useConnectRefresh } from "../lib/query";
 import { checkRequesterDevice, type CheckedDevice } from "../signing/requester-device";
 import { ApproveCeremony, DeviceCompare, linkLabel, requestSentence } from "./approve-ceremony";
+import { Ceremony, CeremonyRoute } from "@ncku-hsulab/ui/full-screen";
+import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 
 /**
  * One access request (/connect/requests/<id>): the push and email target, as a ceremony in
@@ -49,8 +50,8 @@ function RequestFlow({ id, nav }: { id: string; nav: ConnectNav }) {
             ? { label: "再試一次", onClick: reload }
             : { label: "返回", onClick: back }
         }
-        quiet={found.status === "error" ? [{ label: "返回", onClick: back }] : []}
         exit={back}
+        closeLabel="返回"
       />
     );
   if (!found.value)

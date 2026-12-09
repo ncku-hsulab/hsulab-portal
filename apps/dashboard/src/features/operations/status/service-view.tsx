@@ -2,7 +2,6 @@ import { ChevronsUpDown, LayoutList, ShieldCheck, Timer, TriangleAlert } from "l
 import { useState } from "react";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { Section, Row } from "@ncku-hsulab/ui/list";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton, StatSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Breakable } from "@ncku-hsulab/ui/resource-list";
@@ -59,15 +58,12 @@ export function ServiceView({
   id,
   range,
   tab = "overview",
-  crumbs,
   onRange,
   onTab,
 }: {
   id: string;
   range: Range;
   tab?: ServiceTab;
-  /** Where 服務狀態 sits in the current context; this service is appended. */
-  crumbs: Crumb[];
   onRange: (range: Range) => void;
   onTab: (tab: ServiceTab) => void;
 }) {
@@ -81,17 +77,10 @@ export function ServiceView({
   );
   const service = resource.status === "ready" ? resource.value : null;
   const name = service?.name ?? "服務";
-  const trail = [
-    ...crumbs,
-    { label: name, href: viewPath({ name: "service", id, range }) },
-    ...(tab !== "overview"
-      ? [{ label: serviceTabs.find((item) => item.value === tab)!.label, href: "" }]
-      : []),
-  ];
   if (!service)
     return (
       <>
-        <PageHeader phoneTitle="bar" breadcrumbs={trail} title={name} />
+        <PageHeader phoneTitle="bar" title={name} />
         <PageState
           status={resource.status === "error" ? "error" : "loading"}
           message={resource.status === "error" ? resource.message : undefined}
@@ -128,13 +117,11 @@ export function ServiceView({
           LayoutList,
         )}
         title={name}
-        crumbs={tab === "overview" ? trail : trail.slice(0, -1)}
         root="overview"
         phoneRoot="list+content"
         header={
           <PageHeader
             phoneTitle="bar"
-            breadcrumbs={trail}
             title={service.name}
             refreshing={resource.status === "ready" && resource.refreshing}
             status={

@@ -2,7 +2,6 @@ import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { Inbox, Server, Share2, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/contract";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
 import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
@@ -42,8 +41,6 @@ export type ConnectNav = {
   /** The URL of a view in this context, for real links. */
   href: (view: ConnectView) => string;
   scope: ConnectScope;
-  /** Breadcrumbs: context › HsuLab Connect › …the levels given. */
-  crumbs: (levels: Crumb[]) => Crumb[];
 };
 
 const listTabs = [
@@ -101,21 +98,12 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
     if (!local(next)) return appNavigate(connectPath(next));
     pages[how](next);
   };
-  const root: Crumb = adminScope
-    ? { label: "管理主控台", href: "/admin" }
-    : { label: "我的工作區", href: "/" };
-  const product: Crumb = {
-    label: "HsuLab Connect",
-    href: adminScope ? "/admin/connect" : "/connect",
-    onNavigate: () => move({ name: "machines", scope: "mine" }, "back"),
-  };
   const nav: ConnectNav = {
     go: (view) => move(view, "go"),
     replace: (view) => move(view, "replace"),
     back: (view) => move(view, "back"),
     href,
     scope,
-    crumbs: (levels) => [root, product, ...levels],
   };
   const view = pages.view;
   const tab = tabOf(view);
@@ -214,9 +202,6 @@ function ConnectSection({
   const header = (
     <PageHeader
       phoneTitle="large"
-      // The crumbs stop at the section, so a phone's back link leads out of it rather than to
-      // a sibling tab.
-      breadcrumbs={nav.crumbs([])}
       title="HsuLab Connect"
       navTitle="Connect"
       refreshing={refreshing}
@@ -237,8 +222,7 @@ function ConnectSection({
   return (
     <SectionLayout
       label="HsuLab Connect 頁面"
-      title="Connect"
-      crumbs={nav.crumbs([])}
+      title="HsuLab Connect"
       header={header}
       value={tab}
       root="mine"

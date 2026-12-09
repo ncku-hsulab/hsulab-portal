@@ -4,7 +4,6 @@ import { Plus, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isAutomation, type UserListItem } from "@/api/contract";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { ProfileRow, sectionSurface } from "@ncku-hsulab/ui/list";
@@ -35,8 +34,6 @@ import {
 } from "../lib/user-list";
 import { useUserPages, viewDepth, viewPath, type View } from "../lib/views";
 
-const root: Crumb = { label: "管理主控台", href: "/admin" };
-
 /** 成員: the account list, one page per account with tabs, and a stepped 新增成員. */
 export function UsersPage({
   currentUserId,
@@ -48,16 +45,10 @@ export function UsersPage({
   const { view, go, replace, back } = useUserPages();
   const [newKind, setNewKind] = useState<"person" | "automation">("person");
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin"] });
-  const product: Crumb = {
-    label: "成員",
-    href: "/admin/users",
-    onNavigate: () => back({ name: "list" }),
-  };
   const nav: UserNav = {
     go,
     replace,
     back,
-    crumbs: (levels) => [root, product, ...levels],
   };
   let content: React.ReactNode;
   if (view.name === "user" || view.name === "section")
@@ -82,7 +73,6 @@ export function UsersPage({
       <>
         <PageHeader
           phoneTitle="bar"
-          breadcrumbs={nav.crumbs([{ label: "新增成員", href: "" }])}
           title="新增成員"
           info={
             newKind === "person" ? "建立後寄出啟用通知。" : "給 CLI 端對端測試用，只能用金鑰登入。"
@@ -167,7 +157,6 @@ function UserList({ go }: { go: (view: View) => void }) {
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={[root, { label: "成員", href: "/admin/users" }]}
         title="成員"
         info={
           total === undefined

@@ -4,7 +4,6 @@ import { Button } from "@ncku-hsulab/ui/button";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
-import { Ceremony, FlowHero, passkeyWaiting } from "@/features/connect/lib/ceremony-stage";
 import { TerminalHeader } from "./header";
 import { KeyBar } from "./key-bar";
 import {
@@ -24,6 +23,7 @@ import { SearchBar } from "./search-bar";
 import {
   loadTerminalClient,
   type DisconnectReason,
+  type NotSigner,
   type OpenTerminal,
   type TerminalSession,
   type TerminalState,
@@ -33,6 +33,14 @@ import { GestureHintLayer, useTouchGestures } from "./touch-gestures";
 import { useTouchSelection } from "./touch-select";
 import { clampFont } from "./theme";
 import { useXterm } from "./use-xterm";
+import {
+  Ceremony,
+  CeremonyInline,
+  FullScreen,
+  passkeyWaiting,
+  primaryClass,
+} from "@ncku-hsulab/ui/full-screen";
+import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 
 /**
  * One terminal session to `account@machine`: the bar, the terminal, the key bar on touch
@@ -46,7 +54,12 @@ const ended: Record<DisconnectReason, { title: string; line: string; retry: bool
   offline: { title: "已中斷", line: "這台機器目前離線。", retry: true },
   refused: { title: "無法登入", line: "這台機器不接受這個帳號的連線。", retry: true },
   expired: { title: "已中斷", line: "終端機的授權已到期，重新連線需要再驗證一次。", retry: true },
-  revoked: { title: "已中斷", line: "你的存取已被撤銷。", retry: false },
+  revoked: { title: "已中斷", line: "你在這台機器的存取已被撤銷。", retry: false },
+  "not-signer": {
+    title: "需要能簽署的 Passkey",
+    line: "這次登入的 Passkey 不能簽署。",
+    retry: true,
+  },
   verification: { title: "沒有完成驗證", line: "需要 Passkey 才能開啟終端機。", retry: true },
   "host-key": { title: "已停止連線", line: "機器的主機金鑰和簽署的不一致。", retry: false },
   "target-unverified": { title: "已停止連線", line: "無法確認這台機器的身分。", retry: false },
@@ -246,36 +259,77 @@ export function TerminalScreen({
           className={`terminal-host absolute inset-0 transition-opacity duration-200 ${disconnected ? "opacity-40" : ""}`}
         />
         <GestureHintLayer hint={gesture} />
+        {/* Connecting is shown in place, over the (empty) terminal: the flow never leaves it. */}
         {state.kind === "connecting" && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
             <PendingIndicator pending label="正在連線" />
           </div>
         )}
-        {disconnected && state.kind === "disconnected" && (
-          <div className="absolute inset-0 grid place-items-center bg-background/70 px-6">
-            <div role="alert" className="flex max-w-sm flex-col items-center gap-2 text-center">
-              <p className="text-[20px] font-semibold tracking-tight">{disconnected.title}</p>
-              <p className="text-[15px] text-pretty text-muted-foreground">{disconnected.line}</p>
-              <div className="mt-4 flex flex-col items-center gap-1">
-                {disconnected.retry && (
-                  <Button
-                    className="h-11 rounded-full px-6 text-[16px]"
-                    onClick={() => setAttempt((value) => value + 1)}
-                  >
+        {/* The Passkey step and every ending come from inside the same surface, under the bar
+            (its ‹ is the way out), with the full-screen module's column and motion. */}
+        <CeremonyInline show={state.kind === "verifying"}>
+          {state.kind === "verifying" &&
+            (state.notSigner ? (
+              <NotSignerStep
+                machine={machine}
+                state={state.notSigner}
+                busy={state.busy}
+                onVerify={(otherDevice) => session.current?.verify({ otherDevice })}
+                popup={popup}
+              />
+            ) : (
+              <Ceremony
+                phase={state.busy ? "waiting" : "idle"}
+                hero={
+                  <FlowHero
+                    from={{ kind: "account", label: account }}
+                    to={{ kind: "machine", label: machine }}
+                    link="SSH"
+                    phase={state.busy ? "waiting" : "idle"}
+                  />
+                }
+                title={`開啟 ${machine} 的終端機`}
+                lead="上次驗證已超過 10 分鐘。"
+                action={{
+                  label: "用 Passkey 繼續",
+                  icon: <PasskeyIcon aria-hidden />,
+                  onClick: () => session.current?.verify(),
+                }}
+                quiet={[
+                  {
+                    label: "用其他裝置",
+                    onClick: () => session.current?.verify({ otherDevice: true }),
+                  },
+                ]}
+                waiting={passkeyWaiting(false)}
+              />
+            ))}
+        </CeremonyInline>
+        <CeremonyInline show={Boolean(disconnected)} see>
+          {disconnected && (
+            <FullScreen>
+              <div role="alert" className="flex w-full flex-col items-center">
+                <h1 className="text-[26px] leading-[1.3] font-semibold tracking-tight text-balance sm:text-[30px]">
+                  {disconnected.title}
+                </h1>
+                <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+                  {disconnected.line}
+                </p>
+              </div>
+              <div className="mt-10 flex w-full flex-col items-center gap-1">
+                {disconnected.retry ? (
+                  <Button className={primaryClass} onClick={() => setAttempt((value) => value + 1)}>
                     重新連線
                   </Button>
+                ) : (
+                  <Button className={primaryClass} onClick={onBack}>
+                    {popup ? "關閉" : "返回"}
+                  </Button>
                 )}
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="h-11 rounded-full px-5 text-[15px] font-medium text-muted-foreground focus-inset hover:text-foreground"
-                >
-                  {popup ? "關閉" : "返回"}
-                </button>
               </div>
-            </div>
-          </div>
-        )}
+            </FullScreen>
+          )}
+        </CeremonyInline>
         {selection.prompt && (
           <button
             type="button"
@@ -296,36 +350,13 @@ export function TerminalScreen({
           </button>
         )}
       </div>
-      {touch && (
+      {touch && state.kind !== "verifying" && !disconnected && (
         <KeyBar
           modifiers={modifiers}
           onModifier={pressModifier}
           onKey={pressKey}
           onText={pressText}
           onPaste={() => void readClipboard()}
-        />
-      )}
-      {state.kind === "verifying" && (
-        <Ceremony
-          phase={state.busy ? "waiting" : "idle"}
-          hero={
-            <FlowHero
-              from={{ kind: "account", label: account }}
-              to={{ kind: "machine", label: machine }}
-              link="SSH"
-              phase={state.busy ? "waiting" : "idle"}
-            />
-          }
-          title={`開啟 ${machine} 的終端機`}
-          lead="上次驗證已超過 10 分鐘。"
-          action={{
-            label: "用 Passkey 繼續",
-            icon: <PasskeyIcon aria-hidden />,
-            onClick: () => session.current?.verify(),
-          }}
-          quiet={[{ label: popup ? "關閉" : "返回", onClick: onBack }]}
-          exit={onBack}
-          waiting={passkeyWaiting(false)}
         />
       )}
       <PasteConfirm
@@ -351,5 +382,75 @@ export function TerminalScreen({
         }}
       />
     </>
+  );
+}
+
+/**
+ * This sign-in's Passkey does not sign: never a dead end. Any signer Passkey (the browser's sheet
+ * lists them all), another device's Passkey by QR, or turning signing on for this one (on its
+ * Passkey page; a chain change asks for its own Passkey).
+ */
+function NotSignerStep({
+  machine,
+  state,
+  busy,
+  onVerify,
+  popup,
+}: {
+  machine: string;
+  state: NotSigner;
+  busy: boolean;
+  onVerify: (otherDevice: boolean) => void;
+  popup: boolean;
+}) {
+  const open = (href: string) =>
+    popup ? window.open(href, "_blank") : window.location.assign(href);
+  const enable = state.enable
+    ? {
+        label: "開啟這把 Passkey 的簽署",
+        onClick: () => open(`/security/passkeys/${state.enable!.passkeyId}?sign=1`),
+      }
+    : null;
+  const phase = busy ? "waiting" : "idle";
+  if (!state.hasSigner)
+    return (
+      <Ceremony
+        phase={phase}
+        stepKey="no-signer"
+        hero={
+          <FlowHero
+            from={{ kind: "passkey", label: "Passkey" }}
+            to={{ kind: "machine", label: machine }}
+            link="SSH"
+            phase={phase}
+          />
+        }
+        title="還沒有能簽署的 Passkey"
+        lead="開啟簽署後，才能開啟終端機。"
+        action={enable ?? { label: "管理 Passkey", onClick: () => open("/security/passkeys") }}
+      />
+    );
+  return (
+    <Ceremony
+      phase={phase}
+      stepKey="not-signer"
+      hero={
+        <FlowHero
+          from={{ kind: "passkey", label: "Passkey" }}
+          to={{ kind: "machine", label: machine }}
+          link="SSH"
+          phase={phase}
+        />
+      }
+      title="改用能簽署的 Passkey"
+      lead="這次登入的 Passkey 還不能簽署。"
+      action={{
+        label: "用其他 Passkey",
+        icon: <PasskeyIcon aria-hidden />,
+        onClick: () => onVerify(false),
+      }}
+      quiet={[{ label: "用其他裝置", onClick: () => onVerify(true) }, ...(enable ? [enable] : [])]}
+      waiting={passkeyWaiting(false)}
+    />
   );
 }

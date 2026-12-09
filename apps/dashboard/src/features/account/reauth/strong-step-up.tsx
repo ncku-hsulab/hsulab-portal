@@ -16,6 +16,8 @@ import {
   registerPasskey,
   reverifyWithPasskey,
 } from "@/features/auth/lib/passkeys";
+import { errorMessage, UserFacingError } from "@/lib/errors";
+import { useReauth } from "./reauth-context";
 import {
   Ceremony,
   CeremonyRoute,
@@ -23,9 +25,7 @@ import {
   primaryClass,
   type QuietAction,
   type StageAction,
-} from "@/features/connect/lib/ceremony-stage";
-import { errorMessage, UserFacingError } from "@/lib/errors";
-import { useReauth } from "./reauth-context";
+} from "@ncku-hsulab/ui/full-screen";
 
 /**
  * The strong-session step-up (2026-12-09): the admin console and lab infrastructure (PVE, PBS,
@@ -196,7 +196,7 @@ export function StrongStepUp({
   }
 
   const { eyebrow, lead, setup } = copy[purpose];
-  const cancel: QuietAction = { label: "取消", onClick: onCancel };
+  const cancel = { label: "取消" };
 
   if (step.name === "loading" || step.name === "unavailable")
     return (
@@ -217,8 +217,8 @@ export function StrongStepUp({
             ? { label: "再試一次", onClick: () => setAttempt((value) => value + 1) }
             : undefined
         }
-        quiet={[cancel]}
         exit={onCancel}
+        closeLabel={cancel.label}
       />
     );
 
@@ -292,8 +292,9 @@ export function StrongStepUp({
           </form>
         ) : undefined
       }
-      quiet={[...others, cancel]}
+      quiet={others}
       exit={onCancel}
+      closeLabel={cancel.label}
       waiting={
         method === "github" || method === "discord"
           ? { title: `正在前往 ${providerLabel[method]}`, hint: "完成後會回到這裡", icon }

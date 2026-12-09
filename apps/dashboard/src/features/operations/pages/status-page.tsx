@@ -28,7 +28,6 @@ const readView = (pathname: string) => parseView(pathname);
  */
 export function StatusPage({
   isAdmin,
-  trail,
 }: {
   isAdmin: boolean;
   /** The shell's breadcrumbs: 服務狀態 sits in whichever context one is in. */
@@ -41,7 +40,7 @@ export function StatusPage({
     false,
     REFRESH_MS,
   );
-  const { view, go, replace, back } = useNestedPages(readView, viewPath);
+  const { view, go, replace } = useNestedPages(readView, viewPath);
   // The page's frame changes once monitoring is known (tabs), so PageState alone cannot hold and
   // fade across it.
   const swap = useContentSwap(resource.status === "loading");
@@ -61,18 +60,12 @@ export function StatusPage({
 
   let body;
   // The section's own crumb goes back through history when it came from the list.
-  const crumbs: Crumb[] = trail.map((crumb, index) =>
-    index === trail.length - 1
-      ? { ...crumb, onNavigate: () => back({ name: "tab", tab: "services" }) }
-      : crumb,
-  );
   if (view.name === "service")
     body = (
       <ServiceView
         id={view.id}
         range={view.range}
         tab={view.tab}
-        crumbs={crumbs}
         onRange={(range) => replace({ ...view, range })}
         onTab={(tab) => replace({ ...view, tab })}
       />
@@ -114,7 +107,6 @@ export function StatusPage({
     const header = (
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={trail}
         title="服務狀態"
         status={
           monitoring?.configured ? (
@@ -129,7 +121,6 @@ export function StatusPage({
       <SectionLayout
         label="服務狀態分頁"
         title="服務狀態"
-        crumbs={trail}
         header={header}
         value={tab}
         root="services"

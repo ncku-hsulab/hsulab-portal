@@ -23,13 +23,6 @@ import {
 } from "../api/client";
 import { isConnectError } from "../api/request";
 import type { AccessRequest, Permission, RequesterDevice } from "../api/types";
-import {
-  Ceremony,
-  FlowHero,
-  passkeyWaiting,
-  SignedFingerprint,
-  type StagePhase,
-} from "../lib/ceremony-stage";
 import { durations, inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { NoSigningDevice } from "../lib/no-signing-device";
@@ -42,6 +35,8 @@ import {
 } from "../signing/requester-device";
 import { policyPreparer, useSigning } from "../signing/use-signing";
 import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
+import { Ceremony, passkeyWaiting, type StagePhase } from "@ncku-hsulab/ui/full-screen";
+import { FlowHero, SignedFingerprint } from "@/features/connect/lib/ceremony-hero";
 
 /*
  * 核准存取請求 (v2 ceremony, 2026-11-30): who gets what on which machine as one sentence, the
@@ -327,11 +322,9 @@ export function ApproveCeremony({
         disabled: state.phase === "error" ? false : !ready || denying,
         onClick: state.phase === "error" ? signing.retry : signing.sign,
       }}
-      quiet={[
-        { label: "拒絕", onClick: () => void deny(), disabled: denying },
-        { label: "稍後再說", onClick: onClose },
-      ]}
+      quiet={[{ label: "拒絕", onClick: () => void deny(), disabled: denying }]}
       exit={onClose}
+      closeLabel="稍後再說"
       waiting={passkeyWaiting(state.phase === "uploading")}
       done={
         denied

@@ -5,13 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
-import { CeremonyOverlay } from "@/features/connect/lib/ceremony";
-import { Ceremony } from "@/features/connect/lib/ceremony-stage";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { approvalOptions, approvalRequest, approve, deny, type ApprovalRequest } from "./api";
 import { subscribe } from "./live";
 import { DocLink } from "@/features/docs/doc-link";
 import { closeShownNotifications } from "@/features/notifications/push";
+import { CeremonyOverlay, Ceremony } from "@ncku-hsulab/ui/full-screen";
 
 /** The query a sign-in request's push opens: `/apps?sign-in-request=<id>`. */
 export const REQUEST_PARAM = "sign-in-request";

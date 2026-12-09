@@ -56,11 +56,6 @@ const viewPath = (view: View) =>
         ? `/announcements/a/${view.id}/edit`
         : "/announcements";
 
-const crumbs = [
-  { label: "我的工作區", href: "/" },
-  { label: "公告", href: "/announcements" },
-];
-
 type Query = { q: string; category: string; status: string };
 const queryDefaults: Query = { q: "", category: "all", status: "current" };
 
@@ -154,21 +149,10 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
   // ── Compose and edit: their own pages at every width ──
   if (view.name === "new" || view.name === "edit") {
     const editing = view.name === "edit" ? detail.data : undefined;
-    const here = [
-      ...crumbs.slice(0, 1),
-      { ...crumbs[1]!, onNavigate: () => back({ name: "list" }) },
-      ...(editing
-        ? [{ label: "編輯", href: viewPath(view) }]
-        : [{ label: "新增公告", href: "/announcements/new" }]),
-    ];
     const loading =
       !canPost || options.isError || (view.name === "edit" && detail.isError) ? (
         <>
-          <PageHeader
-            phoneTitle="bar"
-            breadcrumbs={here}
-            title={editing ? "編輯公告" : "新增公告"}
-          />
+          <PageHeader phoneTitle="bar" title={editing ? "編輯公告" : "新增公告"} />
           <EmptyState
             icon={<Megaphone />}
             title={canPost ? "暫時無法開啟，請稍後再試。" : "你的帳號還不能發佈公告"}
@@ -188,7 +172,6 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
             <ComposeView
               options={options.data}
               editing={editing}
-              crumbs={here}
               onPost={async (input) => {
                 const created = await createAnnouncement(input);
                 toast.success(created.recipients ? `已發佈給 ${created.recipients} 人` : "已發佈");
@@ -235,7 +218,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         {desktop ? (
           <div className={paneBar} aria-hidden />
         ) : (
-          <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" />
+          <PageHeader phoneTitle="bar" title="公告" />
         )}
         <EmptyState
           icon={<Megaphone />}
@@ -253,15 +236,6 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         item={shown}
         now={now}
         layout={desktop ? "pane" : "page"}
-        crumbs={
-          shown
-            ? [
-                ...crumbs.slice(0, 1),
-                { ...crumbs[1]!, onNavigate: () => back({ name: "list" }) },
-                { label: shown.title, href: viewPath({ name: "item", id: shown.id }) },
-              ]
-            : crumbs
-        }
         onEdit={() => shown && go({ name: "edit", id: shown.id })}
         onDeleted={() => {
           void refresh();
@@ -299,7 +273,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
       </>
     ),
   };
-  const header = <PageHeader phoneTitle="bar" breadcrumbs={crumbs} {...headerProps} />;
+  const header = <PageHeader phoneTitle="bar" {...headerProps} />;
 
   const listBody = (
     <PageState

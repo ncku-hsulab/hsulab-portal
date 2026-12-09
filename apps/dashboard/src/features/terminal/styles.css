@@ -120,3 +120,13 @@ body {
 .terminal-root[data-keyboard] .key-bar {
   padding-bottom: 6px;
 }
+
+/*
+ * Opening the terminal (its own document) and coming back cross-fade instead of flashing: a
+ * same-origin cross-document view transition. Browsers without it simply navigate.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}

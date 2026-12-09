@@ -1,5 +1,4 @@
 import { useIsFetching } from "@tanstack/react-query";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { Notice, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
 import { useRememberedCount } from "@ncku-hsulab/ui/loading";
@@ -27,7 +26,6 @@ import {
 import { NasMissing, NasSettingsView, NasSso } from "./admin-settings";
 import { getNasOverview, nasStatus, type NasOverview } from "./client";
 
-const root: Crumb = { label: "管理主控台", href: "/admin" };
 const tabLabel: Record<NasTab, string> = { accounts: "帳號", settings: "設定" };
 
 /**
@@ -38,11 +36,6 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
   const [resource, reload] = useResource(getNasOverview, ["nas", "admin"], true, true);
   const { view, go, replace, back } = useNestedPages(parseNasView, nasViewPath);
   const refreshing = useIsFetching({ queryKey: ["nas", "admin"] }) > 0;
-  const section: Crumb = {
-    label: "NAS 帳號",
-    href: "/admin/nas",
-    onNavigate: () => back({ name: "list" }),
-  };
   const up = () => back(nasParent(view));
   const rows = useRememberedCount(
     "nas-admin",
@@ -54,11 +47,7 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
   if (resource.status !== "ready")
     content = (
       <>
-        <PageHeader
-          phoneTitle="bar"
-          breadcrumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
-          title="NAS 帳號"
-        />
+        <PageHeader phoneTitle="bar" title="NAS 帳號" />
         <PageState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
@@ -72,32 +61,9 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
     // 設定 › 單一登入 (› 接入設定): pages below the 設定 tab, in the section's pane on wide
     // screens and their own screens on phones (DESIGN.md §7).
     const sso = view.name === "sso" || view.name === "sso-edit";
-    const settingsCrumb: Crumb = {
-      label: tabLabel.settings,
-      href: nasViewPath({ name: "settings" }),
-      onNavigate: () => back({ name: "settings" }),
-    };
-    const ssoCrumbs: Crumb[] =
-      view.name === "sso-edit"
-        ? [
-            root,
-            section,
-            settingsCrumb,
-            {
-              label: "單一登入",
-              href: nasViewPath({ name: "sso" }),
-              onNavigate: () => back({ name: "sso" }),
-            },
-            { label: "接入設定", href: "" },
-          ]
-        : [root, section, settingsCrumb, { label: "單一登入", href: "" }];
     const ssoPage = sso && (
       <>
-        <PageHeader
-          phoneTitle="bar"
-          breadcrumbs={ssoCrumbs}
-          title={view.name === "sso-edit" ? "接入設定" : "單一登入"}
-        />
+        <PageHeader phoneTitle="bar" title={view.name === "sso-edit" ? "接入設定" : "單一登入"} />
         {data.app ? (
           <NasSso
             appId={data.app.id}
@@ -117,7 +83,6 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
         <>
           <PageHeader
             phoneTitle="bar"
-            breadcrumbs={[root, section, { label: item?.displayName ?? "帳號", href: "" }]}
             title={
               item ? (
                 <span className="inline-flex items-center gap-3">
@@ -148,7 +113,6 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
           <SectionLayout
             label="NAS 帳號頁面"
             title="NAS 帳號"
-            crumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
             header={<Header data={data} refreshing={refreshing} />}
             value={nasTabOf(view)}
             root="accounts"
@@ -193,7 +157,6 @@ function Header({ data, refreshing }: { data: NasOverview; refreshing: boolean }
   return (
     <PageHeader
       phoneTitle="bar"
-      breadcrumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
       title="NAS 帳號"
       refreshing={refreshing}
       // The connection beside the title; the rest (sync, counts) behind the ⓘ.

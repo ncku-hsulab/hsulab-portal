@@ -13,7 +13,6 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { getPasskeys, renamePasskey, revokePasskey } from "@/api/client";
 import type { Passkey } from "@/api/contract";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import {
   ActionRow,
@@ -51,7 +50,7 @@ import {
   useSigningChain,
 } from "@/features/connect/signing-devices/signers";
 import { useRetiredPasskeys } from "@/features/connect/signing-devices/chain-bootstrap";
-import { securityCrumbs } from "../crumbs";
+import { Ceremony, CeremonyOverlay } from "@ncku-hsulab/ui/full-screen";
 
 /** Whether HsuLab Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). */
 const passkeyCanSign = (passkey: Passkey) => passkey.canSign !== false;
@@ -91,15 +90,23 @@ const depth = (view: View) => (view.name === "list" ? 0 : view.name === "passkey
  */
 export function PasskeysPage() {
   const [passkeys, reload] = useResource(getPasskeys, ["account", "passkeys"], false, true);
-  const { view, go, replace, back } = useNestedPages(parseView, viewPath);
+  const { view, go, replace } = useNestedPages(parseView, viewPath);
   const reauth = useReauth();
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState("");
   const [revoking, setRevoking] = useState<Passkey | null>(null);
   const [working, setWorking] = useState(false);
   // A Passkey just added turns signing on when its page opens (the second of two prompts).
-  const [signNext, setSignNext] = useState<string | null>(null);
-  const { chain } = useSigningChain();
+  // `?sign=1` (from the terminal's 開啟這把 Passkey 的簽署) does the same for the Passkey shown.
+  const [signNext, setSignNext] = useState<string | null>(() =>
+    view.name === "passkey" && new URLSearchParams(window.location.search).has("sign")
+      ? view.id
+      : null,
+  );
+  // Signing comes with the list: the page waits for Connect's answer (or its absence) too.
+  const { chain, settled: signingSettled, up } = useSigningChain();
+  // Just added: the success step, which offers 開啟簽署 when this Passkey can sign.
+  const [added, setAdded] = useState<Passkey | null>(null);
   const signer = (item: Passkey) =>
     chain.status === "ready" ? signerFor(chain.value, item.credentialId) : undefined;
   const retired = useRetiredPasskeys(
@@ -121,9 +128,7 @@ export function PasskeysPage() {
     try {
       const created = await reauth(registerPasskey);
       reload();
-      setSignNext(created.id);
-      // Offer a name straight away, so the new Passkey is recognisable later.
-      go({ name: "rename", id: created.id, created: true });
+      setAdded(created);
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled)) setError(passkeyError(failure));
     } finally {
@@ -163,10 +168,10 @@ export function PasskeysPage() {
   );
   const skeleton = <ListSkeleton variant="navigation" rows={rows} />;
   // Both returns are one PageState, so a placeholder that appeared keeps its minimum and fades.
-  if (passkeys.status !== "ready")
+  if (passkeys.status !== "ready" || !signingSettled)
     return (
       <PageState
-        status={passkeys.status}
+        status={passkeys.status === "ready" ? "loading" : passkeys.status}
         message={passkeys.status === "error" ? passkeys.message : undefined}
         onRetry={reload}
         skeleton={skeleton}
@@ -175,11 +180,6 @@ export function PasskeysPage() {
   const items = passkeys.value;
   const passkey = "id" in view ? items.find((item) => item.id === view.id) : undefined;
   // 帳號安全 › Passkey › …: the Passkey crumb goes back through history when we came from it.
-  const crumbs = (...levels: { label: string; href: string; onNavigate?: () => void }[]) =>
-    securityCrumbs(
-      { label: "Passkey", href: BASE, onNavigate: () => back({ name: "list" }) },
-      ...levels,
-    );
   const addRow = (
     <ActionRow
       icon={Plus}
@@ -193,11 +193,7 @@ export function PasskeysPage() {
   if ("id" in view && !passkey)
     content = (
       <>
-        <PageHeader
-          phoneTitle="bar"
-          breadcrumbs={crumbs({ label: "找不到", href: viewPath(view) })}
-          title="Passkey"
-        />
+        <PageHeader phoneTitle="bar" title="Passkey" />
         <EmptyState
           title="找不到這把 Passkey，可能已撤銷。"
           action={
@@ -217,7 +213,6 @@ export function PasskeysPage() {
       <>
         <PageHeader
           phoneTitle="bar"
-          breadcrumbs={crumbs({ label: passkeyTitle(passkey), href: viewPath(view) })}
           title={passkeyTitle(passkey)}
           // The provider under the name, unless the name already is it.
           subtitle={
@@ -275,14 +270,6 @@ export function PasskeysPage() {
         key={passkey.id}
         passkey={passkey}
         created={Boolean(view.created)}
-        crumbs={crumbs(
-          {
-            label: passkeyTitle(passkey),
-            href: viewPath({ name: "passkey", id: passkey.id }),
-            onNavigate: () => back({ name: "passkey", id: passkey.id }),
-          },
-          { label: "名稱", href: viewPath(view) },
-        )}
         onSave={async (nickname) => {
           await renamePasskey(passkey.id, nickname);
           reload();
@@ -337,6 +324,22 @@ export function PasskeysPage() {
       <ViewTransition viewKey={viewPath(view)} depth={depth(view)}>
         {content}
       </ViewTransition>
+      <AddedStep
+        passkey={added}
+        // Signing can be offered only when this Passkey signs and Connect answers.
+        offerSigning={Boolean(added && passkeyCanSign(added) && up)}
+        onSign={(passkey) => {
+          setAdded(null);
+          // Its page opens 開啟簽署 by itself (PasskeySigningGroup's autoOpen).
+          setSignNext(passkey.id);
+          go({ name: "passkey", id: passkey.id });
+        }}
+        onLater={(passkey) => {
+          setAdded(null);
+          // A name now, so the new Passkey is recognisable later.
+          go({ name: "rename", id: passkey.id, created: true });
+        }}
+      />
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => !open && setRevoking(null)}
@@ -362,12 +365,10 @@ export function PasskeysPage() {
 function RenameView({
   passkey,
   created,
-  crumbs,
   onSave,
 }: {
   passkey: Passkey;
   created: boolean;
-  crumbs: Crumb[];
   onSave: (nickname: string | null) => Promise<void>;
 }) {
   const [name, setName] = useState(passkey.nickname ?? "");
@@ -395,7 +396,6 @@ function RenameView({
     <form onSubmit={(event) => void submit(event)}>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title={created ? "幫它取個名字" : "名稱"}
         info="只給你自己辨識。留空會用來源名稱。"
       />
@@ -428,5 +428,51 @@ function RenameView({
         error={error}
       />
     </form>
+  );
+}
+
+/**
+ * After adding a Passkey: done, and (when it can sign) 開啟簽署 right away, or 之後再說. Signing
+ * is its own step (a chain change asks the Passkey again), so this only offers it.
+ */
+function AddedStep({
+  passkey,
+  offerSigning,
+  onSign,
+  onLater,
+}: {
+  passkey: Passkey | null;
+  offerSigning: boolean;
+  onSign: (passkey: Passkey) => void;
+  onLater: (passkey: Passkey) => void;
+}) {
+  // Kept while the overlay fades out, so its text does not empty first.
+  const [shown, setShown] = useState(passkey);
+  if (passkey && passkey !== shown) setShown(passkey);
+  const later = () => shown && onLater(shown);
+  return (
+    <CeremonyOverlay open={passkey !== null} busy={false} onCancel={later}>
+      {shown && (
+        <Ceremony
+          phase="done"
+          title="已新增 Passkey"
+          done={
+            offerSigning
+              ? {
+                  title: "已新增 Passkey",
+                  line: "開啟簽署後，它也能核准 HsuLab Connect 的變更。",
+                  label: "開啟簽署",
+                  onDone: () => onSign(shown),
+                  quiet: [{ label: "之後再說", onClick: later }],
+                }
+              : {
+                  title: "已新增 Passkey",
+                  line: "下次登入就能用它。",
+                  onDone: later,
+                }
+          }
+        />
+      )}
+    </CeremonyOverlay>
   );
 }

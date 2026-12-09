@@ -80,12 +80,7 @@ export function ConsoleOverview() {
 
   return (
     <>
-      <PageHeader
-        phoneTitle="bar"
-        breadcrumbs={[{ label: "管理主控台", href: "/admin" }]}
-        title="管理總覽"
-        info="實驗室的服務、成員與需要處理的問題。"
-      />
+      <PageHeader phoneTitle="bar" title="管理總覽" info="實驗室的服務、成員與需要處理的問題。" />
       <div className="grid gap-8">
         {waiting || attention.length > 0 ? (
           <OverviewSection title="需要處理">

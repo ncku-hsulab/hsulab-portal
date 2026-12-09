@@ -19,7 +19,6 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={nav.crumbs([{ label: "加入機器", href: "" }])}
         title="加入機器"
         info={
           <>

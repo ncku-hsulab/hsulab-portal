@@ -15,7 +15,6 @@ import { CodeBlock } from "@/features/integration-docs/code-block";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
 import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
 import {
@@ -123,14 +122,12 @@ export function ApiTokenRow({
 
 /** 新增: which kind of token. Route access needs a route that takes tokens. */
 export function ChooseKindView({
-  crumbs,
   canRoute,
   apiHref,
   routeHref,
   onApi,
   onRoute,
 }: {
-  crumbs: Crumb[];
   canRoute: boolean;
   apiHref: string;
   routeHref: string;
@@ -139,7 +136,7 @@ export function ChooseKindView({
 }) {
   return (
     <>
-      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="新增權杖" />
+      <PageHeader phoneTitle="bar" title="新增權杖" />
       <Section
         caption="要給什麼用？"
         info="API 權杖以你的身分呼叫 Portal API（帳號、應用、通知等）。路由存取權杖讓程式通過自架服務路由的登入保護，呼叫那個服務本身。"
@@ -179,11 +176,9 @@ type Lifetime = (typeof lifetimes)[number]["value"];
 /** 建立 API 權杖: name, scopes and lifetime, then a review, then 確認是你本人. */
 export function NewApiTokenView({
   list,
-  crumbs,
   onCreated,
 }: {
   list: ApiTokenList;
-  crumbs: Crumb[];
   onCreated: (created: CreatedApiToken) => void;
 }) {
   const formId = useId();
@@ -233,7 +228,6 @@ export function NewApiTokenView({
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title={step === "review" ? "確認" : "新 API 權杖"}
         navTitle="API 權杖"
         info={
@@ -324,12 +318,10 @@ export function NewApiTokenView({
 /** The one-time secret (after creating or rotating); 完成 opens the token's page. */
 export function CreatedApiTokenView({
   created,
-  crumbs,
   rotated,
   done,
 }: {
   created: CreatedApiToken;
-  crumbs: Crumb[];
   rotated: boolean;
   done: () => void;
 }) {
@@ -339,7 +331,6 @@ export function CreatedApiTokenView({
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title={rotated ? "新權杖" : "權杖已建立"}
         actions={<NavButton onClick={done}>完成</NavButton>}
       />
@@ -379,7 +370,6 @@ export function ApiTokenView({
   scope,
   token,
   list,
-  crumbs,
   onRotated,
   onRevoked,
   reload,
@@ -387,7 +377,6 @@ export function ApiTokenView({
   scope: ApiTokenScope;
   token: ApiToken;
   list: ApiTokenList["scopes"];
-  crumbs: Crumb[];
   onRotated: (created: CreatedApiToken) => void;
   onRevoked: () => void;
   reload: () => void;
@@ -423,7 +412,6 @@ export function ApiTokenView({
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title={token.name}
         // In use is the normal state: no pill; only revoked or expired says so.
         status={

@@ -251,11 +251,6 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
     }
   }
 
-  const crumbs = [
-    { label: "我的工作區", href: "/" },
-    { label: "收件匣", href: "/mailbox" },
-    { label: "通知", href: "/notifications" },
-  ];
   const opened =
     view.name === "item"
       ? (list.status === "ready" ? list.items : []).find((item) => item.id === view.id)
@@ -282,10 +277,6 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
         {opened ? (
           <NotificationDetail
             item={opened}
-            crumbs={[
-              ...crumbs.slice(0, 2),
-              { ...crumbs[2]!, onNavigate: () => back({ name: "list" }) },
-            ]}
             onOpenLink={(url) => followLink(url, navigate)}
             archived={archived}
             onArchive={() => {
@@ -303,7 +294,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
           >
             {list.status === "ready" && (
               <>
-                <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="通知" />
+                <PageHeader phoneTitle="bar" title="通知" />
                 <EmptyState
                   icon={<BellOff />}
                   title="找不到這則通知"
@@ -329,7 +320,6 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
     <ViewTransition viewKey="list" depth={0}>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title="通知"
         info="帳號、安全、權限與服務狀態的變更，保留 30 天。"
         refreshing={list.status === "ready" && list.refreshing}

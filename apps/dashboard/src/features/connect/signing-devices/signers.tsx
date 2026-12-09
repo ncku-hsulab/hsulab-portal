@@ -25,8 +25,6 @@ import {
 } from "../api/client";
 import type { AccessRequest, DeviceChain, DeviceKey, Machine } from "../api/types";
 import { useConnectAvailability } from "../lib/availability";
-import { CeremonyOverlay } from "../lib/ceremony";
-import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { grantWordsFor, left } from "../lib/format";
 import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/query";
 import { reachesMachine } from "../machines/relation";
@@ -52,6 +50,8 @@ import {
   useRetiredPasskeys,
 } from "./chain-bootstrap";
 import { DocLink } from "@/features/docs/doc-link";
+import { CeremonyOverlay, Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
+import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 
 /*
  * Signing lives with what signs (user decision, 2026-12-04): a Passkey's 簽署 row on its own page,
@@ -59,13 +59,19 @@ import { DocLink } from "@/features/docs/doc-link";
  * them is never named; there is no 簽名裝置 page.
  */
 
-/** The person's signer chain, read once HsuLab Connect answers. */
+/**
+ * The person's signer chain, read once HsuLab Connect answers. `settled`: the answer is in (the
+ * chain, or Connect is unreachable), so a page can show signing with everything else instead of
+ * a placeholder that changes a moment later.
+ */
 export function useSigningChain() {
-  const up = useConnectAvailability() === "up";
+  const availability = useConnectAvailability();
+  const up = availability === "up";
   const [chain, reload] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
     enabled: up,
   });
-  return { up, chain, reload };
+  const settled = availability === "down" || (up && chain.status !== "loading");
+  return { up, chain, reload, settled };
 }
 
 /**
@@ -160,14 +166,14 @@ export function PasskeySigningGroup({
   /** 新增 Passkey 來簽署, for a Passkey that stopped signing for good. */
   onAddPasskey?: () => void;
 }) {
-  const { up, chain } = useSigningChain();
+  const { chain, settled } = useSigningChain();
   const retired = useRetiredPasskeys([passkey], chain.status === "ready" ? chain.value : null);
   const stopped = retired.has(passkey.credentialId);
   const [opening, setOpening] = useState(false);
   const [stopping, setStopping] = useState<DeviceKey | null>(null);
   const refresh = useConnectRefresh();
   const canSign = passkeyCanSign(passkey);
-  const ready = up && chain.status === "ready";
+  const ready = chain.status === "ready";
   const key = ready ? signerFor(chain.value, passkey.credentialId) : undefined;
   if (autoOpen && ready && canSign && !key && !stopped && !opening) {
     setOpening(true);
@@ -191,10 +197,11 @@ export function PasskeySigningGroup({
       >
         {!canSign ? (
           <ValueRow icon={PenLine} label="為機器簽署" value="不支援" tone="muted" />
-        ) : !up ? (
-          <ValueRow icon={PenLine} label="為機器簽署" value="暫時無法讀取" tone="muted" />
+        ) : !settled ? (
+          // Still asking Connect: a placeholder row, never a guess (未知, …) that flips later.
+          <RowSkeleton leading="icon" />
         ) : chain.status !== "ready" ? (
-          <ValueRow icon={PenLine} label="為機器簽署" value="…" tone="muted" />
+          <ValueRow icon={PenLine} label="為機器簽署" value="暫時無法讀取" tone="muted" />
         ) : key ? (
           <>
             <ValueRow icon={PenLine} label="為機器簽署" value="已開啟" />
@@ -368,8 +375,8 @@ function TurnOnSigning({
               .finally(() => setAsking(false));
           },
         }}
-        quiet={[{ label: "取消", onClick: onClose, disabled: asking }]}
         exit={asking ? undefined : onClose}
+        closeLabel="取消"
       />
     </CeremonyOverlay>
   );
@@ -610,7 +617,8 @@ function ResetCeremony({
             tone: "destructive",
             onClick: () => setStage(passkey ? "sign" : "terminal"),
           }}
-          quiet={[{ label: "取消", onClick: exit }]}
+          exit={exit}
+          closeLabel="取消"
           done={{
             title: "在電腦上完成重設",
             line: "執行下面的指令，重設後只有這台電腦能簽署。",

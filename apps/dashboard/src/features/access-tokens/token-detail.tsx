@@ -17,7 +17,6 @@ import { Hash, Plus, UserRound } from "lucide-react";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
 import {
   ActionRow,
@@ -60,7 +59,6 @@ export function TokenView({
   scope,
   token,
   page,
-  crumbs,
   pageHref,
   onPage,
   onRotated,
@@ -70,7 +68,6 @@ export function TokenView({
   scope: TokenScope;
   token: AccessToken;
   page: TokenPage;
-  crumbs: Crumb[];
   pageHref: (page: TokenPage) => string;
   onPage: (page: TokenPage) => void;
   /** 輪替 done: the page shows the new secret once. */
@@ -95,13 +92,11 @@ export function TokenView({
           LayoutList,
         )}
         title={token.name}
-        crumbs={crumbs}
         root="overview"
         phoneRoot="list+content"
         header={
           <PageHeader
             phoneTitle="bar"
-            breadcrumbs={crumbs}
             title={token.name}
             // In use is the normal state: no pill; only revoked or expired says so.
             status={

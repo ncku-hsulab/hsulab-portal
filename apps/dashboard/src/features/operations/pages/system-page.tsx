@@ -33,10 +33,6 @@ import {
 import { RolesList, RoleView } from "../roles/roles-view";
 import { SignInProtectionView } from "../sign-in-protection/sign-in-protection-view";
 
-const crumbs = [
-  { label: "管理主控台", href: "/admin" },
-  { label: "系統設定", href: "/admin/system" },
-];
 /** A working component says nothing (DESIGN.md §6, level 0); the others say what is wrong. */
 const dependencyState = {
   operational: null,
@@ -123,11 +119,11 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
   return (
     <ViewTransition viewKey={view} depth={depthOf(view)}>
       {view === "networks" ? (
-        <Networks back={() => back("overview")} />
+        <Networks />
       ) : view === "sign-in" ? (
-        <SignIn back={() => back("overview")} />
+        <SignIn />
       ) : view === "roles" ? (
-        <Roles back={() => back("overview")} open={(id) => go(`role:${id}`)} />
+        <Roles open={(id) => go(`role:${id}`)} />
       ) : view.startsWith("role:") ? (
         <Role
           id={view.slice(5)}
@@ -146,7 +142,6 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
       <>
         <PageHeader
           phoneTitle="bar"
-          breadcrumbs={crumbs}
           title="系統設定"
           info="Portal 本身的元件與備份，以及各項實驗室設定的位置。"
         />
@@ -164,17 +159,12 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
  * 網段 (moved here from 應用路由, 2026-12-04): the private networks 直接連線 may forward into.
  * A system setting: members only see its effect when they create a 自架服務.
  */
-function Networks({ back }: { back: () => void }) {
+function Networks() {
   const [routes, reload] = useResource(loadAppRoutes, ["admin", "app-routes"], true, true);
   return (
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={[
-          ...crumbs.slice(0, 1),
-          { ...crumbs[1]!, onNavigate: back },
-          { label: "網段", href: "/admin/system/networks" },
-        ]}
         title="網段"
         info="自架服務用「直接連線」時，只能連到這些網段裡的位址。"
       />
@@ -193,16 +183,11 @@ function Networks({ back }: { back: () => void }) {
 }
 
 /** 登入防護: blocks, trusted networks and the limits behind sign-in. */
-function SignIn({ back }: { back: () => void }) {
+function SignIn() {
   return (
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={[
-          ...crumbs.slice(0, 1),
-          { ...crumbs[1]!, onNavigate: back },
-          { label: "登入防護", href: "/admin/system/sign-in" },
-        ]}
         title="登入防護"
         info="擋下自動化的登入嘗試。封鎖會自動到期，實驗室與校園網路不受影響。"
       />
@@ -212,16 +197,11 @@ function SignIn({ back }: { back: () => void }) {
 }
 
 /** 角色: team roles (and the fixed system roles, read only). */
-function Roles({ back, open }: { back: () => void; open: (id: string) => void }) {
+function Roles({ open }: { open: (id: string) => void }) {
   return (
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={[
-          ...crumbs.slice(0, 1),
-          { ...crumbs[1]!, onNavigate: back },
-          { label: "角色", href: "/admin/system/roles" },
-        ]}
         title="角色"
         info="團隊角色可以當應用的負責人，也能限制誰可以登入自架服務。"
       />
@@ -232,8 +212,6 @@ function Roles({ back, open }: { back: () => void; open: (id: string) => void })
 
 function Role({
   id,
-  toOverview,
-  toRoles,
   replaceWithRoles,
 }: {
   id: string;
@@ -245,16 +223,7 @@ function Role({
   const onTitle = useCallback((name: string) => setTitle(name), []);
   return (
     <>
-      <PageHeader
-        phoneTitle="bar"
-        breadcrumbs={[
-          ...crumbs.slice(0, 1),
-          { ...crumbs[1]!, onNavigate: toOverview },
-          { label: "角色", href: "/admin/system/roles", onNavigate: toRoles },
-          { label: title, href: `/admin/system/roles/${id}` },
-        ]}
-        title={title}
-      />
+      <PageHeader phoneTitle="bar" title={title} />
       <RoleView id={id} onTitle={onTitle} onDeleted={replaceWithRoles} />
     </>
   );

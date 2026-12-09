@@ -1,3 +1,5 @@
+import { RouteTrailProvider, useRouteNames } from "@ncku-hsulab/ui/navigation/route-chrome";
+import { routeTrail } from "./route-table";
 import { scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
 import { RefreshCw, ShieldAlert } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -86,7 +88,6 @@ import {
   rememberContext,
   rememberedContext,
   switchTarget,
-  trailFor,
   type ConsoleContext,
 } from "./navigation";
 import { routeWidth } from "./page-width";
@@ -372,7 +373,9 @@ function Dashboard({
     });
   }
   const context = isAdmin ? contextOf(route, remembered) : "workspace";
-  const trail = trailFor(route, context);
+  // The route table's trail (route-table.ts); a header naming its URL re-renders it.
+  useRouteNames();
+  const trail = routeTrail(pathname, context);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   // Mail and announcements are fixed panes (SplitPanes) only from this width.
@@ -399,9 +402,10 @@ function Dashboard({
     // `enter` only calls state setters; the listener follows the roles.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [me.roles]);
+  const pageTitle = trail.at(-1)?.label ?? routeLabel(route);
   useEffect(() => {
-    document.title = `${routeLabel(route)} · HsuLab`;
-  }, [route]);
+    document.title = `${pageTitle} · HsuLab`;
+  }, [pageTitle]);
   // ⌘K / Ctrl K opens the palette from anywhere (not over a ceremony, which owns the keys).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -496,9 +500,7 @@ function Dashboard({
           route={route}
           pathname={pathname}
           context={context}
-          // Pages with their own header show their parent as a back link already: the phone's
-          // top bar does not repeat it.
-          trail={ownHeader.has(route) ? trail.slice(0, 2) : trail}
+          trail={trail}
           navigate={navigate}
           onSwitchContext={switchContext}
           onOpenPalette={() => setPaletteOpen(true)}
@@ -508,32 +510,34 @@ function Dashboard({
           setupLabel={menuLabel(setup.progress)}
         >
           {returnTo && <SsoContinue href={returnTo} />}
-          <ViewTransition
-            viewKey={sectionOf(route)}
-            depth={Math.max(trail.length - 2, 0)}
-            // Pages with desktop panes (SplitPanes is fixed): fade, never transform. Below
-            // PANES_QUERY they are ordinary pages and move like any other.
-            viewportFixed={panes && (route === "/mailbox" || route === "/announcements")}
-            width={routeWidth[route]}
-          >
-            {/* Wide screens: where the page sits; phones show its parent in the top bar. */}
-            {!ownHeader.has(route) && trail.length > 1 && route !== "/mailbox" && (
-              <Breadcrumbs items={trail} className="hidden sm:block" />
-            )}
-            <RouteBoundary key={sectionOf(route)}>
-              <Suspense fallback={<RoutePending />}>
-                <Screen
-                  route={route}
-                  me={me}
-                  onLogout={onLogout}
-                  goTo={goTo}
-                  navigate={navigate}
-                  onMeChanged={onMeChanged}
-                  trail={trail}
-                />
-              </Suspense>
-            </RouteBoundary>
-          </ViewTransition>
+          <RouteTrailProvider trail={trail}>
+            <ViewTransition
+              viewKey={sectionOf(route)}
+              depth={Math.max(trail.length - 2, 0)}
+              // Pages with desktop panes (SplitPanes is fixed): fade, never transform. Below
+              // PANES_QUERY they are ordinary pages and move like any other.
+              viewportFixed={panes && (route === "/mailbox" || route === "/announcements")}
+              width={routeWidth[route]}
+            >
+              {/* Wide screens: where the page sits; phones show its parent in the top bar. */}
+              {!ownHeader.has(route) && trail.length > 1 && route !== "/mailbox" && (
+                <Breadcrumbs items={trail} className="hidden sm:block" />
+              )}
+              <RouteBoundary key={sectionOf(route)}>
+                <Suspense fallback={<RoutePending />}>
+                  <Screen
+                    route={route}
+                    me={me}
+                    onLogout={onLogout}
+                    goTo={goTo}
+                    navigate={navigate}
+                    onMeChanged={onMeChanged}
+                    trail={trail}
+                  />
+                </Suspense>
+              </RouteBoundary>
+            </ViewTransition>
+          </RouteTrailProvider>
         </AppShell>
         <CommandPalette
           open={paletteOpen}

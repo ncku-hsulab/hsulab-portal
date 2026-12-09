@@ -4,6 +4,7 @@ import {
   type IssuedChallenge,
 } from "@/features/auth/lib/passkeys";
 import { getDeviceChain, getMachineByName } from "@/features/connect/api/client";
+import type { DeviceChain } from "@/features/connect/api/types";
 import { connectRequest } from "@/features/connect/api/request";
 import { CONNECT_ORIGIN } from "@/features/connect/api/token";
 import { delegationEnvelope, registerSessionKey } from "@/features/connect/session/binding";
@@ -13,7 +14,11 @@ import {
   withinHighRiskWindow,
 } from "@/features/connect/session/key";
 import { usableSession } from "@/features/connect/session/signer";
-import { sessionKeysSupported, type SessionRecord } from "@/features/connect/session/store";
+import {
+  readSession,
+  sessionKeysSupported,
+  type SessionRecord,
+} from "@/features/connect/session/store";
 import {
   chainPasskeys,
   ownerChainProof,
@@ -22,7 +27,13 @@ import {
 import { keyIdOf, sha256, toBase64Url } from "@/features/connect/signing/bytes";
 import { policyTime } from "@/features/connect/signing/document";
 import { canonicalBytes } from "@/lib/connect-jcs";
-import { emitter, type DisconnectReason, type OpenTerminal, type TerminalState } from "../session";
+import {
+  emitter,
+  type DisconnectReason,
+  type NotSigner,
+  type OpenTerminal,
+  type TerminalState,
+} from "../session";
 import {
   b64url,
   newTerminalKeys,
@@ -32,7 +43,8 @@ import {
   type TerminalKeys,
 } from "./keys";
 import { genesisOwner, trustAnchorsOf } from "./genesis";
-import { reasonOfDetail, reasonOfFailure } from "./reasons";
+import { signInPasskeyToEnable } from "@/features/connect/session/sign-in-passkey";
+import { isNotSigner, reasonOfDetail, reasonOfFailure } from "./reasons";
 import { loadWebterm, type WebtermHandle } from "./webterm-loader";
 
 /*
@@ -70,6 +82,7 @@ type Prepared = {
   userId: string;
   genesis: string;
   trustAnchors: string[];
+  chain: DeviceChain;
 };
 
 export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, rows }) => {
@@ -82,6 +95,8 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
   let prepared: Prepared | null = null;
   let reauth: Promise<IssuedChallenge> | null = null;
   let mode: "reauth" | "passkey" = "reauth";
+  /** Set once this sign-in's Passkey turned out not to sign: the screen that offers the fix. */
+  let notSigner: NotSigner | null = null;
   const pending: (Uint8Array | string)[] = [];
 
   // A function, so TypeScript does not narrow `state` across the awaits below.
@@ -153,6 +168,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       userId: chain.userId,
       genesis: JSON.stringify(machine.genesisBundle),
       trustAnchors,
+      chain,
     };
   }
 
@@ -169,13 +185,45 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       if (prepared.machine.online === false) return end("offline");
       const record = await freshSession();
       if (record) return await connect(await sessionSigned(record));
+      // A re-check would bind this sign-in's Passkey again; when it does not sign, ask a signer.
+      if (!(await signInSigns(prepared.chain))) return await askSigner();
       // The ceremony needs the click's user activation: fetch everything it needs first.
       mode = sessionKeysSupported() ? "reauth" : "passkey";
       if (mode === "reauth") reauth = getBoundReauthOptions();
       set({ kind: "verifying", busy: false });
     } catch (failure) {
-      end(reasonOfFailure(failure));
+      await fail(failure);
     }
+  }
+
+  /** Ends the session, unless the failure only means the sign-in's Passkey does not sign. */
+  async function fail(failure: unknown) {
+    if (ended()) return;
+    if (isNotSigner(failure) && prepared) return askSigner().catch(() => end("not-signer"));
+    end(reasonOfFailure(failure));
+  }
+
+  /** Whether this sign-in's Passkey is one of the account's signers (unknown counts as yes). */
+  async function signInSigns(chain: DeviceChain): Promise<boolean> {
+    const credentialId = (await readSession().catch(() => undefined))?.assertion?.credentialId;
+    if (!credentialId) return true;
+    return chain.keys.some(
+      (key) => key.kind === "PASSKEY" && !key.revokedAt && key.credentialId === credentialId,
+    );
+  }
+
+  /**
+   * This sign-in's Passkey does not sign: the signer Passkeys sign this one terminal key instead
+   * (mode passkey), and the page offers turning signing on for the sign-in's Passkey when it can.
+   */
+  async function askSigner() {
+    mode = "passkey";
+    const chain = await getDeviceChain();
+    if (prepared) prepared = { ...prepared, chain };
+    const signers = chain.keys.filter((key) => key.kind === "PASSKEY" && !key.revokedAt);
+    const enable = await signInPasskeyToEnable(chain);
+    notSigner = { hasSigner: signers.length > 0, enable };
+    if (!ended()) set({ kind: "verifying", busy: false, notSigner });
   }
 
   async function sessionSigned(record: SessionRecord) {
@@ -186,15 +234,16 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     };
   }
 
-  async function verify() {
+  async function verify(otherDevice = false) {
     if (state.kind !== "verifying" || state.busy || !prepared) return;
-    set({ kind: "verifying", busy: true });
+    set({ kind: "verifying", busy: true, ...(notSigner ? { notSigner } : {}) });
     try {
       if (mode === "passkey") {
-        const chain = await getDeviceChain();
+        // Every signer Passkey is offered (the browser's sheet picks), or a phone's by QR.
         const signature = await requestSignature(
           prepared.challenge,
-          await chainPasskeys(chain.keys),
+          await chainPasskeys(prepared.chain.keys),
+          { otherDevice },
         );
         return await connect({
           envelope: { payload: prepared.payload, signatures: [signature] },
@@ -213,9 +262,10 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       if (failure instanceof DOMException || (failure as Error)?.name === "CeremonyCancelled") {
         // Cancelled: the person may try again from the same screen.
         if (mode === "reauth") reauth = getBoundReauthOptions();
+        if (notSigner) return set({ kind: "verifying", busy: false, notSigner });
         return end("verification");
       }
-      end(reasonOfFailure(failure));
+      await fail(failure);
     }
   }
 
@@ -294,7 +344,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       size = { cols: nextCols, rows: nextRows };
       handle?.resize(nextCols, nextRows);
     },
-    verify: () => void verify(),
+    verify: (options) => void verify(options?.otherDevice ?? false),
     close() {
       window.removeEventListener("pagehide", onPageHide);
       end("closed");

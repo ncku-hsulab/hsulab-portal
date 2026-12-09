@@ -32,7 +32,6 @@ import {
   requestSentence,
   untilLabel,
 } from "../src/features/connect/requests/approve-ceremony";
-import { passkeyWaiting } from "../src/features/connect/lib/ceremony-stage";
 import { deviceMismatchMessage } from "../src/features/connect/signing/requester-device";
 import {
   accountOperations,
@@ -64,6 +63,7 @@ import { mergeSamples } from "../src/features/connect/api/live";
 import { requestStatus, requestTitle } from "../src/features/connect/requests/inbox";
 import { extraRows, resultTitle, signVerb } from "../src/features/connect/signing/sign-stage";
 import { appliedToastTitle } from "../src/features/connect/signing/review";
+import { passkeyWaiting } from "@ncku-hsulab/ui/full-screen";
 
 describe("signing step", () => {
   const review = {

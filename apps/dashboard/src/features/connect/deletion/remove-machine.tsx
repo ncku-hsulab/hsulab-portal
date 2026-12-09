@@ -13,8 +13,6 @@ import { ago, grantWordsFor, left } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { afterRelease } from "../lib/release";
 import type { Access } from "../machines/machine-screen";
-import { CeremonyOverlay } from "../lib/ceremony";
-import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
@@ -23,6 +21,8 @@ import {
   runRemoval,
   type RemovalOutcome,
 } from "./account-removal";
+import { CeremonyOverlay, Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
+import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 
 /**
  * The lines of the cascade (proposal §2.12), from Connect's preview, which also says whether the
@@ -203,7 +203,8 @@ export function RemoveMachine({
         }
         lead={preview.status === "error" ? preview.message : undefined}
         action={preview.status === "error" ? { label: "再試一次", onClick: retry } : undefined}
-        quiet={[{ label: "取消", onClick: close }]}
+        exit={close}
+        closeLabel="取消"
       />
     );
   else if (stage === "sign")
@@ -290,7 +291,8 @@ export function RemoveMachine({
             </p>
           ) : undefined
         }
-        quiet={[{ label: stage === "hold" ? "返回" : "取消", disabled: busy, onClick: exit }]}
+        exit={busy ? undefined : exit}
+        closeLabel={stage === "hold" ? "返回" : "取消"}
       >
         {stage === "review" && (
           <Cascade

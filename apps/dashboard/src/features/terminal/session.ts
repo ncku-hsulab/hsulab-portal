@@ -17,8 +17,10 @@ export type DisconnectReason =
   | "refused"
   /** The terminal key's open window or lifetime passed; a new one needs a new verification. */
   | "expired"
-  /** Access, the key, the sign-in or the signer was revoked. */
+  /** Access to the machine, or the account, was revoked (reduced, removed, disabled). */
   | "revoked"
+  /** The Passkey of this sign-in does not sign (not in the signing chain). Never "revoked". */
+  | "not-signer"
   /** The Passkey verification was cancelled or failed. */
   | "verification"
   /** The host key does not match the machine-signed `hsulab.host-keys/1`: never retried. */
@@ -34,10 +36,22 @@ export type TerminalState =
    * The last verification is older than 10 minutes (the 12.3 high-risk rule): the page shows the
    * Passkey ceremony and calls `verify()` from the person's tap. `busy` while the prompt is up.
    */
-  | { kind: "verifying"; busy: boolean }
+  | { kind: "verifying"; busy: boolean; notSigner?: NotSigner }
   /** `latencyMs`: the last round trip, or null before the first measurement. */
   | { kind: "connected"; latencyMs: number | null }
   | { kind: "disconnected"; reason: DisconnectReason };
+
+/**
+ * The sign-in Passkey does not sign for this account (it is not in the signing chain): the page
+ * offers the signer Passkeys (any of them, in the browser's sheet), another device's Passkey, and
+ * turning signing on for this sign-in's Passkey when it can sign (`enable`).
+ */
+export type NotSigner = {
+  /** The account has at least one Passkey that signs. */
+  hasSigner: boolean;
+  /** This sign-in's Passkey, when it could start signing (開啟簽署 adds it to the chain). */
+  enable: { passkeyId: string } | null;
+};
 
 export type Unsubscribe = () => void;
 
@@ -48,9 +62,10 @@ export interface TerminalSession {
   resize(cols: number, rows: number): void;
   /**
    * Starts the Passkey verification while the state is `verifying`. Called from a click, so the
-   * WebAuthn prompt has the user activation browsers require.
+   * WebAuthn prompt has the user activation browsers require. `otherDevice`: lead with a phone's
+   * Passkey (by QR) instead of this computer's.
    */
-  verify(): void;
+  verify(options?: { otherDevice?: boolean }): void;
   /** Ends the session (state becomes `disconnected` with `closed`). Safe to call twice. */
   close(): void;
   /** Output from the remote side. */

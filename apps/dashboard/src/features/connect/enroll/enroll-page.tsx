@@ -13,13 +13,6 @@ import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api
 import type { ConnectNav, Viewer } from "../connect-page";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/query";
-import {
-  Ceremony,
-  CeremonyHeader,
-  CeremonyRoute,
-  FlowHero,
-  type StagePhase,
-} from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
 import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
 import { Words } from "../lib/ui";
@@ -39,6 +32,13 @@ import { isObject, type JsonObject } from "@/lib/connect-jcs";
 import { CODE_LENGTH } from "./add-page";
 import { DocLink } from "@/features/docs/doc-link";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
+import {
+  Ceremony,
+  CeremonyHeader,
+  CeremonyRoute,
+  type StagePhase,
+} from "@ncku-hsulab/ui/full-screen";
+import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 
 type Defaults = { ssh: boolean; portalCert: boolean; admins: boolean; autoUpdate: boolean };
 
@@ -335,8 +335,8 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
             setStep("confirm");
           },
         }}
-        quiet={[{ label: "取消", onClick: back }]}
         exit={back}
+        closeLabel="取消"
       >
         <form onSubmit={submit} className="mx-auto w-full max-w-sm" noValidate>
           <label htmlFor="enroll-code-input" className="sr-only">
@@ -369,8 +369,8 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
             : chain.message
         }
         action={{ label: "再試一次", onClick: retryChain }}
-        quiet={[{ label: "取消", onClick: back }]}
         exit={back}
+        closeLabel="取消"
       />
     );
   if (needsChain && step === "confirm")
@@ -503,8 +503,8 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
                 ? { label: "再試一次", onClick: retry }
                 : undefined
         }
-        quiet={[{ label: "取消", onClick: back }]}
         exit={back}
+        closeLabel="取消"
       />
     );
   }
@@ -556,8 +556,8 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
             preview.refreshing || (lab && !viewer.isAdmin && !preview.value.joinTokenFixesKind),
           onClick: () => setStep("sign"),
         }}
-        quiet={[{ label: "取消", onClick: back }]}
         exit={back}
+        closeLabel="取消"
       >
         <Settings
           preview={preview.value}

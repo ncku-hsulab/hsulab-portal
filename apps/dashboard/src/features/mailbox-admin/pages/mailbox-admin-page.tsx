@@ -1,5 +1,4 @@
 import { MailX } from "lucide-react";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useRememberedCount } from "@ncku-hsulab/ui/loading";
@@ -10,8 +9,6 @@ import { loadMailboxAdmin } from "../client";
 import { MailboxList, MailboxScreen, type MailboxNav } from "../components/mailbox-views";
 import { NewMailboxView } from "../components/new-mailbox-view";
 import { useMailboxPages, viewDepth, viewPath } from "../lib/views";
-
-const root: Crumb = { label: "管理主控台", href: "/admin" };
 
 /**
  * 信箱管理: a list with search, kind and state filters, one page per mailbox with tabs, and a
@@ -29,25 +26,13 @@ export function MailboxAdminPage() {
     go,
     replace,
     back,
-    crumbs: (levels) =>
-      levels.length
-        ? [
-            root,
-            {
-              label: "信箱管理",
-              href: "/admin/mailboxes",
-              onNavigate: () => back({ name: "overview" }),
-            },
-            ...levels,
-          ]
-        : [root, { label: "信箱管理", href: "/admin/mailboxes" }],
   };
 
   let content: React.ReactNode;
   if (resource.status !== "ready")
     content = (
       <>
-        <PageHeader phoneTitle="bar" breadcrumbs={nav.crumbs([])} title="信箱管理" />
+        <PageHeader phoneTitle="bar" title="信箱管理" />
         <PageState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
@@ -64,11 +49,7 @@ export function MailboxAdminPage() {
     if (view.name === "mailbox" && !box)
       content = (
         <>
-          <PageHeader
-            phoneTitle="bar"
-            breadcrumbs={nav.crumbs([{ label: "信箱", href: "" }])}
-            title="信箱"
-          />
+          <PageHeader phoneTitle="bar" title="信箱" />
           <EmptyState
             icon={<MailX />}
             title="找不到這個信箱"
@@ -101,7 +82,6 @@ export function MailboxAdminPage() {
         <>
           <PageHeader
             phoneTitle="bar"
-            breadcrumbs={nav.crumbs([{ label: "新增信箱", href: "" }])}
             title="新增信箱"
             info="選擇類型、地址與名稱、誰可以使用，確認後立即生效。"
           />

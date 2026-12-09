@@ -17,7 +17,6 @@ import {
   OtherDevicesRequestsSection,
   ThisDeviceRequestsRow,
 } from "@/features/auth/device-approval/setting-rows";
-import { securityCrumbs } from "../crumbs";
 
 const methodLabel: Record<AccountSession["authMethod"], string> = {
   EMAIL: "電子郵件",
@@ -92,7 +91,7 @@ type Pending = { kind: "entry"; entry: DeviceEntry } | { kind: "others"; count: 
  */
 export function SessionsPage({ onLogout }: { onLogout: () => void }) {
   const [sessions, reload] = useResource(getSessions, ["account", "sessions"], false, true);
-  const { view, go, back } = useNestedPages(parseView, viewPath);
+  const { view, go } = useNestedPages(parseView, viewPath);
   const [pending, setPending] = useState<Pending>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
@@ -162,11 +161,6 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
       />
     );
   };
-
-  const crumbs = securityCrumbs(
-    { label: "登入裝置", href: BASE, onNavigate: () => back({ name: "list" }) },
-    { label: "全部登入裝置", href: viewPath({ name: "all" }) },
-  );
 
   const rows = useRememberedCount(
     "sessions",
@@ -262,9 +256,7 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
 
   const content = (
     <>
-      {view.name === "all" && (
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="全部登入裝置" />
-      )}
+      {view.name === "all" && <PageHeader phoneTitle="bar" title="全部登入裝置" />}
       <PageState
         status={sessions.status}
         message={sessions.status === "error" ? sessions.message : undefined}

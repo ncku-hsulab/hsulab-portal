@@ -120,13 +120,7 @@ function usePersonName(id: string): string {
   return person.data?.displayName ?? `帳號 ${id.slice(0, 8)}`;
 }
 
-export function NotificationLogPage({
-  scope,
-  crumbs,
-}: {
-  scope: Scope;
-  crumbs: { label: string; href: string; onNavigate?: () => void }[];
-}) {
+export function NotificationLogPage({ scope }: { scope: Scope }) {
   const [raw, setQuery] = useListQuery(defaults);
   const filters: Filters = {
     person: scope === "all" && UUID.test(raw.person) ? raw.person : "",
@@ -162,7 +156,6 @@ export function NotificationLogPage({
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title={all ? "通知紀錄" : "紀錄"}
         info={
           all

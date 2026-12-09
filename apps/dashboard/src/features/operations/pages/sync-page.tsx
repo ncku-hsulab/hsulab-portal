@@ -27,10 +27,6 @@ import {
 import { SourceLine } from "../sync/sources";
 
 const reread = () => queryClient.invalidateQueries({ queryKey: ["admin", "sync"] });
-const crumbs = [
-  { label: "管理主控台", href: "/admin" },
-  { label: "同步中心", href: "/admin/sync" },
-];
 const tabs: { value: SyncTab; label: string; href: string }[] = [
   { value: "github", label: "GitHub", href: "/admin/sync" },
   { value: "cloudflare", label: "Cloudflare", href: "/admin/sync?tab=cloudflare" },
@@ -85,13 +81,11 @@ export function SyncPage() {
           History,
         )}
         title="同步中心"
-        crumbs={crumbs}
         root="github"
         phoneRoot="list+content"
         header={
           <PageHeader
             phoneTitle="bar"
-            breadcrumbs={crumbs}
             title="同步中心"
             status={overview ? <Overall overview={overview} now={now} /> : undefined}
             info="GitHub 與 Cloudflare 的同步狀態、資源與工作紀錄。"

@@ -1,4 +1,5 @@
 import { isConnectError } from "@/features/connect/api/request";
+import { SigningError } from "@/features/connect/signing/document";
 import type { DisconnectReason } from "../session";
 
 /**
@@ -15,7 +16,8 @@ const byDetail: Record<string, DisconnectReason> = {
   invalid_config: "refused",
   browser_key_closed: "expired",
   browser_key_expired: "expired",
-  browser_key_unknown: "revoked",
+  // The relay does not know this browser's key: its Passkey is not a signer (or no longer is).
+  browser_key_unknown: "not-signer",
   revoked: "revoked",
   reduced: "revoked",
   removed: "revoked",
@@ -33,6 +35,21 @@ export const reasonOfDetail = (detail: string | undefined): DisconnectReason =>
  */
 export class TargetUnverified extends Error {}
 
+/**
+ * Connect's answers that mean this sign-in's Passkey does not sign: the page offers the signer
+ * Passkeys, another device and 開啟簽署 instead of a dead end.
+ */
+const notSignerCodes = new Set([
+  "passkey_not_in_chain",
+  "session_key_unknown",
+  "session_key_other_session",
+]);
+
+/** Whether a failure means the sign-in's Passkey is not a signer (see `notSignerCodes`). */
+export const isNotSigner = (failure: unknown) =>
+  (isConnectError(failure) && notSignerCodes.has(failure.code ?? "")) ||
+  (failure instanceof SigningError && failure.code === "not_in_chain");
+
 /** A failure before the stream opens: Connect's answers, or no answer at all. */
 export function reasonOfFailure(failure: unknown): DisconnectReason {
   if (failure instanceof TargetUnverified) return "target-unverified";
@@ -40,8 +57,9 @@ export function reasonOfFailure(failure: unknown): DisconnectReason {
     if (failure.unreachable) return "network";
     if (failure.code === "session_key_stale" || failure.code === "issued_at_not_recent")
       return "expired";
-    if (failure.code === "session_key_revoked" || failure.code === "passkey_not_in_chain")
-      return "revoked";
+    if (notSignerCodes.has(failure.code ?? "")) return "not-signer";
+    // The browser key was retired (a new sign-in, a stopped Passkey): verify again.
+    if (failure.code === "session_key_revoked") return "expired";
     return "refused";
   }
   if (failure instanceof TypeError) return "network";

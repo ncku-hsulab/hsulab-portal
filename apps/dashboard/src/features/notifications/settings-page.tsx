@@ -15,7 +15,6 @@ import {
 } from "@ncku-hsulab/ui/select";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
-import { accountCrumbs } from "@/features/account/crumbs";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -57,17 +56,11 @@ const viewPath = (view: View) => (view.name === "history" ? `${BASE}/history` : 
  * uses, quiet hours and devices; 紀錄 (what was sent) is the page below it.
  */
 export function NotificationSettingsPage() {
-  const { view, go, back } = useNestedPages(parseView, viewPath);
+  const { view, go } = useNestedPages(parseView, viewPath);
   return (
     <ViewTransition viewKey={viewPath(view)} depth={view.name === "settings" ? 0 : 1}>
       {view.name === "history" ? (
-        <NotificationLogPage
-          scope="mine"
-          crumbs={accountCrumbs(
-            { label: "通知設定", href: BASE, onNavigate: () => back({ name: "settings" }) },
-            { label: "紀錄", href: viewPath(view) },
-          )}
-        />
+        <NotificationLogPage scope="mine" />
       ) : (
         <Settings openHistory={() => go({ name: "history" })} />
       )}

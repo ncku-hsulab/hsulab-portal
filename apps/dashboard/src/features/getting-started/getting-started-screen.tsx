@@ -23,7 +23,6 @@ import { TotpSetupFlow } from "@/features/account/components/totp-setup";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { BLOCKED_TEXT, useProviderHop } from "@/features/auth/lib/use-provider-hop";
-import { CeremonyOverlay, dialogTitle } from "@/features/connect/lib/ceremony";
 import { ChainBootstrap } from "@/features/connect/signing-devices/chain-bootstrap";
 import { browserToOpen, deniedHelp } from "@/features/device-setup/model";
 import { HowTo, installSteps } from "@/features/device-setup/how-to";
@@ -36,6 +35,7 @@ import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { groupTitles, nextItem, type GroupId, type Item, type ItemId } from "./model";
 import { closeGettingStarted } from "./store";
 import type { GettingStarted } from "./use-getting-started";
+import { CeremonyOverlay, CloseButton, dialogTitle } from "@ncku-hsulab/ui/full-screen";
 
 /**
  * 開始使用 (2026-12-06): a full-screen overview, grouped like Settings, each item done in place.
@@ -45,7 +45,7 @@ import type { GettingStarted } from "./use-getting-started";
 export function GettingStartedScreen({ setup }: { setup: GettingStarted }) {
   const [busy, setBusy] = useState(false);
   return (
-    <CeremonyOverlay open={setup.open} busy={busy} onCancel={closeGettingStarted} fade={false}>
+    <CeremonyOverlay open={setup.open} busy={busy} onCancel={closeGettingStarted}>
       {setup.open && <Overview setup={setup} busy={busy} setBusy={setBusy} />}
     </CeremonyOverlay>
   );
@@ -82,25 +82,12 @@ function Overview({
   // Opening reads the heading first (a screen reader announces where it is), then Tab goes on.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
-  // A step in progress keeps the screen open; 稍後 greys out only past 300 ms.
-  const slow = useDelayedPending(busy);
 
   return (
     <div className="min-h-full pb-[calc(2rem+env(safe-area-inset-bottom))]">
-      <header className="sticky top-0 z-10 bg-background/90 px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 backdrop-blur-xl sm:px-6 sm:pt-4">
-        <div className="mx-auto flex max-w-xl justify-end">
-          <Button
-            variant={all ? "default" : "ghost"}
-            className="h-10 rounded-full px-5"
-            onClick={() => !busy && closeGettingStarted()}
-            disabled={slow}
-            aria-disabled={busy || undefined}
-          >
-            {all ? "完成" : "稍後"}
-          </Button>
-        </div>
-      </header>
-      <div className="mx-auto w-full max-w-xl px-4 sm:px-6">
+      {/* The ✕ of every full-screen screen, in its one place; a step in progress keeps it open. */}
+      <CloseButton label={all ? "完成" : "稍後"} onClick={() => !busy && closeGettingStarted()} />
+      <div className="mx-auto w-full max-w-xl px-4 pt-[calc(3.5rem+env(safe-area-inset-top))] sm:px-6">
         {dialogTitle(
           <h1
             ref={heading}

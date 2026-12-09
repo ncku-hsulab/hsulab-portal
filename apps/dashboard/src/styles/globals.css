@@ -98,3 +98,13 @@
     transform: translate3d(-10vmax, 14vmax, 0) scale(1.1);
   }
 }
+
+/*
+ * Opening the terminal (its own document) and coming back cross-fade instead of flashing: a
+ * same-origin cross-document view transition. Browsers without it simply navigate.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}

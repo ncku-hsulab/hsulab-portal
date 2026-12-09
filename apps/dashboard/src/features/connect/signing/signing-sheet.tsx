@@ -2,15 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import type { Applied } from "../api/client";
-import { CeremonyOverlay } from "../lib/ceremony";
-import { FlowHero, type HeroNode } from "../lib/ceremony-stage";
 import type { Envelope } from "./ceremony";
 import { SignStage } from "./sign-stage";
 import { getDeviceChain } from "../api/client";
-import { Ceremony } from "../lib/ceremony-stage";
 import { useConnect } from "../lib/query";
 import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
 import type { Prepared } from "./use-signing";
+import { CeremonyOverlay, Ceremony } from "@ncku-hsulab/ui/full-screen";
+import { FlowHero, type HeroNode } from "@/features/connect/lib/ceremony-hero";
 
 /**
  * A change whose last step is a signature (2026-11-30): an optional form in the normal side
@@ -184,7 +183,8 @@ function ChainCheck({
       title={failed ? "暫時無法讀取簽署狀態" : <PendingIndicator pending label="正在確認簽署" />}
       lead={failed ? "沒有任何變更。再試一次，或稍後再簽署。" : undefined}
       action={failed ? { label: "再試一次", onClick: onRetry } : undefined}
-      quiet={[{ label: "返回", onClick: onBack }]}
+      exit={onBack}
+      closeLabel="返回"
     />
   );
 }

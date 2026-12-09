@@ -7,11 +7,11 @@ import {
   RefreshCcw,
   Settings2,
 } from "lucide-react";
+import { useRouteName } from "@ncku-hsulab/ui/navigation/route-chrome";
 import { AppWindow, ArrowUpRight, UsersRound } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import type { AdminApp } from "@/api/contract";
 import type { CreateApplicationInput, IconPresetInput } from "@/api/client";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
 import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { SectionLayout, withIcons, type SectionBelow } from "@ncku-hsulab/ui/section-layout";
@@ -61,6 +61,7 @@ import { RouteSso } from "./route-sso";
 import {
   accessParent,
   catalogDepth,
+  entryTabLabels,
   entryView,
   tabOfView,
   type AccessPage,
@@ -83,21 +84,8 @@ export type EntryNav = {
   go: (view: CatalogView) => void;
   replace: (view: CatalogView) => void;
   back: (view: CatalogView) => void;
-  /** Breadcrumbs: context › list › …the levels given. */
-  crumbs: (levels: Crumb[]) => Crumb[];
   /** Any dashboard path (another section). */
   navigate: (href: string) => void;
-};
-
-const tabLabels: Record<EntryTab, string> = {
-  overview: "概覽",
-  sso: "登入設定",
-  routes: "自架服務",
-  rules: "規則",
-  access: "存取",
-  sync: "同步",
-  activity: "活動",
-  settings: "設定",
 };
 
 /**
@@ -230,7 +218,7 @@ export function EntryScreen({
       info="可能已解除連結，或由別人管理。"
       action={
         <Button variant="outline" className="rounded-full" onClick={() => nav.replace(at(tab))}>
-          回到{tabLabels[tab]}
+          回到{entryTabLabels[tab]}
         </Button>
       }
     />
@@ -587,29 +575,6 @@ export function EntryScreen({
         );
     }
 
-  const crumbs = nav.crumbs([
-    {
-      label: app.name,
-      href: nav.hrefOf(at("overview")),
-      onNavigate: () => nav.replace(at("overview")),
-    },
-    ...(tab === "overview" && !sub
-      ? []
-      : [
-          {
-            label: tabLabels[tab],
-            href: sub ? nav.hrefOf(at(tab)) : "",
-            onNavigate: sub ? () => nav.back(at(tab)) : undefined,
-          },
-        ]),
-    ...(sub?.parents ?? []).map((parent) => ({
-      label: parent.title,
-      href: nav.hrefOf(parent.view),
-      onNavigate: () => nav.back(parent.view),
-    })),
-    ...(sub ? [{ label: sub.title, href: "" }] : []),
-  ]);
-
   const section = (body: ReactNode, below: SectionBelow | null) => (
     <SectionLayout
       below={below}
@@ -619,7 +584,7 @@ export function EntryScreen({
       pages={withIcons(
         tabs.map((value) => ({
           value,
-          label: tabLabels[value],
+          label: entryTabLabels[value],
           href: nav.hrefOf(at(value)),
         })),
         {
@@ -635,19 +600,11 @@ export function EntryScreen({
         LayoutList,
       )}
       title={app.name}
-      crumbs={nav.crumbs([
-        {
-          label: app.name,
-          href: nav.hrefOf(at("overview")),
-          onNavigate: () => nav.replace(at("overview")),
-        },
-      ])}
       root="overview"
       phoneRoot="list+content"
       header={
         <PageHeader
           phoneTitle="bar"
-          breadcrumbs={crumbs}
           title={app.name}
           refreshing={refreshing}
           copyId={{ value: app.slug, label: "識別碼" }}
@@ -697,12 +654,18 @@ export function EntryScreen({
   // its own screen on phones, pushed inside the pane under the tabs on wider screens, with
   // `‹ parent` over its title (DESIGN.md §7).
   const subKey = sub ? nav.hrefOf(view) : null;
+  // The page below a tab names its URL and its parent (a route's SSO pages sit under 存取).
+  useRouteName(
+    subKey ?? undefined,
+    sub?.title,
+    sub ? nav.hrefOf(sub.parents?.at(-1)?.view ?? at(tab)) : undefined,
+  );
   // A route's SSO 設定 sits under 存取, and its 接入設定 under that.
   const subDepth = view.name === "sso-edit" && isRoute ? 2 : Math.max(1, catalogDepth(view) - 1);
   return section(
     sub ? (
       <>
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={sub.title} info={sub.info} />
+        <PageHeader phoneTitle="bar" title={sub.title} info={sub.info} />
         {sub.content}
       </>
     ) : (

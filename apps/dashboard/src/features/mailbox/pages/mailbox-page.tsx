@@ -456,10 +456,7 @@ export function MailboxPage({
       phoneTitle="bar"
       // Desktop: a small title in the first pane's bar, no breadcrumbs or large title above.
       layout={desktop ? "pane" : "page"}
-      breadcrumbs={[
-        { label: "我的工作區", href: "/" },
-        { label: "收件匣", href: "/mailbox" },
-      ]}
+
       title="收件匣"
       size="medium"
       refreshing={remote?.refreshing}

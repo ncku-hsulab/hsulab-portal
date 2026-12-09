@@ -2,7 +2,6 @@ import { Activity, HardDrive, Inbox, KeyRound, LayoutList, ShieldCheck } from "l
 import { UsersRound, UserX } from "lucide-react";
 import type { ReactNode } from "react";
 import { isAutomation, type AdminUser } from "@/api/contract";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { NavigationRow, Section, ValueRow, type RowTone } from "@ncku-hsulab/ui/list";
 import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
@@ -58,7 +57,6 @@ export type UserNav = {
   go: (view: View) => void;
   replace: (view: View) => void;
   back: (parent: View) => void;
-  crumbs: (levels: Crumb[]) => Crumb[];
 };
 
 /**
@@ -88,17 +86,6 @@ export function UserScreen({
   const user = resource.status === "ready" ? resource.value : null;
   const at = (value: UserTab): View => ({ name: "user", id, tab: value });
   const name = user?.displayName ?? "成員";
-  const crumbs = nav.crumbs([
-    { label: name, href: viewPath(at("overview")), onNavigate: () => nav.back(at("overview")) },
-    ...(section && tab !== "overview"
-      ? [{ label: userTabLabel[tab], href: viewPath(at(tab)), onNavigate: () => nav.back(at(tab)) }]
-      : []),
-    ...(section
-      ? [{ label: userSectionLabel[section], href: "" }]
-      : tab !== "overview"
-        ? [{ label: userTabLabel[tab], href: "" }]
-        : []),
-  ]);
 
   // The loading frame and the ready layout are different components: the shared timing holds a
   // placeholder that appeared its minimum and fades the layout in over it.
@@ -106,7 +93,7 @@ export function UserScreen({
   if (!user || swap.hold)
     return (
       <>
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={name} />
+        <PageHeader phoneTitle="bar" title={name} />
         {resource.status === "error" ? (
           resource.httpStatus === 404 ? (
             <EmptyState
@@ -147,12 +134,7 @@ export function UserScreen({
   let below: ReactNode = null;
   if (section) {
     const header = (submit?: ReactNode) => (
-      <PageHeader
-        phoneTitle="bar"
-        breadcrumbs={crumbs}
-        title={userSectionLabel[section]}
-        actions={submit}
-      />
+      <PageHeader phoneTitle="bar" title={userSectionLabel[section]} actions={submit} />
     );
     if (section === "username")
       below = (
@@ -290,20 +272,12 @@ export function UserScreen({
           LayoutList,
         )}
         title={user.displayName}
-        crumbs={
-          section
-            ? crumbs.slice(0, tab === "overview" ? -1 : -2)
-            : tab === "overview"
-              ? crumbs
-              : crumbs.slice(0, -1)
-        }
         below={section ? { key: section } : null}
         root="overview"
         phoneRoot="list+content"
         header={
           <PageHeader
             phoneTitle="bar"
-            breadcrumbs={crumbs}
             title={
               <span className="inline-flex items-center gap-3">
                 <InitialAvatar name={user.displayName} className="size-9 text-sm" />

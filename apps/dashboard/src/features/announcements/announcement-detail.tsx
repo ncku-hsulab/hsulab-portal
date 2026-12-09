@@ -3,7 +3,6 @@ import { NavMoreMenu } from "@ncku-hsulab/ui/nav-actions";
 import { MaintenanceStrip } from "./maintenance-line";
 import { createElement, useState } from "react";
 import { toast } from "sonner";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
@@ -49,7 +48,6 @@ export function audienceText(audience: Announcement["audience"]): string {
  */
 export function AnnouncementDetail({
   item,
-  crumbs,
   now,
   onEdit,
   onDeleted,
@@ -57,7 +55,6 @@ export function AnnouncementDetail({
 }: {
   /** Undefined while it loads: the bar stays, the body is one PageState with the content. */
   item: Announcement | undefined;
-  crumbs: Crumb[];
   now: number;
   /** `pane`: the reader beside the list (from 1024 px): a bar with the menu, no page title. */
   layout?: "page" | "pane";
@@ -118,7 +115,7 @@ export function AnnouncementDetail({
           {menu}
         </div>
       ) : (
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="公告" actions={menu} />
+        <PageHeader phoneTitle="bar" title="公告" actions={menu} />
       )}
       <PageState
         status={item ? "ready" : "loading"}

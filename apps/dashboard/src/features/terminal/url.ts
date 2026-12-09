@@ -69,7 +69,8 @@ export function popupFeatures(screen: { availWidth: number; availHeight: number 
   const height = Math.min(640, screen.availHeight - 80);
   const left = Math.max(0, Math.round((screen.availWidth - width) / 2));
   const top = Math.max(0, Math.round((screen.availHeight - height) / 3));
-  return `popup,width=${width},height=${height},left=${left},top=${top},noopener`;
+  // No noopener: the machine page finds this window again by name (one window per machine).
+  return `popup,width=${width},height=${height},left=${left},top=${top}`;
 }
 
 /** Same-tab handoff: the machine page notes itself, so 「‹」 can go back instead of forward. */

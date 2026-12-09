@@ -4,6 +4,9 @@ import { createRoot } from "react-dom/client";
 import { App } from "@/app/app";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MotionFeatures } from "@ncku-hsulab/ui/lib/motion";
+import { FullScreenProvider } from "@ncku-hsulab/ui/full-screen";
+import { LoginBackdrop } from "@/features/auth/components/login-backdrop";
+import { fromTourNote } from "@/features/tours/note-guard";
 import { queryClient } from "@/lib/query-client";
 import { lockZoomWhenInstalled } from "@/lib/app-zoom-lock";
 import { retainKeyboardViewport } from "@ncku-hsulab/ui/lib/keyboard-viewport";
@@ -39,7 +42,11 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <MotionFeatures>
-        <App />
+        {/* Every full-screen screen: the sign-in page's washes behind it, and a tour's note
+            that a press may reach without closing it. */}
+        <FullScreenProvider backdrop={<LoginBackdrop still />} keepOpen={fromTourNote}>
+          <App />
+        </FullScreenProvider>
       </MotionFeatures>
     </QueryClientProvider>
   </StrictMode>,

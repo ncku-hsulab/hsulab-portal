@@ -5,7 +5,6 @@ import { Inbox, MailX, Plus, ShieldAlert, UserRound, UsersRound } from "lucide-r
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { EmptyState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Chip } from "@ncku-hsulab/ui/resource-list";
@@ -67,7 +66,6 @@ export type MailboxNav = {
   go: (view: View) => void;
   replace: (view: View) => void;
   back: (parent: View) => void;
-  crumbs: (levels: Crumb[]) => Crumb[];
 };
 
 /** 信箱管理's list: find a mailbox by name, address or owner, its kind and state. */
@@ -89,7 +87,6 @@ export function MailboxList({
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={nav.crumbs([])}
         title="信箱管理"
         info={`@${data.domain} 的收件地址與誰能讀。寄到沒有設定地址的信，一律收進隔離匣。`}
         refreshing={refreshing}
@@ -228,14 +225,6 @@ export function MailboxScreen({
   const tabs = mailboxTabs.filter((value) => value !== "access" || box.kind !== "personal");
   const tab = tabs.includes(asked) ? asked : "overview";
   const at = (value: MailboxTab): View => ({ name: "mailbox", id: box.id, tab: value });
-  const crumbs = nav.crumbs([
-    {
-      label: box.label,
-      href: viewPath(at("overview")),
-      onNavigate: () => nav.back(at("overview")),
-    },
-    ...(tab !== "overview" ? [{ label: mailboxTabLabel[tab], href: "" }] : []),
-  ]);
   let content;
   if (tab === "access")
     content = (
@@ -275,13 +264,11 @@ export function MailboxScreen({
           LayoutList,
         )}
         title={box.label}
-        crumbs={tab === "overview" ? crumbs : crumbs.slice(0, -1)}
         root="overview"
         phoneRoot="list+content"
         header={
           <PageHeader
             phoneTitle="bar"
-            breadcrumbs={crumbs}
             title={box.label}
             // Enabled is the normal state: no pill; only 已停用 says so.
             status={box.enabled ? undefined : <StatusText label="已停用" tone="quiet" />}

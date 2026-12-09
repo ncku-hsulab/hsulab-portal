@@ -14,7 +14,6 @@ import {
 import type { DeviceChain, DeviceLinkRequest } from "../api/types";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { Ceremony, CeremonyRoute, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
 import {
   AddPasskeyStep,
@@ -31,6 +30,7 @@ import type { Review } from "../signing/describe";
 import { openDeviceLinkDraft, ownerChain, signingInput } from "../signing/document";
 import { keyWords } from "../signing/fingerprint";
 import { keyIdOf } from "../signing/bytes";
+import { Ceremony, CeremonyRoute, type StagePhase } from "@ncku-hsulab/ui/full-screen";
 
 /** `XXXXX-XXXXX`, as Connect and the CLI print it, from whatever was typed or linked. */
 export const normalizeLinkCode = displayCode;
@@ -123,8 +123,8 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
         title="HsuLab Connect 暫時無法連線"
         lead="其他入口功能照常使用。我們會自動重試。"
         action={{ label: "再試一次", onClick: reload }}
-        quiet={[{ label: "關閉", onClick: onBack }]}
         exit={onBack}
+        closeLabel="關閉"
       />
     );
   if (request.status === "error" && request.httpStatus === 404)
@@ -159,8 +159,8 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
             ? { label: "再試一次", onClick: reload }
             : undefined
         }
-        quiet={[{ label: "關閉", onClick: onBack }]}
         exit={onBack}
+        closeLabel="關閉"
       />
     );
 
@@ -515,8 +515,8 @@ function ByKeyFlow({
       action={
         pending.status === "error" ? { label: "再試一次", onClick: reloadPending } : undefined
       }
-      quiet={[{ label: "關閉", onClick: onBack }]}
       exit={onBack}
+      closeLabel="關閉"
     />
   );
 }

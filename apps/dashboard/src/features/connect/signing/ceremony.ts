@@ -74,16 +74,25 @@ const UV = 0x04;
 export function requestSignature(
   challengeBytes: Uint8Array,
   chain: ChainPasskey[],
+  {
+    otherDevice = false,
+  }: {
+    /** Lead with another device's Passkey (a phone, by QR) rather than this computer's. */
+    otherDevice?: boolean;
+  } = {},
 ): Promise<WebAuthnSignature> {
   if (typeof PublicKeyCredential === "undefined" || !window.isSecureContext)
     return Promise.reject(
       new SigningError("unsupported", "此瀏覽器不支援 Passkey 簽署，請改用其他瀏覽器。"),
     );
+  // Every signer Passkey, each also on another device (hybrid): the browser's sheet lets the
+  // person pick any of them, or a phone, instead of going straight to this computer's own.
   const allow = chain
     .filter((key) => key.credentialId)
     .map((key) => ({
       type: "public-key" as const,
       id: fromBase64Url(key.credentialId!) as BufferSource,
+      transports: ["internal", "hybrid", "usb", "nfc", "ble"] as AuthenticatorTransport[],
     }));
   const pending = navigator.credentials.get({
     publicKey: {
@@ -91,7 +100,9 @@ export function requestSignature(
       allowCredentials: allow,
       userVerification: "required",
       timeout: 60_000,
-    },
+      // WebAuthn hints (Chrome 128+): ignored where unsupported, where the sheet still offers both.
+      ...(otherDevice ? { hints: ["hybrid"] } : {}),
+    } as PublicKeyCredentialRequestOptions,
   });
   return pending.then(
     (credential) => toSignature(credential, chain),

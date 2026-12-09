@@ -27,10 +27,11 @@ import { keyIdOf } from "../signing/bytes";
 import type { DeviceChain } from "../api/types";
 import type { Envelope } from "../signing/ceremony";
 import { useConnect } from "../lib/query";
-import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { portalChainPasskeys } from "../signing/ceremony";
 import { chainRootDocument, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
+import { Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
+import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 
 /*
  * 「先建立你的簽名裝置」 (first run, 2026-11-30): every flow that ends in a signature checks the
@@ -237,8 +238,8 @@ export function ChainBootstrap({
                 onClick: () => undefined,
               }
         }
-        quiet={[{ label: cancelLabel, onClick: onCancel }]}
         exit={onCancel}
+        closeLabel={cancelLabel}
       />
     );
   }
@@ -511,8 +512,8 @@ function BindStep({
             });
         },
       }}
-      quiet={[{ label: cancelLabel, onClick: onCancel, disabled: phase === "waiting" }]}
       exit={phase === "waiting" ? undefined : onCancel}
+      closeLabel={cancelLabel}
       waiting={{ title: "請用 Passkey 確認", hint: "依裝置的提示操作" }}
     />
   );
@@ -577,8 +578,8 @@ export function AddPasskeyStep({
             .finally(() => setAdding(false));
         },
       }}
-      quiet={[{ label: cancelLabel, onClick: onCancel, disabled: adding }]}
       exit={adding ? undefined : onCancel}
+      closeLabel={cancelLabel}
     />
   );
 }

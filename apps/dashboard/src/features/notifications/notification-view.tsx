@@ -89,13 +89,11 @@ export function NotificationBody({ text, clamp = false }: { text: string; clamp?
 /** One notification: its full text, when, and where it leads. */
 export function NotificationDetail({
   item,
-  crumbs,
   onOpenLink,
   archived,
   onArchive,
 }: {
   item: InboxItem;
-  crumbs: { label: string; href: string; onNavigate?: () => void }[];
   onOpenLink: (url: string) => void;
   /** It is in 封存: the action moves it back to the inbox. */
   archived: boolean;
@@ -106,7 +104,6 @@ export function NotificationDetail({
       <PageHeader
         phoneTitle="bar"
         size="medium"
-        breadcrumbs={crumbs}
         title={item.title}
         subtitle={formatShortDate(item.createdAt)}
       />

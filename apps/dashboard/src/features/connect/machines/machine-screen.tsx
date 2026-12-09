@@ -8,8 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect } from "react";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
-import { Button } from "@ncku-hsulab/ui/button";
+import { useRouteName } from "@ncku-hsulab/ui/navigation/route-chrome";
 import { EmptyState, Notice, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
 import { NavLevel } from "@ncku-hsulab/ui/navigation/nav-level";
@@ -22,7 +21,7 @@ import type { ConnectNav, Viewer } from "../connect-page";
 import { presence } from "../lib/format";
 import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
 import type { Names } from "../signing/describe";
-import type { ConnectView, MachinePage } from "../views";
+import { machinePageLabels, type ConnectView, type MachinePage } from "../views";
 import { AccessPage } from "./access";
 import { AccountConfirmPage } from "./account-confirm";
 import { ActivityPage } from "./activity";
@@ -34,7 +33,7 @@ import { SettingsPage } from "./settings";
 import { SshPage } from "./ssh";
 import { machineSummaries } from "./summaries";
 import { effectivePolicy } from "./reductions";
-import { openTerminalHere, terminalBlockedReason } from "@/features/terminal/launch";
+import { openTerminal, terminalBlockedReason } from "@/features/terminal/launch";
 import { PeoplePage } from "./accounts";
 import { PersonPage } from "./person-page";
 import { PageState } from "@ncku-hsulab/ui/loading";
@@ -74,20 +73,6 @@ export type MachineProps = {
   reload: () => void;
 };
 
-const pageLabels: Record<MachinePage, string> = {
-  overview: "概覽",
-  services: "服務",
-  service: "服務",
-  access: "分享",
-  history: "簽署紀錄",
-  ssh: "SSH 與終端機",
-  confirm: "建立本機帳號",
-  people: "可登入的人",
-  person: "登入設定",
-  activity: "活動",
-  settings: "設定",
-  handover: "移交",
-};
 const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
   overview: LayoutList,
   services: Boxes,
@@ -161,19 +146,17 @@ export function MachineScreen({
     name: "machines",
     scope: machine && !machine.mine ? "shared" : "mine",
   };
-  const listCrumbs: Crumb[] =
-    nav.scope === "workspace" && machine && !machine.mine
-      ? [{ label: "分享給我", href: nav.href(list), onNavigate: () => nav.back(list) }]
-      : [];
   const at = (target: MachinePage): ConnectView => ({
     name: "machine",
     machine: current,
     page: target,
   });
-  const machineCrumbs = nav.crumbs([
-    ...listCrumbs,
-    { label: current, href: nav.href(at("overview")), onNavigate: () => nav.back(at("overview")) },
-  ]);
+  // The route table titles a machine by its name; one shared with you sits under 分享給我.
+  useRouteName(
+    nav.href(at("overview")),
+    current,
+    nav.scope === "workspace" && machine && !machine.mine ? nav.href(list) : undefined,
+  );
   // Pages below a tab (簽署紀錄 under 存取, a confirmation under 本機帳號, a service).
   const deep =
     page === "history" ||
@@ -182,33 +165,12 @@ export function MachineScreen({
     page === "people" ||
     page === "person" ||
     page === "handover";
-  const deepTitle = page === "service" && service ? service : pageLabels[page];
-  const crumbs = deep
-    ? [
-        ...machineCrumbs,
-        {
-          label: pageLabels[tabOf(page)],
-          href: nav.href(at(tabOf(page))),
-          onNavigate: () => nav.back(at(tabOf(page))),
-        },
-        // 登入設定 sits below 可登入的人.
-        ...(page === "person"
-          ? [
-              {
-                label: pageLabels.people,
-                href: nav.href(at("people")),
-                onNavigate: () => nav.back(at("people")),
-              },
-            ]
-          : []),
-        { label: deepTitle, href: "" },
-      ]
-    : machineCrumbs;
+  const deepTitle = page === "service" && service ? service : machinePageLabels[page];
 
   if (resolved.status === "error" && resolved.httpStatus === 404)
     return (
       <>
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={name} />
+        <PageHeader phoneTitle="bar" title={name} />
         <EmptyState title="找不到這台機器" info="它可能已被移除，或沒有分享給你。" />
       </>
     );
@@ -217,7 +179,7 @@ export function MachineScreen({
       resolved.status === "error" ? resolved : detail.status === "error" ? detail : null;
     return (
       <>
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={current} />
+        <PageHeader phoneTitle="bar" title={current} />
         <PageState
           status={failed ? "error" : "loading"}
           message={failed?.message}
@@ -286,7 +248,7 @@ export function MachineScreen({
     <PageHeader
       phoneTitle="bar"
       // The whole trail, down to a page below a tab; its back link leads out of the machine.
-      breadcrumbs={crumbs}
+
       title={machine.name}
       refreshing={detail.status === "ready" && detail.refreshing}
       status={<StatusText label={state.label} tone={state.tone} />}
@@ -298,17 +260,16 @@ export function MachineScreen({
               連線方式
             </NavButton>
           )}
-          <Button
+          <NavButton
+            icon={SquareTerminal}
+            collapse
             disabled={terminalBlock !== null}
             title={terminalBlock ?? undefined}
             // Back from the terminal returns to the page the person is on (its path, validated there).
-            className="h-9 gap-1.5 rounded-full px-3.5 max-sm:size-10 max-sm:px-0"
-            onClick={() => openTerminalHere(machine.name, window.location.pathname)}
+            onClick={() => openTerminal(machine.name, window.location.pathname)}
           >
-            {/* Filled: the one primary action on the page. Under 640px the icon alone; the words stay the accessible name. */}
-            <SquareTerminal className="size-4 shrink-0" strokeWidth={2} aria-hidden />
-            <span className="max-sm:sr-only">終端機</span>
-          </Button>
+            終端機
+          </NavButton>
         </>
       }
     />
@@ -330,12 +291,12 @@ export function MachineScreen({
     </>
   );
   const pending = machine.pendingRequestCount ?? 0;
-  const summaries = machineSummaries(machine, access.can("reduce"), viewer.id);
+  const summaries = machineSummaries(machine, viewer.id);
   // A page below a tab (deep): its own header, whose crumbs end at it. Phones show it as its own
   // screen; tablets and desktops keep the machine's header and tabs and push it in the pane.
   const deepPage = (
     <>
-      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={deepTitle} />
+      <PageHeader phoneTitle="bar" title={deepTitle} />
       {shown}
     </>
   );
@@ -357,7 +318,6 @@ export function MachineScreen({
     <SectionLayout
       label={`${machine.name} 的頁面`}
       title={machine.name}
-      crumbs={machineCrumbs}
       header={header}
       value={tabOf(page)}
       root="overview"
@@ -368,7 +328,7 @@ export function MachineScreen({
       onSelect={(value) => nav.replace(at(value))}
       pages={tabs.map((value) => ({
         value,
-        label: pageLabels[value],
+        label: machinePageLabels[value],
         icon: pageIcons[value] ?? LayoutList,
         href: nav.href(at(value)),
         badge: value === "access" ? <TabCount value={pending} /> : undefined,

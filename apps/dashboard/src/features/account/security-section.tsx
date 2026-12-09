@@ -19,7 +19,6 @@ import { belowPath, SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { MyTokensPage } from "@/features/access-tokens/tokens-page";
 import { DeviceLinkRoutes } from "@/features/connect/signing-devices/device-link-routes";
 import { usePathname } from "@/hooks/use-pathname";
-import { securityCrumbs } from "./crumbs";
 import { AuthenticatorPage } from "./pages/authenticator-page";
 import { LinkedAccountsPage } from "./pages/linked-accounts-page";
 import { PasskeysPage } from "./pages/passkeys-page";
@@ -157,11 +156,9 @@ export function SecuritySection({
     <SectionLayout
       label="帳號安全頁面"
       title="帳號安全"
-      crumbs={securityCrumbs()}
       header={
         <PageHeader
           phoneTitle="large"
-          breadcrumbs={securityCrumbs()}
           title="帳號安全"
           info={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
           refreshing={refreshing}

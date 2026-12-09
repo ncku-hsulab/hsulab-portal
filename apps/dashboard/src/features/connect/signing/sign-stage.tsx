@@ -3,18 +3,16 @@ import { PenLine, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import type { Applied } from "../api/client";
-import {
-  Ceremony,
-  passkeyWaiting,
-  SignedFingerprint,
-  type StagePhase,
-} from "../lib/ceremony-stage";
 import type { Envelope } from "./ceremony";
 import type { Review } from "./describe";
 import { useLiveApplied } from "./live-applied";
 import { useSigning, type Prepared, type SignState } from "./use-signing";
 import { DocLink } from "@/features/docs/doc-link";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { Ceremony, passkeyWaiting, type StagePhase } from "@ncku-hsulab/ui/full-screen";
+import { SignedFingerprint } from "@/features/connect/lib/ceremony-hero";
+import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
+import { enableSigningHref, useSignInPasskeyToEnable } from "../session/sign-in-passkey";
 
 /*
  * The signing step of any ceremony: the document as one plain sentence, what else it does, the
@@ -185,24 +183,15 @@ export function SignStage({
     <PendingIndicator pending label="正在準備簽署內容" />
   );
   const plain = review?.sentence.map((phrase) => phrase.text).join("");
+  const navigate = useNavigate();
+  const enableSigning = useSignInPasskeyToEnable(
+    state.phase === "ready" && state.note === "not-signer",
+  );
   const live = useLiveApplied(state.phase === "done" ? state.applied : undefined);
   const rows = review ? extraRows(review) : [];
 
   // An error is one line under the action, with its fix when there is one (2026-12-06).
-  const problem =
-    state.phase === "error" ? (
-      <>
-        {state.message}
-        {state.notInChain && (
-          <>
-            {" "}
-            <a href="/security/passkeys" className="underline underline-offset-4">
-              開啟簽署
-            </a>
-          </>
-        )}
-      </>
-    ) : undefined;
+  const problem = state.phase === "error" ? <>{state.message}</> : undefined;
   const notice =
     state.phase === "ready" && state.note === "conflict" ? (
       <Notice tone="warning">{machine} 的設定剛被更新，已換成最新內容，請再確認一次。</Notice>
@@ -211,6 +200,10 @@ export function SignStage({
     ) : state.phase === "ready" && state.note === "denied" ? (
       <p className="text-center text-[14px] text-muted-foreground">
         另一台裝置拒絕了，沒有任何變更。
+      </p>
+    ) : state.phase === "ready" && state.note === "not-signer" ? (
+      <p className="text-center text-[14px] text-muted-foreground">
+        這把 Passkey 還不能簽署，改用其他 Passkey 或裝置。
       </p>
     ) : state.phase === "ready" && state.note === "expired" ? (
       <p className="text-center text-[14px] text-muted-foreground">
@@ -319,10 +312,18 @@ export function SignStage({
               ...(state.phase === "ready" && state.prepared.documentKind
                 ? [{ label: "用其他裝置核准", onClick: signing.askElsewhere }]
                 : []),
-              { label: backLabel, onClick: onBack },
+              ...(enableSigning
+                ? [
+                    {
+                      label: "開啟這把 Passkey 的簽署",
+                      onClick: () => navigate(enableSigningHref(enableSigning.passkeyId)),
+                    },
+                  ]
+                : []),
             ]
       }
       exit={state.phase === "elsewhere" ? signing.stopElsewhere : onBack}
+      closeLabel={state.phase === "elsewhere" ? "取消" : backLabel}
       waiting={signWaiting(
         state,
         state.phase === "ready" ? state.signer : lastSigner.current,

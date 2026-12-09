@@ -7,7 +7,6 @@ import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
-import { accountCrumbs } from "@/features/account/crumbs";
 import { DocLink } from "@/features/docs/doc-link";
 import { getMyNas, nasStatus, type NasAccount } from "./client";
 import { PasswordView } from "./password-view";
@@ -55,10 +54,6 @@ export function NasAccountPage() {
         {view.name === "password" && account && data.configured ? (
           <PasswordView
             account={account}
-            crumbs={accountCrumbs(
-              { label: "NAS 帳號", href: BASE, onNavigate: () => back({ name: "overview" }) },
-              { label: "SMB 密碼", href: viewPath(view) },
-            )}
             onDone={() => {
               reload();
               back({ name: "overview" });

@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Mail, Pin, Send, Timer, Wrench } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { createElement, useState, type FormEvent } from "react";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import {
   FieldRow,
   Section,
@@ -130,14 +129,12 @@ function fields(draft: Draft) {
 export function ComposeView({
   options,
   editing,
-  crumbs,
   onPost,
   onSave,
 }: {
   options: AnnouncementOptions;
   /** The announcement being edited; none when posting a new one. */
   editing?: Announcement | undefined;
-  crumbs: Crumb[];
   onPost: (input: NewAnnouncement) => Promise<void>;
   onSave: (patch: AnnouncementPatch) => Promise<void>;
 }) {
@@ -214,7 +211,6 @@ export function ComposeView({
     <form onSubmit={(event) => void submit(event)} noValidate>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title={title}
         info={
           step === "review"

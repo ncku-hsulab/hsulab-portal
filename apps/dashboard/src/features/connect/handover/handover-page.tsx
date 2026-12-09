@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
-import { FieldRow, insetControl, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { Notice } from "@ncku-hsulab/ui/page-layout";
+import { FieldRow, FormAction, insetControl, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { Building2, UserRound } from "lucide-react";
 import { proposeAuthority, submitAuthority, type ProposeAuthority } from "../api/authority";
 import { searchPeople } from "../api/client";
@@ -159,12 +158,9 @@ export function HandoverPage({ machine, nav, reload }: MachineProps) {
         </Section>
       )}
 
-      {error && <Notice tone="error">{error}</Notice>}
-      <Section>
-        <RowButton onClick={propose} disabled={!ready || busy} busy={busy} label="送出移交">
-          送出移交
-        </RowButton>
-      </Section>
+      <FormAction onClick={propose} disabled={!ready} busy={busy} error={error || undefined}>
+        送出移交
+      </FormAction>
 
       <SigningSheet
         open={signing !== null}

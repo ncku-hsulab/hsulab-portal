@@ -225,3 +225,15 @@ export function useCatalogPages(base: CatalogBase) {
   const [parse, toPath] = pagesOf[base];
   return useNestedPages(parse, toPath);
 }
+
+/** An entry's tab names (its tabs, the route table). */
+export const entryTabLabels: Record<EntryTab, string> = {
+  overview: "概覽",
+  sso: "登入設定",
+  routes: "自架服務",
+  rules: "規則",
+  access: "存取",
+  sync: "同步",
+  activity: "活動",
+  settings: "設定",
+};

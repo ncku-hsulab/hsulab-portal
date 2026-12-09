@@ -143,3 +143,19 @@ export const parseFromLocation = (pathname: string) =>
 export const parseConsoleLocation = (pathname: string) =>
   parseConnectView(pathname, window.location.search, CONSOLE);
 export const consolePath = (view: ConnectView) => connectPath(view, CONSOLE);
+
+/** Each machine page's name: its tab, its header below a tab, and the route table. */
+export const machinePageLabels: Record<MachinePage, string> = {
+  overview: "概覽",
+  services: "服務",
+  service: "服務",
+  access: "分享",
+  history: "簽署紀錄",
+  ssh: "SSH 與終端機",
+  confirm: "建立本機帳號",
+  people: "可登入的人",
+  person: "登入設定",
+  activity: "活動",
+  settings: "設定",
+  handover: "移交",
+};

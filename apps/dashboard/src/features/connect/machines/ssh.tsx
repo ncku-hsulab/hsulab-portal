@@ -1,5 +1,4 @@
 import {
-  AppWindow,
   BadgeCheck,
   Clock,
   SquareTerminal,
@@ -7,19 +6,13 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
-import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
-import { ActionRow, Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
+import { Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import type { MachineDetail } from "../api/types";
 import { left, sshAddress } from "../lib/format";
 import { Terminal } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
-import {
-  terminalBlockedReason,
-  openTerminalHere,
-  openTerminalWindow,
-  terminalHref,
-} from "@/features/terminal/launch";
+import { terminalBlockedReason, openTerminal, terminalHref } from "@/features/terminal/launch";
 import { AutoCreateRow } from "./accounts";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { HowTheyLogIn, personState } from "./ssh-accounts";
@@ -200,7 +193,6 @@ function OpenTerminal({
   back: string;
   blocked: string | null;
 }) {
-  const desktop = useMediaQuery("(pointer: fine) and (min-width: 1024px)");
   const href = terminalHref(machine.name, back);
   return (
     <Section label="終端機">
@@ -211,16 +203,9 @@ function OpenTerminal({
         href={blocked ? undefined : href}
         disabled={Boolean(blocked)}
         value={blocked ?? undefined}
-        onNavigate={blocked ? undefined : () => openTerminalHere(machine.name, back)}
+        // A desktop opens its own window (one per machine); a phone or the app stays here.
+        onNavigate={blocked ? undefined : () => openTerminal(machine.name, back)}
       />
-      {desktop && (
-        <ActionRow
-          icon={AppWindow}
-          label="在新視窗開啟"
-          disabled={Boolean(blocked)}
-          onClick={() => openTerminalWindow(machine.name, back)}
-        />
-      )}
     </Section>
   );
 }

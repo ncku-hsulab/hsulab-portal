@@ -16,7 +16,6 @@ import {
   uploadApplicationIcon,
   type CreateApplicationInput,
 } from "@/api/client";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { FlowDialog } from "@ncku-hsulab/ui/flow-dialog";
 import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Button } from "@ncku-hsulab/ui/button";
@@ -248,11 +247,6 @@ export function CatalogPage({
     }
   }
 
-  const root: Crumb = console
-    ? { label: "管理主控台", href: "/admin" }
-    : { label: "我的工作區", href: "/" };
-  const product: Crumb = { label: title, href: base, onNavigate: () => back({ name: "list" }) };
-  const crumbs = (levels: Crumb[]) => [root, product, ...levels];
   const refreshing =
     (appsResource.status === "ready" && appsResource.refreshing) ||
     (routesResource.status === "ready" && routesResource.refreshing);
@@ -295,7 +289,6 @@ export function CatalogPage({
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs([])}
         title={title}
         info={descriptions[base]}
         refreshing={refreshing}
@@ -356,7 +349,7 @@ export function CatalogPage({
         section(state)
       ) : (
         <>
-          <PageHeader phoneTitle="bar" breadcrumbs={crumbs([])} title={title} />
+          <PageHeader phoneTitle="bar" title={title} />
           {state}
         </>
       );
@@ -375,11 +368,7 @@ export function CatalogPage({
   else if (!app)
     content = (
       <>
-        <PageHeader
-          phoneTitle="bar"
-          breadcrumbs={crumbs([{ label: "找不到", href: "" }])}
-          title="找不到應用"
-        />
+        <PageHeader phoneTitle="bar" title="找不到應用" />
         <EmptyState
           icon={<AppWindow />}
           title="找不到這個應用"
@@ -410,7 +399,7 @@ export function CatalogPage({
             message: routesResource.status === "error" ? routesResource.message : undefined,
             retry: reloadRoutes,
           };
-    const nav: EntryNav = { hrefOf, go, replace, back, crumbs, navigate };
+    const nav: EntryNav = { hrefOf, go, replace, back, navigate };
     content = (
       <div className={entrySwap.fade}>
         <EntryScreen

@@ -10,12 +10,12 @@ import type { Machine, MachineDetail } from "@/features/connect/api/types";
 import type { ConnectNav, Viewer } from "@/features/connect/connect-page";
 import { AddMachineBody } from "@/features/connect/enroll/add-page";
 import { EnrollPage } from "@/features/connect/enroll/enroll-page";
-import { CeremonyOverlay } from "@/features/connect/lib/ceremony";
 import { usePolicySigner } from "@/features/connect/machines/policy-signer";
 import { PublishSheet } from "@/features/connect/machines/services";
 import { useConnect } from "@/features/connect/lib/query";
 import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { PageState } from "@ncku-hsulab/ui/loading";
+import { CeremonyOverlay } from "@ncku-hsulab/ui/full-screen";
 
 /**
  * Whose machines a route may be attached to: the server lets a machine's owner or an admin
@@ -259,7 +259,6 @@ function enrollNav(exit: (view: { name: string; machine?: string }) => void): Co
     back: leave,
     href: () => "",
     scope: "workspace",
-    crumbs: (levels) => levels,
   };
 }
 

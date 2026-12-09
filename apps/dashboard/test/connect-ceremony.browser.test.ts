@@ -34,8 +34,7 @@ test.skipIf(!chrome)(
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { useFocusLayoutState } from ${JSON.stringify(Bun.resolveSync("@ncku-hsulab/ui/focus-layout", dashboard))};
-import { CeremonyOverlay } from ${JSON.stringify(join(dashboard, "src/features/connect/lib/ceremony.tsx"))};
-import { Ceremony } from ${JSON.stringify(join(dashboard, "src/features/connect/lib/ceremony-stage.tsx"))};
+import { CeremonyOverlay, Ceremony } from ${JSON.stringify(Bun.resolveSync("@ncku-hsulab/ui/full-screen", dashboard))};
 const log = { exits: 0, cancels: 0 };
 const control = {};
 function Host() {

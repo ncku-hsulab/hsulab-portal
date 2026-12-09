@@ -72,7 +72,8 @@ export type SignState =
       prepared: Prepared & { words: string[] };
       /** When the review was prepared (epoch ms): a session-key signature needs a fresh one. */
       at: number;
-      note?: "cancelled" | "conflict" | "denied" | "expired";
+      /** `not-signer`: the Passkey (or this browser's key) used does not sign; pick another. */
+      note?: "cancelled" | "conflict" | "denied" | "expired" | "not-signer";
       fresh?: Set<string>;
       signer?: Signer;
     }
@@ -87,7 +88,6 @@ export type SignState =
   | {
       phase: "error";
       message: string;
-      notInChain?: boolean;
       prepared?: Prepared & { words: string[] };
     };
 
@@ -299,10 +299,19 @@ export function useSigning(
         const notInChain =
           (failure instanceof SigningError && failure.code === "not_in_chain") ||
           (isConnectError(failure) && failure.code === "signer_not_in_previous_set");
+        // Not a dead end: the same review again, signed by a Passkey that signs (the browser's
+        // sheet lists every one), another device, or after turning this one's signing on.
+        if (notInChain)
+          return setState({
+            phase: "ready",
+            prepared,
+            at: Date.now(),
+            note: "not-signer",
+            signer: "passkey",
+          });
         setState({
           phase: "error",
           prepared,
-          notInChain,
           message: errorMessage(failure, "簽署沒有完成，沒有任何變更。"),
         });
       });

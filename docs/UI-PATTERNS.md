@@ -14,11 +14,30 @@ Every page is one of these. If a page mixes two, split it (a drill-in or a separ
 | ------------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **a. List**              | 應用, 機器, 成員, 路由, 權杖, 稽核          | Large title (collapses into the nav bar on scroll) · optional sticky search/filter bar · rows in inset groups                                                                                                                                                                                                              |
 | **b. Detail / settings** | 帳號安全, 驗證器, a machine, an app, a user | Large title · inset grouped sections, each with a short caption and at most one footnote line · row = icon · label · value · chevron or switch                                                                                                                                                                             |
-| **c. Form / edit**       | rename, new 自架服務, new token             | Large title · grouped fields (`FieldRow`) · Save/Done on the title's line (`NavButton`, or `SaveBar`, which also puts its button there). Exception: a step flow's pair (上一步 · 下一步) does not fit a phone's top bar beside the title, so below 1024 px `SaveBar` keeps the pair at the bottom of the form (2026-12-04) |
-| **d. Ceremony**          | sign, approve, create a chain, reset        | Full screen, no shell nav · one hero · one sentence (title) · at most one short line · one primary action · quiet exits                                                                                                                                                                                                    |
+| **c. Form / edit**       | rename, new 自架服務, new token             | Large title · grouped fields (`FieldRow`) · Save/Done on the title's line (`NavButton`, or `SaveBar`, which also puts its button there); a form that ends in one action that is not a save (送出移交) uses `FormAction`, a filled primary button that fades when disabled, never a row in a group. Exception: a step flow's pair (上一步 · 下一步) does not fit a phone's top bar beside the title, so below 1024 px `SaveBar` keeps the pair at the bottom of the form (2026-12-04) |
+| **d. Ceremony**          | sign, approve, create a chain, reset        | Full screen, no shell nav · one hero · one sentence (title) · at most one short line · one primary action · quiet exits · built from `@ncku-hsulab/ui/full-screen` only (see below)                                                                                                                                        |
 | **e. Empty state**       | any list with nothing in it                 | One line · at most one action                                                                                                                                                                                                                                                                                              |
 
 Different kinds of item never stack on one long page: they go in separate groups, or one level down.
+
+### Full-screen screens (`@ncku-hsulab/ui/full-screen`, 2026-12-09)
+
+Every full-screen screen (ceremonies, step-up, consent, device approval, results, the terminal's states, the
+sign-in welcome) is built from one module; no feature draws its own `fixed inset-0` layer.
+
+- `Ceremony` (hero, title, one line, one primary action, quiet actions, waiting and done states) and `FullScreen`
+  (a result or problem with content of its own). The host decides where it sits: its own layer (default),
+  `CeremonyOverlay` (a dialog over the page), `CeremonyRoute` (a route of several steps, one layer) or
+  `CeremonyInline` (inside another surface: the terminal under its bar).
+- The way out is the ✕ at the top trailing corner, always the same place (`CloseButton`), labelled by the screen
+  (取消, 返回, 稍後再說, 關閉); Esc does the same. Never repeat it as a quiet action.
+- Enter and exit are the module's: a fade in, the still copy fading out over the page, the same for cancel and
+  close. Reduced motion is still. Done uses `SuccessMark` (a drawn check with a spring settle).
+- Content is centred; a `Notice` inside centres itself (`NoticeAlign`).
+- `FullScreenProvider` (in `main.tsx`) supplies the backdrop and what may be clicked through.
+- Signing never dead-ends: when the Passkey used does not sign, the screen offers every signer Passkey (the browser's
+  sheet lists them all, and another device by QR: allow lists include `hybrid`), 「用其他裝置核准」 and
+  「開啟這把 Passkey 的簽署」. After adding a Passkey, the done step offers 開啟簽署 · 之後再說.
 
 ### Ceremony signers (signing UX, 2026-12-03)
 
@@ -229,6 +248,18 @@ One module, `src/lib/navigation/`, owns the History API, whether a change of pag
 - Every entry carries a key and its index in the session (`history.state.hsulabNav`), and the module keeps each entry's URL (sessionStorage), so it knows a back from a forward and what the previous page was.
 - **What animates.** A push or replace (a tap, a link) animates as before. A traverse animates only when the app started it: the nav bar's ‹, a breadcrumb, a section's up (`navigate(href, { back: true })` pops when the previous entry is that page, else opens it). Any other traverse is the browser's or the system's: the iOS edge swipe (Safari and the home-screen app), Android's back gesture, the browser's back/forward buttons. The system has already shown its own transition, so the page appears still, where it was. `PopStateEvent.hasUAVisualTransition` (Safari 18, Chrome 118, Firefox 149) is a second veto, never required: no documentation says an iOS home-screen app sets it on a swipe.
 - `ViewTransition` and the phone bar's back link read `useNavigationMotion()`; reduced motion is always still.
+- **Route-driven chrome** (2026-12-09). One route table, `src/app/route-table.ts`, lists every page: its URL
+  pattern, its title (a deep link's crumbs before any header has rendered) and its parent (a path pattern; left out
+  when the URL says it: the nearest shorter URL that is a page; `null` for the top, under whichever context one is
+  in). The shell builds the current URL's trail from it (`routeTrail`) and provides it (`RouteTrailProvider` from
+  `@ncku-hsulab/ui/navigation/route-chrome`); breadcrumbs, the phone bar's ‹, the pane's ‹, `SectionLayout`'s
+  crumbs, in-pane pushes and `document.title` all derive from it. Pages never pass `breadcrumbs`, `crumbs` or a
+  back link. A page names only itself: its `PageHeader` (or `SectionLayout`) title names its URL, so a machine's
+  name shows on the pages below it. A place that depends on the data (a machine shared with you sits under
+  分享給我; an app's SSO pages sit under 存取 for a 自架服務) is named with
+  `useRouteName(href, title, parentHref)`. A new page = one table entry. Tests: `test/route-table.test.ts` (every
+  route has a title and a trail from its context; the shell routes match the navigation; no page writes its own
+  crumbs or ‹).
 - **The phone's back link** (2026-12-06) comes from one rule, never per page: the page header's breadcrumbs (or the section's), else the shell's trail, name the parent, the crumb before the page (`lib/navigation/parent.ts` `parentOf`); a context's home (我的工作區, 管理主控台) is never a parent. Without one, `fallbackParent` (`app/navigation.ts`) goes from a section a tab stands for to that tab (帳號安全 → 個人, `tabHolds`), and from a page below its route (an item, even one that failed to load) to the route. Tests: `test/phone-back.test.ts`.
 - **Scroll memory.** `history.scrollRestoration = "manual"`. Positions are kept per entry for the shell's `#app-scroll` and every inner scroller marked `data-scroll-memory="<name>"` (each `Pane`'s body, by its label). A push starts at the top; a traverse puts each scroller back and holds the position on every frame until the page can show it and has stopped growing (a lazy chunk, rows that arrive after back), up to 3 s; any touch, wheel or key ends that. Positions survive a reload (sessionStorage).
 - Long virtual lists also keep their measured row sizes per entry (`useRowSizes`), so they are as tall as before at once.

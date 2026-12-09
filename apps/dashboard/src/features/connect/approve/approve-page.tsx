@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { getDeviceChain, getPolicyDraft } from "../api/client";
-import { Ceremony, CeremonyRoute, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { useConnect } from "../lib/query";
 import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import { describeChange, type Review } from "../signing/describe";
@@ -17,6 +16,8 @@ import {
   signSigningRequest,
   type SigningRequest,
 } from "../session/signer";
+import { Ceremony, CeremonyRoute, type StagePhase } from "@ncku-hsulab/ui/full-screen";
+import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 
 /*
  * /connect/approve/<id> (PROTOCOL.md 12.3.6): another of the person's devices asked for a
@@ -79,8 +80,8 @@ function ApproveFlow({ id, onDone }: { id: string; onDone: () => void }) {
         }
         lead={request.status === "error" ? request.message : undefined}
         action={request.status === "error" ? { label: "再試一次", onClick: reload } : undefined}
-        quiet={[{ label: "關閉", onClick: onDone }]}
         exit={onDone}
+        closeLabel="關閉"
       />
     );
   const value = request.value;

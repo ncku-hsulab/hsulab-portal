@@ -3,7 +3,6 @@ import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import {
   ActionRow,
@@ -44,13 +43,10 @@ const failureMessage = (failure: unknown) =>
 
 export function PasswordView({
   account,
-  crumbs,
   onDone,
   onUnknown,
 }: {
   account: NasAccount;
-  /** 我的工作區 › 個人資料 › NAS 帳號 › SMB 密碼. */
-  crumbs: Crumb[];
   onDone: () => void;
   onUnknown: () => void;
 }) {
@@ -162,7 +158,6 @@ export function PasswordView({
     <div>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title="SMB 密碼"
         info="只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入 DSM，所以要和其他服務的密碼不同。"
       />

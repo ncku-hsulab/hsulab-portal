@@ -1,7 +1,6 @@
 import { KeyRound, Plus } from "lucide-react";
 import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { useEffect, useState } from "react";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
 import { useRememberedCount } from "@ncku-hsulab/ui/loading";
@@ -111,17 +110,6 @@ function router(base: string) {
 const routers = { me: router("/security/tokens"), admin: router("/admin/tokens") };
 
 /** Where the list sits: 我的工作區 › 帳號安全 › 權杖, or 管理主控台 › 權杖. */
-const listCrumbs: Record<TokenScope, Crumb[]> = {
-  me: [
-    { label: "我的工作區", href: "/" },
-    { label: "帳號安全", href: "/security" },
-    { label: "權杖", href: "/security/tokens" },
-  ],
-  admin: [
-    { label: "管理主控台", href: "/admin" },
-    { label: "權杖", href: "/admin/tokens" },
-  ],
-};
 
 /**
  * 權杖: two kinds, kept apart. API 權杖 call the Portal API as their owner (scoped); 路由存取權杖
@@ -131,7 +119,7 @@ const listCrumbs: Record<TokenScope, Crumb[]> = {
  */
 function TokensPage({ scope }: { scope: TokenScope }) {
   const { parse, toPath } = routers[scope];
-  const { view, go, replace, back } = useNestedPages(parse, toPath);
+  const { view, go, replace } = useNestedPages(parse, toPath);
   const [resource, reload] = useResource(
     (signal) => getTokens(scope, signal),
     ["access-tokens", scope],
@@ -148,14 +136,6 @@ function TokensPage({ scope }: { scope: TokenScope }) {
   const [createdApi, setCreatedApi] = useState<CreatedApiToken | null>(null);
   const admin = scope === "admin";
   // The list crumb goes back through history when we came from it.
-  const crumbs = (...levels: Crumb[]): Crumb[] => {
-    const list = listCrumbs[scope];
-    return [
-      ...list.slice(0, -1),
-      { ...list.at(-1)!, onNavigate: () => back({ name: "overview" }) },
-      ...levels,
-    ];
-  };
 
   const pending = resource.status !== "ready" ? resource : apiResource;
   const rows = useRememberedCount(
@@ -171,7 +151,7 @@ function TokensPage({ scope }: { scope: TokenScope }) {
   if (resource.status !== "ready" || apiResource.status !== "ready")
     return (
       <>
-        {admin && <PageHeader phoneTitle="bar" breadcrumbs={listCrumbs.admin} title="權杖" />}
+        {admin && <PageHeader phoneTitle="bar" title="權杖" />}
         <PageState
           status={pending.status === "ready" ? "loading" : pending.status}
           message={pending.status === "error" ? pending.message : undefined}
@@ -190,12 +170,10 @@ function TokensPage({ scope }: { scope: TokenScope }) {
     view.name === "api" || view.name === "rotated-api"
       ? apiData.items.find((item) => item.id === view.id)
       : undefined;
-  const here = (label: string) => ({ label, href: toPath(view) });
   let content: React.ReactNode;
   if (view.name === "choose")
     content = (
       <ChooseKindView
-        crumbs={crumbs(here("新增權杖"))}
         canRoute={data.routes.length > 0}
         apiHref={toPath({ name: "new-api" })}
         routeHref={toPath({ name: "new" })}
@@ -207,7 +185,6 @@ function TokensPage({ scope }: { scope: TokenScope }) {
     content = (
       <NewApiTokenView
         list={apiData}
-        crumbs={crumbs(here("新 API 權杖"))}
         onCreated={(result) => {
           setCreatedApi(result);
           reloadApi();
@@ -221,15 +198,10 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         <CreatedApiTokenView
           created={createdApi}
           rotated={view.name === "rotated-api"}
-          crumbs={crumbs(here(view.name === "rotated-api" ? "新權杖" : "權杖已建立"))}
           done={() => replace({ name: "api", id: createdApi.item.id })}
         />
       ) : (
-        <Gone
-          crumbs={crumbs(here("權杖已建立"))}
-          text="權杖只在建立時顯示一次"
-          back={() => replace({ name: "overview" })}
-        />
+        <Gone text="權杖只在建立時顯示一次" back={() => replace({ name: "overview" })} />
       );
   else if (view.name === "api")
     content = apiToken ? (
@@ -237,7 +209,6 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         scope={scope}
         token={apiToken}
         list={apiData.scopes}
-        crumbs={crumbs({ label: apiToken.name, href: toPath(view) })}
         onRotated={(result) => {
           setCreatedApi(result);
           replace({ name: "rotated-api", id: result.item.id });
@@ -246,18 +217,13 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         reload={reloadApi}
       />
     ) : (
-      <Gone
-        crumbs={crumbs(here("找不到"))}
-        text="找不到這個權杖"
-        back={() => replace({ name: "overview" })}
-      />
+      <Gone text="找不到這個權杖" back={() => replace({ name: "overview" })} />
     );
   else if (view.name === "new")
     content = (
       <NewTokenView
         scope={scope}
         data={data}
-        crumbs={crumbs(here(admin ? "建立服務權杖" : "建立路由存取權杖"))}
         onCreated={(result) => {
           setCreated(result);
           reload();
@@ -269,15 +235,10 @@ function TokensPage({ scope }: { scope: TokenScope }) {
     content = created ? (
       <CreatedView
         created={created}
-        crumbs={crumbs(here("權杖已建立"))}
         done={() => replace({ name: "token", id: created.item.id, page: "overview" })}
       />
     ) : (
-      <Gone
-        crumbs={crumbs(here("權杖已建立"))}
-        text="權杖只在建立時顯示一次"
-        back={() => replace({ name: "overview" })}
-      />
+      <Gone text="權杖只在建立時顯示一次" back={() => replace({ name: "overview" })} />
     );
   else if (view.name === "rotated")
     content =
@@ -285,12 +246,10 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         <CreatedView
           created={created}
           rotated
-          crumbs={crumbs(here("新權杖"))}
           done={() => replace({ name: "token", id: created.item.id, page: "overview" })}
         />
       ) : (
         <Gone
-          crumbs={crumbs(here("新權杖"))}
           text="新的密鑰只在輪替後顯示一次"
           back={() => replace({ name: "token", id: view.id, page: "overview" })}
         />
@@ -301,7 +260,6 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         scope={scope}
         token={token}
         page={view.page}
-        crumbs={crumbs({ label: token.name, href: toPath({ ...view, page: "overview" }) })}
         pageHref={(page) => toPath({ ...view, page })}
         onPage={(page) => replace({ ...view, page })}
         onRotated={(result) => {
@@ -312,11 +270,7 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         reload={reload}
       />
     ) : (
-      <Gone
-        crumbs={crumbs(here("找不到"))}
-        text="找不到這個權杖"
-        back={() => replace({ name: "overview" })}
-      />
+      <Gone text="找不到這個權杖" back={() => replace({ name: "overview" })} />
     );
   else
     content = (
@@ -360,10 +314,10 @@ function TokensPage({ scope }: { scope: TokenScope }) {
 export const MyTokensPage = () => <TokensPage scope="me" />;
 export const AdminTokensPage = () => <TokensPage scope="admin" />;
 
-function Gone({ crumbs, text, back }: { crumbs: Crumb[]; text: string; back: () => void }) {
+function Gone({ text, back }: { text: string; back: () => void }) {
   return (
     <>
-      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="權杖" />
+      <PageHeader phoneTitle="bar" title="權杖" />
       <EmptyState
         title={text}
         action={
@@ -439,7 +393,6 @@ function TokenList({
   const intro = admin ? (
     <PageHeader
       phoneTitle="bar"
-      breadcrumbs={listCrumbs.admin}
       title="權杖"
       info={
         <>

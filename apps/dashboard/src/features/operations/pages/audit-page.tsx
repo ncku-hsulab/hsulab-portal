@@ -41,11 +41,6 @@ import {
   type AuditQuery,
 } from "../audit/query";
 
-const crumbs = [
-  { label: "管理主控台", href: "/admin" },
-  { label: "稽核紀錄", href: "/admin/audit" },
-];
-
 /**
  * 稽核紀錄: every audit event newest first, as a table, filtered by who, what, which kind of
  * resource and when; the filters live in the URL. Older pages load as the end nears.
@@ -64,7 +59,6 @@ export function AuditPage() {
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title="稽核紀錄"
         info="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。保留 60 天。"
         refreshing={list.status === "ready" && list.refreshing}

@@ -61,7 +61,42 @@ export function openTerminalHere(machine: string, back: string): void {
   window.location.assign(terminalHref(machine, back));
 }
 
-/** A pop-out window (desktop): the page stays where it is. */
+/**
+ * A terminal window of its own (desktop), one per machine: opening the same machine again
+ * focuses its window instead of starting a second session. The window is looked up by name
+ * first (an empty URL never navigates an open window), so a reload of this page still finds it.
+ * A blocked pop-up opens the terminal in this tab instead.
+ */
 export function openTerminalWindow(machine: string, back: string): void {
-  window.open(terminalUrl({ machine, back, popup: true }), "_blank", popupFeatures(window.screen));
+  const opened = window.open("", `hsulab-terminal-${machine}`, popupFeatures(window.screen));
+  if (!opened) return openTerminalHere(machine, back);
+  let fresh = true;
+  try {
+    fresh = opened.location.href === "about:blank";
+  } catch {
+    // Not readable: treat it as new.
+  }
+  if (fresh) opened.location.replace(terminalUrl({ machine, back, popup: true }));
+  opened.focus();
+}
+
+/**
+ * Whether the terminal opens in its own window: a desktop browser with a mouse. Phones, tablets
+ * and the installed app keep it in the same window, like any other screen of the app.
+ */
+export function terminalOpensWindow(): boolean {
+  if (typeof window === "undefined") return false;
+  const query = (media: string) => window.matchMedia(media).matches;
+  return (
+    query("(pointer: fine)") &&
+    query("(min-width: 1024px)") &&
+    !query("(display-mode: standalone)") &&
+    !query("(display-mode: window-controls-overlay)")
+  );
+}
+
+/** Opens a machine's terminal the way this device does (`terminalOpensWindow`). */
+export function openTerminal(machine: string, back: string): void {
+  if (terminalOpensWindow()) openTerminalWindow(machine, back);
+  else openTerminalHere(machine, back);
 }

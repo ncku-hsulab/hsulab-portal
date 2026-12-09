@@ -4,7 +4,6 @@ import { ValueText } from "@ncku-hsulab/ui/value-text";
 import { CodeBlock } from "@/features/integration-docs/code-block";
 import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { useId, useState, type FormEvent } from "react";
-import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import {
   CopyRow,
   FieldRow,
@@ -36,12 +35,10 @@ type Lifetime = (typeof lifetimes)[number]["value"];
 export function NewTokenView({
   scope,
   data,
-  crumbs,
   onCreated,
 }: {
   scope: TokenScope;
   data: AccessTokenList;
-  crumbs: Crumb[];
   onCreated: (created: CreatedToken) => void;
 }) {
   const formId = useId();
@@ -100,7 +97,6 @@ export function NewTokenView({
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title={step === "review" ? "確認" : admin ? "建立服務權杖" : "建立權杖"}
         navTitle={admin ? "建立服務權杖" : "建立權杖"}
         info={
@@ -218,12 +214,10 @@ export function NewTokenView({
 /** The one-time secret; 完成 opens the new token's page. */
 export function CreatedView({
   created,
-  crumbs,
   rotated = false,
   done,
 }: {
   created: CreatedToken;
-  crumbs: Crumb[];
   /** After 輪替: says until when the old secret still works. */
   rotated?: boolean;
   done: () => void;
@@ -234,7 +228,6 @@ export function CreatedView({
     <>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={crumbs}
         title={rotated ? "新權杖" : "權杖已建立"}
         actions={<NavButton onClick={done}>完成</NavButton>}
       />

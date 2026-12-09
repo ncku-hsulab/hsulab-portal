@@ -12,7 +12,6 @@ import { getNotificationSettings } from "@/features/notifications/client";
 import { NotificationSettingsPage, settingsKey } from "@/features/notifications/settings-page";
 import { usePathname } from "@/hooks/use-pathname";
 import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
-import { accountCrumbs } from "./crumbs";
 import { AccountPage } from "./pages/account-page";
 import { AppConsentsPage } from "./pages/app-consents-page";
 
@@ -81,11 +80,9 @@ export function AccountSection({
     <SectionLayout
       label="個人資料頁面"
       title="個人資料"
-      crumbs={accountCrumbs()}
       header={
         <PageHeader
           phoneTitle="large"
-          breadcrumbs={accountCrumbs()}
           title="個人資料"
           info="帳號資料、通知方式、NAS 帳號與授權的應用。"
           refreshing={refreshing}

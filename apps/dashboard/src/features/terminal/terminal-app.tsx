@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@ncku-hsulab/ui/button";
 import { Row, Section } from "@ncku-hsulab/ui/list";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
+import { CeremonyInline, FullScreen, primaryClass } from "@ncku-hsulab/ui/full-screen";
 import { TerminalHeader } from "./header";
 import { loadMachineAccess, problemCopy, type MachineAccess } from "./machine-access";
 import { TerminalScreen } from "./terminal-screen";
@@ -54,35 +55,39 @@ function TerminalFlow({ params }: { params: TerminalParams }) {
     return (
       <>
         <TerminalHeader
-          title={machine}
+          // The account asked for is already known: the bar does not change once connected.
+          title={account ? `${account}@${machine}` : machine}
           popup={params.popup}
           backLabel={backLabel}
           onBack={back}
           state={null}
         />
-        <main className="grid flex-1 place-items-center px-6">
-          {problem ? (
-            <div role="alert" className="flex max-w-sm flex-col items-center gap-2 text-center">
-              <p className="text-[20px] font-semibold tracking-tight">{problem.title}</p>
-              <p className="text-[15px] text-pretty text-muted-foreground">{problem.line}</p>
-              <Button
-                className="mt-4 h-11 rounded-full px-6 text-[16px]"
-                onClick={() =>
-                  access?.status === "error" && access.problem === "unreachable"
-                    ? setAttempt((value) => value + 1)
-                    : back()
-                }
-              >
-                {access?.status === "error" && access.problem === "unreachable"
-                  ? "再試一次"
-                  : access?.status === "error" && access.problem === "signed-out"
-                    ? "登入"
-                    : "返回"}
-              </Button>
+        <main className="relative flex-1">
+          {!problem && (
+            <div className="absolute inset-0 grid place-items-center">
+              {/* One state from the click to the prompt: reading the machine is part of connecting. */}
+              <PendingIndicator pending label="正在連線" />
             </div>
-          ) : (
-            <PendingIndicator pending label="正在讀取" />
           )}
+          <CeremonyInline show={Boolean(problem)}>
+            {problem && (
+              <Problem
+                title={problem.title}
+                line={problem.line}
+                action={
+                  access?.status === "error" && access.problem === "unreachable"
+                    ? { label: "再試一次", onClick: () => setAttempt((value) => value + 1) }
+                    : {
+                        label:
+                          access?.status === "error" && access.problem === "signed-out"
+                            ? "登入"
+                            : "返回",
+                        onClick: back,
+                      }
+                }
+              />
+            )}
+          </CeremonyInline>
         </main>
       </>
     );
@@ -144,12 +149,12 @@ function TerminalFlow({ params }: { params: TerminalParams }) {
       onBack={back}
       onSwitchAccount={() => setPicking(true)}
       onPopOut={() => {
-        window.open(
+        const opened = window.open(
           terminalUrl({ machine, account: chosen, back: params.back, popup: true }),
-          "_blank",
+          `hsulab-terminal-${machine}`,
           popupFeatures(window.screen),
         );
-        back();
+        if (opened) back();
       }}
     />
   );
@@ -157,18 +162,43 @@ function TerminalFlow({ params }: { params: TerminalParams }) {
 
 function NoMachine() {
   return (
-    <main className="grid flex-1 place-items-center px-6">
-      <div role="alert" className="flex max-w-sm flex-col items-center gap-2 text-center">
-        <p className="text-[20px] font-semibold tracking-tight">沒有指定機器</p>
-        <p className="text-[15px] text-muted-foreground">從機器的 SSH 頁開啟終端機。</p>
-        <Button
-          className="mt-4 h-11 rounded-full px-6 text-[16px]"
-          onClick={() => window.location.replace("/connect")}
-        >
-          前往 HsuLab Connect
-        </Button>
-      </div>
+    <main className="relative flex-1">
+      <CeremonyInline show>
+        <Problem
+          title="沒有指定機器"
+          line="從機器的 SSH 頁開啟終端機。"
+          action={{
+            label: "前往 HsuLab Connect",
+            onClick: () => window.location.replace("/connect"),
+          }}
+        />
+      </CeremonyInline>
     </main>
+  );
+}
+
+/** A problem with its one way out, in the full-screen module's column. */
+function Problem({
+  title,
+  line,
+  action,
+}: {
+  title: string;
+  line: string;
+  action: { label: string; onClick: () => void };
+}) {
+  return (
+    <FullScreen>
+      <div role="alert" className="flex w-full flex-col items-center">
+        <h1 className="text-[26px] leading-[1.3] font-semibold tracking-tight text-balance sm:text-[30px]">
+          {title}
+        </h1>
+        <p className="mt-2 text-[15px] text-pretty text-muted-foreground">{line}</p>
+      </div>
+      <Button className={`mt-10 ${primaryClass}`} onClick={action.onClick}>
+        {action.label}
+      </Button>
+    </FullScreen>
   );
 }
 
