@@ -8,6 +8,7 @@ import { mfaKey } from "../../lib/mfa.ts";
 import { sessionDigest, effectiveRoles } from "../../lib/security.ts";
 import { applySignIn, createSession, mfaCookieName, mfaCookiePath } from "./sign-in.ts";
 import { consumeSecondFactor } from "./second-factor.ts";
+import { hitsSoFar, rateLimit, takeHit } from "../../lib/rate-limit.ts";
 
 const MAX_ATTEMPTS = 5;
 
@@ -15,7 +16,15 @@ const MAX_ATTEMPTS = 5;
  * The second step after email or GitHub / Discord: an authenticator code or a single-use
  * recovery code. The pending challenge lives five minutes and allows five attempts.
  */
-export function registerMfaRoutes({ app, db, config, protection }: RouteContext): void {
+/** Wrong second-step codes per account across all its challenges (M3, 2026-12-09): ten an hour, then a lock. */
+const SIGN_IN_MFA_FAILURES_ALLOWED = 10;
+const signInMfaFailures = rateLimit(
+  "signin-mfa-failure",
+  SIGN_IN_MFA_FAILURES_ALLOWED,
+  60 * 60_000,
+);
+
+export function registerMfaRoutes({ app, db, config, mailer, protection }: RouteContext): void {
   const key = mfaKey(config.MFA_ENCRYPTION_KEY);
   const cookie = mfaCookieName(config.PUBLIC_ORIGIN);
 
@@ -49,6 +58,9 @@ export function registerMfaRoutes({ app, db, config, protection }: RouteContext)
       if (attempt.count !== 1) return c.json({ error: "too_many_attempts" }, 429);
 
       const userId = challenge.userId;
+      // The account's wrong codes across challenges: a new challenge does not reset the count.
+      if ((await hitsSoFar(db, signInMfaFailures, userId)) >= SIGN_IN_MFA_FAILURES_ALLOWED)
+        return c.json({ error: "too_many_attempts" }, 429);
       const stale = new Error("mfa_expired");
       let sessionToken: string | null;
       try {
@@ -97,7 +109,19 @@ export function registerMfaRoutes({ app, db, config, protection }: RouteContext)
         if (error === stale) return c.json({ error: "mfa_expired" }, 401);
         throw error;
       }
-      if (!sessionToken) return c.json({ error: "invalid_code" }, 401);
+      if (!sessionToken) {
+        const hit = await takeHit(db, signInMfaFailures, userId);
+        // Told once, when the lock first holds: the account's own address, nothing else.
+        if (hit.count === SIGN_IN_MFA_FAILURES_ALLOWED + 1)
+          void mailer
+            .sendNotice(
+              challenge.user.email,
+              "登入驗證碼輸錯太多次",
+              "這個帳號的第二步驗證輸錯太多次，一小時內暫時無法再驗證。如果不是你本人，請更改密碼並檢查已登入的裝置。",
+            )
+            .catch(() => undefined);
+        return c.json({ error: "invalid_code" }, 401);
+      }
       deleteCookie(c, cookie, { path: mfaCookiePath, secure: cookie.startsWith("__Secure-") });
       applySignIn(c, config.PUBLIC_ORIGIN, { kind: "session", token: sessionToken });
       protection.rememberDevice(c);
