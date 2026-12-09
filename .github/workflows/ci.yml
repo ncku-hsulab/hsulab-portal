@@ -454,5 +454,16 @@ jobs:
       - run: node apps/api/test/mfa-flow.integration.ts
       - name: Check restricted MFA recovery and fresh sign-in
         run: node apps/api/test/mfa-reset.security.mjs
+      - name: Check setting up a new factor from a recovery sign-in or an MFA reset
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_recovery_setup_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_recovery_setup_test bun run db:deploy
+          node apps/api/test/recovery-setup.integration.ts
       - run: node apps/api/test/saml-flow.integration.ts
       - run: bun run build

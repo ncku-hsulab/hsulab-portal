@@ -171,12 +171,11 @@ try {
     "Other recovery sessions were revoked",
   );
   assert.equal(await centralSessionActive(db, bindings, "audit-grant", target.id), false);
-  // A recovery session is not a strong session, so setup is refused before the state is read (the same
-  // refusal as any high-risk change); the confirmed credential must remain in place.
-  const replaceAttempt = await call("/me/mfa/totp/setup", {}, targetCookie);
-  assert.equal(replaceAttempt.status, 403, "Setup cannot replace a confirmed credential");
-  const credential = await db.totpCredential.findUniqueOrThrow({ where: { userId: target.id } });
-  assert.notEqual(credential.confirmedAt, null, "The confirmed credential was not replaced");
+  assert.equal(
+    (await call("/me/mfa/totp/setup", {}, targetCookie)).status,
+    409,
+    "Setup cannot replace a confirmed credential",
+  );
   const freshEmail = await db.$transaction((tx) =>
     prepareSignIn(tx, {
       userId: target.id,

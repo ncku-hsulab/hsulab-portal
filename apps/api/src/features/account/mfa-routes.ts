@@ -9,7 +9,7 @@ import {
   totpSetupSchema,
 } from "../../http/contracts.ts";
 import type { Authenticated, RouteContext } from "../../http/context.ts";
-import { json, highRiskRefusal } from "../../http/context.ts";
+import { json, highRiskRefusal, factorSetupRefusal } from "../../http/context.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import {
   decryptSecret,
@@ -119,12 +119,14 @@ export function registerAccountMfaRoutes({
     }),
     async (c) => {
       if (!key) return c.json({ error: "mfa_not_configured" }, 503);
-      const result = await signedIn(c, true, true);
+      const result = await signedIn(c, false, true);
       if (!("auth" in result))
         return result.status === 401
           ? c.json({ error: result.error }, 401)
           : c.json({ error: result.error }, 403);
       const { auth } = result;
+      const refusal = factorSetupRefusal(auth);
+      if (refusal) return c.json({ error: refusal }, 403);
       const { user } = auth;
       // A new, unconfirmed seed each time setup starts; nothing changes until it is confirmed.
       const secret = newTotpSecret();
@@ -218,14 +220,17 @@ export function registerAccountMfaRoutes({
       responses: { 200: json(okSchema), 401: json(errorSchema), 403: json(errorSchema) },
     }),
     async (c) => {
-      const result = await signedIn(c, true);
+      const result = await signedIn(c, false, true);
       if (!("auth" in result))
         return result.status === 401
           ? c.json({ error: result.error }, 401)
           : c.json({ error: result.error }, 403);
       const { auth } = result;
+      // Disabling replaces the factor, so a recovery sign-in may do it (and then set up the new one).
+      const refusal = factorSetupRefusal(auth);
+      if (refusal) return c.json({ error: refusal }, 403);
       const disabled = await db.$transaction(async (tx) => {
-        if (!(await lockedSession(tx, auth))) return false;
+        if (!(await lockedSession(tx, auth, true))) return false;
         await tx.totpCredential.deleteMany({ where: { userId: auth.user.id } });
         await tx.recoveryCode.deleteMany({ where: { userId: auth.user.id } });
         await tx.mfaChallenge.deleteMany({ where: { userId: auth.user.id } });

@@ -139,6 +139,25 @@ export function highRiskRefusal(
   return "recent_login_required";
 }
 
+/**
+ * Setting up a Passkey or an authenticator app from a recovery sign-in (a recovery code, or an account
+ * whose MFA an administrator reset): the only thing such a session may do is set up its replacement.
+ * Every other session keeps the general high-risk rule, including the case where the account has no
+ * factor of that kind yet (a new factor is still a high-risk change for an ordinary session).
+ */
+export function factorSetupRefusal(
+  auth: Pick<
+    Authenticated,
+    "verifiedAt" | "via" | "automation" | "factor" | "strongFactorAvailable" | "recoveryRequired"
+  >,
+): HighRiskRefusal | null {
+  const recovery = auth.factor === "RECOVERY" || auth.recoveryRequired;
+  if (!recovery) return highRiskRefusal(auth, "general");
+  if (auth.automation || auth.via !== "cookie") return "cookie_session_required";
+  if (!isRecentSignIn(auth.verifiedAt)) return "recent_login_required";
+  return null;
+}
+
 /** What every feature's routes receive from the app. */
 export type RouteContext = {
   app: OpenAPIHono;
