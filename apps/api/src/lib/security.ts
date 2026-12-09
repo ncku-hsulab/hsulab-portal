@@ -88,12 +88,6 @@ export function removesActiveAdmin(
   );
 }
 
-export function isSafeReturnPath(path: string): boolean {
-  return (
-    path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") && !/[\r\n]/.test(path)
-  );
-}
-
 /** One cookie's raw value from a `Cookie` request header (for the node:http identity servers). */
 export function cookieFromHeader(header: string | undefined, name: string): string | undefined {
   for (const entry of (header ?? "").split(";")) {

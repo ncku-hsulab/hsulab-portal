@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readConfig } from "../src/lib/config.ts";
+import { safeReturnTo } from "../../../packages/return-to.ts";
 import {
   codeDigest,
   equalHex,
   hasAdminRole,
   isActiveSession,
-  isSafeReturnPath,
   normalizedIdentity,
   randomCode,
   removesActiveAdmin,
@@ -64,14 +64,15 @@ test("admin authorization depends on an active session's role, not its login met
 
 test("identities normalize and return paths reject external targets", () => {
   assert.equal(normalizedIdentity("  Member@Example.org  "), "member@example.org");
-  assert.equal(isSafeReturnPath("/apps/foo"), true);
+  const origin = "https://portal.example";
+  assert.equal(safeReturnTo("/apps/foo", origin, undefined, origin), null);
   for (const candidate of [
     "https://evil.example",
     "//evil.example",
     "/\\evil",
     "/\nLocation: evil",
   ]) {
-    assert.equal(isSafeReturnPath(candidate), false);
+    assert.equal(safeReturnTo(candidate, origin, undefined, origin), null);
   }
 });
 
