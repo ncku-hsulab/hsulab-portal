@@ -1,4 +1,4 @@
-import { canonicalize, isObject, type Json, type JsonObject } from "./jcs";
+import { canonicalize, isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
 import type { Grantee, Permission } from "./document";
 
 /**

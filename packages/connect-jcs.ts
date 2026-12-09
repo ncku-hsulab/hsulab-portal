@@ -10,11 +10,14 @@ export type Json = null | boolean | number | string | Json[] | JsonObject;
 export type JsonObject = { [key: string]: Json };
 
 export class JcsError extends Error {
+  readonly code: "jcs_syntax" | "jcs_number" | "jcs_duplicate_key" | "jcs_trailing";
+
   constructor(
-    public readonly code: "jcs_syntax" | "jcs_number" | "jcs_duplicate_key" | "jcs_trailing",
+    code: "jcs_syntax" | "jcs_number" | "jcs_duplicate_key" | "jcs_trailing",
     message: string,
   ) {
     super(message);
+    this.code = code;
   }
 }
 
@@ -191,3 +194,18 @@ export const canonicalBytes = (value: Json): Uint8Array =>
 
 export const isObject = (value: Json | undefined): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The canonical text of a JSON text (strict parse, then canonical form); throws JcsError on anything RFC 8785 refuses. */
+export function canonicalizeText(text: string): string {
+  return canonicalize(parseStrict(text));
+}
+
+/** Whether `bytes` are exactly the canonical UTF-8 form of themselves (invalid UTF-8 is not). */
+export function isCanonical(bytes: Uint8Array): boolean {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return canonicalizeText(text) === text;
+  } catch {
+    return false;
+  }
+}

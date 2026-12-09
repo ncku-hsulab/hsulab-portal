@@ -1,5 +1,5 @@
 import type { ReviewRow } from "@/features/connect/signing/describe";
-import { isObject, type Json, type JsonObject } from "@/features/connect/signing/jcs";
+import { isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
 
 /**
  * The review of an administrator roster change, and the checks before a Passkey signs it. Pure, so

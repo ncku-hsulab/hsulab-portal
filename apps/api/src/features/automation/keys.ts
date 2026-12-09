@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { z } from "@hono/zod-openapi";
-import { isCanonical, parseStrict } from "../connect-bridge/jcs.ts";
+import { isCanonical, parseStrict } from "../../../../../packages/connect-jcs.ts";
 
 /*
  * Automation test accounts (approved 2026-12-04): an account the CLI signs in as with a

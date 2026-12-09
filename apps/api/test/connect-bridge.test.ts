@@ -20,7 +20,7 @@ import {
   chainStartPayload,
   passkeyKeyId,
 } from "../src/features/connect-bridge/device-link.ts";
-import { canonicalize, isCanonical } from "../src/features/connect-bridge/jcs.ts";
+import { canonicalizeText, isCanonical, JcsError } from "../../../packages/connect-jcs.ts";
 import { parseCandidate } from "../src/features/app-routes/gateway-config.ts";
 import { machineRouteChanges } from "../src/features/connect-bridge/machine-events.ts";
 import { allowedForwards } from "../src/features/connect-bridge/notify.ts";
@@ -62,8 +62,10 @@ test("JCS vectors: canonical output and rejections", { skip }, () => {
     cases: { name: string; input: string; canonical: string }[];
     rejects: { name: string; input: string }[];
   }>("jcs.json");
-  for (const item of suite.cases) assert.equal(canonicalize(item.input), item.canonical, item.name);
-  for (const item of suite.rejects) assert.throws(() => canonicalize(item.input), item.name);
+  for (const item of suite.cases)
+    assert.equal(canonicalizeText(item.input), item.canonical, item.name);
+  for (const item of suite.rejects)
+    assert.throws(() => canonicalizeText(item.input), JcsError, item.name);
 });
 
 type Step = {
@@ -218,16 +220,19 @@ test("device link: only canonical, well-formed CLI links", () => {
     userId: "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60",
   };
   const encode = (value: string) => Buffer.from(value).toString("base64url");
-  const canonical = canonicalize(JSON.stringify(doc));
+  const canonical = canonicalizeText(JSON.stringify(doc));
   const link = parseDeviceLink(encode(canonical));
   assert.ok(link);
   assert.equal(link.challenge, deviceLinkChallenge(Buffer.from(canonical)));
   assert.equal(parseDeviceLink(encode(JSON.stringify(doc, null, 1))), null, "not canonical");
-  assert.equal(parseDeviceLink(encode(canonicalize(JSON.stringify({ ...doc, extra: 1 })))), null);
+  assert.equal(
+    parseDeviceLink(encode(canonicalizeText(JSON.stringify({ ...doc, extra: 1 })))),
+    null,
+  );
   assert.equal(
     parseDeviceLink(
       encode(
-        canonicalize(
+        canonicalizeText(
           JSON.stringify({ ...doc, newKey: { ...doc.newKey, keyId: `sha256:${"0".repeat(64)}` } }),
         ),
       ),
@@ -239,7 +244,9 @@ test("device link: only canonical, well-formed CLI links", () => {
   assert.equal(parseDeviceLink(123), null);
   // An empty chain: the passkey that signs link 1 becomes the root (PROTOCOL §12.1a).
   const first = (seq: number) =>
-    parseDeviceLink(encode(canonicalize(JSON.stringify({ ...doc, chainSeq: seq, prevHash: "" }))));
+    parseDeviceLink(
+      encode(canonicalizeText(JSON.stringify({ ...doc, chainSeq: seq, prevHash: "" }))),
+    );
   assert.ok(first(1), "link 1 may start an empty chain");
   assert.equal(first(2), null, "an empty prevHash only starts a chain");
 });
@@ -530,7 +537,9 @@ test("connect_key: only canonical, exact and complete keys", () => {
   const publicKey = Buffer.alloc(32, 1).toString("base64url");
   const noiseKey = Buffer.alloc(32, 2).toString("base64url");
   const encode = (text: string) => Buffer.from(text).toString("base64url");
-  const good = encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "MacBook Air" })));
+  const good = encode(
+    canonicalizeText(JSON.stringify({ publicKey, noiseKey, label: "MacBook Air" })),
+  );
   const key = parseConnectKey(good);
   assert.ok(key);
   assert.equal(
@@ -553,22 +562,22 @@ test("connect_key: only canonical, exact and complete keys", () => {
     ["whitespace", encode(`{"label": "x","noiseKey":"${noiseKey}","publicKey":"${publicKey}"}`)],
     [
       "extra field",
-      encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "x", kind: "CLI" }))),
+      encode(canonicalizeText(JSON.stringify({ publicKey, noiseKey, label: "x", kind: "CLI" }))),
     ],
-    ["missing label", encode(canonicalize(JSON.stringify({ publicKey, noiseKey })))],
-    ["empty label", encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "" })))],
+    ["missing label", encode(canonicalizeText(JSON.stringify({ publicKey, noiseKey })))],
+    ["empty label", encode(canonicalizeText(JSON.stringify({ publicKey, noiseKey, label: "" })))],
     [
       "long label",
-      encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "x".repeat(81) }))),
+      encode(canonicalizeText(JSON.stringify({ publicKey, noiseKey, label: "x".repeat(81) }))),
     ],
     [
       "control label",
-      encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "a\u0007" }))),
+      encode(canonicalizeText(JSON.stringify({ publicKey, noiseKey, label: "a\u0007" }))),
     ],
     [
       "31-byte key",
       encode(
-        canonicalize(
+        canonicalizeText(
           JSON.stringify({
             publicKey: Buffer.alloc(31).toString("base64url"),
             noiseKey,
@@ -580,7 +589,7 @@ test("connect_key: only canonical, exact and complete keys", () => {
     [
       "33-byte noise key",
       encode(
-        canonicalize(
+        canonicalizeText(
           JSON.stringify({
             publicKey,
             noiseKey: Buffer.alloc(33).toString("base64url"),

@@ -1,4 +1,4 @@
-import { isObject, type Json, type JsonObject } from "./jcs";
+import { isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
 
 /**
  * The signed key-revocation documents (`hsulab.key-revocation/1`, protocol v0.9.1). Connect's

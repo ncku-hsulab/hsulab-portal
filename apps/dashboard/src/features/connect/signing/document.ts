@@ -7,7 +7,7 @@ import {
   parseStrict,
   type Json,
   type JsonObject,
-} from "./jcs";
+} from "@/lib/connect-jcs";
 
 /**
  * The client half of signing (PROTOCOL.md §3.3). The server hands out the next document

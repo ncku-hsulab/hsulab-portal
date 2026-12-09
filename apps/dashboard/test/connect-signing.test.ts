@@ -35,12 +35,7 @@ import {
   checkRequesterDevice,
   deviceMismatchMessage,
 } from "../src/features/connect/signing/requester-device";
-import {
-  canonicalize,
-  parseStrict,
-  type Json,
-  type JsonObject,
-} from "../src/features/connect/signing/jcs";
+import { canonicalize, parseStrict, type Json, type JsonObject } from "@/lib/connect-jcs";
 
 /*
  * The dashboard must produce exactly the bytes and challenges hsulab-connect's Go verifier

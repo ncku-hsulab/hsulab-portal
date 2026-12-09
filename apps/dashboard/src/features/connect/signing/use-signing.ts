@@ -19,7 +19,7 @@ import {
   type PolicyChange,
   type SigningInput,
 } from "./document";
-import { isObject, type JsonObject } from "./jcs";
+import { isObject, type JsonObject } from "@/lib/connect-jcs";
 import { isHighRisk } from "./high-risk";
 import { preparedIsStale, sameReview } from "./fresh-prepare";
 import {

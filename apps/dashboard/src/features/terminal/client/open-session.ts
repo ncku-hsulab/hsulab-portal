@@ -21,7 +21,7 @@ import {
 } from "@/features/connect/signing/ceremony";
 import { keyIdOf, sha256, toBase64Url } from "@/features/connect/signing/bytes";
 import { policyTime } from "@/features/connect/signing/document";
-import { canonicalBytes } from "@/features/connect/signing/jcs";
+import { canonicalBytes } from "@/lib/connect-jcs";
 import { emitter, type DisconnectReason, type OpenTerminal, type TerminalState } from "../session";
 import {
   b64url,

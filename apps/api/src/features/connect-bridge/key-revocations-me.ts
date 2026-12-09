@@ -2,7 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { adminRosterState } from "../../lib/admin-roster.ts";
-import { isCanonical, parseStrict } from "./jcs.ts";
+import { isCanonical, parseStrict } from "../../../../../packages/connect-jcs.ts";
 import { storeRevocations, REVOCATION_USER_CONFLICT, type RevocationItem } from "./revocations.ts";
 
 /**

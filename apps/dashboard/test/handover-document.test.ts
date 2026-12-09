@@ -7,7 +7,7 @@ import {
   finalVersionInput,
   handoverFailure,
 } from "../src/features/connect/handover/document";
-import { canonicalize } from "../src/features/connect/signing/jcs";
+import { canonicalize } from "@/lib/connect-jcs";
 import { ConnectError } from "../src/features/connect/api/request";
 
 const change = {

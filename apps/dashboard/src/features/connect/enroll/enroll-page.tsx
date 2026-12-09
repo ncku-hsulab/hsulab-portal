@@ -34,7 +34,7 @@ import {
   signingInput,
 } from "../signing/document";
 import { keyWords, signerChainWords } from "../signing/fingerprint";
-import { isObject, type JsonObject } from "../signing/jcs";
+import { isObject, type JsonObject } from "@/lib/connect-jcs";
 import { CODE_LENGTH } from "./add-page";
 import { DocLink } from "@/features/docs/doc-link";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";

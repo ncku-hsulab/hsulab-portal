@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createPublicKey, verify } from "node:crypto";
 import { fromBase64Url, toBase64Url } from "../src/features/connect/signing/bytes";
 import { isHighRisk } from "../src/features/connect/signing/high-risk";
-import { canonicalBytes, parseStrict, type JsonObject } from "../src/features/connect/signing/jcs";
+import { canonicalBytes, parseStrict, type JsonObject } from "@/lib/connect-jcs";
 import {
   browserLabel,
   delegationChallenge,

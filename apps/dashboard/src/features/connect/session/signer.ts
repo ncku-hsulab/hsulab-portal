@@ -1,6 +1,6 @@
 import { connectRequest } from "../api/request";
 import { fromBase64Url, keyIdOf } from "../signing/bytes";
-import { isObject, parseStrict } from "../signing/jcs";
+import { isObject, parseStrict } from "@/lib/connect-jcs";
 import { delegationEnvelope, registerSessionKey } from "./binding";
 import { signWithSessionKey, withinHighRiskWindow } from "./key";
 import { readSession, type SessionRecord } from "./store";

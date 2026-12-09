@@ -1,6 +1,6 @@
 import { createHash, createPublicKey } from "node:crypto";
 import { z } from "@hono/zod-openapi";
-import { isCanonical, parseStrict } from "../connect-bridge/jcs.ts";
+import { isCanonical, parseStrict } from "../../../../../packages/connect-jcs.ts";
 
 /**
  * `hsulab.session-key/1` (hsulab-connect PROTOCOL.md §12.3.2): the browser's own P-256 key,

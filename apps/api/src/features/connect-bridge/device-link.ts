@@ -2,7 +2,7 @@ import { decodeCredentialPublicKey } from "@simplewebauthn/server/helpers";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "../app-routes/gateway-config.ts";
-import { isCanonical, parseStrict } from "./jcs.ts";
+import { isCanonical, parseStrict } from "../../../../../packages/connect-jcs.ts";
 
 /**
  * D6: approving a new CLI device into the person's signer chain with a passkey on the

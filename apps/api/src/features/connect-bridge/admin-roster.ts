@@ -18,7 +18,7 @@ import {
   rateLimited,
   type BridgeDeps,
 } from "./context.ts";
-import { parseStrict, type JsonValue } from "./jcs.ts";
+import { parseStrict, type Json } from "../../../../../packages/connect-jcs.ts";
 import { bridgeLimits, take } from "./rate.ts";
 
 /**
@@ -126,7 +126,7 @@ export function parseRosterEnvelope(raw: unknown): ParsedRosterVersion | null {
   if (!envelope.success) return null;
   const bytes = decodeStrictBase64Url(envelope.data.payload);
   if (!bytes) return null;
-  let parsed: JsonValue;
+  let parsed: Json;
   try {
     parsed = parseStrict(bytes.toString("utf8"));
   } catch {

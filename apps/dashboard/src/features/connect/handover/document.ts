@@ -4,7 +4,7 @@ import type { AuthorityChange } from "../api/types";
 import { fromBase64Url, sha256, toBase64Url } from "../signing/bytes";
 import { policyTime, SigningError, type SigningInput } from "../signing/document";
 import type { Review } from "../signing/describe";
-import { isObject, parseStrict, type JsonObject } from "../signing/jcs";
+import { isObject, parseStrict, type JsonObject } from "@/lib/connect-jcs";
 
 /**
  * The browser's part of a change of authority (PROTOCOL.md 12.1b). Connect stores offers and the

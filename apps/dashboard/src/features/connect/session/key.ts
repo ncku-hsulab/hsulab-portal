@@ -1,4 +1,4 @@
-import { canonicalBytes, type JsonObject } from "../signing/jcs";
+import { canonicalBytes, type JsonObject } from "@/lib/connect-jcs";
 import { fromBase64Url, hex, sha256, toBase64Url } from "../signing/bytes";
 import { policyTime } from "../signing/document";
 import type { SessionRecord } from "./store";

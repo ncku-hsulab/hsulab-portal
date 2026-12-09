@@ -7,7 +7,7 @@ import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import { describeChange, type Review } from "../signing/describe";
 import { fromBase64Url } from "../signing/bytes";
 import { isHighRisk } from "../signing/high-risk";
-import { isObject, parseStrict, type JsonObject } from "../signing/jcs";
+import { isObject, parseStrict, type JsonObject } from "@/lib/connect-jcs";
 import { openPolicyDraft, signingInput, SigningError, POLICY_TYPE } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
 import { kidWords } from "../machines/portal-key-pin";

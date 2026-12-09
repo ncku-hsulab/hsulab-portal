@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { signingInput } from "../src/features/connect/signing/document";
-import { parseStrict, type Json } from "../src/features/connect/signing/jcs";
+import { parseStrict, type Json } from "@/lib/connect-jcs";
 import {
   KEY_REVOCATION_TYPE,
   RevocationTemplateError,

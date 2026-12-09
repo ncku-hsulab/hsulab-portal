@@ -40,7 +40,7 @@ import { keyWords, signerChainWords } from "../src/features/connect/signing/fing
 import { adminMock } from "./admin";
 import { guestPublicMock } from "./admin-guests";
 import { announcementsMock, announcementsState } from "./announcements";
-import { canonicalize, type JsonObject } from "../src/features/connect/signing/jcs";
+import { canonicalize, type JsonObject } from "../src/lib/connect-jcs";
 
 const PORTAL_PORT = Number(process.env.MOCK_PORTAL_PORT ?? 3011);
 const CONNECT_PORT = Number(process.env.MOCK_CONNECT_PORT ?? 3012);

@@ -45,7 +45,7 @@ function mount(highRisk, onEnvelope) {
 try {
   const { SignStage } = await import(${source("features/connect/signing/sign-stage.tsx")});
   const { signingInput } = await import(${source("features/connect/signing/document.ts")});
-  const { canonicalBytes } = await import(${source("features/connect/signing/jcs.ts")});
+  const { canonicalBytes } = await import(${source("lib/connect-jcs.ts")});
   const { toBase64Url, fromBase64Url } = await import(${source("features/connect/signing/bytes.ts")});
   const { newSessionKey, delegationDocument, delegationChallenge } = await import(${source("features/connect/session/key.ts")});
   const { writeSession } = await import(${source("features/connect/session/store.ts")});

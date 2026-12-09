@@ -1,4 +1,4 @@
-import { canonicalize, isObject, type Json, type JsonObject } from "./jcs";
+import { canonicalize, isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
 
 /*
  * High-risk changes (PROTOCOL.md 12.3.3), the same rule as hsulab-connect-protocol's

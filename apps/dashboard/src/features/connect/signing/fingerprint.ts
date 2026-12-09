@@ -1,5 +1,5 @@
 import { fromBase64Url, hex, sha256 } from "./bytes";
-import { canonicalBytes, type JsonObject } from "./jcs";
+import { canonicalBytes, type JsonObject } from "@/lib/connect-jcs";
 import { WORDS } from "./wordlist";
 
 /**
