@@ -12,7 +12,9 @@ import type { RouteContext } from "../../http/context.ts";
 import { json, isRecentlyVerified } from "../../http/context.ts";
 import { equalHex, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
+import { LIMITS } from "../../lib/api-policy.ts";
 import { clientInfo } from "../../lib/device.ts";
+import { overLimit, sourceKey } from "../../lib/rate-limit.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
 import { linkedAccountChanged } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
@@ -83,6 +85,12 @@ export function registerOAuthRoutes(
       const { purpose, returnTo, popup } = c.req.valid("json");
       const provider = providers.get(key);
       if (!provider) return c.json({ error: "provider_not_configured" }, 404);
+      // Each address may start a provider sign-in or link a few times a window (L2, 2026-12-09).
+      const address = sourceKey(
+        clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress,
+      );
+      if (await overLimit(db, LIMITS.oauthStart, address))
+        return c.json({ error: "rate_limited" }, 429);
 
       let binding: { userId: string; sessionId: string } | null = null;
       if (purpose === "link") {
