@@ -219,10 +219,11 @@ export function apiGuard({
     }
 
     // 1b. A CLI session limited to `connect` (route scope, the same rule as an API token's): only
-    // the operations that allow it. A bearer that is not valid is left to the handler's own 401.
-    if (caller.kind === "session" && policy && bearerToken(c) !== null) {
+    // the operations that allow it. Default deny: an operation missing from the policy table is
+    // refused for it too. A bearer that is not valid is left to the handler's own 401.
+    if (caller.kind === "session" && bearerToken(c) !== null) {
       const auth = await authenticateRequest(c).catch(() => null);
-      if (auth?.cliScope === "CONNECT" && !connectSessionMayCall(policy)) {
+      if (auth?.cliScope === "CONNECT" && (!policy || !connectSessionMayCall(policy))) {
         c.header("WWW-Authenticate", `Bearer error="insufficient_scope", scope="full"`);
         return c.json({ error: "insufficient_scope", scope: "full" }, 403);
       }
