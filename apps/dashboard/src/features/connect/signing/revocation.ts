@@ -12,7 +12,6 @@ import type { SessionRecord } from "../session/store";
 import { chainPasskeys, requestSignature, type ChainPasskey, type Envelope } from "./ceremony";
 import { signingInput, SigningError, type SigningInput } from "./document";
 import { revocationDocument, revocationMessage } from "./revocation-documents";
-import { mirrorRevocationsToPortal } from "./revocation-mirror";
 
 /**
  * Revoking a key signs one `hsulab.key-revocation/1` document per key it removes (protocol v0.9.1).
@@ -107,10 +106,7 @@ export async function commitRevocationFor(
   documents: Envelope[],
 ) {
   try {
-    const result = await revokeDeviceKey(keyId, options, documents);
-    // Connect accepted the documents: Portal gets the same ones, quietly (the second delivery path).
-    mirrorRevocationsToPortal(documents);
-    return result;
+    return await revokeDeviceKey(keyId, options, documents);
   } catch (failure) {
     if (isConnectError(failure) && revocationMessage(failure.code)) {
       throw new SigningError(failure.code ?? "revocation", revocationMessage(failure.code)!);

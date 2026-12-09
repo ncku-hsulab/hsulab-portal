@@ -414,20 +414,11 @@ the changed ones. Every entry carries its signed envelope (400 otherwise); `reas
 (triggers). A key that names another user is refused by itself: the answer is 200 `{stored, refused:
 [{keyId, userId, error: "revocation_user_conflict"}]}`, the rest of the batch is stored, and each refusal
 is audited (`connect.revocations.refused`). A stored change bumps the directory generation. The same store
-takes the signed documents the browser mirrors after Connect accepts them (`POST /api/v1/me/key-revocations`,
-below). Portal does not verify the envelopes; hsulabd does. The signed directory
+is the only delivery path: Connect pushes its accepted revocations to Portal, and the browser does not post
+them again. Portal does not verify the envelopes; hsulabd does. The signed directory
 snapshot carries them as `revocations: [{keyId, chainSeq, headHash, envelope}]`, ascending by `keyId`.
 Unsigned positions are never served. The administrator flags in the snapshot are derived from the roster
 rows and watermark read in the same transaction as the users (M-6).
-
-**Browser delivery of revocations (review E-1).** After Connect accepts the signed `hsulab.key-revocation/1`
-documents (revoking a key, or the catch-up of an administrator's key), the browser posts the same documents to
-`POST /api/v1/me/key-revocations` with `{documents: [{payload, signatures, chains?}]}` (at most 32; session
-and origin check). Each document's payload must be the canonical base64url JSON of the protocol's document
-(strict fields), and its `userId` must be the caller, or the caller must be an administrator of the verified
-roster. Portal does not verify the signatures (hsulabd does). Stored in the same `ConnectKeyRevocation` store
-(lowest position per key, never raised) and answered like the bridge: `{stored, refused}`. A failed post is
-retried quietly in the browser and then dropped; Connect's push carries the same revocations.
 
 **Chain roots (round 3).** `POST /api/v1/connect-bridge/chain-roots` (scope `roster:write`) takes
 `{"chainRoots": [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Portal keeps the

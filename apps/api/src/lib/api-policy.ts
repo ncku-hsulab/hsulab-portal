@@ -298,7 +298,6 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/me/sessions": scoped("帳號", "profile:read"),
   "POST /api/v1/me/sessions/revoke-all": p("帳號", S),
   "POST /api/v1/me/sessions/{id}/revoke": p("帳號", S),
-  "POST /api/v1/me/key-revocations": p("帳號", S),
   "GET /api/v1/me/cli-sessions": p("帳號", S),
   "POST /api/v1/me/cli-sessions/{id}/revoke": p("帳號", S),
   "PUT /api/v1/me/cli-sessions/{id}/scope": p("帳號", S),

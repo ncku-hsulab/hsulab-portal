@@ -18,7 +18,6 @@ import {
   type UnsignedRevocation,
 } from "@/features/connect/api/admin-roster";
 import type { Review } from "@/features/connect/signing/describe";
-import { mirrorRevocationsToPortal } from "@/features/connect/signing/revocation-mirror";
 import { chainPasskeys, type Envelope } from "@/features/connect/signing/ceremony";
 import { openSignable, signingInput, type Signable } from "@/features/connect/signing/document";
 import {
@@ -309,8 +308,6 @@ export function AdministratorsPage({ currentUserId }: { currentUserId: string })
       prepare={() => () => prepareCatchUp(current)}
       submit={async (envelope) => {
         await submitUnsignedRevocation(current.keyId, envelope);
-        // Connect accepted this administrator's signature: Portal gets the same document, quietly.
-        mirrorRevocationsToPortal([envelope]);
       }}
       onDone={catchUpDone}
     />

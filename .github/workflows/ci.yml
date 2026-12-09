@@ -113,7 +113,6 @@ jobs:
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/connect-revocations.integration.ts
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/connect-roster-http.integration.ts
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/chain-roots.integration.ts
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/key-revocations-me.integration.ts
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/truncate-guards.integration.ts
       - name: Check that gateway triggers wake every replica's listener
         run: |

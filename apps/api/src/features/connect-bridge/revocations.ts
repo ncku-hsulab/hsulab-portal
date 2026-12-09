@@ -18,7 +18,6 @@ import { bridgeLimits, take } from "./rate.ts";
  * key's position and never deletes a row (ConnectKeyRevocation triggers). Every entry must carry its
  * signed envelope; Portal does not verify it (hsulabd does), but it refuses and never serves an unsigned one.
  * A key that names another user than the stored row is refused by itself: the rest of the batch is stored.
- * The same store takes the documents the browser mirrors to Portal (POST /api/v1/me/key-revocations).
  */
 
 export const REVOCATIONS_PATH = "/api/v1/connect-bridge/revocations";
