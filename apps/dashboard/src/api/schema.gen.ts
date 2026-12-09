@@ -20361,6 +20361,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connect-bridge/chain-roots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. 409 `chain_root_lower_generation` when a user's generation is below the stored one, and `chain_root_conflict` for another root at the same generation; the whole batch is then refused. Served in the directory snapshot as `chainRoots`.
+         *
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ConnectChainRootsBatch"];
+                };
+            };
+            responses: {
+                /** @description Stored (or already known) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            stored: number;
+                        };
+                    };
+                };
+                /** @description Malformed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Not a bridge credential */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing scope */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Conflicts with the stored chain roots */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
+                    };
+                };
+                /** @description Bridge not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/.well-known/connect-token-keys.json": {
         parameters: {
             query?: never;
@@ -23938,6 +24038,14 @@ export interface components {
                 envelope: {
                     [key: string]: unknown;
                 };
+            }[];
+        };
+        ConnectChainRootsBatch: {
+            chainRoots: {
+                /** Format: uuid */
+                userId: string;
+                rootKeyId: string;
+                generation: number;
             }[];
         };
         GuestSignInInfo: {

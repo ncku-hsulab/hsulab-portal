@@ -417,6 +417,14 @@ snapshot carries them as `revocations: [{keyId, chainSeq, headHash, envelope}]`,
 Unsigned positions are never served. The administrator flags in the snapshot are derived from the roster
 rows and watermark read in the same transaction as the users (M-6).
 
+**Chain roots (round 3).** `POST /api/v1/connect-bridge/chain-roots` (scope `roster:write`) takes
+`{"chainRoots": [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Portal keeps the
+latest per user in `ConnectChainRoot` (migration `202612100800_connect_chain_roots`); `generation` is
+Connect's per-user counter and only goes up. A lower generation, or another root at the same one, answers
+409 (`chain_root_lower_generation`, `chain_root_conflict`) and nothing in the batch is stored. The snapshot
+carries them as `chainRoots: [{userId, rootKeyId, generation}]`, ascending by `userId`. The exact Connect
+payload is to be confirmed by Connect; this endpoint follows the shape given for round 3.
+
 - `200 {"stored": n, "current": {"version", "hash"} | null}`; 400 `invalid_request` or `roster_invalid`;
   429 with `Retry-After`; 401/403/503 as above. A rollback answers 409 `roster_rollback`.
 

@@ -98,6 +98,7 @@ const ConnectAdminRosterBatch = z.looseObject({ "versions": z.array(z.unknown())
 const ConnectAdminRosterEnvelope = z.looseObject({ "payload": z.string(), "signatures": z.array(z.looseObject({ "type": z.string(), "keyId": z.string() })), "chains": z.optional(z.array(z.unknown())) });
 const ConnectBridgeError = z.looseObject({ "error": z.string() });
 const ConnectBridgeRateLimited = z.looseObject({ "error": z.enum(["rate_limited"]), "retryAfter": z.int() });
+const ConnectChainRootsBatch = z.looseObject({ "chainRoots": z.array(z.looseObject({ "userId": z.string(), "rootKeyId": z.string(), "generation": z.int() })) });
 const ConnectDirectorySnapshot = z.looseObject({ "kind": z.enum(["snapshot"]), "generation": z.int(), "digest": z.string(), "keyId": z.string(), "body": z.string(), "signature": z.string() });
 const ConnectJwkSet = z.looseObject({ "keys": z.array(z.record(z.string(), z.string())) });
 const ConnectLeaseRenewal = z.looseObject({ "routeIds": z.array(z.string()) });
@@ -377,6 +378,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   ConnectAdminRosterEnvelope,
   ConnectBridgeError,
   ConnectBridgeRateLimited,
+  ConnectChainRootsBatch,
   ConnectDirectorySnapshot,
   ConnectJwkSet,
   ConnectLeaseRenewal,

@@ -27,6 +27,8 @@ export const bridgeLimits = {
   adminRoster: { key: "admin-roster", windowMs: 60_000, limit: 30 },
   /** P10: device-key revocations, a few batches a minute (Connect sends changes, or the full set). */
   revocations: { key: "revocations", windowMs: 60_000, limit: 30 },
+  /** Round 3: each user's current chain root, a few batches a minute (changes, or the full set). */
+  chainRoots: { key: "chain-roots", windowMs: 60_000, limit: 30 },
   /** P1: unprompted full snapshots, once a minute. */
   snapshots: { key: "stream:snapshot", windowMs: 60_000, limit: 1 },
 } as const satisfies Record<string, RateWindow>;

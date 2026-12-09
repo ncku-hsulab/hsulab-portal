@@ -1652,6 +1652,16 @@ model ConnectKeyRevocation {
   @@index([userId])
 }
 
+/// Each user's current chain root as Connect reports it (round 3). One row per user; the generation
+/// only goes up, so a lower one is refused and a row is never deleted.
+model ConnectChainRoot {
+  userId          String   @id @db.Uuid
+  rootKeyId       String   @db.VarChar(200)
+  chainGeneration Int
+  receivedAt      DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+}
+
 /// Notify event IDs from Connect (P3), for 24 h idempotency and the hourly limit.
 model ConnectNotifyEvent {
   id         String   @id @db.VarChar(200)

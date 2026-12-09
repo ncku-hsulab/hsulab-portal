@@ -12406,6 +12406,44 @@
         ],
         "additionalProperties": false
       },
+      "ConnectChainRootsBatch": {
+        "type": "object",
+        "properties": {
+          "chainRoots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "rootKeyId": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "generation": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "userId",
+                "rootKeyId",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 5000
+          }
+        },
+        "required": [
+          "chainRoots"
+        ],
+        "additionalProperties": false
+      },
       "GuestSignInInfo": {
         "type": "object",
         "properties": {
@@ -37784,6 +37822,107 @@
           },
           "409": {
             "description": "Conflicts with the stored revocations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeRateLimited"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        },
+        "x-hsulab-callers": [
+          "bridge"
+        ]
+      }
+    },
+    "/api/v1/connect-bridge/chain-roots": {
+      "post": {
+        "tags": [
+          "內部"
+        ],
+        "security": [],
+        "description": "Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. 409 `chain_root_lower_generation` when a user's generation is below the stored one, and `chain_root_conflict` for another root at the same generation; the whole batch is then refused. Served in the directory snapshot as `chainRoots`.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectChainRootsBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored (or already known)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stored": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "stored"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not a bridge credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the stored chain roots",
             "content": {
               "application/json": {
                 "schema": {

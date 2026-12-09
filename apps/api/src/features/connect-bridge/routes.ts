@@ -4,6 +4,7 @@ import type { ChangeSource } from "../../lib/change-listener.ts";
 import { registerBridgeAdminRoutes } from "./admin-routes.ts";
 import { registerAdminRosterBridgeRoute } from "./admin-roster.ts";
 import { registerRevocationsBridgeRoute } from "./revocations.ts";
+import { registerChainRootsBridgeRoute } from "./chain-roots.ts";
 import { bridgeDeps, bridgeErrorSchema } from "./context.ts";
 import { registerLeaseRoute } from "./leases.ts";
 import { createRouteChanges } from "../app-routes/route-changes.ts";
@@ -44,6 +45,7 @@ export function registerConnectBridge(context: RouteContext, changes?: ChangeSou
   registerMachineChangesRoute(app, deps);
   registerAdminRosterBridgeRoute(app, deps);
   registerRevocationsBridgeRoute(app, deps);
+  registerChainRootsBridgeRoute(app, deps);
   app.openAPIRegistry.registerPath(
     createRoute({
       method: "get",

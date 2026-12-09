@@ -98,6 +98,17 @@ export type DirectoryContent = {
    * entries are never served (round 3); hsulabd verifies the envelopes itself.
    */
   revocations: DirectoryRevocation[];
+  /**
+   * Each user's current chain root as Connect reports it (round 3), ascending by userId. `generation`
+   * is Connect's per-user counter; it only goes up.
+   */
+  chainRoots: DirectoryChainRoot[];
+};
+
+export type DirectoryChainRoot = {
+  userId: string;
+  rootKeyId: string;
+  generation: number;
 };
 
 export type DirectoryRevocation = {
@@ -199,6 +210,10 @@ export async function directoryIn(
     orderBy: { version: "asc" },
     select: { version: true, hash: true, issuedAt: true, envelope: true },
   });
+  const chainRootRows = await tx.connectChainRoot.findMany({
+    orderBy: { userId: "asc" },
+    select: { userId: true, rootKeyId: true, chainGeneration: true },
+  });
   // M-6: the administrators come from the roster rows and watermark read above, in this same
   // transaction, so the admin flags and the user rows always describe one snapshot.
   const watermark = await tx.adminRosterWatermark.findUnique({ where: { id: 1 } });
@@ -255,6 +270,11 @@ export async function directoryIn(
       .map((row) => ({ sid: row.id, exp: Math.floor(row.expiresAt.getTime() / 1000) }))
       .sort(byKey((row) => row.sid)),
     adminRoster: rosterRows.map((row) => row.envelope as RosterEnvelope),
+    chainRoots: chainRootRows.map((row) => ({
+      userId: row.userId,
+      rootKeyId: row.rootKeyId,
+      generation: row.chainGeneration,
+    })),
     revocations: revocationRows.map((row) => ({
       keyId: row.keyId,
       chainSeq: row.chainSeq,
