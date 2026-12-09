@@ -20143,7 +20143,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description P8. Which Connect machines changed and who may see each (scope `notify:write`): at most 200 changes per request, 1000 user IDs and 100 role IDs per change, 120 requests per minute. Each change becomes one realtime event `connect` `{machineId, kinds}` for those people, those roles and the administrators. Nothing else is stored; the events expire with the realtime table.
+         * @description P8. Which Connect machines changed and who may see each (scope `notify:write`): at most 200 changes per request, 1000 user IDs and 100 role IDs per change, 600 requests per minute. Each change becomes one realtime event `connect` `{machineId, kinds}` for those people, those roles and the administrators. Nothing else is stored; the events expire with the realtime table.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */

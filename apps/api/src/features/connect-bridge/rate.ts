@@ -22,7 +22,7 @@ export const bridgeLimits = {
   /** P5 `machine.services_changed`: its own budget, so a resync of every machine fits. */
   machineServiceSets: { key: "machine-events:services", windowMs: 60_000, limit: 1000 },
   /** P8: machine changes for open pages; Connect sends at most one request a second. */
-  machineChanges: { key: "machine-changes", windowMs: 60_000, limit: 120 },
+  machineChanges: { key: "machine-changes", windowMs: 60_000, limit: 600 },
   /** P10: device-key revocations, a few batches a minute (Connect sends changes, or the full set). */
   revocations: { key: "revocations", windowMs: 60_000, limit: 30 },
   /** Round 3: each user's current chain root, a few batches a minute (changes, or the full set). */

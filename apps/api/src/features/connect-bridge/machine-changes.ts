@@ -83,7 +83,7 @@ export function registerMachineChangesRoute(app: OpenAPIHono, deps: BridgeDeps):
       path: MACHINE_CHANGES_PATH,
       tags: ["connect-bridge"],
       security: bridgeSecurity,
-      description: `P8. Which Connect machines changed and who may see each (scope \`notify:write\`): at most ${MAX_CHANGES} changes per request, ${MAX_USERS} user IDs and ${MAX_ROLES} role IDs per change, 120 requests per minute. Each change becomes one realtime event \`connect\` \`{machineId, kinds}\` for those people, those roles and the administrators. Nothing else is stored; the events expire with the realtime table.`,
+      description: `P8. Which Connect machines changed and who may see each (scope \`notify:write\`): at most ${MAX_CHANGES} changes per request, ${MAX_USERS} user IDs and ${MAX_ROLES} role IDs per change, 600 requests per minute. Each change becomes one realtime event \`connect\` \`{machineId, kinds}\` for those people, those roles and the administrators. Nothing else is stored; the events expire with the realtime table.`,
       request: { body: { content: { "application/json": { schema: machineChangesSchema } } } },
       responses: {
         200: {
