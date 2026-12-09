@@ -8,7 +8,8 @@ import { createDb } from "../src/lib/db.ts";
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_role_flow_test";
+if (databaseUrl.pathname !== "/portal_oidc_adapter_test")
+  throw new Error("Use the dedicated portal_oidc_adapter_test database");
 const db = createDb(databaseUrl.href);
 assert.equal(await db.user.count(), 0, "OIDC adapter check requires an empty isolated database");
 assert.equal(await db.oidcArtifact.count(), 0, "OIDC adapter check requires no prior artifacts");

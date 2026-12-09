@@ -20,9 +20,15 @@ test("waiting requests share one generation reader that stops when none wait", a
     reads++;
     return generation;
   }, 10);
+  const started = Date.now();
   const waits = Array.from({ length: 20 }, () => watcher.wait(3, 5_000));
-  await pause(55);
-  assert.ok(reads >= 2 && reads <= 6, `one read per interval for all waiters, saw ${reads}`);
+  // Bounded by time, not a fixed pause: CI runs checks in parallel, and a busy machine is slow, not wrong.
+  for (const until = started + 2_000; reads < 2 && Date.now() < until;) await pause(5);
+  const intervals = Math.ceil((Date.now() - started) / 10);
+  assert.ok(
+    reads >= 2 && reads <= intervals + 1,
+    `one read per interval for all waiters, saw ${reads} in ${intervals} intervals`,
+  );
   generation = 4;
   assert.deepEqual(await Promise.all(waits), Array(20).fill(4));
   assert.equal(watcher.waiting, 0);
@@ -140,12 +146,14 @@ test("while the listener is down the watcher polls at the short interval", async
     { changes, topic: "access", fallbackMs: 10_000 },
   );
   const waiting = watcher.wait(1, 5_000);
-  await pause(55);
+  // Bounded by time, not a fixed pause, so a busy machine (CI runs checks in parallel) cannot fail it;
+  // the 10 s fallback would not poll twice within the bound.
+  for (const until = Date.now() + 2_000; reads < 2 && Date.now() < until;) await pause(10);
   assert.ok(reads >= 2, `polled without notifications, saw ${reads}`);
   generation = 2;
   const started = Date.now();
   assert.equal(await waiting, 2);
-  assert.ok(Date.now() - started < 100);
+  assert.ok(Date.now() - started < 2_000, "the next short poll, not the 10 s fallback");
 });
 
 test("the state endpoint answers 204 for unchanged and a signed state once the generation moves", async () => {

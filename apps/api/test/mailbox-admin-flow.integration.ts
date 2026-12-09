@@ -12,7 +12,8 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_role_flow_test";
+if (databaseUrl.pathname !== "/portal_mailbox_admin_test")
+  throw new Error("Use the dedicated portal_mailbox_admin_test database");
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
 const db = createDb(databaseUrl.href);
 assert.equal(await db.user.count(), 0, "Mailbox admin checks need an empty isolated user database");

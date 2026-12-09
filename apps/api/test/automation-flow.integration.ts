@@ -1,4 +1,5 @@
 import { isLocalTestHost } from "./support/local-db.ts";
+import { freePort } from "./support/free-port.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -20,7 +21,7 @@ if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_automation_test";
 const issuer = "https://portal.hsulab.test";
-const port = 33016;
+const port = await freePort();
 const transportOrigin = `http://127.0.0.1:${port}`;
 const portalResource = `${issuer}/api`;
 const { privateKey: idKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });

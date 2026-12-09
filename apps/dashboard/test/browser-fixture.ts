@@ -55,7 +55,6 @@ async function within<T>(promise: Promise<T>, ms: number, stage: string): Promis
 export async function runFixture(code: string, sizes: string[]): Promise<string[]> {
   const directory = await mkdtemp(join(tmpdir(), "dashboard-fixture-"));
   let server: ReturnType<typeof Bun.serve> | undefined;
-  let browser: ReturnType<typeof Bun.spawn> | undefined;
   try {
     const entry = join(directory, "fixture.tsx");
     // Imports run first, so this marks the fixture's own code starting: the load stage ends there.
@@ -120,40 +119,51 @@ await Bun.write(${JSON.stringify(join(directory, "fixture.js"))}, await bundle.o
     });
     const results: string[] = [];
     for (const size of sizes) {
-      // Real time (not --virtual-time-budget): animations run as on a device.
-      browser = Bun.spawn(
-        [
-          chrome!,
-          "--headless",
-          "--no-sandbox",
-          "--no-first-run",
-          "--disable-extensions",
-          `--user-data-dir=${join(directory, "profile")}`,
-          "--remote-debugging-port=0",
-          `--window-size=${size}`,
-          "about:blank",
-        ],
-        { stdout: "ignore", stderr: "pipe" },
+      results.push(
+        await readFixturePage(server.url.href, directory, size, (stage) => lap(`${stage} ${size}`)),
       );
-      const page = await within(
-        devtoolsPage(browser.stderr as ReadableStream<Uint8Array>, server.url.href),
-        STAGE_MS.chrome,
-        "Chrome start",
-      );
-      lap(`Chrome ${size}`);
-      results.push(await resultOf(page, () => lap(`load ${size}`)));
       lap(`page ${size}`);
-      browser.kill();
-      await browser.exited;
     }
     // Where a slow run spent its time, so CI logs show it (the checks' own time is the page lap).
     if (timings.some((timing) => Number(timing.split(" ").at(-2)) > 5_000))
       console.warn(`browser fixture timings: ${timings.join(", ")}`);
     return results;
   } finally {
-    browser?.kill();
     server?.stop(true);
     await rm(directory, { recursive: true, force: true });
+  }
+}
+
+/** Reads the result from a served fixture, with a fresh Chrome profile for each launch. */
+export async function readFixturePage(
+  url: string,
+  directory: string,
+  size?: string,
+  timing?: (stage: string) => void,
+): Promise<string> {
+  const profile = await mkdtemp(join(directory, "profile-"));
+  const browser = Bun.spawn(
+    [
+      chrome!,
+      "--headless",
+      "--no-sandbox",
+      "--no-first-run",
+      "--disable-extensions",
+      `--user-data-dir=${profile}`,
+      "--remote-debugging-port=0",
+      ...(size ? [`--window-size=${size}`] : []),
+      "about:blank",
+    ],
+    { stdout: "ignore", stderr: "pipe" },
+  );
+  try {
+    const page = await within(devtoolsPage(browser.stderr, url), STAGE_MS.chrome, "Chrome start");
+    timing?.("Chrome");
+    return await resultOf(page, () => timing?.("load"));
+  } finally {
+    browser.kill();
+    await browser.exited;
+    await rm(profile, { recursive: true, force: true });
   }
 }
 

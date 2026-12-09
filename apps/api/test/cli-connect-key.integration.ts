@@ -1,4 +1,5 @@
 import { isLocalTestHost } from "./support/local-db.ts";
+import { freePort } from "./support/free-port.ts";
 import assert from "node:assert/strict";
 import {
   createHash,
@@ -27,7 +28,7 @@ databaseUrl.pathname = process.env.CLI_CONNECT_KEY_DB ?? "/portal_cli_connect_ke
 // The production RP and origin, served locally: device links are offered only there.
 const issuer = "https://portal.hsulab.net";
 const rpID = "portal.hsulab.net";
-const port = 33014;
+const port = await freePort();
 const transportOrigin = `http://127.0.0.1:${port}`;
 const { privateKey: idTokenKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const config = readConfig({

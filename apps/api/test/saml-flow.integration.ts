@@ -15,7 +15,8 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (!isLocalTestHost(url.host))
   throw new Error("This integration check runs only against the local container");
-url.pathname = "/portal_role_flow_test";
+if (url.pathname !== "/portal_saml_flow_test")
+  throw new Error("Use the dedicated portal_saml_flow_test database");
 const db = createDb(url.href);
 assert.equal(await db.user.count(), 0, "SAML integration requires an empty isolated user database");
 const directory = mkdtempSync(join(tmpdir(), "hsulab-saml-transaction-"));

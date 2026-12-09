@@ -52,6 +52,10 @@ const app = createApp({
   mailer: { async sendCode() {}, async sendNotice() {} },
   accessTokens: async (token) => grants.get(token) ?? null,
 });
+// Show unexpected fixture failures in CI; expected 4xx responses still come from the routes.
+app.onError((error) => {
+  throw error;
+});
 const origin = new URL(config.PUBLIC_ORIGIN).origin;
 const suffix = randomUUID().slice(0, 6);
 await db.role.upsert({

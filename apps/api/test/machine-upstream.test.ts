@@ -289,12 +289,22 @@ test("bursts of machine events merge per machine and apply once", async () => {
     20,
   );
   const other = "8d1f4c52-3a8e-4b6d-9c21-5e0a8f2b9d11";
+  const services = [{ service: "jupyter", directCandidate: "10.70.0.20:8888" }];
   const results = await Promise.all([
+    changes.apply({
+      type: "machine.addresses_changed",
+      machineId,
+      services: [{ service: "jupyter", directCandidate: "10.70.0.21:8888" }],
+    }),
+    changes.apply({ type: "machine.addresses_changed", machineId, services }),
     changes.apply({ type: "service.removed", machineId, service: "a" }),
     changes.apply({ type: "service.removed", machineId, service: "b" }),
     changes.apply({ type: "machine.removed", machineId: other }),
   ]);
-  assert.deepEqual(results, [{ routes: 2 }, { routes: 2 }, { routes: 1 }]);
+  assert.deepEqual(
+    results,
+    [3, 3, 3, 3, 1].map((routes) => ({ routes })),
+  );
   // A service set is applied at once, never batched with the others.
   assert.deepEqual(
     await changes.apply({
@@ -309,6 +319,7 @@ test("bursts of machine events merge per machine and apply once", async () => {
     [
       machineId,
       [
+        { type: "addresses_changed", services },
         { type: "service_removed", service: "a" },
         { type: "service_removed", service: "b" },
       ],

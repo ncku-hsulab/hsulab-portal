@@ -19,10 +19,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 // One real DB/API/S3 check, only synthetic rows and a fresh private bucket on local/CI containers.
 const url = new URL(process.env.DATABASE_URL ?? "");
-if (
-  !isLocalTestHost(url.host) ||
-  !["/portal_email_flow_test", "/portal_role_flow_test"].includes(url.pathname)
-)
+if (!isLocalTestHost(url.host) || url.pathname !== "/portal_application_icons_test")
   throw new Error("Use the dedicated container test database");
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.S3_ENDPOINT ?? ""))
   throw new Error("Use the local/CI S3 container");

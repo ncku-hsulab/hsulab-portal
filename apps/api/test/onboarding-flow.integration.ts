@@ -9,10 +9,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 // Run against a dedicated local/CI test database, never the application database.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (
-  !isLocalTestHost(databaseUrl.host) ||
-  !["/portal_onboarding_test", "/portal_role_flow_test"].includes(databaseUrl.pathname)
-)
+if (!isLocalTestHost(databaseUrl.host) || databaseUrl.pathname !== "/portal_onboarding_test")
   throw new Error("Use the dedicated local container test database");
 const db = createDb(databaseUrl.href);
 const config = readConfig({

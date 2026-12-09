@@ -6,6 +6,10 @@ Each repository has independent CI, immutable images, `release.sh` and release h
 
 Main pushes and pull requests use pinned Node.js/Bun, frozen dependencies, audit, formatting, lint, types, tests and production builds. Integration checks use isolated services. Bun's cache includes OS, version and lock hash. BuildKit scopes separate website, Portal API, dashboard and infrastructure images. Actions and the mise setup action are pinned to commit SHAs; Flux CLI is pinned to 2.9.6. Publication uses the short-lived `GITHUB_TOKEN`; runtime keys are never build inputs.
 
+Run `mise run ci` locally before pushing. Portal runs independent checks across the available CPUs, using one database per database check and a separate temporary directory per step. The runner installs dependencies and generates the Prisma client first. It migrates a PostgreSQL template before cloning the test databases, and finishes the dashboard build before the browser checks. The gateway latency measurement and the route history load test run alone. Set `CI_JOBS=1` to run every step serially.
+
+A successful workflow records the Git tree it verified. CI links to that run when the same tree comes back, including on main after a merge with the same tree. Documentation-only changes can reuse their verified base. Docs read by tests and generated contracts still trigger full checks. A manual CI dispatch runs every check.
+
 ## Publish
 
 ```sh

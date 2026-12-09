@@ -43,6 +43,8 @@ jobs:
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=https://github.com/ncku-hsulab/hsulab-portal
+          cache-from: type=gha,scope=hsulab-whoami
+          cache-to: type=gha,mode=max,scope=hsulab-whoami
       - name: Digest
         env: { DIGEST: "${{ steps.build.outputs.digest }}" }
         run: echo "ghcr.io/ncku-hsulab/hsulab-whoami@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"

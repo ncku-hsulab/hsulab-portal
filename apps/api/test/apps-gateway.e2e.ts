@@ -1,10 +1,10 @@
+import { freePort } from "./support/free-port.ts";
 import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:https";
-import { createServer } from "node:net";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,13 +47,6 @@ const docker = (...args: string[]) => {
   if (result.status !== 0) throw new Error(`docker ${args[0]} failed: ${result.stderr}`);
   return result.stdout.trim();
 };
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const server = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
-  });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const p95 = (samples: number[]) =>
   [...samples].sort((a, b) => a - b)[Math.ceil(samples.length * 0.95) - 1]!;
@@ -253,6 +246,7 @@ try {
   // ── The agent, as its own process. ──
   const maintenancePort = await freePort();
   const authPort = await freePort();
+  const agentMetricsPort = await freePort();
   const startAgent = (portalPort: number) => {
     const child = spawn(process.execPath, ["apps/api/src/features/app-routes/gateway-agent.ts"], {
       env: {
@@ -269,6 +263,7 @@ try {
         GATEWAY_MAINTENANCE_BIND: "0.0.0.0",
         GATEWAY_MAINTENANCE_URL: `http://host.docker.internal:${maintenancePort}`,
         GATEWAY_AUTH_PORT: String(authPort),
+        GATEWAY_METRICS_PORT: String(agentMetricsPort),
         GATEWAY_AUTH_URL: `http://host.docker.internal:${authPort}`,
       },
       stdio: ["ignore", "pipe", "pipe"],

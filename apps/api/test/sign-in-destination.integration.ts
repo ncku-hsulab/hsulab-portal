@@ -1,4 +1,5 @@
 import { isLocalTestHost } from "./support/local-db.ts";
+import { freePort } from "./support/free-port.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -12,7 +13,8 @@ if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_destination_test";
 const issuer = "https://portal.hsulab.test";
-const transport = "http://127.0.0.1:33012";
+const port = await freePort();
+const transport = `http://127.0.0.1:${port}`;
 const redirect = "https://coder.hsulab.test/callback";
 const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const client = (id: string) => ({
@@ -29,7 +31,7 @@ const config = readConfig({
   DATABASE_URL: databaseUrl.href,
   PUBLIC_ORIGIN: issuer,
   OIDC_ISSUER: issuer,
-  OIDC_PORT: "33012",
+  OIDC_PORT: String(port),
   TRUST_PROXY: "true",
   TRUSTED_PROXY_IPS: "127.0.0.1",
   APP_ROUTE_SUFFIX: "apps.hsulab.test",
@@ -53,7 +55,7 @@ const api = createApp({
   iconStorage: null,
 });
 const oidc = createOidcServer(config, db);
-await new Promise<void>((resolve) => oidc.listen(33012, "127.0.0.1", resolve));
+await new Promise<void>((resolve) => oidc.listen(port, "127.0.0.1", resolve));
 
 const app = (slug: string, data: { name: string; type: "OIDC" | "SAML"; enabled?: boolean }) =>
   db.application.create({

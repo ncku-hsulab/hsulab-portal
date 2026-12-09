@@ -19,7 +19,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
-const databaseName = process.env.APP_ROUTES_TEST_DATABASE ?? "portal_role_flow_test";
+const databaseName = process.env.APP_ROUTES_TEST_DATABASE ?? databaseUrl.pathname.slice(1);
 assert.match(
   databaseName,
   /^portal_[a-z0-9_]+_test$/,

@@ -14,7 +14,8 @@ import { createSession, prepareSignIn } from "../src/features/auth/sign-in.ts";
 // Exercises restriction, re-enrollment and fresh sign-in without real mail delivery.
 const url = new URL(process.env.DATABASE_URL ?? "");
 assert.ok(isLocalTestHost(url.host), "Use the dedicated local test container");
-url.pathname = "/portal_role_flow_test";
+if (url.pathname !== "/portal_mfa_reset_test")
+  throw new Error("Use the dedicated portal_mfa_reset_test database");
 const db = createDb(url.href);
 const encryptionKey = randomBytes(32);
 const config = readConfig({
