@@ -76,7 +76,7 @@ async function prepareChange(change: Change): Promise<Prepared> {
   const [input, chain] = await Promise.all([signingInput(document), chainPasskeys(keys)]);
   const review: Review = {
     sentence: [{ text: change.sentence }],
-    note: "管理員名單變更後，新的名單立即生效。",
+    note: "送出後立即生效。",
     rows: [],
     also: [],
     risks: [],
@@ -166,7 +166,7 @@ export function AdministratorsPage() {
           />
         ))}
       </Section>
-      <Section footer="新增與移除都要由目前的管理員用 Passkey 簽署。管理員不能用成員頁面或角色勾選變更。">
+      <Section footer="新增或移除都要由一位管理員用 Passkey 簽署。">
         <ActionRow label="新增管理員" onClick={() => setPicking(true)} />
       </Section>
       <EditSheet
@@ -208,8 +208,8 @@ function StartRoster({ data, onStart }: { data: AdminRoster; onStart: (change: C
         caption="目前的管理員"
         footer={
           notReady.length
-            ? `還有 ${notReady.map((person) => person.name).join("、")} 沒開啟 Passkey 簽署。請他們先到 Passkey 開啟，再建立名單。`
-            : "建立後，之後的變更都要由名單上的管理員用 Passkey 簽署。"
+            ? `${notReady.map((person) => person.name).join("、")} 還沒開啟 Passkey 簽署，開啟後才能建立名單。`
+            : "建立後，變更管理員都要用 Passkey 簽署。"
         }
       >
         {admins.map((person) => (

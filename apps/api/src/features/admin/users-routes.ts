@@ -14,7 +14,7 @@ import {
   removesActiveAdmin,
   effectiveRoles,
 } from "../../lib/security.ts";
-import { isAdministrator, readLatestRoster } from "../../lib/admin-roster.ts";
+import { activeRoster, isAdministrator, readLatestRoster } from "../../lib/admin-roster.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json, isRecentlyVerified } from "../../http/context.ts";
@@ -58,7 +58,11 @@ export function userListWhere(filter: {
       ],
     });
   if (filter.status) and.push({ status: filter.status });
-  if (filter.role) and.push({ roles: { some: { role: { key: filter.role } } } });
+  const roster = activeRoster();
+  // Once the roster exists, `admin` is who it names (the administrator rule), never a stored role row.
+  if (filter.role === "admin" && roster)
+    and.push({ id: { in: [...roster.userIds] }, kind: "PERSON", status: "ACTIVE" });
+  else if (filter.role) and.push({ roles: { some: { role: { key: filter.role } } } });
   if (filter.passkey === "yes") and.push({ passkeys: { some: {} } });
   if (filter.passkey === "no") and.push({ passkeys: { none: {} } });
   return and.length ? { AND: and } : {};
