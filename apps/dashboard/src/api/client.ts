@@ -423,11 +423,12 @@ export async function getOAuthProviders(signal?: AbortSignal): Promise<OAuthProv
 
 /**
  * Starts a GitHub / Discord round trip and returns the provider URL to open.
- * `login` signs in with a linked account; `link` attaches one to the signed-in account.
+ * `login` signs in with a linked account; `link` attaches one to the signed-in account; `reauth`
+ * verifies the signed-in session again with a linked account that has two-factor on.
  */
 export async function startOAuth(
   provider: ProviderKey,
-  purpose: "login" | "link",
+  purpose: "login" | "link" | "reauth",
   returnTo?: string,
   /** The popup attempt's nonce, when the round trip runs in a separate window. */
   popup?: string,

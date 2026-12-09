@@ -1,6 +1,6 @@
 import { scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
 import { RefreshCw, ShieldAlert } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ApiError, getMe, logout } from "@/api/client";
 import type { Me } from "@/api/contract";
@@ -14,6 +14,11 @@ import { LoginPage } from "@/features/auth/pages/login-page";
 import { EmailChangeConfirmPage } from "@/features/account/email/email-confirm-page";
 import { ReauthProvider } from "@/features/account/reauth/reauth-context";
 // A verification step reached from another app; most visits never see it.
+const StrongStepUpRoute = lazy(() =>
+  import("@/features/account/reauth/strong-step-up").then((module) => ({
+    default: module.StrongStepUpRoute,
+  })),
+);
 const ReauthContinuePage = lazy(() =>
   import("@/features/account/reauth/reauth-continue-page").then((module) => ({
     default: module.ReauthContinuePage,
@@ -142,6 +147,15 @@ function continuation(): string | null {
 
 /** `/reauth?returnTo=…`: 確認是你本人 for a sign-in step, then back to it. */
 const reauthPath = () => window.location.pathname === "/reauth";
+/** `/reauth?strong=1&returnTo=…`: a lab infrastructure sign-in needs a strong session first. */
+const strongReauth = () => new URLSearchParams(window.location.search).get("strong") === "1";
+
+/**
+ * The roles the navigation shows: an administrator whose session still has to verify with a strong
+ * factor sees the console, and its pages ask for that verification (Screen).
+ */
+const adminRoles = (me: Me) =>
+  me.adminStepUp && !me.roles.includes("admin") ? [...me.roles, "admin"] : me.roles;
 
 function Screen({
   route,
@@ -162,6 +176,16 @@ function Screen({
   /** Any dashboard path, including a section's own sub-pages. */
   navigate: (path: string) => void;
 }) {
+  // An administrator whose session is not strong yet: verify here, then the page opens (2026-12-09).
+  if (!canOpenRoute(route, me.roles) && me.adminStepUp && canOpenRoute(route, adminRoles(me)))
+    return (
+      <StrongStepUpRoute
+        purpose="admin"
+        returnPath={window.location.pathname + window.location.search}
+        onVerified={() => void onMeChanged()}
+        onCancel={() => navigate("/")}
+      />
+    );
   if (!canOpenRoute(route, me.roles))
     return (
       <div className="flex flex-col items-center rounded-2xl border border-border bg-card px-6 py-14 text-center">
@@ -302,7 +326,13 @@ function Dashboard({
   onLogout: () => void;
   onMeChanged: () => Promise<void>;
 }) {
-  const isAdmin = me.roles.includes("admin");
+  // The navigation's view: an administrator still to verify sees the console (its pages ask).
+  const navMe = useMemo(() => {
+    const roles = adminRoles(me);
+    return roles === me.roles ? me : { ...me, roles };
+  }, [me]);
+  const navRoles = navMe.roles;
+  const isAdmin = navRoles.includes("admin");
   // Rows, tabs, the sidebar and crumbs load a page's code and reads ahead on intent (a press at
   // once, a hover or keyboard focus after 80 ms): DESIGN.md §6.1.
   useEffect(() => {
@@ -321,7 +351,7 @@ function Dashboard({
     else if (notice?.kind === "error") toast.error(notice.message);
   }, []);
   const [route, setRoute] = useState<RoutePath>(() => {
-    applyRedirect(me.roles);
+    applyRedirect(navRoles);
     return currentRoute();
   });
   // The context last used (admins): shared pages stay in it, and the home page opens it.
@@ -350,7 +380,7 @@ function Dashboard({
   // Follow the URL: browser back/forward, and sections moving between their own pages.
   useEffect(() => {
     const onPopState = () => {
-      applyRedirect(me.roles);
+      applyRedirect(navRoles);
       const next = currentRoute();
       void prepareRouteData(next, canOpenRoute(next, me.roles));
       void prepareRouteComponent(next);
@@ -390,7 +420,7 @@ function Dashboard({
     // After a release, the page change itself loads the new build.
     if (hasNewRelease()) return window.location.assign(href);
     const [path = "/", query = ""] = href.split("?");
-    const target = withQuery(redirectFor(path, me.roles) ?? path, query);
+    const target = withQuery(redirectFor(path, navRoles) ?? path, query);
     // Back to the page we came from: pop it (popstate above shows it, scrolled where it was).
     if (options.back && previousIs(target)) return appBack();
     const next = routeOf(target.split("?")[0]!);
@@ -460,7 +490,7 @@ function Dashboard({
     <NavigateProvider navigate={navigate}>
       <ReauthProvider userId={me.id}>
         <AppShell
-          me={me}
+          me={navMe}
           route={route}
           pathname={pathname}
           context={context}
@@ -506,7 +536,7 @@ function Dashboard({
         <CommandPalette
           open={paletteOpen}
           onOpenChange={setPaletteOpen}
-          me={me}
+          me={navMe}
           context={context}
           navigate={navigate}
         />
@@ -771,6 +801,19 @@ export function App() {
           </div>
         </ReauthProvider>
       </CenteredScreen>
+    );
+  else if (reauthPath() && continuation() && strongReauth())
+    screen = (
+      <ReauthProvider userId={session.me.id}>
+        <Suspense fallback={null}>
+          <StrongStepUpRoute
+            purpose="infra"
+            returnPath={window.location.pathname + window.location.search}
+            onVerified={() => window.location.assign(continuation()!)}
+            onCancel={() => window.location.assign("/")}
+          />
+        </Suspense>
+      </ReauthProvider>
     );
   else if (reauthPath() && continuation())
     screen = (

@@ -138,6 +138,15 @@ const me = {
   // MOCK_ROLES=member: a member without the console (switcher hidden, /admin/* redirected or refused).
   roles: process.env.MOCK_ROLES === "member" ? ["member"] : ["member", "admin"],
 };
+/**
+ * MOCK_STEP_UP=passkey|totp|github|none (2026-12-09): an administrator signed in by email code, so the
+ * console asks for a strong factor first; the value is what the account has (none: set up a Passkey).
+ * An authenticator code (any 6 digits) or the GitHub round trip verifies it.
+ */
+const stepUp = process.env.MOCK_STEP_UP ?? "";
+let strong = !stepUp;
+const meNow = () =>
+  strong ? { ...me, adminStepUp: false } : { ...me, roles: ["member"], adminStepUp: true };
 /** GET /me's tab bar (MOCK_TABS=a,b,c,d starts with a workspace choice). */
 const tabBar: { workspace: string[]; console: string[] } = {
   workspace: process.env.MOCK_TABS?.split(",") ?? [],
@@ -1890,7 +1899,7 @@ createServer(async (req, res) => {
     return;
   }
   if (path === "/me" && asGuest) return send(res, 401, { error: "unauthorized" });
-  if (path === "/me") return send(res, 200, { ...me, tabBar });
+  if (path === "/me") return send(res, 200, { ...meNow(), tabBar });
   // The phone tab bar's choice (the real API validates the IDs; here, only the shape).
   if (path === "/me/tab-bar" && req.method === "PUT") {
     const input = await body(req);
@@ -1914,11 +1923,21 @@ createServer(async (req, res) => {
   if (path === "/me/reauth")
     return send(res, 200, {
       recentUntil: Date.now() / 1000 - verifiedAt < 300 ? iso(60_000) : null,
-      passkey: false,
+      passkey: stepUp === "passkey",
       email: me.email,
-      mfa: true,
+      mfa: !stepUp || stepUp === "totp" || stepUp === "passkey",
+      strong,
+      oauth: stepUp === "github" ? ["github"] : [],
     });
+  if (path.startsWith("/auth/oauth/") && path.endsWith("/start") && req.method === "POST") {
+    const input = await body(req);
+    if (input.purpose !== "reauth") return send(res, 404, { error: "provider_not_configured" });
+    strong = true;
+    const back = typeof input.returnTo === "string" ? input.returnTo : "/";
+    return send(res, 200, { url: new URL(back, ALLOWED_ORIGIN).href });
+  }
   if (path === "/me/reauth/mfa/verify" && req.method === "POST") {
+    strong = true;
     verifiedAt = Math.floor(Date.now() / 1000);
     return send(res, 200, { userId: me.id, recentUntil: iso(5 * 60_000) });
   }

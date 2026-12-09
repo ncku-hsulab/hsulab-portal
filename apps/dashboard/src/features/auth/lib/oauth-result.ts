@@ -17,11 +17,12 @@ const errorText = (code: string, name: string): string =>
     session: "登入狀態已變更，請重新登入後再連結。",
     identity_taken: `這個 ${name} 帳號已連結到另一個 HsuLab 帳號。`,
     already_linked: `你已經連結過 ${name} 帳號。`,
+    two_factor_off: `這個 ${name} 帳號沒有開啟雙重驗證，請改用其他方式。`,
   })[code] ?? `${name} 驗證沒有完成，請再試一次。`;
 
 /** The result a GitHub / Discord round trip put in the landing page's query. */
 export function readOAuthResult(params: URLSearchParams): OAuthResult | null {
-  const provider = params.get("provider") ?? params.get("linked");
+  const provider = params.get("provider") ?? params.get("linked") ?? params.get("reauth");
   const name =
     provider === "github" || provider === "discord" ? providerLabel[provider] : "外部帳號";
   const error = params.get("oauth_error");
@@ -40,8 +41,9 @@ export function readOAuthResult(params: URLSearchParams): OAuthResult | null {
 export function takeOAuthResult(): OAuthResult | null {
   const url = new URL(window.location.href);
   const result = readOAuthResult(url.searchParams);
-  if (!result) return null;
-  for (const key of ["oauth_error", "provider", "linked", "signed_in", "mfa"])
+  // A strong-session step-up that succeeded says nothing: the page it returns to just opens.
+  if (!result && !url.searchParams.has("reauth")) return null;
+  for (const key of ["oauth_error", "provider", "linked", "signed_in", "mfa", "reauth"])
     url.searchParams.delete(key);
   window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   return result;

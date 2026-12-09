@@ -12,7 +12,11 @@ export { schemas };
  * The signed-in person. GET /me adds what the shell paints first (the phone tab bar); a sign-in
  * reply is the plain account, so the app reads /me before showing the dashboard.
  */
-export type Me = components["schemas"]["User"] & { tabBar?: TabBar };
+export type Me = components["schemas"]["User"] & {
+  tabBar?: TabBar;
+  /** An administrator whose session must verify with a strong factor before the console opens. */
+  adminStepUp?: boolean;
+};
 export type TabBar = components["schemas"]["TabBar"];
 export type TabBarUpdate = components["schemas"]["TabBarUpdate"];
 export type Passkey = components["schemas"]["Passkey"];
