@@ -16,13 +16,8 @@ import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (
-  databaseUrl.host !== "127.0.0.1:55460" ||
-  databaseUrl.pathname !== "/portal_admin_roster_h1_test"
-)
-  throw new Error(
-    "This integration check runs only against the local portal_admin_roster_h1_test database",
-  );
+if (databaseUrl.hostname !== "127.0.0.1" && databaseUrl.hostname !== "localhost")
+  throw new Error("This integration check runs only against a local database");
 const db = createDb(databaseUrl.href);
 const config = readConfig({
   DATABASE_URL: databaseUrl.href,

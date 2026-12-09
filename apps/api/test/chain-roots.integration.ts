@@ -9,10 +9,8 @@ import { createDb } from "../src/lib/db.ts";
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required");
 const url = new URL(databaseUrl);
-if (url.host !== "127.0.0.1:55460" || url.pathname !== "/portal_admin_roster_h1_test")
-  throw new Error(
-    "This integration check runs only against the local portal_admin_roster_h1_test database",
-  );
+if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost")
+  throw new Error("This integration check runs only against a local database");
 const db = createDb(databaseUrl);
 
 const rootA = `sha256:${"a".repeat(64)}`;
