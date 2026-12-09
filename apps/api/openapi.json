@@ -706,7 +706,8 @@
             "type": "string",
             "enum": [
               "login",
-              "link"
+              "link",
+              "reauth"
             ]
           },
           "returnTo": {
@@ -732,10 +733,14 @@
             "properties": {
               "tabBar": {
                 "$ref": "#/components/schemas/TabBar"
+              },
+              "adminStepUp": {
+                "type": "boolean"
               }
             },
             "required": [
-              "tabBar"
+              "tabBar",
+              "adminStepUp"
             ]
           }
         ]
@@ -1341,13 +1346,28 @@
           },
           "mfa": {
             "type": "boolean"
+          },
+          "strong": {
+            "type": "boolean"
+          },
+          "oauth": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "github",
+                "discord"
+              ]
+            }
           }
         },
         "required": [
           "recentUntil",
           "passkey",
           "email",
-          "mfa"
+          "mfa",
+          "strong",
+          "oauth"
         ]
       },
       "ReauthPasskeyOptions": {

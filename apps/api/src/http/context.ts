@@ -17,6 +17,8 @@ import { clientInfo } from "../lib/device.ts";
 import { sourceKey } from "../lib/rate-limit.ts";
 import {
   effectiveRoles,
+  isStrongFactor,
+  STRONG_FACTORS,
   isActiveSession,
   isRecentSignIn,
   sessionCookieName,
@@ -65,6 +67,12 @@ export type Authenticated = {
    */
   strongFactorAvailable?: boolean | undefined;
   recoveryRequired: boolean;
+  /**
+   * The account holds the admin role but this session was not verified by a strong factor: `roles`
+   * leaves admin out until the person verifies with a Passkey, an authenticator app or a GitHub/Discord
+   * account with two-factor on (strong session, 2026-12-09). The dashboard shows the step-up.
+   */
+  adminStepUp?: boolean;
   /** An automation test account (signs in only with its key; see features/automation). */
   automation: boolean;
   /**
@@ -107,13 +115,7 @@ export function isRecentlyVerified(
   return isRecentSignIn(auth.verifiedAt);
 }
 
-/** The factors that count as strong for a high-risk action (strong session, 2026-12-09). */
-export const STRONG_FACTORS: ReadonlySet<SignInFactor> = new Set<SignInFactor>([
-  "PASSKEY",
-  "TOTP",
-  "OAUTH_2FA",
-  "DEVICE",
-]);
+export { isStrongFactor, STRONG_FACTORS } from "../lib/security.ts";
 
 export type HighRiskRefusal =
   | "cookie_session_required"
@@ -259,14 +261,19 @@ export function sessionHelpers(
     const recoveryRequired = session.recoveryOnly || session.user.mfaRecoveryRequired;
     const cli = session.cliSession ?? null;
     if (cli && via === "bearer") touchCliSession(db, cli.id, cli.lastUsedAt);
+    const held = recoveryRequired
+      ? []
+      : effectiveRoles(
+          session.user,
+          session.user.roles.map((row) => row.role.key),
+        );
+    // Administration needs a strong session: the admin role counts only once a strong factor verified
+    // it (a CLI session carries its approving browser's factor).
+    const adminStepUp = held.includes("admin") && !isStrongFactor(session.factor);
     return {
       user: session.user,
-      roles: recoveryRequired
-        ? []
-        : effectiveRoles(
-            session.user,
-            session.user.roles.map((row) => row.role.key),
-          ),
+      roles: adminStepUp ? held.filter((key) => key !== "admin") : held,
+      adminStepUp,
       sessionId: session.id,
       method: session.authMethod,
       verifiedAt: session.verifiedAt,

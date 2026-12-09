@@ -109,6 +109,7 @@ enum IdentityProvider {
 enum OAuthPurpose {
   LOGIN
   LINK
+  REAUTH
 }
 
 enum AppType {

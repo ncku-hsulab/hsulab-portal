@@ -15,6 +15,7 @@ import {
   sessionCookieName,
   sessionDigest,
   effectiveRoles,
+  isStrongFactor,
 } from "../../lib/security.ts";
 import { digestHex } from "../app-routes/gateway-access.ts";
 import { accountActive, memberAdmitted, memberRule } from "../app-routes/member-access.ts";
@@ -212,6 +213,20 @@ export function registerGateway(
         ),
         403,
       );
+    }
+    // Lab infrastructure (PVE, PBS, Grafana) needs a strong session: verified by a Passkey, an
+    // authenticator app or a GitHub/Discord account with two-factor on (2026-12-09). A weaker sign-in
+    // verifies again on Portal's page and comes back here.
+    if (route.zone === "INFRA" && !isStrongFactor(session.factor)) {
+      if (silent) return notSignedIn();
+      const resume = new URL("/api/v1/gateway/authorize", config.PUBLIC_ORIGIN);
+      resume.searchParams.set("route", routeId);
+      resume.searchParams.set("returnTo", returnTo);
+      resume.searchParams.set("state", state);
+      const stepUp = new URL("/reauth", config.PUBLIC_ORIGIN);
+      stepUp.searchParams.set("strong", "1");
+      stepUp.searchParams.set("returnTo", resume.href);
+      return c.redirect(stepUp.href, 303);
     }
     const code = randomBytes(32).toString("base64url");
     await db.gatewayCode.create({

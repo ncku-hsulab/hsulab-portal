@@ -119,6 +119,7 @@ try {
           create: {
             tokenHash: sessionDigest(token),
             authMethod: "PASSKEY",
+            factor: "PASSKEY",
             verifiedAt: new Date(),
             expiresAt: new Date(Date.now() + 600_000),
           },

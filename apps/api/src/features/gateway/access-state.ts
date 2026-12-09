@@ -16,7 +16,7 @@ import { contentDigest, SignedStream } from "./signed-stream.ts";
 import { endRotationOverlaps } from "../access-tokens/tokens.ts";
 import { pruneSubjectLinks } from "../app-directory/directory.ts";
 import { pruneGuests } from "../gateway-guests/store.ts";
-import { effectiveRoles } from "../../lib/security.ts";
+import { effectiveRoles, STRONG_FACTORS } from "../../lib/security.ts";
 
 /**
  * The gateway's access state as Portal builds it: who may use each routed app. The content of a
@@ -45,6 +45,12 @@ export const accessParts = {
       where: {
         session: { revokedAt: null, recoveryOnly: false },
         user: { status: "ACTIVE", mfaRecoveryRequired: false },
+        // Lab infrastructure only while the Portal sign-in is strong (a later weaker
+        // re-verification ends it here too).
+        OR: [
+          { route: { zone: { not: "INFRA" } } },
+          { session: { factor: { in: [...STRONG_FACTORS] } } },
+        ],
       },
       select: {
         tokenHash: true,

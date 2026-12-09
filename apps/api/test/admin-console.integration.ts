@@ -89,11 +89,42 @@ try {
       userId: userId!,
       tokenHash: sessionDigest(token!),
       authMethod: "EMAIL" as const,
+      factor: "PASSKEY" as const,
       expiresAt: new Date(Date.now() + 600_000),
     })),
   });
 
   assert.equal((await users({}, memberToken)).status, 403);
+  // The admin console needs a strong session (2026-12-09): an email-code sign-in of an administrator
+  // acts as a member until it verifies with a strong factor.
+  const weakToken = sessionToken();
+  const weak = await db.session.create({
+    data: {
+      userId: ids[0]!,
+      tokenHash: sessionDigest(weakToken),
+      authMethod: "EMAIL",
+      factor: "EMAIL",
+      expiresAt: new Date(Date.now() + 600_000),
+    },
+  });
+  assert.equal((await users({}, weakToken)).status, 403);
+  const weakMe = (await (
+    await api.request("/api/v1/me", { headers: cookie(weakToken) })
+  ).json()) as { roles: string[]; adminStepUp: boolean };
+  assert.equal(weakMe.adminStepUp, true);
+  assert.ok(!weakMe.roles.includes("admin"));
+  const strongStatus = (await (
+    await api.request("/api/v1/me/reauth", { headers: cookie(weakToken) })
+  ).json()) as { strong: boolean };
+  assert.equal(strongStatus.strong, false);
+  await db.session.update({ where: { id: weak.id }, data: { factor: "TOTP" } });
+  assert.equal((await users({}, weakToken)).status, 200, "an authenticator code is strong");
+  const strongMe = (await (
+    await api.request("/api/v1/me", { headers: cookie(weakToken) })
+  ).json()) as { roles: string[]; adminStepUp: boolean };
+  assert.equal(strongMe.adminStepUp, false);
+  assert.ok(strongMe.roles.includes("admin"));
+  await db.session.delete({ where: { id: weak.id } });
   assert.equal((await users({ status: "nope" })).status, 400);
   assert.equal((await users({ role: "Bad Role" })).status, 400);
 

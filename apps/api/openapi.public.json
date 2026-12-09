@@ -310,10 +310,14 @@
             "properties": {
               "tabBar": {
                 "$ref": "#/components/schemas/TabBar"
+              },
+              "adminStepUp": {
+                "type": "boolean"
               }
             },
             "required": [
-              "tabBar"
+              "tabBar",
+              "adminStepUp"
             ]
           }
         ]

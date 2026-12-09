@@ -442,6 +442,23 @@ try {
   } finally {
     await db.application.deleteMany({ where: { id: memberOnly } });
   }
+  // Lab infrastructure needs a strong session (2026-12-09): a weaker sign-in verifies again first.
+  const strongIn = await directAccess(2);
+  assert.match(strongIn.headers.get("location") ?? "", /\/_hsulab\/auth\/callback\?/);
+  await db.appRoute.update({ where: { id: routeId }, data: { zone: "INFRA" } });
+  assert.match(
+    (await directAccess(2)).headers.get("location") ?? "",
+    /\/_hsulab\/auth\/callback\?/,
+  );
+  await db.session.updateMany({ where: { userId: users[2]! }, data: { factor: "EMAIL" } });
+  const stepUp = await directAccess(2);
+  assert.equal(stepUp.status, 303);
+  const stepUpUrl = new URL(stepUp.headers.get("location")!);
+  assert.equal(stepUpUrl.pathname, "/reauth");
+  assert.equal(stepUpUrl.searchParams.get("strong"), "1");
+  assert.match(stepUpUrl.searchParams.get("returnTo") ?? "", /\/api\/v1\/gateway\/authorize\?/);
+  await db.session.updateMany({ where: { userId: users[2]! }, data: { factor: "PASSKEY" } });
+  await db.appRoute.update({ where: { id: routeId }, data: { zone: "LAB" } });
   // Revoked visibility cannot be recovered through previously stored favorites/recent usage.
   await db.userRole.delete({ where: { userId_roleId: { userId: users[0]!, roleId } } });
   assert.deepEqual(await (await request(0)).json(), []);

@@ -36,6 +36,7 @@ async function person(name: string, roleKeys: string[], verifiedAgoMs = 0) {
         create: {
           tokenHash: sessionDigest(token),
           authMethod: "PASSKEY",
+          factor: "PASSKEY",
           verifiedAt: new Date(Date.now() - verifiedAgoMs),
           expiresAt: new Date(Date.now() + 600_000),
         },

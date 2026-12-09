@@ -15,7 +15,8 @@ import {
   reauthStatusSchema,
 } from "../../http/contracts.ts";
 import type { Authenticated, RouteContext } from "../../http/context.ts";
-import { json, isRecentlyVerified } from "../../http/context.ts";
+import { json, isRecentlyVerified, isStrongFactor } from "../../http/context.ts";
+import { providerKeyOf, type ProviderKey } from "../auth/oauth.ts";
 import { mfaKey } from "../../lib/mfa.ts";
 import { RECENT_SIGN_IN_MS } from "../../lib/security.ts";
 import { checkEmailCode, consumeEmailCode, issueEmailCode } from "../auth/email-code.ts";
@@ -48,14 +49,11 @@ class SessionEnded extends Error {}
  * current session's verification time renewed. It never
  * creates a session, switches account or extends the 30-day session lifetime.
  */
-export function registerReauthRoutes({
-  app,
-  db,
-  config,
-  mailer,
-  origin,
-  authenticateRequest,
-}: RouteContext): void {
+export function registerReauthRoutes(
+  { app, db, config, mailer, origin, authenticateRequest }: RouteContext,
+  /** GitHub / Discord when configured: a linked account with two-factor re-verifies strongly. */
+  oauthProviders: readonly ProviderKey[] = [],
+): void {
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
   const key = mfaKey(config.MFA_ENCRYPTION_KEY);
   const signedIn = (c: Context) => authenticateRequest(c);
@@ -106,9 +104,13 @@ export function registerReauthRoutes({
     async (c) => {
       const auth = await signedIn(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      const [passkeys, totp] = await Promise.all([
+      const [passkeys, totp, identities] = await Promise.all([
         db.passkeyCredential.count({ where: { userId: auth.user.id } }),
         db.totpCredential.findUnique({ where: { userId: auth.user.id } }),
+        db.externalIdentity.findMany({
+          where: { userId: auth.user.id, twoFactor: true },
+          select: { provider: true },
+        }),
       ]);
       return c.json(
         {
@@ -118,6 +120,10 @@ export function registerReauthRoutes({
           passkey: passkeys > 0,
           email: auth.user.email,
           mfa: Boolean(totp?.confirmedAt),
+          strong: auth.via === "cookie" && isStrongFactor(auth.factor),
+          oauth: identities
+            .map((row) => providerKeyOf(row.provider))
+            .filter((key): key is ProviderKey => key !== null && oauthProviders.includes(key)),
         },
         200,
       );

@@ -154,8 +154,10 @@ export const oauthProviderSchema = z
   .openapi("OAuthProvider");
 export const startOAuthSchema = z
   .object({
-    purpose: z.enum(["login", "link"]),
-    // Where a sign-in continues afterwards; the dashboard validates it again before use.
+    // reauth: verify the signed-in session again with a linked account that has two-factor on.
+    purpose: z.enum(["login", "link", "reauth"]),
+    // Where a sign-in continues afterwards; the dashboard validates it again before use. For reauth,
+    // the dashboard path to return to.
     returnTo: z.string().max(2048).optional(),
     // Set when the round trip runs in a popup: the landing page hands its result, with this
     // value, back to the window that opened it.
@@ -399,6 +401,13 @@ export const reauthStatusSchema = z
     email: z.string(),
     /** An authenticator is enrolled, so its code or a recovery code also re-verifies. */
     mfa: z.boolean(),
+    /** This session was verified by a strong factor (Passkey, authenticator, OAuth with two-factor). */
+    strong: z.boolean(),
+    /**
+     * Linked GitHub/Discord accounts that had two-factor on at their last use: signing in with one
+     * again (purpose `reauth`) is a strong verification.
+     */
+    oauth: z.array(z.enum(["github", "discord"])),
   })
   .openapi("ReauthStatus");
 export const reauthResultSchema = z

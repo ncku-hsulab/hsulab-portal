@@ -21152,12 +21152,13 @@ export interface components {
         };
         StartOAuth: {
             /** @enum {string} */
-            purpose: "login" | "link";
+            purpose: "login" | "link" | "reauth";
             returnTo?: string;
             popup?: string;
         };
         Me: components["schemas"]["User"] & {
             tabBar: components["schemas"]["TabBar"];
+            adminStepUp: boolean;
         };
         TabBar: {
             workspace: ("/account" | "/" | "/mailbox" | "/announcements" | "/services/apps" | "/connect" | "/cli" | "/status" | "/docs")[];
@@ -21294,6 +21295,8 @@ export interface components {
             passkey: boolean;
             email: string;
             mfa: boolean;
+            strong: boolean;
+            oauth: ("github" | "discord")[];
         };
         ReauthPasskeyOptions: components["schemas"]["PasskeyOptions"] & {
             /** Format: date-time */

@@ -4,6 +4,9 @@ import type { Config } from "../../lib/config.ts";
 export type ProviderKey = "github" | "discord";
 export const providerKeys = ["github", "discord"] as const satisfies readonly ProviderKey[];
 export const providerEnum = { github: "GITHUB", discord: "DISCORD" } as const;
+/** The provider key for a stored provider value, or null for one this build does not know. */
+export const providerKeyOf = (value: string): ProviderKey | null =>
+  providerKeys.find((key) => providerEnum[key] === value) ?? null;
 
 /** What we keep from a provider's account: its stable ID and a handle to show. */
 export type ProviderProfile = {

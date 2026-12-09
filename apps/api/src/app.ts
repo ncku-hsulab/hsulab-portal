@@ -294,7 +294,7 @@ export function createApp({
   registerAccountPasskeyRoutes(context, enabledProviders);
   registerAccountIdentityRoutes(context, enabledProviders);
   registerAccountMfaRoutes(context);
-  registerReauthRoutes(context);
+  registerReauthRoutes(context, enabledProviders);
   registerAppRouteRoutes(context, machineServices, guests, customHostLookup);
   registerAppDeletionRoutes(context);
   registerRouteSsoRoutes(context);

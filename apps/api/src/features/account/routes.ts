@@ -3,7 +3,17 @@ import { errorSchema, okSchema, sessionSchema, userSchema } from "../../http/con
 import { tabBarOf, tabBarSchema } from "../tab-bar/tabs.ts";
 
 /** The signed-in person, with what the dashboard needs for its first paint. */
-const meSchema = userSchema.extend({ tabBar: tabBarSchema }).openapi("Me");
+const meSchema = userSchema
+  .extend({
+    tabBar: tabBarSchema,
+    /**
+     * The account is an administrator, but this session must first be verified with a strong factor
+     * (Passkey, authenticator app, or GitHub/Discord with two-factor on); until then `roles` leaves
+     * admin out.
+     */
+    adminStepUp: z.boolean(),
+  })
+  .openapi("Me");
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { deviceLabel, isCliSession } from "../../lib/device.ts";
@@ -35,6 +45,7 @@ export function registerAccountRoutes({
           roles: auth.roles,
           recoveryRequired: auth.recoveryRequired,
           tabBar: tabBarOf(auth.user),
+          adminStepUp: auth.adminStepUp ?? false,
         },
         200,
       );

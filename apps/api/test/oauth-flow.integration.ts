@@ -71,7 +71,7 @@ async function member(name: string) {
 
 /** POST start, then follow the provider back to the callback, as a browser would. */
 async function roundTrip(
-  purpose: "login" | "link",
+  purpose: "login" | "link" | "reauth",
   cookies: Record<string, string>,
   options: { returnTo?: string; tamperState?: boolean; replay?: boolean; popup?: string } = {},
 ) {
@@ -169,6 +169,46 @@ try {
   const disabled = await roundTrip("login", {});
   assert.equal(redirect(disabled.callback).searchParams.get("oauth_error"), "not_linked");
   await db.user.update({ where: { id: alice.user.id }, data: { status: "ACTIVE" } });
+
+  // Verifying again with the linked account (strong session step-up): only with two-factor on,
+  // only for this account's own session, and back to the dashboard path it came from.
+  await db.session.updateMany({ where: { userId: alice.user.id }, data: { factor: "EMAIL" } });
+  const weakReauth = await roundTrip(
+    "reauth",
+    { [sessionCookie]: alice.token },
+    { returnTo: "/admin/users" },
+  );
+  assert.equal(redirect(weakReauth.callback).pathname, "/admin/users");
+  assert.equal(redirect(weakReauth.callback).searchParams.get("oauth_error"), "two_factor_off");
+  const unchanged = await db.session.findUniqueOrThrow({
+    where: { tokenHash: sessionDigest(alice.token) },
+  });
+  assert.equal(unchanged.factor, "EMAIL");
+  nextProfile = { id: githubId, username: "alice-gh", twoFactor: true };
+  const strongReauth = await roundTrip(
+    "reauth",
+    { [sessionCookie]: alice.token },
+    { returnTo: "/admin/users" },
+  );
+  assert.equal(redirect(strongReauth.callback).pathname, "/admin/users");
+  assert.equal(redirect(strongReauth.callback).searchParams.get("reauth"), "github");
+  const renewed = await db.session.findUniqueOrThrow({
+    where: { tokenHash: sessionDigest(alice.token) },
+  });
+  assert.equal(renewed.factor, "OAUTH_2FA");
+  assert.ok(renewed.verifiedAt > unchanged.verifiedAt);
+  // Someone else's GitHub account never verifies this session.
+  const bobReauth = await roundTrip("reauth", { [sessionCookie]: bob.token });
+  assert.equal(bobReauth.start.status, 409, "bob has no linked GitHub account");
+  // An outside address is never a return path.
+  const outside = await roundTrip(
+    "reauth",
+    { [sessionCookie]: alice.token },
+    { returnTo: "//evil.example/x" },
+  );
+  assert.equal(redirect(outside.callback).host, new URL(origin).host);
+  assert.equal(redirect(outside.callback).pathname, "/");
+  nextProfile = { id: githubId, username: "alice-gh", twoFactor: false };
 
   // In a popup, the landing page names the opener's attempt; a normal round trip does not.
   const popupNonce = "p0pupN0nce-abcdefghijklmn";

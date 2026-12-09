@@ -27,6 +27,9 @@ import {
 } from "./oauth.ts";
 
 const STATE_SECONDS = 600;
+/** A dashboard path to return to after a re-verification: same origin, no scheme or host. */
+const dashboardPath = (value: string) =>
+  /^\/(?![/\\])[A-Za-z0-9/_\-.~%?=&]*$/.test(value) && value.length <= 512;
 const providerParam = z.object({ provider: z.enum(providerKeys) });
 
 /**
@@ -93,6 +96,16 @@ export function registerOAuthRoutes(
         return c.json({ error: "rate_limited" }, 429);
 
       let binding: { userId: string; sessionId: string } | null = null;
+      if (purpose === "reauth") {
+        // Verify the signed-in session again with a linked account (strong session step-up).
+        const auth = await authenticateRequest(c);
+        if (!auth || auth.via !== "cookie") return c.json({ error: "unauthorized" }, 401);
+        const linked = await db.externalIdentity.count({
+          where: { userId: auth.user.id, provider: providerEnum[key] },
+        });
+        if (!linked) return c.json({ error: "not_linked" }, 409);
+        binding = { userId: auth.user.id, sessionId: auth.sessionId };
+      }
       if (purpose === "link") {
         const auth = await authenticateRequest(c);
         if (!auth) return c.json({ error: "unauthorized" }, 401);
@@ -116,11 +129,16 @@ export function registerOAuthRoutes(
         data: {
           stateHash: sessionDigest(state),
           provider: providerEnum[key],
-          purpose: purpose === "link" ? "LINK" : "LOGIN",
+          purpose: purpose === "link" ? "LINK" : purpose === "reauth" ? "REAUTH" : "LOGIN",
           userId: binding?.userId ?? null,
           sessionId: binding?.sessionId ?? null,
           codeVerifier,
-          returnTo: purpose === "login" ? (returnTo ?? null) : null,
+          returnTo:
+            purpose === "login"
+              ? (returnTo ?? null)
+              : purpose === "reauth" && returnTo && dashboardPath(returnTo)
+                ? returnTo
+                : null,
           expiresAt: new Date(Date.now() + STATE_SECONDS * 1000),
         },
       });
@@ -190,11 +208,12 @@ export function registerOAuthRoutes(
       return back(c, "/", { oauth_error: "state", provider: key });
 
     const linking = record.purpose === "LINK";
-    const failPath = linking ? "/security" : "/";
+    const reauth = record.purpose === "REAUTH";
+    const failPath = linking ? "/security" : reauth ? (record.returnTo ?? "/") : "/";
     const failParams = (error: string) => ({
       oauth_error: error,
       provider: key,
-      returnTo: linking ? undefined : (record.returnTo ?? undefined),
+      returnTo: linking || reauth ? undefined : (record.returnTo ?? undefined),
     });
     if (query.get("error")) return back(c, failPath, failParams("denied"));
 
@@ -205,6 +224,51 @@ export function registerOAuthRoutes(
       profile = await provider.profileFromCallback(callback, queryState, record.codeVerifier);
     } catch {
       return back(c, failPath, failParams("provider"));
+    }
+
+    if (reauth) {
+      const auth = await authenticateRequest(c);
+      if (!auth || auth.user.id !== record.userId || auth.sessionId !== record.sessionId)
+        return back(c, failPath, failParams("session"));
+      const identity = await db.externalIdentity.findUnique({
+        where: {
+          provider_providerUserId: { provider: providerEnum[key], providerUserId: profile.id },
+        },
+        select: { id: true, userId: true },
+      });
+      // Only this account's own linked account, and only with two-factor on, verifies strongly.
+      if (!identity || identity.userId !== auth.user.id)
+        return back(c, failPath, failParams("not_linked"));
+      const renewed = await db.$transaction(async (tx) => {
+        await tx.externalIdentity.update({
+          where: { id: identity.id },
+          data: { lastUsedAt: now, username: profile.username, twoFactor: profile.twoFactor },
+        });
+        if (!profile.twoFactor) return false;
+        const updated = await tx.session.updateMany({
+          where: {
+            id: auth.sessionId,
+            userId: auth.user.id,
+            revokedAt: null,
+            expiresAt: { gt: now },
+          },
+          data: { verifiedAt: now, factor: "OAUTH_2FA" },
+        });
+        if (updated.count !== 1) return false;
+        await tx.auditEvent.create({
+          data: {
+            actorId: auth.user.id,
+            action: "auth.reauth",
+            targetType: "session",
+            targetId: auth.sessionId,
+            outcome: "success",
+            detail: { factor: `oauth_2fa:${key}` },
+          },
+        });
+        return true;
+      });
+      if (!renewed) return back(c, failPath, failParams("two_factor_off"));
+      return back(c, failPath, { reauth: key });
     }
 
     if (linking) {

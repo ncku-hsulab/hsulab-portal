@@ -1,3 +1,4 @@
+import type { SignInFactor } from "../generated/prisma/client.ts";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { isAdministrator } from "./administrators.ts";
 
@@ -56,6 +57,18 @@ export function equalHex(left: string, right: string): boolean {
 export function normalizedIdentity(value: string): string {
   return value.trim().toLowerCase();
 }
+
+/** The factors that count as strong for a high-risk action (strong session, 2026-12-09). */
+export const STRONG_FACTORS: ReadonlySet<SignInFactor> = new Set<SignInFactor>([
+  "PASSKEY",
+  "TOTP",
+  "OAUTH_2FA",
+  "DEVICE",
+]);
+
+/** Whether a session's factor makes it a strong session. */
+export const isStrongFactor = (factor: SignInFactor | null | undefined): boolean =>
+  Boolean(factor && STRONG_FACTORS.has(factor));
 
 export function hasAdminRole(auth: { roles: readonly string[] } | null): boolean {
   return auth?.roles.includes("admin") ?? false;
