@@ -131,7 +131,9 @@ Releases published before the signing change have no signature and are refused b
 
 **Inventory keys.** The GitHub App key and the Cloudflare inventory token live in Secret `portal-inventory` (all `SYNC_*` keys), read only by the `inventory` container. The `api` container reads the non-secret identifiers from it (it shows them on 系統 › 同步) and never the private key or token; `portal-runtime` (envFrom on the API) no longer holds any `SYNC_*` key.
 
-**Database roles.** Each database has a schema owner (`hsulab_<project>_owner`) and a runtime role (`hsulab_<project>_app`, DML only: no DDL, no TRUNCATE, cannot disable triggers). The migration Job uses Secret `<project>-db-owner` (`DATABASE_URL`, `PASSWORD`); serving pods and the plan Job keep `<project>-runtime`. `db-roles.sql` makes the split (idempotent); `db-roles.sh portal|web|connect` runs it in the Postgres pod and sets the owner's password from the Secret. CONNECT is revoked from PUBLIC: only the two roles, `hsulab_monitor` and superusers open the database. `check-db-roles.mjs` tests it against real PostgreSQL, with both namings (run by `check-receive.mjs` in `bun run ci`).
+**Database roles.** Each database has a schema owner (`hsulab_<project>_owner`) and a runtime role (`hsulab_<project>_app`, DML only: no DDL, no TRUNCATE, cannot disable triggers). The migration Job uses Secret `<project>-db-owner` (`DATABASE_URL`, `PASSWORD`); serving pods and the plan Job keep `<project>-runtime`. `db-roles.sql` makes the split (idempotent); `db-roles.sh portal|web|connect` runs it in the Postgres pod and sets the owner's password from the Secret. CONNECT is revoked from PUBLIC and from every other role: only the two roles, `hsulab_monitor` and superusers open the database. A schema owned by any other role stops the run before anything changes. `check-db-roles.mjs` tests it against real PostgreSQL, with both namings and a neighbouring service's database (run by `check-receive.mjs` in `bun run ci`).
+
+**Umami** has its own database `hsulab_umami` on `web-postgres`, owned by the `umami` role (schema `umami`; Umami runs its own Prisma migrations, so there is no owner/runtime split). `umami` has no privileges on `hsulab_web`, and `db-roles.sh` never touches `hsulab_umami`: `db-roles.sql` refuses any database outside its list. Moved out of `hsulab_web` on 2026-12-10; the manifests and Secret are in `hsulab-infra` (`clusters/lab/apps/umami`).
 
 Connect's database `connect` (on `portal-postgres`) has the owner `connect_owner`; its runtime role keeps the name `connect`, so `CONNECT_DATABASE_URL` in `connect-runtime` does not change. `connect-release.sh` runs the migration Job with `connect-db-owner` (`DATABASE_URL` → `CONNECT_DATABASE_URL`) and stops before stopping any writer when that Secret is missing; `check-connect.mjs` checks both. The daily dump keeps using `connect` (it can read every table). A rerun of `connect-db-bootstrap.sh` leaves the database with `connect_owner`.
 
@@ -175,9 +177,9 @@ Published release recovery runs from main and reuses its existing immutable imag
 
 | Backup  | Schedule                                        | Contents                                                                   | Target RPO                        |
 | ------- | ----------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------- |
-| Hourly  | CronJob at minute 17 of each UTC hour           | Both PostgreSQL logical dumps                                              | One hour                          |
+| Hourly  | CronJob at minute 17 of each UTC hour           | PostgreSQL logical dumps: `hsulab_web`, `hsulab_umami`, `hsulab_portal`, `connect` | One hour                          |
 | Daily   | CronJob at 19:10 UTC                            | Databases, three private S3 buckets, runtime secrets, workloads and images | One day for objects/configuration |
-| Release | Before migration, with affected writers stopped | Affected project data and recovery configuration                           | Release checkpoint                |
+| Release | Before migration, with affected writers stopped | The daily contents (`run-backup-job.sh daily`)                             | Release checkpoint                |
 
 Completed backups are stored under `/volume1/hsulab-backups/hsulab-production-DO-NOT-DELETE/{hourly,daily}`, restricted to root and retained for at least 30 days. Cleanup is confined to completed old archives in these directories.
 
@@ -210,7 +212,22 @@ tar -xzf restored.tar.gz -C restore-review
 (cd restore-review && sha256sum -c SHA256SUMS)
 ```
 
-Use PostgreSQL 17 to inspect and restore dumps into isolated empty databases. Restore objects with `export-s3.mjs --restore` only after explicitly configuring isolated endpoints and the three private buckets; preserve ContentType and other metadata. Do not point recovery scripts at serving storage.
+Use PostgreSQL 17 to inspect and restore dumps into isolated empty databases. Each archive holds `web.dump` (`hsulab_web`), `umami.dump` (`hsulab_umami`), `portal.dump` (`hsulab_portal`) and, with Connect, `connect.dump`; `SHA256SUMS` covers every dump.
+
+Umami (on the K3s host, Umami scaled to zero; the `umami` role exists on the instance, with the password from `umami-runtime`):
+
+```sh
+k=(sudo -n kubectl -n hsulab-production)
+"${k[@]}" exec -i web-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_web -d postgres <<'SQL'
+DROP DATABASE IF EXISTS hsulab_umami WITH (FORCE);
+CREATE DATABASE hsulab_umami OWNER umami;
+REVOKE ALL ON DATABASE hsulab_umami FROM PUBLIC;
+SQL
+"${k[@]}" exec -i web-postgres-0 -- pg_restore --exit-on-error -U hsulab_web -d hsulab_umami < umami.dump
+"${k[@]}" exec web-postgres-0 -- psql -X -U hsulab_web -d hsulab_umami -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA umami'
+```
+
+The dump keeps `umami` as the owner of its schema and tables. Compare `website`, `session` and `website_event` counts with the source before scaling Umami back up. Archives taken before 2026-12-10 have no `umami.dump`: Umami's data is the `umami` schema inside `web.dump`; restore it with `pg_restore -n umami` into `hsulab_umami` as above. Restore objects with `export-s3.mjs --restore` only after explicitly configuring isolated endpoints and the three private buckets; preserve ContentType and other metadata. Do not point recovery scripts at serving storage.
 
 Restore matching issuer/client configuration, signing keys, roles and mailbox ACLs. Compare counts/checksums and verify protected operations before switching routes. Review deletion audit records before restoring historic mailbox data to avoid resurrecting permanently deleted mail.
 

@@ -12,9 +12,14 @@
 --               it cannot create, alter or drop objects, disable triggers or TRUNCATE, so SQL
 --               injection or code execution in the app cannot remove the audit and guard triggers.
 --
--- Nothing else may connect to the database: CONNECT is revoked from PUBLIC (so Connect's role
--- cannot open the Portal database and Umami's cannot open the website's). The metrics role
--- hsulab_monitor keeps CONNECT where it exists. Superusers are unaffected.
+-- Nothing else may connect to the database: every database grant other than the two roles' and
+-- hsulab_monitor's CONNECT is revoked, PUBLIC's included (so Connect's role cannot open the
+-- Portal database). Superusers are unaffected.
+--
+-- Only the two roles' objects are taken over. A schema owned by any other non-superuser role
+-- (another service's data) stops the run before anything changes: on 2026-12-09 this script took
+-- the `umami` schema inside hsulab_web away from Umami. Umami now has its own database
+-- (hsulab_umami, owned by `umami`), which this script refuses like any other database not listed.
 --
 -- A runtime role with another name is set first in the session: Connect's is `connect`
 -- (SET hsulab.app_role = 'connect'; db-roles.sh connect does it).
@@ -27,12 +32,21 @@ DECLARE
   owner text := current_database() || '_owner';
   schema_name text;
   relation record;
+  grantee text;
 BEGIN
   IF db NOT IN ('hsulab_portal', 'hsulab_web', 'connect') AND db NOT LIKE 'hsulab\_dbroles\_check\_%' THEN
     RAISE EXCEPTION 'db-roles.sql: unexpected database %', db;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = app) THEN
     RAISE EXCEPTION 'db-roles.sql: runtime role % does not exist', app;
+  END IF;
+  SELECT string_agg(format('%s (%s)', n.nspname, r.rolname), ', ' ORDER BY n.nspname) INTO schema_name
+    FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner
+   WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
+     AND r.rolname NOT IN (app, owner, 'pg_database_owner') AND NOT r.rolsuper;
+  IF schema_name IS NOT NULL THEN
+    RAISE EXCEPTION 'db-roles.sql: % has schemas owned by another role: %; move them to their own database first',
+      db, schema_name;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = owner) THEN
     EXECUTE format('CREATE ROLE %I LOGIN', owner);
@@ -59,6 +73,13 @@ BEGIN
   EXECUTE format('ALTER DATABASE %I OWNER TO %I', db, owner);
 
   EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', db);
+  FOR grantee IN
+    SELECT DISTINCT r.rolname
+      FROM pg_database d, aclexplode(d.datacl) a JOIN pg_roles r ON r.oid = a.grantee
+     WHERE d.datname = db AND r.rolname NOT IN (app, owner, 'hsulab_monitor') AND NOT r.rolsuper
+  LOOP
+    EXECUTE format('REVOKE ALL ON DATABASE %I FROM %I', db, grantee);
+  END LOOP;
   EXECUTE format('REVOKE ALL ON DATABASE %I FROM %I', db, app);
   EXECUTE format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO %I', db, app);
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hsulab_monitor') THEN

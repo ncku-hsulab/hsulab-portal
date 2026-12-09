@@ -8,13 +8,15 @@ flock -w 600 8
 stage=$(mktemp -d /exports/.partial.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-for project in web portal connect; do
+for project in web umami portal connect; do
  host="$project-postgres"
  case $project in
-  web) db=hsulab_web; password=$WEB_DB_PASSWORD ;;
-  portal) db=hsulab_portal; password=$PORTAL_DB_PASSWORD ;;
+  web) db=hsulab_web; user=$db; password=$WEB_DB_PASSWORD ;;
+  # Umami's own database on the website instance, dumped by that instance's superuser.
+  umami) db=hsulab_umami; user=hsulab_web; password=$WEB_DB_PASSWORD; host=web-postgres ;;
+  portal) db=hsulab_portal; user=$db; password=$PORTAL_DB_PASSWORD ;;
   # HsuLab Connect has its own database and role on the Portal PostgreSQL instance.
-  connect) db=connect; password=${CONNECT_DB_PASSWORD:-}; host=portal-postgres ;;
+  connect) db=connect; user=connect; password=${CONNECT_DB_PASSWORD:-}; host=portal-postgres ;;
  esac
  # Connect is optional: without its Secret there is nothing to dump. A set password that fails
  # or yields an empty dump still fails the run below.
@@ -24,10 +26,10 @@ for project in web portal connect; do
  fi
  # Wait for fresh-pod CNI readiness, then create the database snapshot once.
  for ((attempt=0; attempt<30; attempt++)); do
-  pg_isready -q -h "$host" -U "$db" -d "$db" && break
+  pg_isready -q -h "$host" -U "$user" -d "$db" && break
   sleep 1
  done
- PGCONNECT_TIMEOUT=5 PGPASSWORD=$password pg_dump -h "$host" -U "$db" -d "$db" -Fc > "$stage/$project.dump"
+ PGCONNECT_TIMEOUT=5 PGPASSWORD=$password pg_dump -h "$host" -U "$user" -d "$db" -Fc > "$stage/$project.dump"
  test -s "$stage/$project.dump"
  pg_restore --list "$stage/$project.dump" > "$stage/$project.contents"
 done

@@ -13,11 +13,11 @@ const fakeBin = join(root, "fake-bin");
 mkdirSync(fakeBin);
 const fake = (name, source) => writeFileSync(join(fakeBin, name), source, { mode: 0o700 });
 
-// Shared fakes. pg_dump is called as: pg_dump -h HOST -U USER -d DB -Fc (user is $4).
+// Shared fakes. pg_dump is called as: pg_dump -h HOST -U USER -d DB -Fc (user is $4, database $6).
 fake("pg_dump", `#!/bin/sh
 if [ "$4" = connect ] && [ "\${FAKE_CONNECT_DUMP:-ok}" = fail ]; then echo "fake dump failure" >&2; exit 1; fi
 if [ "$4" = connect ] && [ "\${FAKE_CONNECT_DUMP:-ok}" = empty ]; then exit 0; fi
-echo "fixture-dump-$4"
+echo "fixture-dump-$2-$4-$6"
 `);
 fake("pg_isready", "#!/bin/sh\nexit 0\n");
 fake("flock", "#!/bin/sh\nexit 0\n");
@@ -68,6 +68,16 @@ let names = archiveNames();
 assert.ok(names.includes("web.dump") && names.includes("portal.dump"));
 assert.ok(!names.includes("connect.dump"), "no connect.dump without the password");
 assert.ok(names.includes("SHA256SUMS"));
+// Umami's own database is dumped from the website instance by its superuser, every run.
+assert.ok(names.includes("umami.dump"), "umami.dump in every archive");
+assert.equal(
+  execFileSync("tar", ["-xzOf", join(root, "sent.cms"), "./umami.dump"], { encoding: "utf8" }),
+  "fixture-dump-web-postgres-hsulab_web-hsulab_umami\n",
+);
+assert.match(
+  execFileSync("tar", ["-xzOf", join(root, "sent.cms"), "./SHA256SUMS"], { encoding: "utf8" }),
+  /  umami\.dump$/m,
+);
 
 // 2. With Connect and a good dump: connect.dump is in the archive and listed in the checksums.
 result = runBackup({ CONNECT_DB_PASSWORD: "fixture" });
@@ -156,4 +166,4 @@ for (const item of JSON.parse(cron.stdout).items.filter((i) => i.kind === "CronJ
 assert.match(readFileSync("deploy/k8s/backup-recovery.mjs", "utf8"), /name\.startsWith\("connect-"\)/);
 
 rmSync(root, { recursive: true, force: true });
-console.log("check-backup-connect: with and without Connect OK (dump skip, failure, restore)");
+console.log("check-backup-connect: with and without Connect OK (dump skip, failure, restore); Umami dumped");
