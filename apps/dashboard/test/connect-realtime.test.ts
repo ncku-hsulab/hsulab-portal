@@ -102,3 +102,54 @@ test("disconnecting drops the pending batch and every listener", () => {
   expect(h.invalidated).toEqual([]);
   expect(h.stream.listeners()).toBe(0);
 });
+
+test("a machine shown in a list is read alone and patched in; a new one refetches the list", async () => {
+  const { QueryClient, QueryObserver } = await import("@tanstack/react-query");
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const listKey = ["connect", "machines", "mine"];
+  let listLoads = 0;
+  const observer = new QueryObserver(client, {
+    queryKey: listKey,
+    queryFn: () => {
+      listLoads++;
+      return { items: [{ id: "m1", name: "gpu1", online: false }] };
+    },
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(listLoads).toBe(1);
+  const stream = fakeStream();
+  const reads: string[] = [];
+  const timers: (() => void)[] = [];
+  const off = bridgeConnectQueries(stream, client, {
+    readMachine: async (machineId) => {
+      reads.push(machineId);
+      return { id: machineId, name: "gpu1", online: true, inventory: null } as never;
+    },
+    setTimer: (run) => timers.push(run),
+    clearTimer: () => {},
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  stream.emit("connect", { machineId: "m1", kinds: ["state"] });
+  timers.shift()!();
+  await settle();
+  expect(reads).toEqual(["m1"]);
+  expect(listLoads).toBe(1);
+  expect(client.getQueryData<{ items: { online: boolean }[] }>(listKey)!.items[0]!.online).toBe(
+    true,
+  );
+  // List items keep only list fields.
+  expect("inventory" in client.getQueryData<{ items: object[] }>(listKey)!.items[0]!).toBe(false);
+  expect(client.getQueryData(["connect", "machine", "m1"])).toMatchObject({ online: true });
+
+  // A machine the list does not have yet: the list refetches.
+  stream.emit("connect", { machineId: "m9", kinds: ["state"] });
+  timers.shift()!();
+  await settle();
+  expect(reads).toEqual(["m1"]);
+  expect(listLoads).toBe(2);
+  off();
+  unsubscribe();
+  client.clear();
+});

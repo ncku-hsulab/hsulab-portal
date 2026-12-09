@@ -34,14 +34,26 @@ export async function chainPasskeys(keys: DeviceKey[]): Promise<ChainPasskey[]> 
 }
 
 /**
- * The `chains` member of an approval the dashboard assembles: the complete owner chain, sorted
- * by `chainSeq` (T-B6). A verifier replays it from the root to the signer, so a partial proof
- * would fail. Revoked keys' entries stay: the chain is append-only.
+ * The `chains` member of a document the dashboard signs (Connect PROTOCOL.md 12.27). By default
+ * the prefix that proves every active Passkey (the longest `proofLength` among them), so the
+ * proof does not grow with the person's machines. An enrollment approval extends the chain head,
+ * so `whole` gives every entry, sorted by `chainSeq` (T-B6). The whole chain is replayed either
+ * way, so a gap or a fork stops here.
  */
-export async function ownerChainProof(chain: DeviceChain): Promise<unknown[]> {
-  const links = chain.keys.flatMap((key) => key.links as { payload: string }[]);
-  if (links.length === 0) return [];
-  return [{ links: (await ownerChain(chain.userId, links)).links }];
+export async function ownerChainProof(
+  chain: Pick<DeviceChain, "userId" | "links" | "keys">,
+  { whole = false } = {},
+): Promise<unknown[]> {
+  if (chain.links.length === 0) return [];
+  const { links } = await ownerChain(chain.userId, chain.links);
+  if (whole) return [{ links }];
+  const length = Math.max(
+    0,
+    ...chain.keys
+      .filter((key) => key.kind === "PASSKEY" && !key.revokedAt)
+      .map((key) => key.proofLength),
+  );
+  return [{ links: length > 0 ? links.slice(0, length) : links }];
 }
 
 /**

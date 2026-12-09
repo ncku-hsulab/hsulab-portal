@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { followApplied, type Applied } from "../api/client";
 
-/** After this long without the daemon's report, the result says it is fine to leave. */
-export const SLOW_APPLY_MS = 20_000;
+/**
+ * After this long without the daemon's report, the result says it is fine to leave. A healthy
+ * machine reports within about a second (Connect PROTOCOL.md 12.27).
+ */
+export const SLOW_APPLY_MS = 5_000;
 
 /**
  * A signed version as the result screen shows it: a "sent" one is followed until the machine
- * reports it (已生效) or goes offline (上線後生效). `slow` turns on after 20 s of waiting.
+ * reports it (已生效) or goes offline (上線後生效). `slow` turns on after 5 s of waiting.
  */
 export function useLiveApplied(initial: Applied | void) {
   const [applied, setApplied] = useState(initial);

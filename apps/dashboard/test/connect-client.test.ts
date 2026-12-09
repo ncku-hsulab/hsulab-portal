@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   appliedState,
-  followApplied,
   approveAccountConfirmation,
   approveEnrollment,
   awaitAccountRemoval,
@@ -525,11 +524,12 @@ describe("final contract paths (openapi.yaml)", () => {
     expect(cancel.canceled).toBe(true);
   });
 
-  test("the chain comes with its user, root and links", async () => {
+  test("the chain comes once, with its user and root; each key with its proof length", async () => {
     answers.push(() =>
       json(200, {
         userId: "u",
         chainRootKeyId: "sha256:00",
+        links: [{ payload: "e30", signatures: [] }],
         items: [
           {
             id: "k",
@@ -539,7 +539,7 @@ describe("final contract paths (openapi.yaml)", () => {
             publicKey: "AA",
             credentialId: "cred",
             createdAt: "2026-11-29T00:00:00Z",
-            links: [{ payload: "e30", signatures: [] }],
+            proofLength: 1,
           },
         ],
       }),
@@ -547,7 +547,8 @@ describe("final contract paths (openapi.yaml)", () => {
     const chain = await getDeviceChain();
     expect(chain.chainRootKeyId).toBe("sha256:00");
     expect(chain.keys[0]!.credentialId).toBe("cred");
-    expect(chain.keys[0]!.links).toHaveLength(1);
+    expect(chain.links).toEqual([{ payload: "e30", signatures: [] }]);
+    expect(chain.keys[0]!.proofLength).toBe(1);
   });
 
   test("by-code asks for the chosen kind", async () => {
@@ -734,32 +735,18 @@ describe("final contract paths (openapi.yaml)", () => {
     expect(approved.status).toBe("approved");
   });
 
-  test("已生效 follows the daemon's acknowledgement, not the upload", async () => {
-    answers.push(
-      () => json(200, { ...detail, appliedPolicyVersion: 13 }),
-      () => json(200, { ...detail, appliedPolicyVersion: 14 }),
-    );
-    expect(await appliedState(machine.id, 14, { intervalMs: 0 })).toEqual({
+  test("已生效 follows the daemon's acknowledgement, not the upload: one read", async () => {
+    answers.push(() => json(200, { ...detail, appliedPolicyVersion: 14 }));
+    expect(await appliedState(machine.id, 14)).toEqual({
       version: 14,
       applied: "machine",
       machineId: machine.id,
     });
     answers.push(() => json(200, { ...detail, online: false }));
-    expect((await appliedState(machine.id, 15, { intervalMs: 0 })).applied).toBe("queued");
-    answers.push(() => json(200, detail));
-    const sent = await appliedState(machine.id, 15, { tries: 1, intervalMs: 0 });
-    expect(sent.applied).toBe("sent");
-    // The result keeps following a "sent" version until the daemon reports it.
-    answers.push(
-      () => json(200, detail),
-      () => json(200, { ...detail, appliedPolicyVersion: 15 }),
-    );
-    expect((await followApplied(sent, { intervalMs: 0 })).applied).toBe("machine");
-    // Gone offline meanwhile: 上線後生效.
-    answers.push(() => json(200, { ...detail, online: false }));
-    expect((await followApplied(sent, { intervalMs: 0 })).applied).toBe("queued");
-    // Never reported within the limit: still "sent", so the page says it is fine to leave.
-    expect((await followApplied(sent, { intervalMs: 0, limitMs: 0 })).applied).toBe("sent");
+    expect((await appliedState(machine.id, 15)).applied).toBe("queued");
+    answers.push(() => json(200, { ...detail, appliedPolicyVersion: 13 }));
+    expect((await appliedState(machine.id, 15)).applied).toBe("sent");
+    expect(calls).toHaveLength(3);
   });
 });
 
@@ -817,6 +804,7 @@ describe("rooting a chain never ends at chain_exists", () => {
         json(200, {
           userId: "u",
           chainRootKeyId: "",
+          links: [],
           items: [key("PASSKEY", "t"), key("CLI", "t")],
         }),
       () => root.clone(),
@@ -833,7 +821,7 @@ describe("rooting a chain never ends at chain_exists", () => {
   test("a chain created meanwhile is used as it is", async () => {
     answers.push(
       () => json(409, { code: "chain_exists" }),
-      () => json(200, { userId: "u", chainRootKeyId: "", items: [key("PASSKEY")] }),
+      () => json(200, { userId: "u", chainRootKeyId: "", links: [], items: [key("PASSKEY")] }),
     );
     await rootChain(chainRoot);
     expect(calls).toHaveLength(2);

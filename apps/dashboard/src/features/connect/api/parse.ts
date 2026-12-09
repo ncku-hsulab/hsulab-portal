@@ -494,7 +494,7 @@ export function parseDeviceKey(value: unknown): DeviceKey {
     revokedAt: nullable(data.revokedAt, str),
     createdAt: str(data.createdAt),
     credentialId: nullable(data.credentialId, str),
-    links: optional(data.links, (links) => list(links, obj)) ?? [],
+    proofLength: optional(data.proofLength, num) ?? 0,
   };
 }
 

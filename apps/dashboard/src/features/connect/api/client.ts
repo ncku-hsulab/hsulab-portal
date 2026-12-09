@@ -24,6 +24,7 @@ import {
   str,
 } from "./parse";
 import { connectRequest } from "./request";
+import { eventStream, type EventStream } from "@/lib/realtime/event-stream";
 import type {
   AccessRequest,
   CommandKind,
@@ -117,43 +118,101 @@ async function readApplied(machineId: string, version: number, signal?: AbortSig
 }
 
 /**
- * Reads the machine for a moment after the upload, so a quick daemon goes straight to 已生效.
- * A slower one stays "sent" and the result keeps following it (`followApplied`).
+ * Where a just-uploaded version stands, from one read: a daemon that already reported goes
+ * straight to 已生效; otherwise it is "sent" and the result screen follows it (`followApplied`).
  */
-export async function appliedState(
-  machineId: string,
-  version: number,
-  { tries = 3, intervalMs = 800 } = {},
-): Promise<Applied> {
-  for (let attempt = 0; attempt < tries; attempt++) {
-    const state = await readApplied(machineId, version);
-    if (state && state.applied !== "sent") return state;
-    if (attempt < tries - 1) await wait(intervalMs);
-  }
-  return { version, applied: "sent", machineId };
+export async function appliedState(machineId: string, version: number): Promise<Applied> {
+  return (await readApplied(machineId, version)) ?? { version, applied: "sent", machineId };
 }
 
+export type FollowAppliedOptions = {
+  signal?: AbortSignal;
+  /** Give up after this long, resolving with the "sent" state. */
+  limitMs?: number;
+  /** The realtime stream (`connect` events, P8). */
+  stream?: Pick<EventStream, "subscribe" | "onStatus" | "connected">;
+  read?: (machineId: string, version: number, signal?: AbortSignal) => Promise<Applied | null>;
+  /** While the stream is down, the machine is read this often instead. */
+  offlineReadMs?: number;
+  setTimer?: (run: () => void, ms: number) => unknown;
+  clearTimer?: (timer: unknown) => void;
+};
+
 /**
- * Keeps reading a "sent" version until the daemon reports it (or the machine goes offline),
- * for up to `limitMs`. Resolves with the last state; an abort ends it quietly.
+ * Follows a "sent" version until the daemon reports it (or the machine goes offline), for up to
+ * `limitMs`. It waits on the machine's `connect` realtime event and reads the machine then (the
+ * relay posts the daemon's result at once, Connect PROTOCOL.md 12.27), once right after
+ * subscribing, and after a reconnect. Only while the stream is down does it read on a timer.
+ * Resolves with the last state; an abort ends it quietly.
  */
-export async function followApplied(
+export function followApplied(
   applied: Applied,
   {
     signal,
-    intervalMs = 1500,
     limitMs = 120_000,
-  }: { signal?: AbortSignal; intervalMs?: number; limitMs?: number } = {},
+    stream = eventStream,
+    read = readApplied,
+    offlineReadMs = 5_000,
+    setTimer = (run, ms) => setTimeout(run, ms),
+    clearTimer = (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+  }: FollowAppliedOptions = {},
 ): Promise<Applied> {
-  if (applied.applied !== "sent" || !applied.machineId) return applied;
-  const until = Date.now() + limitMs;
-  while (!signal?.aborted && Date.now() < until) {
-    await wait(intervalMs, signal);
-    if (signal?.aborted) break;
-    const state = await readApplied(applied.machineId, applied.version, signal);
-    if (state && state.applied !== "sent") return state;
-  }
-  return applied;
+  const machineId = applied.machineId;
+  if (applied.applied !== "sent" || !machineId) return Promise.resolve(applied);
+  return new Promise((resolve) => {
+    let done = false;
+    let reading = false;
+    let again = false;
+    let poll: unknown = null;
+    const finish = (state: Applied) => {
+      if (done) return;
+      done = true;
+      for (const off of offs) off();
+      clearTimer(limit);
+      if (poll !== null) clearTimer(poll);
+      signal?.removeEventListener("abort", aborted);
+      resolve(state);
+    };
+    const check = async () => {
+      if (done) return;
+      if (reading) {
+        again = true;
+        return;
+      }
+      reading = true;
+      const state = await read(machineId, applied.version, signal).catch(() => null);
+      reading = false;
+      if (state && state.applied !== "sent") return finish(state);
+      if (again) {
+        again = false;
+        void check();
+      }
+    };
+    const schedule = () => {
+      if (done || poll !== null || stream.connected) return;
+      poll = setTimer(() => {
+        poll = null;
+        void check();
+        schedule();
+      }, offlineReadMs);
+    };
+    const aborted = () => finish(applied);
+    const offs = [
+      stream.subscribe("connect", (data) => {
+        if (data.machineId === machineId) void check();
+      }),
+      stream.onStatus((connected, reconnected) => {
+        if (connected && reconnected) void check();
+        if (!connected) schedule();
+      }),
+    ];
+    const limit = setTimer(() => finish(applied), limitMs);
+    if (signal?.aborted) return finish(applied);
+    signal?.addEventListener("abort", aborted, { once: true });
+    // A result that arrived before the subscription is read here.
+    void check();
+    schedule();
+  });
 }
 
 export async function uploadPolicy(machineId: string, envelope: Envelope): Promise<Applied> {
@@ -320,6 +379,10 @@ export async function getDeviceChain(signal?: AbortSignal): Promise<DeviceChain>
   return {
     userId: str(data.userId),
     chainRootKeyId: str(data.chainRootKeyId),
+    links: list(data.links, (item) => {
+      const link = obj(item);
+      return { payload: str(link.payload), signatures: list(link.signatures, obj) };
+    }),
     keys: list(data.items, parseDeviceKey),
     // An older Connect has no session keys: an empty list.
     sessionKeys: Array.isArray(data.sessionKeys)

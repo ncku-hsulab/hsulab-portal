@@ -351,8 +351,11 @@ export type DeviceKey = {
   createdAt: string;
   /** WebAuthn credential ID (base64url) of a passkey, to pick the signing key. */
   credentialId: string | null;
-  /** The device-link envelopes from the chain root to this key (chain proof). */
-  links: unknown[];
+  /**
+   * How many of the chain's links, from the root, prove this key as a signer (Connect PROTOCOL.md
+   * 12.27). 0 where Connect does not list it (enrollment results).
+   */
+  proofLength: number;
 };
 
 /** A browser that the sign-in Passkey authorized to sign (PROTOCOL.md 12.3); not a chain member. */
@@ -369,6 +372,8 @@ export type SessionKey = {
 export type DeviceChain = {
   userId: string;
   chainRootKeyId: string;
+  /** The chain once, root first: each entry's payload and signatures (Connect PROTOCOL.md 12.27). */
+  links: { payload: string; signatures?: unknown[] }[];
   keys: DeviceKey[];
   sessionKeys: SessionKey[];
   /**

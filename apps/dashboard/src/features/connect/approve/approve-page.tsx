@@ -7,7 +7,13 @@ import { describeChange, type Review } from "../signing/describe";
 import { fromBase64Url } from "../signing/bytes";
 import { isHighRisk } from "../signing/high-risk";
 import { isObject, parseStrict, type JsonObject } from "@/lib/connect-jcs";
-import { openPolicyDraft, signingInput, SigningError, POLICY_TYPE } from "../signing/document";
+import {
+  APPROVAL_TYPE,
+  openPolicyDraft,
+  signingInput,
+  SigningError,
+  POLICY_TYPE,
+} from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
 import { sessionFor } from "../session/daemon-gate";
 import {
@@ -118,7 +124,11 @@ async function prepareApproval(request: SigningRequest) {
   // Signed exactly as asked: a payload that is not canonical is refused, never rewritten.
   if (input.payload !== request.payload)
     throw new SigningError("payload_not_canonical", "請求的內容格式不正確，沒有簽署。");
-  const [passkeys, chains] = await Promise.all([chainPasskeys(chain.keys), ownerChainProof(chain)]);
+  // An enrollment approval extends the chain head, so it carries every entry (Connect 12.27).
+  const [passkeys, chains] = await Promise.all([
+    chainPasskeys(chain.keys),
+    ownerChainProof(chain, { whole: document.type === APPROVAL_TYPE }),
+  ]);
   let review: Review = {
     sentence: [{ text: kindLabel[request.documentKind] ?? "簽署一份文件" }],
     rows: [],

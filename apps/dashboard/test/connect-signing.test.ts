@@ -544,16 +544,21 @@ describe.skipIf(!vectors)("one-signature documents (vectors)", () => {
   test("enrollment approval: `chains` is the whole owner chain sorted by chainSeq (T-B6)", async () => {
     for (const entry of approvals().filter((item) => item.expect.accept === true)) {
       const links = entry.envelope.chains[0]!.links;
-      // Connect returns each key with its links from the root; order them any way.
-      const keys = links
-        .map((_, index) => ({ links: links.slice(0, index + 1) }))
-        .reverse() as unknown as DeviceKey[];
-      const proof = await ownerChainProof({
-        userId: entry.pins[0]!.userId,
-        chainRootKeyId: entry.pins[0]!.chainRootKeyId,
-        keys,
-      });
-      expect(proof, entry.name).toEqual(entry.envelope.chains);
+      // Connect returns the chain once; the replay orders it, so any order works.
+      const keys = links.map((_, index) => ({
+        kind: "PASSKEY",
+        revokedAt: null,
+        proofLength: index + 1,
+      })) as unknown as DeviceKey[];
+      const chain = { userId: entry.pins[0]!.userId, links: [...links].reverse(), keys };
+      expect(await ownerChainProof(chain, { whole: true }), entry.name).toEqual(
+        entry.envelope.chains,
+      );
+      // Any other document carries the prefix that proves the active Passkeys (Connect 12.27).
+      const prefix = (await ownerChainProof({ ...chain, keys: keys.slice(0, 1) })) as {
+        links: unknown[];
+      }[];
+      expect(prefix[0]!.links, entry.name).toEqual(entry.envelope.chains[0]!.links.slice(0, 1));
     }
   });
 

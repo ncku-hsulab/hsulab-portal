@@ -62,7 +62,7 @@ export function announceApplied({
       }),
     SLOW_APPLY_MS,
   );
-  void followApplied(applied, { limitMs: SLOW_APPLY_MS }).then((next) => {
+  void followApplied(applied).then((next) => {
     if (next.applied === "sent") return;
     window.clearTimeout(slow);
     toast.success(appliedToastTitle(next.applied, machine), { ...options, id, duration: 10_000 });

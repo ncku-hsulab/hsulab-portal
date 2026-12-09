@@ -374,9 +374,10 @@ const wholeChain = () => {
   const last = chainState.keys[chainState.keys.length - 1];
   return last ? [{ links: linksTo(last) }] : [];
 };
+/** A key as GET /device-keys lists it: the chain comes once at the top (Connect 12.27). */
 function keyJson(key: MockKey) {
   const { payload: _payload, ...rest } = key;
-  return { ...rest, links: linksTo(key) };
+  return { ...rest, proofLength: key.chainSeq + 1 };
 }
 const roots: Record<string, string | null> = {
   [people.wang.id]: keyId("root-wang"),
@@ -1447,7 +1448,12 @@ const seedLinks = () =>
       status: "LINKED" as const,
       expiresAt: iso(-60_000),
     },
-    { code: "M2CE8-VBAQR", label: "舊筆電", status: "EXPIRED" as const, expiresAt: iso(-5 * 60_000) },
+    {
+      code: "M2CE8-VBAQR",
+      label: "舊筆電",
+      status: "EXPIRED" as const,
+      expiresAt: iso(-5 * 60_000),
+    },
   ].map((item): [string, PendingLink] => [
     item.code,
     {
@@ -1932,8 +1938,7 @@ createServer(async (req, res) => {
     return send(res, 200, tabBar);
   }
   // 個人資料 › 授權的應用 (MOCK_CONSENTS=0: none yet).
-  if (path === "/me/app-consents" && req.method === "GET")
-    return send(res, 200, appConsents);
+  if (path === "/me/app-consents" && req.method === "GET") return send(res, 200, appConsents);
   const revokeConsent = /^\/me\/app-consents\/([^/]+)\/revoke$/.exec(path);
   if (revokeConsent && req.method === "POST") {
     const index = appConsents.findIndex((row) => row.applicationId === revokeConsent[1]);
@@ -3044,6 +3049,7 @@ createServer(async (req, res) => {
     return send(res, 200, {
       userId: me.id,
       chainRootKeyId: myRoot(),
+      links: wholeChain()[0]?.links ?? [],
       items: chainState.keys.map(keyJson),
       sessionKeys: sessionKeys.map((key) => ({ ...key, current: key.id === currentSessionKey })),
       retiredKeyIds: [...retiredKeys].sort(),

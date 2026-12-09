@@ -93,8 +93,7 @@ export async function prepareApproval(
   defaults: Pick<Defaults, "ssh" | "portalCert" | "admins">,
   chain: DeviceChain,
 ) {
-  const links = chain.keys.flatMap((key) => key.links as { payload: string }[]);
-  const replayed = await ownerChain(chain.userId, links);
+  const replayed = await ownerChain(chain.userId, chain.links);
   const opened = await openApprovalDraft(preview.approvalDraft, {
     machineId: preview.machineId,
     ownerId: viewer.id,
@@ -404,7 +403,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         const [{ genesis, input }, passkeys, chains] = await Promise.all([
           prepareApproval(ready, viewer, defaults, chain),
           chainPasskeys(chain.keys),
-          ownerChainProof(chain),
+          ownerChainProof(chain, { whole: true }),
         ]);
         return {
           input,

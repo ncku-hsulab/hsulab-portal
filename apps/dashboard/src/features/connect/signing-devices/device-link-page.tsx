@@ -362,8 +362,7 @@ function Pending({
       backLabel="不一樣，取消"
       onBack={() => setDifferent(true)}
       prepare={async () => {
-        const links = chain.keys.flatMap((key) => key.links as { payload: string }[]);
-        const head = emptyChain ? null : (await ownerChain(chain.userId, links)).head;
+        const head = emptyChain ? null : (await ownerChain(chain.userId, chain.links)).head;
         const link = await openDeviceLinkDraft(draft, {
           userId: chain.userId,
           publicKey: request.publicKey,
