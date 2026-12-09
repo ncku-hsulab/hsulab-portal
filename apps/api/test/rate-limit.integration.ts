@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { createDb } from "../src/lib/db.ts";
 import { hitsSoFar, overLimit, rateLimit } from "../src/lib/rate-limit.ts";
@@ -5,7 +6,7 @@ import { pruneHistory } from "../src/features/retention/retention.ts";
 
 // The shared limiter: a fixed window per subject in PostgreSQL, exact under concurrency.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_rate_limit_test";
 const db = createDb(databaseUrl.href);

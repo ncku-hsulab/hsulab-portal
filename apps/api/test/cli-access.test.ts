@@ -35,8 +35,8 @@ function fakeDb(found: { recoveryOnly?: boolean } = {}) {
     recoveryOnly: found.recoveryOnly ?? false,
     userAgent: "HsuLab CLI (test)",
     ipAddress: null,
-    // Approved by a browser sign-in verified ten minutes ago: not recent.
-    verifiedAt: new Date(Date.now() - 600_000),
+    // Approved by a browser sign-in verified eleven minutes ago: not recent.
+    verifiedAt: new Date(Date.now() - 660_000),
     expiresAt: new Date(Date.now() + 60_000),
     revokedAt: null,
     createdAt: new Date(),

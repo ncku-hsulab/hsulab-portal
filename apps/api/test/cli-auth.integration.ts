@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, randomInt } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -10,7 +11,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 // hsulab CLI sign-in (contract §A): loopback and device flows, rotation, sessions, Bearer API
 // access and website introspection, against an isolated local database only.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_cli_auth_test";
 const issuer = "https://portal.hsulab.test";
@@ -859,7 +860,7 @@ try {
   assert.equal((await passkeyOptions(stepUpPortal.access_token)).status, 200, "recent CLI session");
   await db.session.update({
     where: { id: stepUpSession.id },
-    data: { verifiedAt: new Date(Date.now() - 6 * 60_000) },
+    data: { verifiedAt: new Date(Date.now() - 11 * 60_000) },
   });
   assert.equal(
     (await passkeyOptions(stepUpPortal.access_token)).status,

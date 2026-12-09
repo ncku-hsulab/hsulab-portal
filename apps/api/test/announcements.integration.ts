@@ -8,7 +8,7 @@ import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
-// Its own database on a local container (any port: another project's may hold 55432).
+// Its own database on a local container (any port: another project's may hold its own port).
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.hostname !== "127.0.0.1")
   throw new Error("This integration check runs only against a local container");

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -8,10 +9,10 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 // 帳號安全 › 登入裝置 › 接收登入請求 for each device: only one's own live sessions; off applies at
 // once; on for another device needs a recent identity check; open pages hear about it. Run:
-//   DATABASE_URL=postgres://…@127.0.0.1:55443/postgres OTP_SECRET=… \
+//   DATABASE_URL=postgres://…@127.0.0.1:<port>/postgres OTP_SECRET=… \
 //   PUBLIC_ORIGIN=http://localhost:5174 node apps/api/test/sign-in-request-devices.integration.ts
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (!["127.0.0.1:55432", "127.0.0.1:55443"].includes(databaseUrl.host))
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against a local container");
 databaseUrl.pathname = "/portal_sign_in_request_devices_test";
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });

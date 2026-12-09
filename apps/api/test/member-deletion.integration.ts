@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -11,10 +12,10 @@ import { startFakeDsm } from "./fake-dsm.ts";
 
 // Deleting a member: the review, the transaction, and the NAS deletion worked off by the job
 // against a fake DSM (never the real NAS).
-// Run: DATABASE_URL=postgresql://…@127.0.0.1:55432/portal_member_deletion_test node apps/api/test/member-deletion.integration.ts
+// Run: DATABASE_URL=postgresql://…@127.0.0.1:<port>/portal_member_deletion_test node apps/api/test/member-deletion.integration.ts
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 assert.equal(databaseUrl.protocol, "postgresql:");
-assert.equal(databaseUrl.host, "127.0.0.1:55432", "local integration PostgreSQL only");
+assert.ok(isLocalTestHost(databaseUrl.host), "local integration PostgreSQL only");
 assert.equal(databaseUrl.pathname, "/portal_member_deletion_test", "dedicated database only");
 const BASE = "/admin/portal-deleted-homes";
 const dsm = await startFakeDsm();

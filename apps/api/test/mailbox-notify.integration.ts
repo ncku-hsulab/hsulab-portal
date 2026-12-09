@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDb } from "../src/lib/db.ts";
@@ -12,7 +13,7 @@ import type { PushPayload, PushTarget } from "../src/features/notifications/web-
 
 // Its own database: new mail notifies everyone who can read the mailbox, in one batch.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_mailpush_test";
 const db = createDb(databaseUrl.href);

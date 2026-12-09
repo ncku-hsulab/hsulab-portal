@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // Every column the gateway access state reads must bump the generation when it changes, or
 // agents keep serving the old state. The triggers live only in the migrations, so this reads
 // what `accessContentIn` actually asks the database for and checks the triggers cover it.
@@ -159,7 +160,7 @@ assert.ok(reads.get("Role")?.has("key"));
 assert.ok(rowSets.has("AccessTokenRoute"));
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_gateway_triggers_test";
 const db = createDb(databaseUrl.href);

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
 import { gunzipSync } from "node:zlib";
@@ -24,7 +25,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 // Its own database: run with DATABASE_URL pointing at a migrated, empty portal_s2_test.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432" || databaseUrl.pathname !== "/portal_s2_test")
+if (!isLocalTestHost(databaseUrl.host) || databaseUrl.pathname !== "/portal_s2_test")
   throw new Error("This integration check runs only against the local portal_s2_test database");
 const db = createDb(databaseUrl.href);
 if ((await db.user.count()) !== 0) throw new Error("portal_s2_test must be empty");

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { createDb } from "../src/lib/db.ts";
@@ -10,7 +11,7 @@ import { sessionCookieName, sessionDigest } from "../src/lib/security.ts";
 import { overviewSchema } from "../src/features/inventory/contracts.ts";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
-if (url.host !== "127.0.0.1:55432" || url.pathname !== "/portal_inventory_test")
+if (!isLocalTestHost(url.host) || url.pathname !== "/portal_inventory_test")
   throw new Error("Use the isolated local/CI inventory test database");
 const db = createDb(url.href);
 const config = readConfig({

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // The access state built from cached parts is byte-identical to a full read after every kind
 // of change, and only the parts a change feeds are read again.
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import { AccessPartsCache, readAccessContent } from "../src/features/gateway/acc
 import { createDb } from "../src/lib/db.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_gateway_access_cache_test";
 const db = createDb(databaseUrl.href);

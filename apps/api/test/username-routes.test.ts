@@ -160,7 +160,7 @@ function fixture() {
       admin = true;
     },
     setStale: () => {
-      verifiedAt = new Date(Date.now() - 600_000);
+      verifiedAt = new Date(Date.now() - 601_000);
     },
     setRecovery: () => {
       recoveryOnly = true;

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -18,10 +19,7 @@ import { env as harnessEnv } from "./app-route-harness.ts";
 // failures with back-off, orphans, and reserved or released prefixes. Run against the dedicated
 // local/CI test container only.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (
-  databaseUrl.host !== "127.0.0.1:55432" ||
-  !/^\/portal_[a-z0-9_]+_test$/.test(databaseUrl.pathname)
-)
+if (!isLocalTestHost(databaseUrl.host) || !/^\/portal_[a-z0-9_]+_test$/.test(databaseUrl.pathname))
   throw new Error("Use a dedicated local container test database");
 
 const db = createDb(databaseUrl.href);

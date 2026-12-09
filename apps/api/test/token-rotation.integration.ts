@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -11,10 +12,10 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 // 輪替 for API 權杖 and 路由存取權杖: a new secret once, the old one for up to 24 h, 立即撤銷舊密鑰,
 // owner-only, a recent identity check to rotate, audited and rate-limited. Run:
-//   DATABASE_URL=postgres://…@127.0.0.1:55443/postgres OTP_SECRET=… \
+//   DATABASE_URL=postgres://…@127.0.0.1:<port>/postgres OTP_SECRET=… \
 //   PUBLIC_ORIGIN=http://localhost:5174 node apps/api/test/token-rotation.integration.ts
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (!["127.0.0.1:55432", "127.0.0.1:55443"].includes(databaseUrl.host))
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against a local container");
 databaseUrl.pathname = "/portal_token_rotation_test";
 const config = readConfig({

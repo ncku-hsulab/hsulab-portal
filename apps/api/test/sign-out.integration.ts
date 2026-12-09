@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -12,10 +13,10 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 // 登出 ends every sign-in this browser holds, and pushes skip the device that started them.
 // Its own migrated database, so delivery passes only see this test's rows. Run:
-//   DATABASE_URL=postgres://…@127.0.0.1:55443/postgres OTP_SECRET=… \
+//   DATABASE_URL=postgres://…@127.0.0.1:<port>/postgres OTP_SECRET=… \
 //   PUBLIC_ORIGIN=http://localhost:5174 node apps/api/test/sign-out.integration.ts
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (!["127.0.0.1:55432", "127.0.0.1:55443"].includes(databaseUrl.host))
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against a local container");
 databaseUrl.pathname = "/portal_sign_out_test";
 const config = readConfig({

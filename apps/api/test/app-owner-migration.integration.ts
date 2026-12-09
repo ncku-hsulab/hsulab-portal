@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import type { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { createDb } from "../src/lib/db.ts";
 // some apps seeded, and then the migration file itself run. Run against the dedicated local/CI
 // test database, never the application database.
 const source = new URL(process.env.DATABASE_URL ?? "");
-if (source.host !== "127.0.0.1:55432" || !/^\/portal_[a-z0-9_]+_test$/.test(source.pathname))
+if (!isLocalTestHost(source.host) || !/^\/portal_[a-z0-9_]+_test$/.test(source.pathname))
   throw new Error("Use a dedicated local container test database");
 
 const suffix = randomUUID().slice(0, 8);

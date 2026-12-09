@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { createApp } from "../src/app.ts";
 import { githubPeopleSchema } from "../src/features/inventory/contracts.ts";
@@ -6,7 +7,7 @@ import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest } from "../src/lib/security.ts";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
-if (url.host !== "127.0.0.1:55432" || url.pathname !== "/portal_inventory_test")
+if (!isLocalTestHost(url.host) || url.pathname !== "/portal_inventory_test")
   throw new Error("Use the isolated local/CI GitHub people test database");
 const db = createDb(url.href);
 const config = readConfig({

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -16,7 +17,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 assert.equal(databaseUrl.protocol, "postgresql:");
-assert.equal(databaseUrl.host, "127.0.0.1:55432", "local integration PostgreSQL only");
+assert.ok(isLocalTestHost(databaseUrl.host), "local integration PostgreSQL only");
 assert.equal(
   databaseUrl.pathname,
   "/portal_account_lifecycle_test",

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID, X509Certificate } from "node:crypto";
@@ -21,7 +22,7 @@ import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
-if (url.host !== "127.0.0.1:55432") throw Error("This check uses only the local container");
+if (!isLocalTestHost(url.host)) throw Error("This check uses only the local container");
 url.pathname = "/portal_sso_test";
 const db = createDb(url.href);
 assert.equal(await db.user.count(), 0, "Use an empty isolated SSO test database");
@@ -84,7 +85,7 @@ async function signedIn(userId: string, fresh = true) {
       userId,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",
-      verifiedAt: new Date(Date.now() - (fresh ? 0 : 600_000)),
+      verifiedAt: new Date(Date.now() - (fresh ? 0 : 660_000)),
       expiresAt: new Date(Date.now() + 600_000),
     },
   });

@@ -1,10 +1,11 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { createDb } from "../src/lib/db.ts";
 import { sessionDigest, sessionToken } from "../src/lib/security.ts";
 import { pruneHistory } from "../src/features/retention/retention.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = `/${process.env.RETENTION_TEST_DATABASE ?? "portal_retention_test"}`;
 if (!/^\/portal_[a-z0-9_]+_test$/.test(databaseUrl.pathname))

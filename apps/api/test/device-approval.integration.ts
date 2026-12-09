@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomUUID, sign, type KeyObject } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -7,10 +8,10 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 import type { PushPayload } from "../src/features/notifications/web-push.ts";
 
 // 用其他裝置核准登入, end to end against a real database.
-// Run: DATABASE_URL=postgres://…@127.0.0.1:55443/postgres OTP_SECRET=… \
+// Run: DATABASE_URL=postgres://…@127.0.0.1:<port>/postgres OTP_SECRET=… \
 //   PUBLIC_ORIGIN=http://localhost:5174 node apps/api/test/device-approval.integration.ts
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (!["127.0.0.1:55432", "127.0.0.1:55443"].includes(databaseUrl.host))
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against a local container");
 databaseUrl.pathname = `/${process.env.DEVICE_APPROVAL_TEST_DATABASE ?? "portal_device_approval_test"}`;
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -12,7 +13,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 //   DATABASE_URL=…/portal_route_sso_test OTP_SECRET=… PUBLIC_ORIGIN=http://localhost:5174 \
 //   node apps/api/test/route-sso-link.integration.ts
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 assert.match(
   databaseUrl.pathname.slice(1),

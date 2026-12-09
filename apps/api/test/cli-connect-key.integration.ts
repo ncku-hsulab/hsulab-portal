@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import {
   createHash,
@@ -20,7 +21,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 // Portal builds link 1 when the person has a passkey and no known chain, the confirm page signs
 // it, and the token response carries the signed link with `passkeyRoot`. Isolated database only.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = process.env.CLI_CONNECT_KEY_DB ?? "/portal_cli_connect_key_test";
 // The production RP and origin, served locally: device links are offered only there.

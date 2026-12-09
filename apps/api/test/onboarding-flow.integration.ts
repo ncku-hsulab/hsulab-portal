@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -9,7 +10,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 // Run against a dedicated local/CI test database, never the application database.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (
-  databaseUrl.host !== "127.0.0.1:55432" ||
+  !isLocalTestHost(databaseUrl.host) ||
   !["/portal_onboarding_test", "/portal_role_flow_test"].includes(databaseUrl.pathname)
 )
   throw new Error("Use the dedicated local container test database");

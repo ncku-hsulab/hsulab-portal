@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -14,7 +15,7 @@ import { sessionDigest, sessionToken } from "../src/lib/security.ts";
 // Run: node --env-file=.env.local apps/api/test/app-route-leases.integration.ts
 // (an isolated portal_leases_test database with the committed migrations applied)
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 const databaseName = process.env.APP_ROUTE_LEASES_TEST_DATABASE ?? "portal_leases_test";
 assert.match(databaseName, /^portal_[a-z0-9_]+_test$/, "Only an isolated test database");

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { crc32 } from "node:zlib";
@@ -19,11 +20,11 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 // One real DB/API/S3 check, only synthetic rows and a fresh private bucket on local/CI containers.
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (
-  url.host !== "127.0.0.1:55432" ||
+  !isLocalTestHost(url.host) ||
   !["/portal_email_flow_test", "/portal_role_flow_test"].includes(url.pathname)
 )
   throw new Error("Use the dedicated container test database");
-if (process.env.S3_ENDPOINT !== "http://127.0.0.1:59000")
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.S3_ENDPOINT ?? ""))
   throw new Error("Use the local/CI S3 container");
 const prefix = `icons-${randomBytes(8).toString("hex")}`;
 const config = readConfig({ ...process.env, S3_BUCKET: prefix });

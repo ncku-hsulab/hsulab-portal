@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -9,8 +10,7 @@ import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
-if (url.host !== "127.0.0.1:55432")
-  throw new Error("This check runs only against the local container");
+if (!isLocalTestHost(url.host)) throw new Error("This check runs only against the local container");
 url.pathname = "/portal_role_flow_test";
 const db = createDb(url.href);
 assert.equal(

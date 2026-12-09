@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { createApp } from "../src/app.ts";
 import { pruneHistory } from "../src/features/retention/retention.ts";
@@ -7,7 +8,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 // Its own database: run with the committed migrations applied to portal_alerts_test.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_alerts_test";
 const db = createDb(databaseUrl.href);

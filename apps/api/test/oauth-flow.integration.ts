@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // GitHub / Discord linking and sign-in against the local test database, with a fake provider.
 // Run: node --env-file=.env.local apps/api/test/oauth-flow.integration.ts
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_email_flow_test";
 const config = readConfig({

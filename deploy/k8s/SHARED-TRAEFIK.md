@@ -204,7 +204,7 @@ volumes after removing only intended file-provider additions. It uses no cluster
 API or runtime Secret values.
 
 Main's real API/agent/Traefik runtime gate uses the existing isolated DB/Docker
-harness (database must be the isolated local 127.0.0.1:55432 test service):
+harness (database must be the isolated local test container on loopback, started by `bun run ci`):
 
 ```sh
 GATEWAY_E2E_TRAEFIK_IMAGE=traefik:v3.6.10 \

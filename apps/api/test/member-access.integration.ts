@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // The member rule as the database applies it: the directory's member filter and the access
 // state's query, on the same cases as the pure rule (`member-access-cases.ts`).
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { createDb } from "../src/lib/db.ts";
 import { admittedIn, memberCases } from "./member-access-cases.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_member_access_test";
 const db = createDb(databaseUrl.href);

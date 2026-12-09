@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // Waiting agent streams wake on PostgreSQL notifications from the gateway triggers, and still
 // converge by polling while the listener is down.
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { currentGeneration } from "../src/features/gateway/access-state.ts";
 import { GenerationWatcher } from "../src/features/gateway/signed-stream.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_gateway_notify_test";
 const db = createDb(databaseUrl.href);

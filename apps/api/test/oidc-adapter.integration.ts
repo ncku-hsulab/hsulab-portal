@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { errors } from "oidc-provider";
@@ -5,7 +6,7 @@ import { oidcAdapter } from "../src/idp/oidc-adapter.ts";
 import { createDb } from "../src/lib/db.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_role_flow_test";
 const db = createDb(databaseUrl.href);

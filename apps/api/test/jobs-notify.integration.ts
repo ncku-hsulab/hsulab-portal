@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // Background jobs wake on PostgreSQL notifications and run on one replica at a time; the
 // ephemeral tables are unlogged while the ids clients compare keep a logged sequence.
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ import { NAS_TOPIC } from "../src/features/nas/sync.ts";
 import { DIRECTORY_TOPIC } from "../src/features/connect-bridge/directory.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_jobs_notify_test";
 const db = createDb(databaseUrl.href);

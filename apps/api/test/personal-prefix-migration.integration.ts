@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -7,8 +8,7 @@ import pg from "pg";
 // some legacy members and routes: the backfill keeps every live MEMBER address and reserves the
 // namespaces nobody holds. Run against the dedicated local/CI test container only.
 const source = new URL(process.env.DATABASE_URL ?? "");
-if (source.host !== "127.0.0.1:55432")
-  throw new Error("Use a dedicated local container test database");
+if (!isLocalTestHost(source.host)) throw new Error("Use a dedicated local container test database");
 
 const scratchName = `portal_pp_backfill_${randomUUID().replace(/-/g, "").slice(0, 12)}_test`;
 const maintenance = new URL(source.href);

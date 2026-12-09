@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -11,7 +12,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 // to it, revoking and listing CLI sessions, the machine label, and the website audience refusal.
 // Runs against an isolated local database only.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_cli_sessions_test";
 const issuer = "https://portal.hsulab.test";

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // Authenticator (TOTP), recovery codes and the second sign-in step, against the local test
 // database. Run: node --env-file=.env.local apps/api/test/mfa-flow.integration.ts
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_role_flow_test";
 const config = readConfig({

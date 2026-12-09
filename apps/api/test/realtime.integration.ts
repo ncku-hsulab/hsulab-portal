@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // The realtime channel across two API replicas sharing one database (docs/REALTIME.md): an
 // event published through one replica reaches a stream held by the other, filtered per viewer,
 // with heartbeats, resume after Last-Event-ID, a per-person cap, presence and revocation.
@@ -14,7 +15,7 @@ import { isLive } from "../src/lib/realtime/presence.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_realtime_test";
 const db = createDb(databaseUrl.href);

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { noticeReleaseHolds } from "../src/features/app-routes/release-holds.ts"
 // gateway agents hold a release, the hold Portal notifies administrators of once, and the
 // database before this release's migration (no new columns or table) still answering.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = `/${process.env.RELEASE_GATE_TEST_DATABASE ?? "portal_release_gate_test"}`;
 if (!/^\/portal_[a-z0-9_]+_test$/.test(databaseUrl.pathname))

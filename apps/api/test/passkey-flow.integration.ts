@@ -72,7 +72,7 @@ try {
 
   await db.session.update({
     where: { id: session.id },
-    data: { verifiedAt: new Date(Date.now() - 600_000) },
+    data: { verifiedAt: new Date(Date.now() - 660_000) },
   });
   assert.equal(await register(), null, "stale sessions cannot complete Passkey registration");
   assert.equal(
@@ -177,7 +177,7 @@ try {
   // Naming needs the owner's session but not a recent sign-in (this session is not recent).
   await db.session.update({
     where: { id: session.id },
-    data: { verifiedAt: new Date(Date.now() - 600_000) },
+    data: { verifiedAt: new Date(Date.now() - 660_000) },
   });
   const renamed = await rename(saved.id, { nickname: "  工作用 Windows  " });
   assert.equal(renamed.status, 200);

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
@@ -33,7 +34,7 @@ assert.ok(
 );
 const UPSTREAM_IMAGE = "nginx:1.28-alpine";
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This check runs only against the local container database");
 const databaseName = process.env.GATEWAY_E2E_DATABASE ?? "portal_gateway_test";
 assert.match(databaseName, /^portal_[a-z0-9_]*test$/, "an isolated test database");

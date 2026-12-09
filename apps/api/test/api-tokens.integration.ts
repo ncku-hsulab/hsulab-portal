@@ -8,7 +8,7 @@ import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
-// A dedicated local container database (any local port; CI uses 55432), never the app's.
+// A dedicated local container database (any local port; CI picks a free port), never the app's.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.hostname !== "127.0.0.1" || databaseUrl.pathname !== "/portal_api_tokens_test")
   throw new Error("Use the dedicated local container database portal_api_tokens_test");

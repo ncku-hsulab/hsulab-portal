@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -10,7 +11,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
  * its sorts across cursor pages, and the audit log's filters.
  */
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = process.env.CONSOLE_TEST_DATABASE ?? "/portal_admin_console_test";
 const db = createDb(databaseUrl.href);

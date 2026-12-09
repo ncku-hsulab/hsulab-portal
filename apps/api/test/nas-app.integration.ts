@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // "Needs a NAS account" is a property of the application: the NAS app gets it when created,
 // administrators may set it on other OIDC apps, and it decides who sees the app.
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 
 // Run against the dedicated local/CI test database, never the application database.
 const url = new URL(process.env.DATABASE_URL ?? "");
-if (url.host !== "127.0.0.1:55432") throw Error("Use the dedicated local container test database");
+if (!isLocalTestHost(url.host)) throw Error("Use the dedicated local container test database");
 url.pathname = "/portal_nas_app_test";
 const db = createDb(url.href);
 const config = readConfig({

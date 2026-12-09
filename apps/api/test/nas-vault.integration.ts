@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomUUID, sign, type KeyObject } from "node:crypto";
@@ -15,9 +16,9 @@ import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 // Run against the local container only, on an isolated database with migrations applied:
-//   DATABASE_URL=postgresql://…@127.0.0.1:55432/<any> node apps/api/test/nas-vault.integration.ts
+//   DATABASE_URL=postgresql://…@127.0.0.1:<port>/<any> node apps/api/test/nas-vault.integration.ts
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-assert.equal(databaseUrl.host, "127.0.0.1:55432", "local integration PostgreSQL only");
+assert.ok(isLocalTestHost(databaseUrl.host), "local integration PostgreSQL only");
 databaseUrl.pathname = "/portal_nas_vault_test";
 databaseUrl.search = "";
 const db = createDb(databaseUrl.href);

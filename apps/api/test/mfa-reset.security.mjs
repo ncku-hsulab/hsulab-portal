@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Secret, TOTP } from "otpauth";
@@ -12,7 +13,7 @@ import { createSession, prepareSignIn } from "../src/features/auth/sign-in.ts";
 // Manual security regression: mise exec -- node apps/api/test/mfa-reset.security.mjs
 // Exercises restriction, re-enrollment and fresh sign-in without real mail delivery.
 const url = new URL(process.env.DATABASE_URL ?? "");
-assert.equal(url.host, "127.0.0.1:55432", "Use the dedicated local test container");
+assert.ok(isLocalTestHost(url.host), "Use the dedicated local test container");
 url.pathname = "/portal_role_flow_test";
 const db = createDb(url.href);
 const encryptionKey = randomBytes(32);

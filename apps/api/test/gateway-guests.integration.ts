@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -11,7 +12,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 //   node apps/api/test/gateway-guests.integration.ts
 // (an isolated, migrated database; GUESTS_TEST_DATABASE picks it)
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = `/${process.env.GUESTS_TEST_DATABASE ?? "portal_guests_test"}`;
 assert.match(databaseUrl.pathname, /^\/portal_[a-z0-9_]+_test$/);

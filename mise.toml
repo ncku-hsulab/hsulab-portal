@@ -5,3 +5,7 @@ flux2 = "2.9.6"
 
 [env]
 _.file = [".env.local"]
+
+[tasks.ci]
+description = "Everything CI runs, locally: throwaway Postgres and object storage, every integration step"
+run = "bun scripts/ci/run.ts"

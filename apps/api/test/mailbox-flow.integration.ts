@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
@@ -22,11 +23,11 @@ import {
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (
-  url.host !== "127.0.0.1:55432" ||
+  !isLocalTestHost(url.host) ||
   !["/portal_email_flow_test", "/portal_role_flow_test"].includes(url.pathname)
 )
   throw new Error("Use the dedicated container test database");
-if (process.env.S3_ENDPOINT !== "http://127.0.0.1:59000")
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.S3_ENDPOINT ?? ""))
   throw new Error("Use the local/CI private S3 container");
 const keys = await generateKeyPair("ES256", { extractable: true });
 const privateKey = JSON.stringify(await exportJWK(keys.privateKey));

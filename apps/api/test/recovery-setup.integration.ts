@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 // Setting up a new factor from a recovery sign-in: a lost authenticator (recovery code sign-in, then a
 // replacement authenticator), and an administrator's MFA reset (sign-in, then a new factor). Ordinary
 // email sessions keep the high-risk rule. Run: node --env-file=.env.local apps/api/test/recovery-setup.integration.ts
@@ -10,7 +11,7 @@ import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_recovery_setup_test";
 const config = readConfig({

@@ -1,3 +1,4 @@
+import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { createApp } from "../src/app.ts";
@@ -7,7 +8,7 @@ import { createDb } from "../src/lib/db.ts";
 
 // Its own database: the sign-in page names the app a validated returnTo continues to.
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
-if (databaseUrl.host !== "127.0.0.1:55432")
+if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_destination_test";
 const issuer = "https://portal.hsulab.test";
