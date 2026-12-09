@@ -173,8 +173,8 @@ export type SshdStatus = {
    */
   loginAccounts: string[] | null;
   /**
-   * Whether the machine's sshd lets root log in (`sshd -T` PermitRootLogin, PROTOCOL.md 12.28). Null when an older
-   * hsulabd did not report it: root for administrators is then not offered.
+   * Whether the machine's sshd lets root log in (`sshd -T` PermitRootLogin, PROTOCOL.md 12.28). Null when sshd is
+   * not listening or `sshd -T` failed: root for administrators is then not offered.
    */
   rootLogin: "allowed" | "refused" | null;
   reportedAt: string | null;
@@ -206,9 +206,9 @@ export type MachineDetail = Machine & {
   inventory: Inventory | null;
   /** Null when the caller has no SSH access. */
   sshLogin: SshLogin | null;
-  /** Every source of the caller's SSH access; empty without any (and from a Connect before v0.20.0). */
+  /** Every source of the caller's SSH access; empty without any. */
   sshLogins: SshLoginSource[];
-  /** Null in limited views, before a policy is stored, and from a Connect before v0.20.0. */
+  /** Null in limited views and before a policy is stored. */
   adminAccess: AdminAccess | null;
   /** Null until the machine's first report. */
   sshd: SshdStatus | null;

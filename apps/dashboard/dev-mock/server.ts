@@ -857,7 +857,7 @@ function sshFacts(m: MockMachine) {
                 exists: username !== "lab" && username !== "li",
                 system: m.name === "gpu1" && username === "chen",
               })),
-      // gpu1's sshd allows root; lab-a100's older hsulabd does not report it; the others refuse it.
+      // gpu1's sshd allows root; lab-a100's `sshd -T` failed, so it reports nothing; the others refuse it.
       loginAccounts: m.name === "lab-a100" ? null : ["chen", "lab", me.username, "xiaoming"].sort(),
       rootLogin: m.name === "gpu1" ? "allowed" : m.name === "lab-a100" ? null : "refused",
       reportedAt: iso(),

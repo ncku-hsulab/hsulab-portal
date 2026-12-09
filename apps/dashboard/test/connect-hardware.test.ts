@@ -92,6 +92,8 @@ test("the inventory parses the contract's groups; an old machine's lists are emp
       services: [],
       grants: [],
       addresses: [],
+      sshLogins: [],
+      adminAccess: null,
       relayHealthy: true,
       inventory,
     }).inventory;

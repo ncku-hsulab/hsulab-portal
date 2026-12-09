@@ -283,6 +283,8 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
         machineId: p.machine.id,
         publicKey: sshPublicKeyLine(p.keys.sshPublic),
         deviceKeyId: registered.id,
+        // A certificate is for one named account (PROTOCOL.md 12.28).
+        account,
       },
     })) as { certificate: string; keyId: string; principals: string[] };
     if (!cert.principals.includes(account)) return end("refused");

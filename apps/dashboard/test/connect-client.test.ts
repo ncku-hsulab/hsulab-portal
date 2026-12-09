@@ -373,6 +373,8 @@ const detail = {
   authority: { type: "user", userId: "u" },
   pendingAuthorityChange: null,
   addresses: [],
+  sshLogins: [],
+  adminAccess: null,
   services: [],
   grants: [],
   policy: null,
