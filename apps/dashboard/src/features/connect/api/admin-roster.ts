@@ -33,14 +33,14 @@ export type PendingAdminKeyRevocation = { userId: string; keyId: string };
 
 /**
  * Connect's roster status: the administrator keys it has revoked, which the latest signed version
- * does not list yet (`pendingRevokedAdminKeys`). An absent field means none. A failure is the caller's
+ * does not list yet (`pendingRevokedSigners`). An absent field means none. A failure is the caller's
  * to show; the banner that depends on it stays hidden meanwhile.
  */
 export async function getPendingAdminKeyRevocations(): Promise<PendingAdminKeyRevocation[]> {
   const status = await connectRequest("/admin-roster");
   const list =
     typeof status === "object" && status !== null
-      ? (status as { pendingRevokedAdminKeys?: unknown }).pendingRevokedAdminKeys
+      ? (status as { pendingRevokedSigners?: unknown }).pendingRevokedSigners
       : undefined;
   if (!Array.isArray(list)) return [];
   return list.flatMap((item: unknown) => {
