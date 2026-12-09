@@ -13,6 +13,7 @@
 //   gateway       X-HsuLab-Route HTTP -> connect-relay-traefik:8080 (kube-system Traefik only)
 //   internal      connect-api <-> connect-relay over mTLS (feed 8081, relay API 8443)
 //   database      connect-api / connect-migration -> portal-postgres database `connect`
+//                 (api as `connect`, DML only; migration as `connect_owner`, db-roles.sql)
 //
 // The relay keeps control connections and a 24 h metrics ring in memory, so it runs as exactly
 // one replica with Recreate. connect-api runs one replica until its multi-replica behaviour is

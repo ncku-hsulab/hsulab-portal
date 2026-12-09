@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { connectResources } from "./connect.mjs";
 
 // Static checks of the HsuLab Connect manifests. No cluster access.
@@ -158,4 +162,61 @@ assert.equal(relay9100[0].from.length, 1);
 assert.equal(relay9100[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], "monitoring");
 assert.equal(relay9100[0].from[0].podSelector.matchLabels["app.kubernetes.io/name"], "prometheus");
 
-console.log(`check-connect: ${items.length} namespaced resources OK`);
+// connect-release.sh with a fake kubectl: the migration Job connects as the schema owner
+// (connect-db-owner), and a missing owner Secret stops the release before any writer is stopped.
+{
+  const root = mkdtempSync(join(tmpdir(), "hsulab-connect-release-"));
+  try {
+    for (const name of ["state", "config", "bin", "fake-bin"]) mkdirSync(join(root, name));
+    writeFileSync(join(root, "config/images.env"), "");
+    const script = readFileSync(new URL("./connect-release.sh", import.meta.url), "utf8").replace(
+      "root=/opt/hsulab",
+      `root='${root}'`,
+    );
+    writeFileSync(join(root, "connect-release.sh"), script);
+    writeFileSync(join(root, "bin/run-backup-job.sh"), '#!/bin/sh\necho backup >> "$FIXTURE_ROOT/events"\n', { mode: 0o700 });
+    writeFileSync(
+      join(root, "fake-bin/kubectl"),
+      `#!/bin/sh
+echo "kubectl $*" >> "$FIXTURE_ROOT/events"
+case "$*" in
+  *" get secret connect-db-owner"*) exit "\${OWNER_SECRET_MISSING:-0}" ;;
+  *"jsonpath={.status.succeeded}/{.status.failed}"*) echo "1/" ;;
+  *"jsonpath={.status.succeeded}"*) echo "1" ;;
+  *" get job "*) exit 1 ;;
+esac
+exit 0
+`,
+      { mode: 0o700 },
+    );
+    writeFileSync(join(root, "fake-bin/curl"), "#!/bin/sh\necho 401\n", { mode: 0o700 });
+    const release = (extra = {}) => {
+      rmSync(join(root, "events"), { force: true });
+      return spawnSync("bash", [join(root, "connect-release.sh"), "v0.1.20", image, "release-bot"], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${join(root, "fake-bin")}:${process.env.PATH}`, FIXTURE_ROOT: root, ...extra },
+      });
+    };
+    const missing = release({ OWNER_SECRET_MISSING: "1" });
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /connect-db-owner is missing/);
+    assert.doesNotMatch(readFileSync(join(root, "events"), "utf8"), /scale|backup|create/);
+
+    const ok = release();
+    assert.equal(ok.status, 0, ok.stderr);
+    const events = readFileSync(join(root, "events"), "utf8");
+    assert.ok(events.indexOf("get secret connect-db-owner") < events.indexOf("scale deployment"));
+    const jobFile = readdirSync(join(root, "state")).find((name) => name.startsWith("migrate-connect-") && name.endsWith(".json"));
+    assert.ok(jobFile, "migration Job not written");
+    const job = JSON.parse(readFileSync(join(root, "state", jobFile), "utf8"));
+    assert.deepEqual(job.spec.template.spec.containers[0].env.find((e) => e.name === "CONNECT_DATABASE_URL"), {
+      name: "CONNECT_DATABASE_URL",
+      valueFrom: { secretKeyRef: { name: "connect-db-owner", key: "DATABASE_URL" } },
+    });
+    assert.ok(!JSON.stringify(job).includes("connect-runtime"), "the migration Job must not use the runtime role");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+console.log(`check-connect: ${items.length} namespaced resources OK; migrations run as connect_owner`);

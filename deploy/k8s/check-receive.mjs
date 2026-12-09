@@ -297,6 +297,7 @@ try {
 if (process.env.CI_DATABASE_BASE) {
   const { checkDbRoles } = await import("./check-db-roles.mjs");
   await checkDbRoles(process.env.CI_DATABASE_BASE);
+  await checkDbRoles(process.env.CI_DATABASE_BASE, { connect: true });
 } else {
   console.log("Database roles not checked here: CI_DATABASE_BASE is unset (bun run ci sets it).");
 }

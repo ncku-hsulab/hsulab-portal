@@ -1,11 +1,12 @@
 -- Schema owner and runtime role, one database at a time (infra audit 2026-12-09 H3).
 --
--- Run as a superuser while connected to the application database (hsulab_portal or hsulab_web);
--- db-roles.sh does that and sets the owner's password. Idempotent: a second run changes nothing,
--- and it repairs ownership if an object was ever created by the runtime role.
+-- Run as a superuser while connected to the application database (hsulab_portal, hsulab_web or
+-- Connect's connect); db-roles.sh does that and sets the owner's password. Idempotent: a second run
+-- changes nothing, and it repairs ownership if an object was ever created by the runtime role.
 --
 --   <db>_owner  owns the database, its schemas and every object in them. It logs in only for
---               migrations (receive-release.sh runs them with the <project>-db-owner Secret).
+--               migrations (receive-release.sh and connect-release.sh run them with the
+--               <project>-db-owner Secret).
 --   <db>_app    the serving pods' role (DATABASE_URL in <project>-runtime): CONNECT and TEMP,
 --               SELECT/INSERT/UPDATE/DELETE on tables, sequence use and function EXECUTE. No DDL:
 --               it cannot create, alter or drop objects, disable triggers or TRUNCATE, so SQL
@@ -14,17 +15,20 @@
 -- Nothing else may connect to the database: CONNECT is revoked from PUBLIC (so Connect's role
 -- cannot open the Portal database and Umami's cannot open the website's). The metrics role
 -- hsulab_monitor keeps CONNECT where it exists. Superusers are unaffected.
+--
+-- A runtime role with another name is set first in the session: Connect's is `connect`
+-- (SET hsulab.app_role = 'connect'; db-roles.sh connect does it).
 BEGIN;
 
 DO $roles$
 DECLARE
   db text := current_database();
-  app text := current_database() || '_app';
+  app text := coalesce(nullif(current_setting('hsulab.app_role', true), ''), current_database() || '_app');
   owner text := current_database() || '_owner';
   schema_name text;
   relation record;
 BEGIN
-  IF db NOT IN ('hsulab_portal', 'hsulab_web') AND db NOT LIKE 'hsulab\_dbroles\_check\_%' THEN
+  IF db NOT IN ('hsulab_portal', 'hsulab_web', 'connect') AND db NOT LIKE 'hsulab\_dbroles\_check\_%' THEN
     RAISE EXCEPTION 'db-roles.sql: unexpected database %', db;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = app) THEN
