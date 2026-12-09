@@ -20,11 +20,14 @@ import { isPushEndpoint, pushPublicKey, type PushSender } from "./web-push.ts";
 export const MAX_DEVICES = 10;
 
 export async function notificationSettings(db: Db, config: Config, viewer: Viewer) {
-  const visible = visibleCategories(viewer.isAdmin);
+  const visible = visibleCategories(viewer.it);
   const [saved, settings, user, devices] = await Promise.all([
     Promise.all(visible.map((category) => savedPreferences(db, [viewer.userId], category))),
     db.notificationSettings.findUnique({ where: { userId: viewer.userId } }),
-    db.user.findUnique({ where: { id: viewer.userId }, select: { emailVerifiedAt: true } }),
+    db.user.findUnique({
+      where: { id: viewer.userId },
+      select: { emailVerifiedAt: true, itNotifications: true },
+    }),
     db.pushSubscription.findMany({
       where: { userId: viewer.userId },
       orderBy: { createdAt: "desc" },
@@ -55,6 +58,8 @@ export async function notificationSettings(db: Db, config: Config, viewer: Viewe
         ) as Record<Channel, boolean>,
       };
     }),
+    // 「IT／基礎設施人員」: offered to administrators; the stored switch is shown as it is.
+    it: { available: viewer.isAdmin, enabled: Boolean(user?.itNotifications) },
     quietHours:
       settings?.quietStart != null && settings.quietEnd != null
         ? { start: settings.quietStart, end: settings.quietEnd, timeZone: settings.timeZone }
@@ -85,11 +90,20 @@ export async function saveNotificationSettings(
   input: {
     preferences?: readonly PreferenceChange[] | undefined;
     quietHours?: QuietHours | null | undefined;
+    /** 「IT／基礎設施人員」; administrators only. */
+    it?: boolean | undefined;
   },
 ): Promise<
-  "saved" | "invalid_category" | "required_channel" | "unavailable_channel" | "invalid_quiet_hours"
+  | "saved"
+  | "invalid_category"
+  | "required_channel"
+  | "unavailable_channel"
+  | "invalid_quiet_hours"
+  | "it_admin_only"
 > {
-  const visible = visibleCategories(viewer.isAdmin);
+  if (input.it !== undefined && !viewer.isAdmin) return "it_admin_only";
+  // The categories the viewer will see once this save applies.
+  const visible = visibleCategories(input.it ?? viewer.it);
   for (const change of input.preferences ?? []) {
     if (!isCategory(change.category) || !visible.includes(change.category))
       return "invalid_category";
@@ -109,6 +123,28 @@ export async function saveNotificationSettings(
   )
     return "invalid_quiet_hours";
   await db.$transaction(async (tx) => {
+    if (input.it !== undefined) {
+      const before = await tx.user.findUnique({
+        where: { id: viewer.userId },
+        select: { itNotifications: true },
+      });
+      if (before && before.itNotifications !== input.it) {
+        await tx.user.update({
+          where: { id: viewer.userId },
+          data: { itNotifications: input.it },
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: viewer.userId,
+            action: "account.it_notifications",
+            targetType: "user",
+            targetId: viewer.userId,
+            outcome: "success",
+            detail: { enabled: input.it },
+          },
+        });
+      }
+    }
     for (const change of input.preferences ?? []) {
       const key = {
         userId: viewer.userId,

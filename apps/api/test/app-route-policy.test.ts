@@ -249,6 +249,7 @@ test("overview exposes the deployment policy without claiming activation", async
           nasAccessUpdatedAt: null,
           showRecentApps: true,
           deviceApprovalSignIn: true,
+          itNotifications: false,
           workspaceTabs: [],
           consoleTabs: [],
           connectChainCreatedAt: null,

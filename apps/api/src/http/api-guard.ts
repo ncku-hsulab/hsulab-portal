@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import { apiRateLimited } from "../features/notifications/catalog.ts";
-import { adminRecipients, notify } from "../features/notifications/notify.ts";
+import { itRecipients, notify } from "../features/notifications/notify.ts";
 import {
   connectSessionMayCall,
   type ApiScopeName,
@@ -179,7 +179,7 @@ export function apiGuard({
     if (alertNow) {
       const hour = Math.floor(Date.now() / 3_600_000);
       await notify(db, apiRateLimited, {
-        recipients: await adminRecipients(db),
+        recipients: await itRecipients(db),
         subject: { type: "api_client", id: auth?.user.id ?? source },
         data: { who: who.slice(0, 100), kind, count: alert.count },
         dedupeKey: `security.api_rate_limited:${auth?.apiToken?.id ?? auth?.user.id ?? source}:${hour}`,

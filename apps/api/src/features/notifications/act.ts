@@ -2,7 +2,7 @@ import { isAdministrator } from "../../lib/administrators.ts";
 import type { Db } from "../../lib/db.ts";
 import { publish } from "../../lib/realtime/events.ts";
 import { spendActionToken } from "./action-tokens.ts";
-import { adminOnlyTopic, catalog, type Catalog } from "./catalog.ts";
+import { catalog, itTopic, type Catalog } from "./catalog.ts";
 
 /**
  * A push notification's action button (POST /api/v1/notifications/act). The one-time token
@@ -36,6 +36,7 @@ export async function performAction(
       kind: true,
       status: true,
       mfaRecoveryRequired: true,
+      itNotifications: true,
       roles: { select: { role: { select: { key: true } } } },
     },
   });
@@ -43,10 +44,13 @@ export async function performAction(
     !recipient ||
     recipient.status !== "ACTIVE" ||
     recipient.mfaRecoveryRequired ||
-    (adminOnlyTopic(topic) &&
-      !isAdministrator(
-        recipient,
-        recipient.roles.map((row) => row.role.key),
+    (itTopic(topic) &&
+      !(
+        recipient.itNotifications &&
+        isAdministrator(
+          recipient,
+          recipient.roles.map((row) => row.role.key),
+        )
       ))
   )
     return { ok: false, error: "forbidden", url };

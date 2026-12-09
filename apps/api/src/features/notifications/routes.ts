@@ -8,15 +8,17 @@ import { hasAdminRole } from "../../lib/security.ts";
 import { overLimit } from "../../lib/rate-limit.ts";
 import { performAction } from "./act.ts";
 import {
-  deleteNotifications,
-  deleteRead,
+  archiveNotifications,
+  archiveRead,
   listInbox,
   markAllRead,
   markRead,
   readCount,
+  unarchiveNotifications,
   unreadCount,
   type Viewer,
 } from "./inbox.ts";
+import { listNotificationLog, logTopics } from "./log.ts";
 import {
   notificationSettings,
   registerPushSubscription,
@@ -43,6 +45,8 @@ const notificationSchema = z
     url: z.string(),
     createdAt: z.iso.datetime(),
     readAt: z.iso.datetime().nullable(),
+    /** When it was archived (封存); null while in the inbox. */
+    archivedAt: z.iso.datetime().nullable(),
   })
   .openapi("Notification");
 const inboxSchema = z
@@ -54,7 +58,42 @@ const inboxSchema = z
   .openapi("NotificationInbox");
 const unreadSchema = z.object({ unread: z.number().int() }).openapi("NotificationUnread");
 const readCountSchema = z.object({ read: z.number().int() }).openapi("NotificationReadCount");
-const deletedSchema = z.object({ deleted: z.number().int() }).openapi("NotificationsDeleted");
+const archivedSchema = z.object({ changed: z.number().int() }).openapi("NotificationsArchived");
+const logSchema = z
+  .object({
+    items: z.array(
+      z.object({
+        id: z.uuid(),
+        topic: z.string(),
+        topicLabel: z.string(),
+        title: z.string(),
+        recipient: z.object({ id: z.uuid(), username: z.string(), displayName: z.string() }),
+        createdAt: z.iso.datetime(),
+        channels: z.array(
+          z.object({
+            channel,
+            result: z.enum(["delivered", "failed", "skipped", "pending"]),
+            /** A stable code: no_device, turned_off, it_off, archived, inactive, stale, gave_up… */
+            reason: z.string().nullable(),
+            at: z.iso.datetime().nullable(),
+          }),
+        ),
+      }),
+    ),
+    nextCursor: z.uuid().nullable(),
+    /** The topics the 主題 filter offers. */
+    topics: z.array(z.object({ key: z.string(), label: z.string() })),
+  })
+  .openapi("NotificationLog");
+const logQuery = {
+  topic: z
+    .string()
+    .regex(/^[a-z]+(\.[a-z_]+)+$/)
+    .max(80)
+    .optional(),
+  channel: channel.optional(),
+  before: z.uuid().optional(),
+};
 const quietHoursSchema = z
   .object({
     /** Minutes after local midnight, in 15-minute steps. */
@@ -81,13 +120,15 @@ const settingsSchema = z
         category,
         label: z.string(),
         hint: z.string(),
-        /** Channels that cannot be turned off (security email). */
+        /** Channels that cannot be turned off (the announcements inbox). */
         required: z.array(channel),
         /** Channels this category never uses (no email copies of mail). */
         unavailable: z.array(channel),
         channels: channelFlags,
       }),
     ),
+    /** 「IT／基礎設施人員」: offered to administrators (`available`), off by default. */
+    it: z.object({ available: z.boolean(), enabled: z.boolean() }),
     quietHours: quietHoursSchema.nullable(),
     email: z.object({ available: z.boolean(), verified: z.boolean() }),
     push: z.object({ publicKey: z.string().nullable() }),
@@ -102,6 +143,8 @@ const saveSettingsSchema = z
       .optional(),
     /** Null turns quiet hours off; omitted leaves them as they are. */
     quietHours: quietHoursSchema.nullable().optional(),
+    /** 「IT／基礎設施人員」 (administrators only): whether IT notifications exist for the caller. */
+    it: z.boolean().optional(),
   })
   .strict()
   .openapi("SaveNotificationSettings");
@@ -141,13 +184,15 @@ export function registerNotificationRoutes({
   const pushEnabled = pushPublicKey(config) !== null;
   async function viewer(c: Context): Promise<Viewer | null> {
     const auth = await authenticateRequest(c);
-    return auth ? { userId: auth.user.id, isAdmin: hasAdminRole(auth) } : null;
+    if (!auth) return null;
+    const isAdmin = hasAdminRole(auth);
+    return { userId: auth.user.id, isAdmin, it: isAdmin && auth.user.itNotifications };
   }
   // Per address and overall; the action token is the credential, this bounds guessing.
   const actPerClient = LIMITS.notificationAct;
   const actOverall = LIMITS.notificationActAll;
   const tests = LIMITS.notificationTest;
-  // Deleting is the viewer's own data; this only bounds a runaway client.
+  // Archiving is the viewer's own data; this only bounds a runaway client.
   const deletes = LIMITS.notificationDelete;
 
   app.openapi(
@@ -159,6 +204,8 @@ export function registerNotificationRoutes({
           category: category.optional(),
           before: z.uuid().optional(),
           unread: z.enum(["true"]).optional(),
+          /** `archived`: what the caller archived (封存) instead of the inbox. */
+          scope: z.enum(["inbox", "archived"]).optional(),
         }),
       },
       responses: { 200: json(inboxSchema), 400: json(errorSchema), 401: json(errorSchema) },
@@ -171,6 +218,7 @@ export function registerNotificationRoutes({
         category: query.category,
         before: query.before,
         unreadOnly: query.unread === "true",
+        scope: query.scope,
       });
       if (!page) return c.json({ error: "invalid_cursor" }, 400);
       return c.json(page, 200);
@@ -237,35 +285,96 @@ export function registerNotificationRoutes({
   app.openapi(
     createRoute({
       method: "post",
-      path: "/api/v1/notifications/delete",
+      path: "/api/v1/notifications/archive",
       description:
-        "Deletes the caller's own notifications by ID (with their pending deliveries); IDs of other people's notifications are ignored.",
+        "Archives the caller's own notifications by ID (封存, reversible): out of the inbox, and their email or push that has not gone out is not sent. IDs of other people's notifications are ignored.",
       request: { body: json(z.object({ ids: z.array(z.uuid()).min(1).max(100) }).strict()) },
-      responses: { 200: json(deletedSchema), 401: json(errorSchema), 429: json(errorSchema) },
+      responses: { 200: json(archivedSchema), 401: json(errorSchema), 429: json(errorSchema) },
     }),
     async (c) => {
       const me = await viewer(c);
       if (!me) return c.json({ error: "unauthorized" }, 401);
       if (await overLimit(db, deletes, me.userId)) return c.json({ error: "rate_limited" }, 429);
-      const deleted = await deleteNotifications(db, me, c.req.valid("json").ids);
-      return c.json({ deleted }, 200);
+      const changed = await archiveNotifications(db, me, c.req.valid("json").ids);
+      return c.json({ changed }, 200);
     },
   );
 
   app.openapi(
     createRoute({
       method: "post",
-      path: "/api/v1/notifications/clear-read",
-      description: "Deletes every read notification the caller sees in the inbox.",
-      request: { body: json(z.object({ category: category.optional() }).strict()) },
-      responses: { 200: json(deletedSchema), 401: json(errorSchema), 429: json(errorSchema) },
+      path: "/api/v1/notifications/unarchive",
+      description: "Moves the caller's own archived notifications back to the inbox.",
+      request: { body: json(z.object({ ids: z.array(z.uuid()).min(1).max(100) }).strict()) },
+      responses: { 200: json(archivedSchema), 401: json(errorSchema), 429: json(errorSchema) },
     }),
     async (c) => {
       const me = await viewer(c);
       if (!me) return c.json({ error: "unauthorized" }, 401);
       if (await overLimit(db, deletes, me.userId)) return c.json({ error: "rate_limited" }, 429);
-      const deleted = await deleteRead(db, me, c.req.valid("json").category);
-      return c.json({ deleted }, 200);
+      const changed = await unarchiveNotifications(db, me, c.req.valid("json").ids);
+      return c.json({ changed }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/notifications/archive-read",
+      description: "Archives every read notification the caller sees in the inbox (封存已讀).",
+      request: { body: json(z.object({ category: category.optional() }).strict()) },
+      responses: { 200: json(archivedSchema), 401: json(errorSchema), 429: json(errorSchema) },
+    }),
+    async (c) => {
+      const me = await viewer(c);
+      if (!me) return c.json({ error: "unauthorized" }, 401);
+      if (await overLimit(db, deletes, me.userId)) return c.json({ error: "rate_limited" }, 429);
+      const changed = await archiveRead(db, me, c.req.valid("json").category);
+      return c.json({ changed }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/me/notification-log",
+      description:
+        "通知紀錄: the caller's own notifications of the last 30 days, newest first, 50 per page, with each channel's result (inbox, push, email).",
+      request: { query: z.object(logQuery) },
+      responses: { 200: json(logSchema), 400: json(errorSchema), 401: json(errorSchema) },
+    }),
+    async (c) => {
+      const me = await viewer(c);
+      if (!me) return c.json({ error: "unauthorized" }, 401);
+      const query = c.req.valid("query");
+      const page = await listNotificationLog(db, { ...query, recipientId: me.userId });
+      if (!page) return c.json({ error: "invalid_cursor" }, 400);
+      return c.json({ ...page, topics: logTopics(me.it) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/notification-log",
+      description:
+        "管理主控台 › 通知紀錄: everyone's notifications of the last 30 days, newest first, 50 per page, with each channel's result; filters by recipient, topic and channel combine. Administrators only.",
+      request: { query: z.object({ ...logQuery, recipient: z.uuid().optional() }) },
+      responses: {
+        200: json(logSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const me = await viewer(c);
+      if (!me) return c.json({ error: "unauthorized" }, 401);
+      if (!me.isAdmin) return c.json({ error: "forbidden" }, 403);
+      const { recipient, ...query } = c.req.valid("query");
+      const page = await listNotificationLog(db, { ...query, recipientId: recipient });
+      if (!page) return c.json({ error: "invalid_cursor" }, 400);
+      return c.json({ ...page, topics: logTopics(true) }, 200);
     },
   );
 
@@ -287,7 +396,12 @@ export function registerNotificationRoutes({
       method: "put",
       path: "/api/v1/me/notification-preferences",
       request: { body: json(saveSettingsSchema) },
-      responses: { 200: json(settingsSchema), 400: json(errorSchema), 401: json(errorSchema) },
+      responses: {
+        200: json(settingsSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+      },
     }),
     async (c) => {
       const me = await viewer(c);
@@ -296,9 +410,12 @@ export function registerNotificationRoutes({
       const result = await saveNotificationSettings(db, me, {
         preferences: input.preferences,
         quietHours: input.quietHours,
+        it: input.it,
       });
+      if (result === "it_admin_only") return c.json({ error: result }, 403);
       if (result !== "saved") return c.json({ error: result }, 400);
-      return c.json(await notificationSettings(db, config, me), 200);
+      const now = input.it === undefined ? me : { ...me, it: me.isAdmin && input.it };
+      return c.json(await notificationSettings(db, config, now), 200);
     },
   );
 

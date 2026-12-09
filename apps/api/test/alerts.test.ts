@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { activeAlertGroups } from "../src/features/alerts/active.ts";
+import { notificationData, resolvedData } from "../src/features/alerts/receive.ts";
 import { describeAlert } from "../src/features/alerts/copy.ts";
 import { systemAlert, type SystemAlertData } from "../src/features/alerts/topic.ts";
 import { MAX_ALERTS, severityOf, webhookSchema } from "../src/features/alerts/webhook.ts";
@@ -62,7 +63,7 @@ test("webhook schema accepts Alertmanager v4 and refuses anything malformed or o
   for (const body of refused) assert.equal(webhookSchema.safeParse(body).success, false);
 });
 
-test("only warning and critical alerts reach people", () => {
+test("warning and critical alerts are remembered; only critical ones notify", () => {
   const parse = (severity?: string) =>
     webhookSchema.parse(
       payload({
@@ -74,6 +75,10 @@ test("only warning and critical alerts reach people", () => {
   assert.equal(severityOf(parse("none")), null);
   assert.equal(severityOf(parse("info")), null);
   assert.equal(severityOf(parse()), null);
+  const data = notificationData([parse("critical")], 3);
+  assert.equal(data.count, 4);
+  assert.deepEqual(data.fingerprints, ["a1b2c3d4e5f60708"]);
+  assert.equal(data.alerts[0]!.fingerprint, "a1b2c3d4e5f60708");
 });
 
 test("alert copy: HsuLab rules' own text, translated upstream rules, then a fallback", () => {
@@ -161,10 +166,10 @@ test("系統告警 text: one alert, a group, and 已恢復", () => {
   assert.match(resolvedGroup.body, /^以下告警都已解除/);
 });
 
-test("系統告警 is an administrator category: inbox and push on, email opt-in", () => {
+test("系統告警 is an IT category: inbox and push on, email opt-in", () => {
   assert.equal(catalog.get("alerts.system_alert"), systemAlert);
   assert.equal(categories.alerts.label, "系統告警");
-  assert.equal(categories.alerts.adminOnly, true);
+  assert.equal(categories.alerts.it, true);
   assert.equal(categories.alerts.required, undefined, "every channel can be switched off");
   assert.equal(channelEnabled("alerts", "inbox", undefined), true);
   assert.equal(channelEnabled("alerts", "push", undefined), true);
@@ -186,54 +191,76 @@ test("系統告警 is an administrator category: inbox and push on, email opt-in
   );
 });
 
-test("需要處理: a group is active only while its latest transition is firing", () => {
-  const entry = (status: "firing" | "resolved", startsAt: string, title = "每日備份沒有成功") => ({
-    status,
-    severity: "critical",
-    count: 1,
-    alerts: [
-      {
-        title,
-        summary: "上次成功是 3 天前。",
-        hint: "",
-        startsAt,
-        endsAt: status === "resolved" ? "2026-12-08T03:00:00.000Z" : null,
-      },
-    ],
-  });
-  const rows = [
-    // Newest first: group A fired, then resolved, so it is no longer active.
-    { subjectId: "A", data: entry("resolved", "2026-12-07T01:00:00.000Z") },
-    { subjectId: "A", data: entry("firing", "2026-12-07T01:00:00.000Z") },
-    // Group B's latest is firing, and its older copy is ignored.
+test("需要處理: firing alerts by group, most severe group first", () => {
+  const at = (iso: string) => new Date(iso);
+  const active = activeAlertGroups([
     {
-      subjectId: "B",
-      data: entry("firing", "2026-12-08T10:00:00.000Z", "每小時備份超過 2 小時沒有成功"),
+      groupId: "W",
+      severity: "warning",
+      title: "磁碟快滿",
+      summary: "",
+      startsAt: at("2026-12-07T01:00:00Z"),
     },
-    { subjectId: "B", data: entry("resolved", "2026-12-06T10:00:00.000Z") },
-    // Malformed data is skipped, never guessed at.
-    { subjectId: "C", data: { status: "firing" } },
-  ];
-  const active = activeAlertGroups(rows);
+    {
+      groupId: "C",
+      severity: "warning",
+      title: "舊的警告",
+      summary: "",
+      startsAt: at("2026-12-07T09:00:00Z"),
+    },
+    {
+      groupId: "C",
+      severity: "critical",
+      title: "每小時備份超過 2 小時沒有成功",
+      summary: "上次成功是 3 小時前。",
+      startsAt: at("2026-12-08T10:00:00Z"),
+    },
+  ]);
   assert.deepEqual(
-    active.map((item) => [item.id, item.title, item.since]),
-    [["B", "每小時備份超過 2 小時沒有成功", "2026-12-08T10:00:00.000Z"]],
+    active.map((item) => [item.id, item.severity, item.title, item.count, item.since]),
+    [
+      ["C", "critical", "每小時備份超過 2 小時沒有成功", 2, "2026-12-07T09:00:00.000Z"],
+      ["W", "warning", "磁碟快滿", 1, "2026-12-07T01:00:00.000Z"],
+    ],
+    "warnings are listed too: they only stop notifying",
   );
-  assert.equal(active[0]!.severity, "critical");
 });
 
-test("需要處理: the earliest start of a group is when it began", () => {
-  const data = {
+test("resolve in place: listed alerts get their end; all resolved turns the row 已恢復", () => {
+  const firing = systemAlert.data.parse({
     status: "firing",
-    severity: "warning",
+    severity: "critical",
     count: 2,
     alerts: [
-      { title: "新的", summary: "", hint: "", startsAt: "2026-12-08T10:00:00.000Z", endsAt: null },
-      { title: "舊的", summary: "", hint: "", startsAt: "2026-12-07T09:00:00.000Z", endsAt: null },
+      { ...item, fingerprint: "a1" },
+      { ...item, title: "B", fingerprint: "b2" },
     ],
-  };
-  const [item] = activeAlertGroups([{ subjectId: "G", data }]);
-  assert.equal(item?.since, "2026-12-07T09:00:00.000Z");
-  assert.equal(item?.count, 2);
-  assert.equal(item?.title, "新的");
+    fingerprints: ["a1", "b2"],
+    resolvedAt: null,
+  }) as SystemAlertData;
+  const end = new Date("2026-12-02T01:45:00.000Z");
+  const half = resolvedData(
+    firing,
+    new Map([
+      ["a1", { status: "RESOLVED" as const, endsAt: end }],
+      ["b2", { status: "FIRING" as const, endsAt: null }],
+    ]),
+  )!;
+  assert.equal(half.status, "firing", "still firing while one alert is");
+  assert.equal(half.alerts[0]!.endsAt, end.toISOString());
+  assert.equal(half.alerts[1]!.endsAt, null);
+  const later = new Date("2026-12-02T02:30:00.000Z");
+  const done = resolvedData(
+    half,
+    new Map([
+      ["a1", { status: "RESOLVED" as const, endsAt: end }],
+      ["b2", { status: "RESOLVED" as const, endsAt: later }],
+    ]),
+  )!;
+  assert.equal(done.status, "resolved");
+  assert.equal(done.resolvedAt, later.toISOString(), "the last end");
+  assert.equal(render(done).title, "已恢復：每小時備份超過 2 小時沒有成功等 2 項");
+  assert.equal(resolvedData(done, new Map()), null, "a resolved row stays as it is");
+  const legacy = { ...firing, fingerprints: undefined };
+  assert.equal(resolvedData(legacy, new Map()), null, "rows without fingerprints are left alone");
 });

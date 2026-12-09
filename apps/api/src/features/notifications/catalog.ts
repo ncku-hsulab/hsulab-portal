@@ -49,6 +49,7 @@ const by = (context: RenderContext) => (context.actorName ? `${context.actorName
 
 export const accountActivated = defineTopic({
   key: "account.activated",
+  label: "帳號啟用",
   category: "account",
   data: z.object({ by: z.enum(["self", "admin"]) }),
   url: () => "/",
@@ -63,6 +64,7 @@ export const accountActivated = defineTopic({
 
 export const accountRolesChanged = defineTopic({
   key: "account.roles_changed",
+  label: "角色變更",
   category: "account",
   data: z.object({ added: z.array(label).max(20), removed: z.array(label).max(20) }),
   url: () => "/account",
@@ -78,6 +80,7 @@ export const accountRolesChanged = defineTopic({
 
 export const nasEnabled = defineTopic({
   key: "account.nas_enabled",
+  label: "NAS 開通",
   category: "account",
   data: z.object({ username: label }),
   url: () => "/account/nas",
@@ -89,6 +92,7 @@ export const nasEnabled = defineTopic({
 
 export const nasDisabled = defineTopic({
   key: "account.nas_disabled",
+  label: "NAS 停用",
   category: "account",
   data: z.object({ username: label }),
   url: () => "/account/nas",
@@ -98,10 +102,11 @@ export const nasDisabled = defineTopic({
   }),
 });
 
-// 安全（email 不能關）
+// 安全
 
 export const newSignIn = defineTopic({
   key: "security.new_sign_in",
+  label: "新裝置登入",
   category: "security",
   data: z.object({
     device: label,
@@ -131,6 +136,7 @@ export const newSignIn = defineTopic({
 
 export const passkeyAdded = defineTopic({
   key: "security.passkey_added",
+  label: "新增 Passkey",
   category: "security",
   data: z.object({ provider: z.string().max(80).nullable() }),
   url: () => "/security/passkeys",
@@ -142,6 +148,7 @@ export const passkeyAdded = defineTopic({
 
 export const passkeyRemoved = defineTopic({
   key: "security.passkey_removed",
+  label: "移除 Passkey",
   category: "security",
   data: z.object({ name: z.string().max(80).nullable() }),
   url: () => "/security/passkeys",
@@ -159,6 +166,7 @@ const mfaChangeText = {
 } as const;
 export const mfaChanged = defineTopic({
   key: "security.mfa_changed",
+  label: "驗證方式變更",
   category: "security",
   data: z.object({
     change: z.enum(["enabled", "disabled", "recovery_codes", "admin_reset"]),
@@ -173,6 +181,7 @@ export const mfaChanged = defineTopic({
 
 export const linkedAccountChanged = defineTopic({
   key: "security.linked_account_changed",
+  label: "連結帳號變更",
   category: "security",
   data: z.object({
     provider: z.enum(["github", "discord"]),
@@ -189,6 +198,7 @@ export const linkedAccountChanged = defineTopic({
 
 export const accessTokenExpiring = defineTopic({
   key: "security.access_token_expiring",
+  label: "存取權杖到期",
   category: "security",
   data: z.object({
     name: label,
@@ -207,6 +217,7 @@ export const accessTokenExpiring = defineTopic({
 
 export const apiTokenExpiring = defineTopic({
   key: "security.api_token_expiring",
+  label: "API 權杖到期",
   category: "security",
   data: z.object({ name: label, expiresAt: z.iso.datetime() }),
   url: () => "/security/tokens",
@@ -222,7 +233,9 @@ export const apiTokenExpiring = defineTopic({
 /** Someone (a person, an API token or an address) keeps hitting the API's rate limits. */
 export const apiRateLimited = defineTopic({
   key: "security.api_rate_limited",
-  category: "security",
+  label: "API 限流",
+  // An IT notification (administrators with 「IT／基礎設施人員」 on), muted with 背景工作.
+  category: "system",
   data: z.object({
     /** Who: a person's name, an API token's prefix, or an address. */
     who: label,
@@ -241,7 +254,9 @@ export const apiRateLimited = defineTopic({
 /** The same address was blocked from signing in again and again (its third block in 24 h). */
 export const signInBlockedRepeat = defineTopic({
   key: "security.sign_in_blocked_repeat",
-  category: "security",
+  label: "登入一再被擋",
+  // An IT notification (administrators with 「IT／基礎設施人員」 on), muted with 背景工作.
+  category: "system",
   data: z.object({ address: label, blocks: z.number().int().min(1) }),
   url: () => "/admin/system/sign-in",
   render: (data) => ({
@@ -253,7 +268,9 @@ export const signInBlockedRepeat = defineTopic({
 /** An address on a trusted network went past a sign-in limit (only counted, never blocked). */
 export const trustedNetworkBusy = defineTopic({
   key: "security.trusted_network_busy",
-  category: "security",
+  label: "信任網段登入量",
+  // An IT notification (administrators with 「IT／基礎設施人員」 on), muted with 背景工作.
+  category: "system",
   data: z.object({ address: label, network: label }),
   url: () => "/admin/system/sign-in",
   render: (data) => ({
@@ -266,8 +283,9 @@ export const trustedNetworkBusy = defineTopic({
 const person = z.object({ username: label, displayName: label });
 export const userCreated = defineTopic({
   key: "membership.user_created",
+  label: "新帳號",
   category: "membership",
-  adminOnly: true,
+  it: true,
   data: person,
   url: (subject) => `/admin/users/u/${subject.id}`,
   render: (data, context) => ({
@@ -280,8 +298,9 @@ export const userCreated = defineTopic({
 const automation = z.object({ username: label, displayName: label });
 export const automationCreated = defineTopic({
   key: "membership.automation_created",
+  label: "建立自動化帳號",
   category: "membership",
-  adminOnly: true,
+  it: true,
   data: automation.extend({ admin: z.boolean() }),
   url: (subject) => `/admin/users/u/${subject.id}`,
   render: (data, context) => ({
@@ -292,8 +311,9 @@ export const automationCreated = defineTopic({
 
 export const automationSignedIn = defineTopic({
   key: "membership.automation_signed_in",
+  label: "自動化帳號登入",
   category: "membership",
-  adminOnly: true,
+  it: true,
   data: automation.extend({ keyLabel: label }),
   url: (subject) => `/admin/users/u/${subject.id}`,
   render: (data) => ({
@@ -304,8 +324,9 @@ export const automationSignedIn = defineTopic({
 
 export const automationSigned = defineTopic({
   key: "membership.automation_signed",
+  label: "自動化帳號簽署",
   category: "membership",
-  adminOnly: true,
+  it: true,
   data: automation.extend({ count: z.number().int().min(1) }),
   url: (subject) => `/admin/users/u/${subject.id}`,
   // One per account per hour; later signatures in the same hour raise the count in place.
@@ -320,8 +341,9 @@ export const automationSigned = defineTopic({
 
 export const automationRevoked = defineTopic({
   key: "membership.automation_revoked",
+  label: "撤銷自動化帳號",
   category: "membership",
-  adminOnly: true,
+  it: true,
   data: automation,
   url: (subject) => `/admin/users/u/${subject.id}`,
   render: (data, context) => ({
@@ -332,8 +354,9 @@ export const automationRevoked = defineTopic({
 
 export const userActivated = defineTopic({
   key: "membership.user_activated",
+  label: "新成員啟用",
   category: "membership",
-  adminOnly: true,
+  it: true,
   data: person,
   url: (subject) => `/admin/users/u/${subject.id}`,
   render: (data) => ({
@@ -344,6 +367,7 @@ export const userActivated = defineTopic({
 
 export const appOwnerTransferred = defineTopic({
   key: "membership.app_owner_transferred",
+  label: "應用負責人",
   category: "membership",
   /** `team`: handed to a role; every active holder hears it. */
   data: z.object({ name: label, team: label.optional() }),
@@ -359,6 +383,7 @@ export const appOwnerTransferred = defineTopic({
 /** An external person asks to use a route (gateway access v2); its owner, or admins, decide. */
 export const guestAccessRequested = defineTopic({
   key: "membership.guest_access_requested",
+  label: "外部人員請求",
   category: "membership",
   data: z
     .object({
@@ -383,6 +408,7 @@ export const guestAccessRequested = defineTopic({
 
 export const nasSyncError = defineTopic({
   key: "system.nas_sync_error",
+  label: "NAS 同步錯誤",
   category: "system",
   data: z.object({ username: label, errorCode: code }),
   url: () => "/admin/nas",
@@ -394,6 +420,7 @@ export const nasSyncError = defineTopic({
 
 export const nasDeletionError = defineTopic({
   key: "system.nas_deletion_error",
+  label: "NAS 刪除失敗",
   category: "system",
   data: z.object({ username: label, errorCode: code }),
   url: () => "/admin/nas",
@@ -405,6 +432,7 @@ export const nasDeletionError = defineTopic({
 
 export const inventoryFailed = defineTopic({
   key: "system.inventory_failed",
+  label: "同步失敗",
   category: "system",
   data: z.object({ provider: z.enum(["github", "cloudflare"]), errorCode: code }),
   url: () => "/admin/sync",
@@ -416,6 +444,7 @@ export const inventoryFailed = defineTopic({
 
 export const gatewayAgentUnhealthy = defineTopic({
   key: "system.gateway_agent_unhealthy",
+  label: "閘道異常",
   category: "system",
   data: z.object({ agentId: z.string().max(64), error: shortText }),
   // 管理總覽 lists gateway problems (the 應用路由 page is gone, 2026-12-04).
@@ -428,6 +457,7 @@ export const gatewayAgentUnhealthy = defineTopic({
 
 export const gatewayReleaseHeld = defineTopic({
   key: "system.gateway_release_held",
+  label: "閘道版本暫停",
   category: "system",
   data: z.object({
     version: z.string().max(20),
@@ -446,6 +476,7 @@ export const gatewayReleaseHeld = defineTopic({
 
 export const backgroundJobFailing = defineTopic({
   key: "system.background_job_failing",
+  label: "背景工作失敗",
   category: "system",
   data: z.object({ job: z.enum(["retention"]) }),
   url: () => "/admin/system",
@@ -457,6 +488,7 @@ export const backgroundJobFailing = defineTopic({
 
 export const deliveryFailing = defineTopic({
   key: "system.delivery_failing",
+  label: "通知送出失敗",
   category: "system",
   data: z.object({ channel: z.enum(["EMAIL", "PUSH"]) }),
   url: () => "/admin/system",
@@ -474,6 +506,7 @@ export const deliveryFailing = defineTopic({
  */
 export const mailboxNewMessage = defineTopic({
   key: "mailbox.new_message",
+  label: "新信件",
   category: "mailbox",
   data: z.object({
     /** The mailbox's address; null for quarantine, which shows `label` and the recipient. */
@@ -521,6 +554,7 @@ function durationText(seconds: number | null): string {
  */
 export const connectAccessRequest = defineTopic({
   key: "connect.access_request",
+  label: "存取請求",
   category: "connect",
   data: z.object({
     requestId: z.uuid(),
@@ -579,6 +613,7 @@ const decisionText = {
 /** The requester hears how their request ended; the decider, when any, is the actor. */
 export const connectAccessDecided = defineTopic({
   key: "connect.access_decided",
+  label: "存取請求結果",
   category: "connect",
   data: z.object({
     requestId: z.uuid(),
@@ -608,6 +643,7 @@ export const connectAccessDecided = defineTopic({
 
 export const connectAccessExpiring = defineTopic({
   key: "connect.access_expiring",
+  label: "存取快到期",
   category: "connect",
   data: z.object({
     grantId: z.uuid(),
@@ -625,6 +661,7 @@ export const connectAccessExpiring = defineTopic({
 const grantEndText = { revoke: "已被撤銷", expire: "已到期", end: "已結束" } as const;
 export const connectGrantEnded = defineTopic({
   key: "connect.grant_ended",
+  label: "存取結束",
   category: "connect",
   data: z
     .object({
@@ -653,6 +690,7 @@ export const connectGrantEnded = defineTopic({
  */
 export const connectGrantAdded = defineTopic({
   key: "connect.grant_added",
+  label: "新增存取授權",
   category: "connect",
   data: z
     .object({
@@ -698,6 +736,7 @@ const chainMethodText = {
  */
 export const connectChainCreated = defineTopic({
   key: "connect.chain_created",
+  label: "開啟簽署",
   category: "connect",
   data: z
     .object({
@@ -740,6 +779,7 @@ const chainResetText = {
 } as const;
 export const connectChainReset = defineTopic({
   key: "connect.chain_reset",
+  label: "重設簽署",
   category: "connect",
   data: connectChainResetData,
   url: () => "/security/passkeys",
@@ -751,6 +791,7 @@ export const connectChainReset = defineTopic({
 
 export const connectMachineOffline = defineTopic({
   key: "connect.machine_offline",
+  label: "機器離線",
   category: "connect",
   data: z.object({
     machineId: z.uuid(),
@@ -773,6 +814,7 @@ const authorityStatus = z.enum(["ACCEPTED", "DECLINED"]);
 
 export const connectAuthorityOffered = defineTopic({
   key: "connect.authority_offered",
+  label: "機器轉交",
   category: "connect",
   data: z.object({
     changeId: z.uuid(),
@@ -792,6 +834,7 @@ export const connectAuthorityOffered = defineTopic({
 
 export const connectAuthorityDecided = defineTopic({
   key: "connect.authority_decided",
+  label: "轉交結果",
   category: "connect",
   data: z.object({
     changeId: z.uuid(),
@@ -813,6 +856,7 @@ export const connectAuthorityDecided = defineTopic({
 
 export const connectMachineBecameLab = defineTopic({
   key: "connect.machine_became_lab",
+  label: "實驗室機器",
   category: "connect",
   data: z.object({
     machineId: z.uuid(),
@@ -846,6 +890,7 @@ const documentText = (kind: z.infer<typeof documentKind>, machine: string | unde
 /** Every document a session key signed (decision 1: every signature notifies). */
 export const connectSessionSigned = defineTopic({
   key: "connect.session_signed",
+  label: "瀏覽器簽署",
   category: "security",
   fixedChannels: ["inbox", "push"],
   data: z
@@ -873,6 +918,7 @@ export const connectSessionSigned = defineTopic({
  */
 export const connectSigningRequest = defineTopic({
   key: "connect.signing_request",
+  label: "簽署請求",
   category: "security",
   fixedChannels: ["inbox", "push"],
   data: z
@@ -906,6 +952,7 @@ export const cliUserCode = z
  */
 export const cliLoginRequest = defineTopic({
   key: "cli.login_request",
+  label: "CLI 登入請求",
   category: "security",
   fixedChannels: ["inbox", "push"],
   data: z
@@ -1078,6 +1125,7 @@ const all: readonly Topic<unknown>[] = [
   nasDeletionError,
   inventoryFailed,
   gatewayAgentUnhealthy,
+  gatewayReleaseHeld,
   backgroundJobFailing,
   deliveryFailing,
   systemAlert,
@@ -1087,9 +1135,7 @@ const all: readonly Topic<unknown>[] = [
 export type Catalog = ReadonlyMap<string, Topic<unknown>>;
 export const catalog: Catalog = new Map(all.map((topic) => [topic.key, topic]));
 
-/** Whether only administrators receive a topic. */
-export const adminOnlyTopic = (topic: Topic<unknown>) =>
-  Boolean(topic.adminOnly || categories[topic.category].adminOnly);
+export { itTopic } from "./topics.ts";
 
 export type StoredNotification = {
   topic: string;

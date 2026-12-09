@@ -5,7 +5,7 @@ import type { Authenticated, RouteContext } from "../../http/context.ts";
 import { highRiskRefusal, json } from "../../http/context.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import { automationCreated, automationRevoked } from "../notifications/catalog.ts";
-import { adminRecipients, notify } from "../notifications/notify.ts";
+import { itRecipients, notify } from "../notifications/notify.ts";
 import { keyIdPattern, parsePublicKey, publicKeyField } from "./keys.ts";
 import { issueChallenge } from "./sign-in.ts";
 
@@ -168,7 +168,7 @@ export function registerAutomationRoutes({ app, db, authenticateRequest }: Route
             },
           });
           await notify(tx, automationCreated, {
-            recipients: await adminRecipients(tx),
+            recipients: await itRecipients(tx),
             subject: { type: "user", id: user.id },
             actorId: auth.user.id,
             data: {
@@ -354,7 +354,7 @@ export function registerAutomationRoutes({ app, db, authenticateRequest }: Route
             },
           });
           await notify(tx, automationRevoked, {
-            recipients: await adminRecipients(tx),
+            recipients: await itRecipients(tx),
             subject: { type: "user", id },
             actorId: auth.user.id,
             data: { username: updated.username, displayName: updated.displayName },

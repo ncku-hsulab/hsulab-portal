@@ -26,6 +26,7 @@ test("mail relay preserves authenticated channel routing and removes decoded tra
     nasAccessUpdatedAt: null,
     showRecentApps: true,
     deviceApprovalSignIn: true,
+    itNotifications: false,
     workspaceTabs: [],
     consoleTabs: [],
     connectChainCreatedAt: null,

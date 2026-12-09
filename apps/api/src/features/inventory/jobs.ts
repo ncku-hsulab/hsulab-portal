@@ -4,7 +4,7 @@ import type { Db } from "../../lib/db.ts";
 import type { Provider } from "./contracts.ts";
 import { syncGithubMembership } from "./github-membership.ts";
 import { inventoryFailed } from "../notifications/catalog.ts";
-import { adminRecipients, notify } from "../notifications/notify.ts";
+import { itRecipients, notify } from "../notifications/notify.ts";
 import {
   collectInventory,
   inventoryConfigured,
@@ -205,7 +205,7 @@ export async function processInventory(
       // Retries exhausted (or not retryable): the administrators hear about this run once.
       if (!retry)
         await notify(tx, inventoryFailed, {
-          recipients: await adminRecipients(tx),
+          recipients: await itRecipients(tx),
           subject: { type: "inventory_run", id: run.id },
           data: { provider: run.provider, errorCode: failure.code },
           dedupeKey: `system.inventory_failed:${run.id}`,

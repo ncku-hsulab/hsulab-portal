@@ -181,6 +181,12 @@ export const CI_STEPS: CiStep[] = [
     run: "DATABASE_URL=$CI_DATABASE_BASE/portal_notifications_test bun run db:deploy\nnode apps/api/test/notifications.integration.ts\n",
   },
   {
+    name: "Check the Alertmanager webhook: critical-only notices to IT staff, resolve in place, 需要處理",
+    dbs: ["portal_alerts_test"],
+    env: {},
+    run: "DATABASE_URL=$CI_DATABASE_BASE/portal_alerts_test bun run db:deploy\nDATABASE_URL=$CI_DATABASE_BASE/portal_alerts_test node apps/api/test/alerts.integration.ts\n",
+  },
+  {
     name: "Check announcements (audience, visibility, email opt-in and 一定寄出, rate limit, deletion)",
     dbs: ["portal_announcements_test"],
     env: {},

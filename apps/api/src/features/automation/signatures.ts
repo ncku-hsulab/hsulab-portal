@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { automationSigned } from "../notifications/catalog.ts";
-import { adminRecipients, notify } from "../notifications/notify.ts";
+import { itRecipients, notify } from "../notifications/notify.ts";
 
 /** P3 topic: Connect accepted a document signed by an automation account's chain key. */
 export const AUTOMATION_SIGNED_TOPIC = "connect.automation_signed";
@@ -39,7 +39,7 @@ export async function recordAutomationSignature(
   });
   const dedupeKey = `${automationSigned.key}:${signer.id}:${now.toISOString().slice(0, 13)}`;
   const created = await notify(tx, automationSigned, {
-    recipients: await adminRecipients(tx),
+    recipients: await itRecipients(tx),
     subject: { type: "user", id: signer.id },
     actorId: signer.id,
     data: { username: signer.username, displayName: signer.displayName, count: 1 },

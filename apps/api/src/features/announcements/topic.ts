@@ -62,6 +62,7 @@ export type AnnouncementNotice = z.infer<typeof announcementData>;
  */
 export const announcementPosted = defineTopic({
   key: "announcement.posted",
+  label: "公告",
   category: "announcements",
   data: announcementData,
   url: (subject) => `/announcements/a/${subject.id}`,

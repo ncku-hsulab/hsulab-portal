@@ -30,12 +30,17 @@ export type CategoryInfo = {
   required?: readonly Channel[];
   /** Channels this category never uses, whatever is saved (e.g. no email copies of mail). */
   unavailable?: readonly Channel[];
-  /** Only administrators receive (and see the switches of) this category. */
-  adminOnly?: boolean;
+  /**
+   * IT notifications: they exist only for administrators who turned on 「IT／基礎設施人員」
+   * (User.itNotifications), and only they see the category's switches.
+   */
+  it?: boolean;
 };
 
 // Email is opt-in everywhere: the inbox and push carry notifications, and the only mail a person gets
-// without asking is a sign-in or verification code (sent by auth, not by this module). 2026-12-03 decision.
+// without asking is a sign-in or verification code (sent by auth, not by this module). 2026-12-03
+// decision, confirmed 2026-12-09: email defaults off for every category except calendar, and Portal
+// has no calendar category (bookings are the website's). test/notifications.test.ts enforces it.
 export const categories: Record<Category, CategoryInfo> = {
   account: {
     label: "帳號與權限",
@@ -49,7 +54,7 @@ export const categories: Record<Category, CategoryInfo> = {
   },
   membership: {
     label: "成員與應用",
-    hint: "新帳號建立或啟用、應用負責人轉移",
+    hint: "應用負責人轉移、外部人員請求使用應用；IT 人員另有新帳號與自動化帳號",
     defaults: { inbox: true, email: false, push: true },
   },
   mailbox: {
@@ -75,23 +80,23 @@ export const categories: Record<Category, CategoryInfo> = {
   },
   alerts: {
     label: "系統告警",
-    hint: "監控發現的問題與恢復：備份過時、網站無法連線、憑證快到期、部署失敗、磁碟快滿",
+    hint: "監控發現的嚴重問題：備份過時、網站無法連線、憑證快到期、部署失敗、磁碟快滿",
     defaults: { inbox: true, email: false, push: true },
-    adminOnly: true,
+    it: true,
   },
   system: {
-    label: "Portal 背景工作",
-    hint: "同步失敗、NAS 錯誤、閘道異常、背景工作持續失敗",
+    label: "背景工作",
+    hint: "同步失敗、NAS 錯誤、閘道異常、背景工作持續失敗、登入一再被擋、API 被大量呼叫",
     defaults: { inbox: true, email: false, push: false },
-    adminOnly: true,
+    it: true,
   },
 };
 export const isCategory = (value: string): value is Category =>
   Object.prototype.hasOwnProperty.call(categories, value);
 
-/** Categories a person may receive: administrator topics only for administrators. */
-export const visibleCategories = (isAdmin: boolean): Category[] =>
-  categoryKeys.filter((key) => isAdmin || !categories[key].adminOnly);
+/** Categories a person may receive: IT categories only with 「IT／基礎設施人員」 on (`it`). */
+export const visibleCategories = (it: boolean): Category[] =>
+  categoryKeys.filter((key) => it || !categories[key].it);
 
 export type Subject = { type: string; id: string };
 
@@ -119,10 +124,12 @@ export type TopicAction = {
 
 export type TopicDefinition<Data> = {
   key: string;
+  /** A short name of what it is about (通知紀錄's 主題 filter and column), 2–10 characters. */
+  label: string;
   /** Preferences are per category, so the settings matrix always tells the truth. */
   category: Category;
-  /** Only administrators receive it, even in a category members see. */
-  adminOnly?: boolean;
+  /** An IT notification in a category members see (see CategoryInfo.it). */
+  it?: boolean;
   /**
    * Fixed channels for this topic, whatever the category's switches say: a person's own
    * signing and approval prompts always reach the bell and their devices, and never email.
@@ -162,6 +169,13 @@ export type ChannelOverride = { email?: "off" | "force" | undefined; push?: "off
 export type RemoteAction = { title: string; kind: "open" | "forward"; done?: string };
 
 export type Topic<Data = unknown> = TopicDefinition<Data>;
+
+/**
+ * Whether a topic is an IT notification: it exists only for administrators with
+ * 「IT／基礎設施人員」 on (User.itNotifications), never for anyone else.
+ */
+export const itTopic = (topic: Pick<Topic<unknown>, "it" | "category">) =>
+  Boolean(topic.it || categories[topic.category].it);
 
 export function defineTopic<Data>(definition: TopicDefinition<Data>): Topic<Data> {
   if (!/^[a-z]+(\.[a-z_]+)+$/.test(definition.key)) throw new Error("Invalid topic key");

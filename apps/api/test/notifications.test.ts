@@ -82,6 +82,7 @@ test("email is opt-in in every category; every channel follows the saved switch 
   assert.equal(channelEnabled("account", "email", { email: false }), false);
   assert.equal(channelEnabled("membership", "email", undefined), false);
   assert.equal(channelEnabled("membership", "email", { email: true }), true);
+  // IT categories only with 「IT／基礎設施人員」 on (2026-12-09).
   assert.deepEqual(visibleCategories(false), [
     "account",
     "security",

@@ -13,7 +13,7 @@ import { nasConfigured, NasError, withDsm, type DsmSession } from "./dsm.ts";
 import { clearNasVault } from "./vault.ts";
 import { processNasDeletions } from "./deletion-job.ts";
 import { nasDisabled, nasEnabled, nasSyncError } from "../notifications/catalog.ts";
-import { adminRecipients, notify } from "../notifications/notify.ts";
+import { itRecipients, notify } from "../notifications/notify.ts";
 
 /** Administrators hear about an account only once it has failed this many times in a row. */
 const ALERT_AFTER_ATTEMPTS = 3;
@@ -227,7 +227,7 @@ async function commit(
       });
     if (!settled && attempts >= ALERT_AFTER_ATTEMPTS && errorCode)
       await notify(tx, nasSyncError, {
-        recipients: await adminRecipients(tx),
+        recipients: await itRecipients(tx),
         subject,
         data: { username: progress.username, errorCode },
         // Once per account and desired state; a new assignment that fails is reported again.

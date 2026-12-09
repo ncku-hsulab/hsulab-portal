@@ -158,8 +158,8 @@ export const SCOPE_LABELS: Record<ApiScopeName, { label: string; detail: string 
     label: "管理外部人員",
     detail: "訪客名單、邀請、申請與規則；邀請會寄信給對方",
   },
-  "notifications:read": { label: "讀取通知", detail: "通知清單與未讀數" },
-  "notifications:write": { label: "標示通知", detail: "標為已讀、刪除、清除已讀" },
+  "notifications:read": { label: "讀取通知", detail: "通知清單、未讀數與通知紀錄" },
+  "notifications:write": { label: "標示通知", detail: "標為已讀、封存、移回收件匣" },
   "announcements:read": { label: "讀取公告", detail: "公告清單與內容" },
   "announcements:write": { label: "發佈公告", detail: "發佈、修改、刪除公告；仍需有發佈權限" },
   "status:read": { label: "讀取服務狀態", detail: "監控項目與事件" },
@@ -514,12 +514,16 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/notifications/read-count": scoped("通知", "notifications:read"),
   "POST /api/v1/notifications/read": scoped("通知", "notifications:write"),
   "POST /api/v1/notifications/read-all": scoped("通知", "notifications:write"),
-  "POST /api/v1/notifications/delete": scoped("通知", "notifications:write", {
+  "POST /api/v1/notifications/archive": scoped("通知", "notifications:write", {
     limits: ["notificationDelete"],
   }),
-  "POST /api/v1/notifications/clear-read": scoped("通知", "notifications:write", {
+  "POST /api/v1/notifications/unarchive": scoped("通知", "notifications:write", {
     limits: ["notificationDelete"],
   }),
+  "POST /api/v1/notifications/archive-read": scoped("通知", "notifications:write", {
+    limits: ["notificationDelete"],
+  }),
+  "GET /api/v1/me/notification-log": scoped("通知", "notifications:read"),
   "GET /api/v1/me/notification-preferences": p("通知", S),
   "PUT /api/v1/me/notification-preferences": p("通知", S),
   "POST /api/v1/me/push-subscriptions": p("通知", S),
@@ -588,6 +592,7 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/admin/personal-prefixes/{prefix}/release": p("管理", S),
   "POST /api/v1/admin/users/{id}/mfa/reset": p("管理", S, { limits: ["adminNotice"] }),
   "GET /api/v1/admin/audit": p("管理", S),
+  "GET /api/v1/admin/notification-log": p("管理", S),
   "GET /api/v1/admin/sign-in-protection": p("管理", S),
   "POST /api/v1/admin/sign-in-protection/blocks/{id}/clear": p("管理", S),
   "POST /api/v1/admin/sign-in-protection/networks": p("管理", S),

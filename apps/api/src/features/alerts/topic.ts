@@ -4,6 +4,8 @@ import { HINT_MAX, SUMMARY_MAX, TITLE_MAX } from "./copy.ts";
 
 /** At most this many alerts are listed in one notification; the rest are counted. */
 export const LISTED_ALERTS = 5;
+/** A webhook carries at most 200 alerts (webhook.ts MAX_ALERTS). */
+export const MAX_FINGERPRINTS = 200;
 
 const text = (max: number) => z.string().transform((value) => value.slice(0, max));
 
@@ -20,10 +22,16 @@ export const systemAlertData = z.object({
         hint: text(HINT_MAX),
         startsAt: z.string().max(40),
         endsAt: z.string().max(40).nullable(),
+        /** Alertmanager's fingerprint, so a later resolve can mark it in place. */
+        fingerprint: z.string().max(64).optional(),
       }),
     )
     .min(1)
     .max(LISTED_ALERTS),
+  /** Every alert's fingerprint (listed or not): the notification resolves once all have. */
+  fingerprints: z.array(z.string().max(64)).max(MAX_FINGERPRINTS).optional(),
+  /** When the last of them resolved: the firing notification, updated in place. */
+  resolvedAt: z.string().max(40).nullable().optional(),
 });
 export type SystemAlertData = z.infer<typeof systemAlertData>;
 
@@ -53,11 +61,13 @@ function duration(from: string, to: string | null): string | null {
 }
 
 /**
- * One notification per Alertmanager group and transition: new problems, or 已恢復. The push
- * tag is the group, so a phone shows only the group's latest state.
+ * One notification per critical firing of an Alertmanager group. When its alerts resolve, the same
+ * notification turns into 已恢復 in place (no new row, no push). The push tag is the group, so a
+ * phone shows only the group's latest problem.
  */
 export const systemAlert = defineTopic({
   key: "alerts.system_alert",
+  label: "系統告警",
   category: "alerts",
   data: systemAlertData,
   url: () => "/status",
@@ -71,7 +81,7 @@ export const systemAlert = defineTopic({
     const unlisted = data.count - data.alerts.length;
     const more = unlisted > 0 ? `\n另有 ${unlisted} 項未列出。` : "";
     if (data.status === "resolved") {
-      const lasted = duration(first.startsAt, first.endsAt);
+      const lasted = duration(first.startsAt, first.endsAt ?? data.resolvedAt ?? null);
       return {
         title: `已恢復：${subject}`,
         body: many

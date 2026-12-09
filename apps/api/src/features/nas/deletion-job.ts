@@ -3,7 +3,7 @@ import type { NasDeletion } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { nasDeletionError } from "../notifications/catalog.ts";
-import { adminRecipients, notify } from "../notifications/notify.ts";
+import { itRecipients, notify } from "../notifications/notify.ts";
 import {
   deleteOwnedNasAccount,
   removeHomeBackup,
@@ -112,7 +112,7 @@ async function settle(
       });
       if (attempts >= ALERT_AFTER_ATTEMPTS)
         await notify(tx, nasDeletionError, {
-          recipients: await adminRecipients(tx),
+          recipients: await itRecipients(tx),
           subject: { type: "nas_deletion", id: row.id },
           data: { username: row.username, errorCode: outcome.errorCode },
           dedupeKey: `system.nas_deletion_error:${row.id}:${phase}`,

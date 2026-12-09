@@ -20,7 +20,7 @@ import type { RouteContext } from "../../http/context.ts";
 import { json, highRiskRefusal } from "../../http/context.ts";
 import { requestNasSync } from "../nas/sync.ts";
 import { accountActivated, accountRolesChanged, userCreated } from "../notifications/catalog.ts";
-import { adminRecipients, notify } from "../notifications/notify.ts";
+import { itRecipients, notify } from "../notifications/notify.ts";
 import { registerUserDeletionRoutes } from "./user-deletion.ts";
 
 /** The fixed system roles a person holds (team roles are managed under 系統設定 › 角色). */
@@ -251,6 +251,7 @@ export function registerAdminUserRoutes(context: RouteContext): void {
           status: user.status,
           kind: user.kind,
           nasTier: user.nasTier,
+          itNotifications: user.itNotifications,
           roles: systemRoleKeys(user),
         },
         200,
@@ -313,7 +314,7 @@ export function registerAdminUserRoutes(context: RouteContext): void {
             },
           });
           await notify(tx, userCreated, {
-            recipients: await adminRecipients(tx),
+            recipients: await itRecipients(tx),
             subject: { type: "user", id: user.id },
             actorId: auth.user.id,
             data: { username: user.username, displayName: user.displayName },

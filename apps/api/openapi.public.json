@@ -3,7 +3,7 @@
   "info": {
     "title": "HsuLab Portal API",
     "version": "1.0.0",
-    "description": "HsuLab Portal 的 HTTP API。所有路徑都在 `/api/v1` 之下，回應是 JSON。\n\n## 呼叫方式\n\n| 方式 | 適合 | 怎麼帶 |\n|---|---|---|\n| 瀏覽器 | Portal 自己的頁面 | 登入後的 session cookie；寫入需同源 |\n| CLI | `hsulab` 指令 | OAuth（授權碼＋PKCE 或裝置碼）取得的 `Authorization: Bearer …`；權限與網頁相同 |\n| API 權杖 | 自己寫的腳本 | 在「帳號安全 › 權杖」建立的 `hsp_…`，以 `Authorization: Bearer hsp_…` 帶上；只能呼叫標有該 scope 的操作，永遠沒有管理員權限 |\n| 服務權杖 | 自架服務讀應用目錄 | 路由的服務權杖 `hsl_…`（DIRECTORY） |\n\n每個操作的說明最後一行寫著它接受哪些方式、需要哪個 scope 與它的限流。API 權杖呼叫未列出 scope 的操作會得到 `403 api_token_not_allowed`，缺 scope 得到 `403 insufficient_scope`。\n\n## 限流\n\n只有會寄信、推播或發站內通知的操作有限流（公告、邀請、登入與驗證碼、存取申請，以及會通知當事人的管理操作），其他操作不限次數。各操作的限額寫在它的說明裡，由所有副本共用計算。\n\n被限流時回應 `429`，標頭 `Retry-After`（秒），內容至少有 `{ \"error\": \"rate_limited\", \"retryAfter\": 秒 }`。同一個呼叫者反覆被這些限額擋下，會留下稽核紀錄並通知管理員。\n\n## API 權杖的 scope\n\n- `profile:read`：讀取個人資料（我的帳號資料與登入裝置清單）\n- `apps:read`：讀取應用（我能開啟與我負責的應用、路由）\n- `apps:write`：管理我負責的應用（修改我負責的應用與它們的路由、連結、圖示；不含 SSO 密鑰與服務權杖）\n- `guests:write`：管理外部人員（訪客名單、邀請、申請與規則；邀請會寄信給對方）\n- `notifications:read`：讀取通知（通知清單與未讀數）\n- `notifications:write`：標示通知（標為已讀、刪除、清除已讀）\n- `announcements:read`：讀取公告（公告清單與內容）\n- `announcements:write`：發佈公告（發佈、修改、刪除公告；仍需有發佈權限）\n- `status:read`：讀取服務狀態（監控項目與事件）\n"
+    "description": "HsuLab Portal 的 HTTP API。所有路徑都在 `/api/v1` 之下，回應是 JSON。\n\n## 呼叫方式\n\n| 方式 | 適合 | 怎麼帶 |\n|---|---|---|\n| 瀏覽器 | Portal 自己的頁面 | 登入後的 session cookie；寫入需同源 |\n| CLI | `hsulab` 指令 | OAuth（授權碼＋PKCE 或裝置碼）取得的 `Authorization: Bearer …`；權限與網頁相同 |\n| API 權杖 | 自己寫的腳本 | 在「帳號安全 › 權杖」建立的 `hsp_…`，以 `Authorization: Bearer hsp_…` 帶上；只能呼叫標有該 scope 的操作，永遠沒有管理員權限 |\n| 服務權杖 | 自架服務讀應用目錄 | 路由的服務權杖 `hsl_…`（DIRECTORY） |\n\n每個操作的說明最後一行寫著它接受哪些方式、需要哪個 scope 與它的限流。API 權杖呼叫未列出 scope 的操作會得到 `403 api_token_not_allowed`，缺 scope 得到 `403 insufficient_scope`。\n\n## 限流\n\n只有會寄信、推播或發站內通知的操作有限流（公告、邀請、登入與驗證碼、存取申請，以及會通知當事人的管理操作），其他操作不限次數。各操作的限額寫在它的說明裡，由所有副本共用計算。\n\n被限流時回應 `429`，標頭 `Retry-After`（秒），內容至少有 `{ \"error\": \"rate_limited\", \"retryAfter\": 秒 }`。同一個呼叫者反覆被這些限額擋下，會留下稽核紀錄並通知管理員。\n\n## API 權杖的 scope\n\n- `profile:read`：讀取個人資料（我的帳號資料與登入裝置清單）\n- `apps:read`：讀取應用（我能開啟與我負責的應用、路由）\n- `apps:write`：管理我負責的應用（修改我負責的應用與它們的路由、連結、圖示；不含 SSO 密鑰與服務權杖）\n- `guests:write`：管理外部人員（訪客名單、邀請、申請與規則；邀請會寄信給對方）\n- `notifications:read`：讀取通知（通知清單、未讀數與通知紀錄）\n- `notifications:write`：標示通知（標為已讀、封存、移回收件匣）\n- `announcements:read`：讀取公告（公告清單與內容）\n- `announcements:write`：發佈公告（發佈、修改、刪除公告；仍需有發佈權限）\n- `status:read`：讀取服務狀態（監控項目與事件）\n"
   },
   "components": {
     "securitySchemes": {
@@ -260,6 +260,9 @@
               "ADMIN",
               null
             ]
+          },
+          "itNotifications": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -9563,6 +9566,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         },
         "required": [
@@ -9573,7 +9583,8 @@
           "body",
           "url",
           "createdAt",
-          "readAt"
+          "readAt",
+          "archivedAt"
         ]
       },
       "NotificationUnread": {
@@ -9598,15 +9609,148 @@
           "read"
         ]
       },
-      "NotificationsDeleted": {
+      "NotificationsArchived": {
         "type": "object",
         "properties": {
-          "deleted": {
+          "changed": {
             "type": "integer"
           }
         },
         "required": [
-          "deleted"
+          "changed"
+        ]
+      },
+      "NotificationLog": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "topic": {
+                  "type": "string"
+                },
+                "topicLabel": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "recipient": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "displayName"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "channels": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "channel": {
+                        "type": "string",
+                        "enum": [
+                          "inbox",
+                          "email",
+                          "push"
+                        ]
+                      },
+                      "result": {
+                        "type": "string",
+                        "enum": [
+                          "delivered",
+                          "failed",
+                          "skipped",
+                          "pending"
+                        ]
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "result",
+                      "reason",
+                      "at"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "topic",
+                "topicLabel",
+                "title",
+                "recipient",
+                "createdAt",
+                "channels"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "label"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "topics"
         ]
       },
       "NotificationSettings": {
@@ -9688,6 +9832,21 @@
               ]
             }
           },
+          "it": {
+            "type": "object",
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "available",
+              "enabled"
+            ]
+          },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
           },
@@ -9729,6 +9888,7 @@
         },
         "required": [
           "categories",
+          "it",
           "quietHours",
           "email",
           "push",
@@ -9844,6 +10004,9 @@
           },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
+          },
+          "it": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -29045,6 +29208,18 @@
             "required": false,
             "name": "unread",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inbox",
+                "archived"
+              ]
+            },
+            "required": false,
+            "name": "scope",
+            "in": "query"
           }
         ],
         "responses": {
@@ -29371,9 +29546,9 @@
         "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：不限"
       }
     },
-    "/api/v1/notifications/delete": {
+    "/api/v1/notifications/archive": {
       "post": {
-        "description": "Deletes the caller's own notifications by ID (with their pending deliveries); IDs of other people's notifications are ignored.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：每分鐘 60 次（每人）",
+        "description": "Archives the caller's own notifications by ID (封存, reversible): out of the inbox, and their email or push that has not gone out is not sent. IDs of other people's notifications are ignored.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：每分鐘 60 次（每人）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -29405,7 +29580,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NotificationsDeleted"
+                  "$ref": "#/components/schemas/NotificationsArchived"
                 }
               }
             }
@@ -29486,9 +29661,9 @@
         ]
       }
     },
-    "/api/v1/notifications/clear-read": {
+    "/api/v1/notifications/unarchive": {
       "post": {
-        "description": "Deletes every read notification the caller sees in the inbox.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：每分鐘 60 次（每人）",
+        "description": "Moves the caller's own archived notifications back to the inbox.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：每分鐘 60 次（每人）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -29496,20 +29671,19 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "category": {
-                    "type": "string",
-                    "enum": [
-                      "account",
-                      "security",
-                      "membership",
-                      "mailbox",
-                      "connect",
-                      "announcements",
-                      "alerts",
-                      "system"
-                    ]
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
                   }
                 },
+                "required": [
+                  "ids"
+                ],
                 "additionalProperties": false
               }
             }
@@ -29521,7 +29695,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NotificationsDeleted"
+                  "$ref": "#/components/schemas/NotificationsArchived"
                 }
               }
             }
@@ -29599,6 +29773,320 @@
             "windowSeconds": 60,
             "per": "user"
           }
+        ]
+      }
+    },
+    "/api/v1/notifications/archive-read": {
+      "post": {
+        "description": "Archives every read notification the caller sees in the inbox (封存已讀).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：每分鐘 60 次（每人）",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "account",
+                      "security",
+                      "membership",
+                      "mailbox",
+                      "connect",
+                      "announcements",
+                      "alerts",
+                      "system"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsArchived"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "通知"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "notifications:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "notifications:write",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "notification-delete",
+            "limit": 60,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
+      }
+    },
+    "/api/v1/me/notification-log": {
+      "get": {
+        "description": "通知紀錄: the caller's own notifications of the last 30 days, newest first, 50 per page, with each channel's result (inbox, push, email).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "pattern": "^[a-z]+(\\.[a-z_]+)+$"
+            },
+            "required": false,
+            "name": "topic",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inbox",
+                "email",
+                "push"
+              ]
+            },
+            "required": false,
+            "name": "channel",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "before",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationLog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "通知"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "notifications:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "notifications:read"
+      }
+    },
+    "/api/v1/admin/notification-log": {
+      "get": {
+        "description": "管理主控台 › 通知紀錄: everyone's notifications of the last 30 days, newest first, 50 per page, with each channel's result; filters by recipient, topic and channel combine. Administrators only.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "pattern": "^[a-z]+(\\.[a-z_]+)+$"
+            },
+            "required": false,
+            "name": "topic",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inbox",
+                "email",
+                "push"
+              ]
+            },
+            "required": false,
+            "name": "channel",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "before",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "recipient",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationLog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
         ]
       }
     },
@@ -29676,6 +30164,16 @@
             }
           },
           "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -30921,7 +31419,7 @@
     },
     "/api/v1/admin/alerts/active": {
       "get": {
-        "description": "Alert groups that are still firing (系統告警 whose latest transition is firing); administrators only.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "description": "Alert groups with a warning or critical alert still firing, from the alert state; administrators only.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "responses": {
           "200": {
             "description": "OK",

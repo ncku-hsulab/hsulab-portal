@@ -1,27 +1,36 @@
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { publish } from "../../lib/realtime/events.ts";
-import { adminOnlyTopic, catalog, renderStored } from "./catalog.ts";
+import { catalog, itTopic, renderStored } from "./catalog.ts";
 import { visibleCategories, type Category } from "./topics.ts";
 
 /** The signed-in person's inbox: their own rows, in categories they may still receive. */
 
 const PAGE = 30;
 
-export type Viewer = { userId: string; isAdmin: boolean };
+/** `it`: an administrator with 「IT／基礎設施人員」 on, who receives IT notifications. */
+export type Viewer = { userId: string; isAdmin: boolean; it: boolean };
 
-/** Administrator-only topics in categories members also see (e.g. 新帳號等待啟用). */
-const adminTopicKeys = [...catalog.values()]
-  .filter((topic) => adminOnlyTopic(topic))
+/** The inbox (收件匣) or what the viewer archived (封存). */
+export type InboxScope = "inbox" | "archived";
+
+/** IT topics in categories members also see (e.g. 新帳號等待啟用). */
+const itTopicKeys = [...catalog.values()]
+  .filter((topic) => itTopic(topic))
   .map((topic) => topic.key);
 
-function scope(viewer: Viewer, category?: Category | undefined): Prisma.NotificationWhereInput {
-  const visible = visibleCategories(viewer.isAdmin);
+function scope(
+  viewer: Viewer,
+  category?: Category | undefined,
+  where: InboxScope = "inbox",
+): Prisma.NotificationWhereInput {
+  const visible = visibleCategories(viewer.it);
   return {
     recipientId: viewer.userId,
-    archivedAt: null,
+    // 封存 holds what the person archived, never rows that were not in the inbox at all.
+    ...(where === "inbox" ? { archivedAt: null } : { archivedAt: { not: null }, inbox: true }),
     category: { in: category ? visible.filter((key) => key === category) : visible },
-    ...(viewer.isAdmin ? {} : { topic: { notIn: adminTopicKeys } }),
+    ...(viewer.it ? {} : { topic: { notIn: itTopicKeys } }),
   };
 }
 
@@ -32,10 +41,15 @@ export async function unreadCount(db: Db, viewer: Viewer): Promise<number> {
 export async function listInbox(
   db: Db,
   viewer: Viewer,
-  options: { category?: Category | undefined; before?: string | undefined; unreadOnly?: boolean },
+  options: {
+    category?: Category | undefined;
+    before?: string | undefined;
+    unreadOnly?: boolean;
+    scope?: InboxScope | undefined;
+  },
 ) {
   const where = {
-    ...scope(viewer, options.category),
+    ...scope(viewer, options.category, options.scope),
     ...(options.unreadOnly ? { readAt: null } : {}),
   };
   const cursor = options.before
@@ -84,6 +98,7 @@ export async function listInbox(
           url: row.url,
           createdAt: row.createdAt.toISOString(),
           readAt: row.readAt?.toISOString() ?? null,
+          archivedAt: row.archivedAt?.toISOString() ?? null,
         },
       ];
     }),
@@ -122,25 +137,56 @@ export async function markAllRead(db: Db, viewer: Viewer, category?: Category | 
 }
 
 /**
- * Deletes the given rows (only the viewer's own); their deliveries and push action tokens go
- * with them (cascade), so a pending email or push for a deleted notification is not sent.
+ * Archives the given rows (only the viewer's own, still in the inbox): out of the inbox into
+ * 封存, reversible with unarchiveNotifications. Their email or push that has not gone out yet is
+ * not sent (as when they were deleted before); the 通知紀錄 says so.
  */
-export async function deleteNotifications(db: Db, viewer: Viewer, ids: readonly string[]) {
-  const { count } = await db.notification.deleteMany({
-    where: { id: { in: [...ids] }, recipientId: viewer.userId },
+export async function archiveNotifications(db: Db, viewer: Viewer, ids: readonly string[]) {
+  return archiveWhere(db, viewer, {
+    id: { in: [...ids] },
+    recipientId: viewer.userId,
+    archivedAt: null,
+  });
+}
+
+/** Archives every read notification the viewer sees in the inbox (optionally one category). */
+export async function archiveRead(db: Db, viewer: Viewer, category?: Category | undefined) {
+  return archiveWhere(db, viewer, { ...scope(viewer, category), readAt: { not: null } });
+}
+
+async function archiveWhere(db: Db, viewer: Viewer, where: Prisma.NotificationWhereInput) {
+  const count = await db.$transaction(async (tx) => {
+    const rows = await tx.notification.findMany({ where, select: { id: true } });
+    if (!rows.length) return 0;
+    const ids = rows.map((row) => row.id);
+    const archived = await tx.notification.updateMany({
+      where: { id: { in: ids }, archivedAt: null },
+      data: { archivedAt: new Date() },
+    });
+    await tx.notificationDelivery.updateMany({
+      where: { notificationId: { in: ids }, state: "PENDING" },
+      data: { state: "SKIPPED", errorCode: "archived" },
+    });
+    return archived.count;
   });
   return changed(db, viewer, count);
 }
 
-/** Deletes every read notification the viewer can see in the inbox (optionally one category). */
-export async function deleteRead(db: Db, viewer: Viewer, category?: Category | undefined) {
-  const { count } = await db.notification.deleteMany({
-    where: { ...scope(viewer, category), readAt: { not: null } },
+/** Moves archived rows (only the viewer's own) back to the inbox. */
+export async function unarchiveNotifications(db: Db, viewer: Viewer, ids: readonly string[]) {
+  const { count } = await db.notification.updateMany({
+    where: {
+      id: { in: [...ids] },
+      recipientId: viewer.userId,
+      inbox: true,
+      archivedAt: { not: null },
+    },
+    data: { archivedAt: null },
   });
   return changed(db, viewer, count);
 }
 
-/** How many read notifications "清除已讀" would delete, so the confirmation can say so. */
+/** How many read notifications 「封存已讀」 would archive, so the confirmation can say so. */
 export async function readCount(db: Db, viewer: Viewer, category?: Category | undefined) {
   return db.notification.count({ where: { ...scope(viewer, category), readAt: { not: null } } });
 }

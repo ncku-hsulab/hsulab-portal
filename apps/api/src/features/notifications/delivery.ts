@@ -10,7 +10,7 @@ import {
 } from "../../lib/schedule.ts";
 import { issueActionToken } from "./action-tokens.ts";
 import { openForward } from "./forward.ts";
-import { adminOnlyTopic, catalog, deliveryFailing, renderStored, type Catalog } from "./catalog.ts";
+import { catalog, itTopic, deliveryFailing, renderStored, type Catalog } from "./catalog.ts";
 import {
   createEmailChannel,
   createPushChannel,
@@ -18,7 +18,7 @@ import {
   type DeliveryOutcome,
   type OutgoingMessage,
 } from "./channels.ts";
-import { adminRecipients, notify } from "./notify.ts";
+import { itRecipients, notify } from "./notify.ts";
 import { isStale, nextAttempt, quietUntil } from "./schedule.ts";
 import { isCategory, topicChannelEnabled, type Channel, type Topic } from "./topics.ts";
 import { createPushSender, pushPublicKey } from "./web-push.ts";
@@ -76,6 +76,7 @@ async function load(db: Db, ids: string[]) {
               email: true,
               emailVerifiedAt: true,
               status: true,
+              itNotifications: true,
               roles: { select: { role: { select: { key: true } } } },
               notificationSettings: true,
               notificationPrefs: true,
@@ -182,7 +183,9 @@ async function attempt(
     recipient,
     recipient.roles.map((row) => row.role.key),
   );
-  if (adminOnlyTopic(rendered.topic) && !isAdmin) return { state: "SKIPPED", code: "not_admin" };
+  // 「IT／基礎設施人員」 switched off (or no longer an administrator) after it was queued.
+  if (itTopic(rendered.topic) && !(isAdmin && recipient.itNotifications))
+    return { state: "SKIPPED", code: "it_off" };
   const channel: Channel = delivery.channel === "EMAIL" ? "email" : "push";
   // Switched off after it was queued: the current choice wins.
   const saved = Object.fromEntries(
@@ -299,7 +302,7 @@ async function record(db: Db, delivery: Delivery, settled: Settled, now: Date) {
 async function alertAdmins(db: Db, delivery: Delivery, now: Date) {
   if (delivery.notification.topic === deliveryFailing.key) return;
   await notify(db, deliveryFailing, {
-    recipients: await adminRecipients(db),
+    recipients: await itRecipients(db),
     subject: { type: "system", id: "delivery" },
     data: { channel: delivery.channel },
     dedupeKey: `system.delivery_failing:${delivery.channel}:${now.toISOString().slice(0, 10)}`,

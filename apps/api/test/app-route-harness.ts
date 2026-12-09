@@ -381,6 +381,7 @@ export function harness(
                 nasAccessUpdatedAt: null,
                 showRecentApps: true,
                 deviceApprovalSignIn: true,
+                itNotifications: false,
                 workspaceTabs: [],
                 consoleTabs: [],
                 connectChainCreatedAt: null,

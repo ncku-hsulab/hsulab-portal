@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Db } from "../../lib/db.ts";
 import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
 import { gatewayReleaseHeld } from "../notifications/catalog.ts";
-import { adminRecipients, notify } from "../notifications/notify.ts";
+import { itRecipients, notify } from "../notifications/notify.ts";
 
 /** Holds are history after this long (the receiver's own logs keep 30 days too). */
 const HOLD_RETENTION_MS = 30 * 24 * 60 * 60_000;
@@ -27,7 +27,7 @@ export async function noticeReleaseHolds(db: Db, now = new Date()): Promise<numb
     take: 20,
   });
   if (!holds.length) return 0;
-  const recipients = await adminRecipients(db);
+  const recipients = await itRecipients(db);
   let sent = 0;
   for (const hold of holds) {
     const agents = heldAgents.parse(hold.agents).map((agent) => agent.agentId);

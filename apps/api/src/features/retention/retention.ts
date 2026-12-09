@@ -2,7 +2,7 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { every, exclusive, type JobCoordination, type ScheduledJob } from "../../lib/schedule.ts";
 import { backgroundJobFailing } from "../notifications/catalog.ts";
-import { adminRecipients, notify } from "../notifications/notify.ts";
+import { itRecipients, notify } from "../notifications/notify.ts";
 
 /** History (ended sessions, finished background runs, notifications) is kept 30 days. */
 export const HISTORY_RETENTION_DAYS = 30;
@@ -172,7 +172,7 @@ export function startRetention(db: Db, coordination?: JobCoordination): Schedule
         failures++;
         if (failures >= ALERT_AFTER_FAILURES)
           await notify(db, backgroundJobFailing, {
-            recipients: await adminRecipients(db),
+            recipients: await itRecipients(db),
             subject: { type: "job", id: "retention" },
             data: { job: "retention" },
             dedupeKey: `system.background_job_failing:retention:${new Date().toISOString().slice(0, 10)}`,

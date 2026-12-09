@@ -176,7 +176,10 @@ async function main() {
   };
   // Bootstrap before any database work: a clean checkout has no node_modules and no generated Prisma
   // client, so `migrate` would fail with "prisma: command not found".
-  for (const args of [["install", "--frozen-lockfile"], ["run", "db:generate"]]) {
+  for (const args of [
+    ["install", "--frozen-lockfile"],
+    ["run", "db:generate"],
+  ]) {
     const boot = spawnSync("bun", args, { cwd: root, stdio: "inherit", env: base_env });
     if (boot.status !== 0) throw new Error(`bootstrap "bun ${args.join(" ")}" failed`);
   }

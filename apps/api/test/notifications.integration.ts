@@ -17,7 +17,7 @@ import type {
   DeliveryOutcome,
 } from "../src/features/notifications/channels.ts";
 import { deliverNotifications } from "../src/features/notifications/delivery.ts";
-import { notify } from "../src/features/notifications/notify.ts";
+import { itRecipients, notify } from "../src/features/notifications/notify.ts";
 import { defineTopic, type Topic } from "../src/features/notifications/topics.ts";
 import { noticeExpiringTokens } from "../src/features/access-tokens/expiry-notices.ts";
 import { finalizePasskeyRegistration } from "../src/features/auth/passkey-flow.ts";
@@ -37,7 +37,7 @@ const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
 const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
 const hour = 3_600_000;
 
-async function person(name: string, roles: string[] = ["member"]) {
+async function person(name: string, roles: string[] = ["member"], it = false) {
   for (const key of roles)
     await db.role.upsert({ where: { key }, create: { key, label: key }, update: {} });
   const user = await db.user.create({
@@ -47,6 +47,7 @@ async function person(name: string, roles: string[] = ["member"]) {
       displayName: name,
       status: "ACTIVE",
       emailVerifiedAt: new Date(),
+      itNotifications: it,
       roles: { create: roles.map((key) => ({ role: { connect: { key } } })) },
     },
   });
@@ -101,8 +102,10 @@ function scripted(outcomes: DeliveryOutcome[], respectsQuietHours: boolean) {
 }
 
 try {
-  const admin = await person("notify-admin", ["admin", "member"]);
-  const other = await person("notify-admin-2", ["admin", "member"]);
+  // IT notifications reach administrators with 「IT／基礎設施人員」 on, never the others.
+  const admin = await person("notify-admin", ["admin", "member"], true);
+  const other = await person("notify-admin-2", ["admin", "member"], true);
+  const bystander = await person("notify-admin-off", ["admin", "member"]);
   const member = await person("notify-member");
 
   // ── notify(): dedupe and preference resolution ──
@@ -157,13 +160,17 @@ try {
   );
   // The actor is not notified of their own action.
   await notify(db, userCreated, {
-    recipients: [admin.id, other.id],
+    recipients: [admin.id, other.id, bystander.id, member.id],
     subject: { type: "user", id: member.id },
     actorId: admin.id,
     data: { username: "notify-member", displayName: "notify-member" },
     dedupeKey: `test:created:${randomUUID()}`,
   });
-  assert.equal(await db.notification.count({ where: { topic: userCreated.key } }), 1);
+  assert.equal(
+    await db.notification.count({ where: { topic: userCreated.key } }),
+    1,
+    "IT switch off (bystander) or not an administrator (member): the notification does not exist",
+  );
   assert.equal(
     (await db.notification.findFirstOrThrow({ where: { topic: userCreated.key } })).recipientId,
     other.id,
@@ -269,8 +276,9 @@ try {
       where: { topic: "system.delivery_failing", category: "system" },
     }),
     2,
-    "both administrators hear about it",
+    "both IT administrators hear about it; the one with the switch off does not",
   );
+  assert.deepEqual((await itRecipients(db)).sort(), [admin.id, other.id].sort());
   // Switched off after it was queued: skipped. Disabled account: skipped.
   await db.notificationDelivery.updateMany({
     where: { state: "PENDING" },
@@ -309,6 +317,7 @@ try {
   let allowed = true;
   const actionTopic = defineTopic({
     key: "test.action",
+    label: "測試",
     category: "membership",
     data: z.object({}),
     url: () => "/apps",
@@ -536,24 +545,28 @@ try {
     "cookie routes still require the portal origin",
   );
 
-  // ── API: deleting is limited to the caller's own notifications ──
-  const deletable = await db.notification.findMany({
-    where: { recipientId: member.id },
+  // ── API: 封存 (archive) is the caller's own, reversible, and stops what is still queued ──
+  const archivable = await db.notification.findMany({
+    where: { recipientId: member.id, archivedAt: null },
     include: { deliveries: true },
   });
-  const withDelivery = deletable.find((row) => row.deliveries.length > 0) ?? deletable[0]!;
+  const withDelivery = archivable.find((row) => row.deliveries.length > 0) ?? archivable[0]!;
+  await db.notificationDelivery.updateMany({
+    where: { notificationId: withDelivery.id },
+    data: { state: "PENDING" },
+  });
+  if (!(await db.notificationDelivery.count({ where: { notificationId: withDelivery.id } })))
+    await db.notificationDelivery.create({
+      data: { notificationId: withDelivery.id, channel: "PUSH" },
+    });
   assert.equal(
-    (
-      await call("/notifications/delete", {
-        method: "POST",
-        body: { ids: [withDelivery.id] },
-      })
-    ).status,
+    (await call("/notifications/archive", { method: "POST", body: { ids: [withDelivery.id] } }))
+      .status,
     401,
   );
   assert.equal(
     (
-      await call("/notifications/delete", {
+      await call("/notifications/archive", {
         method: "POST",
         token: member.token,
         body: { ids: ["not-a-uuid"] },
@@ -562,27 +575,51 @@ try {
     400,
     "IDs are validated",
   );
-  const othersDelete = await call("/notifications/delete", {
+  const othersArchive = await call("/notifications/archive", {
     method: "POST",
     token: member.token,
     body: { ids: [othersRow.id] },
   });
-  assert.equal(othersDelete.status, 200);
-  assert.equal((await othersDelete.json()).deleted, 0);
-  assert.ok(await db.notification.findUnique({ where: { id: othersRow.id } }), "not theirs");
-  const ownDelete = await call("/notifications/delete", {
+  assert.equal(othersArchive.status, 200);
+  assert.equal((await othersArchive.json()).changed, 0);
+  assert.equal(
+    (await db.notification.findUniqueOrThrow({ where: { id: othersRow.id } })).archivedAt,
+    null,
+    "not theirs",
+  );
+  const ownArchive = await call("/notifications/archive", {
     method: "POST",
     token: member.token,
     body: { ids: [withDelivery.id, othersRow.id] },
   });
-  assert.equal((await ownDelete.json()).deleted, 1);
-  assert.equal(await db.notification.findUnique({ where: { id: withDelivery.id } }), null);
-  assert.equal(
-    await db.notificationDelivery.count({ where: { notificationId: withDelivery.id } }),
-    0,
-    "its deliveries go with it",
+  assert.equal((await ownArchive.json()).changed, 1);
+  const archivedRow = await db.notification.findUniqueOrThrow({
+    where: { id: withDelivery.id },
+    include: { deliveries: true },
+  });
+  assert.ok(archivedRow.archivedAt, "kept, only archived");
+  assert.ok(
+    archivedRow.deliveries.every((row) => row.state === "SKIPPED" && row.errorCode === "archived"),
+    "what had not gone out is not sent",
   );
-  // 清除已讀: only read rows the caller sees; unread ones and other people's stay.
+  const listed = async (scope?: string) =>
+    (
+      await (
+        await call(`/notifications${scope ? `?scope=${scope}` : ""}`, { token: member.token })
+      ).json()
+    ).items.map((item: { id: string }) => item.id) as string[];
+  assert.ok(!(await listed()).includes(withDelivery.id), "out of the inbox");
+  const archivedList = await listed("archived");
+  assert.ok(archivedList.includes(withDelivery.id), "in 封存");
+  assert.ok(!archivedList.includes(nas.id), "a row that was never in the inbox is not in 封存");
+  const restored = await call("/notifications/unarchive", {
+    method: "POST",
+    token: member.token,
+    body: { ids: [withDelivery.id, nas.id, othersRow.id] },
+  });
+  assert.equal((await restored.json()).changed, 1, "only the archived own row comes back");
+  assert.ok((await listed()).includes(withDelivery.id), "back in the inbox");
+  // 封存已讀: only read rows the caller sees; unread ones and other people's stay.
   const unreadKept = await db.notification.create({
     data: {
       recipientId: member.id,
@@ -599,23 +636,32 @@ try {
     await call("/notifications/read-count", { token: member.token })
   ).json();
   assert.ok(readBefore.read > 0);
-  const othersBefore = await db.notification.count({ where: { recipientId: other.id } });
-  const cleared = await call("/notifications/clear-read", {
+  const othersBefore = await db.notification.count({
+    where: { recipientId: other.id, archivedAt: null },
+  });
+  const cleared = await call("/notifications/archive-read", {
     method: "POST",
     token: member.token,
     body: {},
   });
   assert.equal(cleared.status, 200);
-  assert.equal((await cleared.json()).deleted, readBefore.read, "the count shown is what goes");
+  assert.equal((await cleared.json()).changed, readBefore.read, "the count shown is what goes");
   assert.equal(
     (await (await call("/notifications/read-count", { token: member.token })).json()).read,
     0,
   );
-  assert.ok(await db.notification.findUnique({ where: { id: unreadKept.id } }), "unread stays");
-  assert.equal(await db.notification.count({ where: { recipientId: other.id } }), othersBefore);
+  assert.equal(
+    (await db.notification.findUniqueOrThrow({ where: { id: unreadKept.id } })).archivedAt,
+    null,
+    "unread stays",
+  );
+  assert.equal(
+    await db.notification.count({ where: { recipientId: other.id, archivedAt: null } }),
+    othersBefore,
+  );
   assert.equal(
     (
-      await call("/notifications/clear-read", {
+      await call("/notifications/archive-read", {
         method: "POST",
         token: member.token,
         body: {},
@@ -623,6 +669,76 @@ try {
       })
     ).status,
     403,
+  );
+
+  // ── 通知紀錄: each person their own; administrators everyone's, filtered ──
+  type LogBody = {
+    items: {
+      id: string;
+      topic: string;
+      recipient: { id: string };
+      channels: { channel: string; result: string; reason: string | null; at: string | null }[];
+    }[];
+    topics: { key: string }[];
+  };
+  assert.equal((await call("/me/notification-log")).status, 401);
+  const ownLog = (await (
+    await call("/me/notification-log", { token: member.token })
+  ).json()) as LogBody;
+  assert.ok(ownLog.items.length > 0);
+  assert.ok(
+    ownLog.items.every((item) => item.recipient.id === member.id),
+    "only their own",
+  );
+  const loggedArchive = ownLog.items.find((item) => item.id === withDelivery.id)!;
+  assert.ok(loggedArchive, "archived rows stay in the log");
+  assert.deepEqual(loggedArchive.channels[0], {
+    channel: "inbox",
+    result: "delivered",
+    reason: null,
+    at: loggedArchive.channels[0]!.at,
+  });
+  assert.ok(
+    loggedArchive.channels.some(
+      (channel) => channel.result === "skipped" && channel.reason === "archived",
+    ),
+  );
+  const nasLogged = ownLog.items.find((item) => item.id === nas.id)!;
+  assert.deepEqual(
+    nasLogged.channels.find((channel) => channel.channel === "inbox"),
+    { channel: "inbox", result: "skipped", reason: "turned_off", at: null },
+  );
+  assert.ok(
+    !ownLog.topics.some((topic) => topic.key === userCreated.key),
+    "a member's 主題 filter has no IT topics",
+  );
+  const emailOnly = (await (
+    await call("/me/notification-log?channel=email", { token: member.token })
+  ).json()) as LogBody;
+  assert.ok(emailOnly.items.length > 0);
+  assert.ok(emailOnly.items.every((item) => item.channels.some((c) => c.channel === "email")));
+  assert.equal(
+    (await call("/admin/notification-log", { token: member.token })).status,
+    403,
+    "members never read others' logs",
+  );
+  const everyone = (await (
+    await call("/admin/notification-log", { token: bystander.token })
+  ).json()) as LogBody;
+  assert.ok(new Set(everyone.items.map((item) => item.recipient.id)).size > 1);
+  assert.ok(everyone.topics.some((topic) => topic.key === userCreated.key));
+  const filtered = (await (
+    await call(
+      `/admin/notification-log?recipient=${other.id}&topic=${encodeURIComponent(userCreated.key)}`,
+      { token: bystander.token },
+    )
+  ).json()) as LogBody;
+  assert.equal(filtered.items.length, 1);
+  assert.equal(filtered.items[0]!.recipient.id, other.id);
+  assert.equal(
+    (await call(`/admin/notification-log?before=${randomUUID()}`, { token: bystander.token }))
+      .status,
+    400,
   );
 
   const prefs = await (await call("/me/notification-preferences", { token: member.token })).json();
@@ -687,6 +803,48 @@ try {
     await call("/me/notification-preferences", { token: admin.token })
   ).json();
   assert.ok(adminPrefs.categories.some((row: { category: string }) => row.category === "system"));
+  assert.deepEqual(adminPrefs.it, { available: true, enabled: true });
+
+  // ── 「IT／基礎設施人員」: administrators only, off by default, decides the IT categories ──
+  assert.deepEqual(prefs.it, { available: false, enabled: false }, "not offered to members");
+  assert.equal((await put({ it: true })).status, 403, "members cannot turn it on");
+  assert.equal(
+    (await db.user.findUniqueOrThrow({ where: { id: member.id } })).itNotifications,
+    false,
+  );
+  const offPrefs = await (
+    await call("/me/notification-preferences", { token: bystander.token })
+  ).json();
+  assert.deepEqual(offPrefs.it, { available: true, enabled: false }, "off by default");
+  assert.ok(
+    !offPrefs.categories.some((row: { category: string }) =>
+      ["alerts", "system"].includes(row.category),
+    ),
+    "no IT categories while it is off",
+  );
+  assert.equal(
+    (
+      await put(
+        { preferences: [{ category: "system", channel: "push", enabled: true }] },
+        bystander.token,
+      )
+    ).status,
+    400,
+  );
+  const turnedOn = await put({ it: true }, bystander.token);
+  assert.equal(turnedOn.status, 200);
+  const onPrefs = await turnedOn.json();
+  assert.equal(onPrefs.it.enabled, true);
+  assert.ok(onPrefs.categories.some((row: { category: string }) => row.category === "alerts"));
+  assert.ok(
+    await db.auditEvent.findFirst({
+      where: { action: "account.it_notifications", actorId: bystander.id },
+    }),
+    "audited",
+  );
+  assert.ok((await itRecipients(db)).includes(bystander.id));
+  assert.equal((await put({ it: false }, bystander.token)).status, 200);
+  assert.ok(!(await itRecipients(db)).includes(bystander.id));
 
   // Push devices: push is not configured in this environment, so subscribing is refused,
   // and another person's device cannot be renamed, tested or removed.
@@ -766,6 +924,7 @@ try {
   await db.passkeyCredential.deleteMany();
   await db.passkeyChallenge.deleteMany();
   await db.session.deleteMany();
+  await db.auditEvent.deleteMany();
   await db.user.deleteMany();
   await db.$disconnect();
 }

@@ -33,6 +33,8 @@ export const userSchema = z
     roles: z.array(z.string()),
     recoveryRequired: z.boolean().optional(),
     nasTier: z.enum(["MEMBER", "ADMIN"]).nullable().optional(),
+    /** 「IT／基礎設施人員」 (read-only to administrators; the person sets it in 個人設定 › 通知). */
+    itNotifications: z.boolean().optional(),
   })
   .openapi("User");
 /** The first factor passed; the authenticator or a recovery code comes next. */

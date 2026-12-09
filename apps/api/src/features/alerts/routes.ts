@@ -41,7 +41,7 @@ export function registerAlertRoutes({ app, db, config, authenticateRequest }: Ro
       method: "post",
       path: ALERTS_PATH,
       description:
-        "Alertmanager webhook (version 4). Requires `Authorization: Bearer ALERTMANAGER_WEBHOOK_TOKEN`; 404 when no token is configured. Firing and resolved warning/critical alerts become 系統告警 notifications for administrators, once per transition.",
+        "Alertmanager webhook (version 4). Requires `Authorization: Bearer ALERTMANAGER_WEBHOOK_TOKEN`; 404 when no token is configured. Warning and critical alerts are remembered for 需要處理; a critical alert that starts firing becomes a 系統告警 notification for the IT staff, and its resolve updates that notification in place.",
       responses: {
         200: json(resultSchema),
         400: json(errorSchema),
@@ -75,7 +75,7 @@ export function registerAlertRoutes({ app, db, config, authenticateRequest }: Ro
       method: "get",
       path: "/api/v1/admin/alerts/active",
       description:
-        "Alert groups that are still firing (系統告警 whose latest transition is firing); administrators only.",
+        "Alert groups with a warning or critical alert still firing, from the alert state; administrators only.",
       responses: {
         200: json(activeSchema),
         401: json(errorSchema),
@@ -86,7 +86,7 @@ export function registerAlertRoutes({ app, db, config, authenticateRequest }: Ro
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      return c.json({ items: await listActiveAlerts(db, auth.user.id) }, 200);
+      return c.json({ items: await listActiveAlerts(db) }, 200);
     },
   );
 }

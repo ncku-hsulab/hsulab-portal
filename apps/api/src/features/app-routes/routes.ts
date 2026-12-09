@@ -69,7 +69,7 @@ import { gatewaySync } from "./sync.ts";
 import { gatewayAgentUnhealthy } from "../notifications/catalog.ts";
 import { agentCurrent } from "./agent-release.ts";
 import { AGENT_ONLINE_MS, registerProbeRoutes } from "./probe.ts";
-import { adminRecipients, notify } from "../notifications/notify.ts";
+import { itRecipients, notify } from "../notifications/notify.ts";
 import { customHostInputProblem, normalizeInput, routeInclude, routeView } from "./store.ts";
 import { registerPersonalPrefixRoutes } from "./personal-prefix-routes.ts";
 import { ensurePrefix } from "./personal-prefix.ts";
@@ -851,7 +851,7 @@ export function registerAppRouteRoutes(
       // Two failing heartbeats in a row; administrators hear about an agent once a day.
       if (report.error !== null && previous?.lastError)
         await notify(db, gatewayAgentUnhealthy, {
-          recipients: await adminRecipients(db),
+          recipients: await itRecipients(db),
           subject: { type: "gateway_agent", id: report.agentId },
           data: { agentId: report.agentId, error: report.error },
           dedupeKey: `system.gateway_agent_unhealthy:${report.agentId}:${data.lastSeenAt.toISOString().slice(0, 10)}`,

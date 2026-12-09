@@ -117,7 +117,7 @@ const CreateAutomationAccount = z.looseObject({ "username": z.string(), "display
 const CreateUser = z.looseObject({ "username": z.string(), "email": z.string(), "displayName": z.string(), "roles": z.array(z.enum(["member", "admin", "website:member", "website:editor", "website:admin"])), "nasTier": z._default(z.nullable(z.enum(["MEMBER", "ADMIN"])), null) });
 const CreatedAccessToken = z.looseObject({ "token": z.string(), "item": AccessToken });
 const CreatedApiToken = z.looseObject({ "token": z.string(), "item": ApiToken });
-const User = z.looseObject({ "id": z.string(), "username": z.string(), "email": z.string(), "displayName": z.string(), "status": z.enum(["PENDING", "ACTIVE", "DISABLED"]), "kind": z.optional(z.enum(["PERSON", "AUTOMATION"])), "roles": z.array(z.string()), "recoveryRequired": z.optional(z.boolean()), "nasTier": z.optional(z.nullable(z.enum(["MEMBER", "ADMIN"]))) });
+const User = z.looseObject({ "id": z.string(), "username": z.string(), "email": z.string(), "displayName": z.string(), "status": z.enum(["PENDING", "ACTIVE", "DISABLED"]), "kind": z.optional(z.enum(["PERSON", "AUTOMATION"])), "roles": z.array(z.string()), "recoveryRequired": z.optional(z.boolean()), "nasTier": z.optional(z.nullable(z.enum(["MEMBER", "ADMIN"]))), "itNotifications": z.optional(z.boolean()) });
 const CreatedAutomationAccount = z.intersection(User, z.looseObject({ "key": AutomationKey }));
 const CreatedBridgeCredential = z.looseObject({ "token": z.string(), "item": BridgeCredential, "previousValidUntil": z.nullable(z.string()) });
 const CreatedUser = z.intersection(User, z.looseObject({ "invitation": z.enum(["accepted", "failed", "limited"]) }));
@@ -183,16 +183,17 @@ const NewApiToken = z.looseObject({ "name": z.string(), "scopes": z.array(z.enum
 const NewRouteServiceToken = z.looseObject({ "name": z.string(), "scopes": z.array(z.enum(["GATEWAY", "DIRECTORY"])), "rateLimit": z._default(z.nullable(z.int()), null), "directoryRateLimit": z._default(z.nullable(z.int()), null), "expiresAt": z._default(z.nullable(z.string()), null) });
 const NewServiceToken = z.looseObject({ "name": z.string(), "routeIds": z.array(z.string()), "expiresAt": z.nullable(z.string()), "rateLimit": z.nullable(z.int()), "scopes": z.optional(z.array(z.enum(["GATEWAY", "DIRECTORY"]))), "directoryRateLimit": z.optional(z.nullable(z.int())) });
 const NewTrustedNetwork = z.looseObject({ "cidr": z.string(), "label": z.string() });
-const Notification = z.looseObject({ "id": z.string(), "topic": z.string(), "category": z.enum(["account", "security", "membership", "mailbox", "connect", "announcements", "alerts", "system"]), "title": z.string(), "body": z.string(), "url": z.string(), "createdAt": z.string(), "readAt": z.nullable(z.string()) });
+const Notification = z.looseObject({ "id": z.string(), "topic": z.string(), "category": z.enum(["account", "security", "membership", "mailbox", "connect", "announcements", "alerts", "system"]), "title": z.string(), "body": z.string(), "url": z.string(), "createdAt": z.string(), "readAt": z.nullable(z.string()), "archivedAt": z.nullable(z.string()) });
 const NotificationAct = z.looseObject({ "token": z.string(), "action": z.string() });
 const NotificationActResult = z.looseObject({ "ok": z.boolean(), "title": z.optional(z.string()), "url": z.optional(z.string()), "error": z.optional(z.string()) });
 const NotificationInbox = z.looseObject({ "items": z.array(Notification), "nextCursor": z.nullable(z.string()), "unread": z.int() });
+const NotificationLog = z.looseObject({ "items": z.array(z.looseObject({ "id": z.string(), "topic": z.string(), "topicLabel": z.string(), "title": z.string(), "recipient": z.looseObject({ "id": z.string(), "username": z.string(), "displayName": z.string() }), "createdAt": z.string(), "channels": z.array(z.looseObject({ "channel": z.enum(["inbox", "email", "push"]), "result": z.enum(["delivered", "failed", "skipped", "pending"]), "reason": z.nullable(z.string()), "at": z.nullable(z.string()) })) })), "nextCursor": z.nullable(z.string()), "topics": z.array(z.looseObject({ "key": z.string(), "label": z.string() })) });
 const NotificationReadCount = z.looseObject({ "read": z.int() });
 const PushDevice = z.looseObject({ "id": z.string(), "endpoint": z.string(), "label": z.string(), "createdAt": z.string(), "lastSuccessAt": z.nullable(z.string()), "failing": z.boolean() });
 const QuietHours = z.nullable(z.looseObject({ "start": z.int(), "end": z.int(), "timeZone": z.string() }));
-const NotificationSettings = z.looseObject({ "categories": z.array(z.looseObject({ "category": z.enum(["account", "security", "membership", "mailbox", "connect", "announcements", "alerts", "system"]), "label": z.string(), "hint": z.string(), "required": z.array(z.enum(["inbox", "email", "push"])), "unavailable": z.array(z.enum(["inbox", "email", "push"])), "channels": z.looseObject({ "inbox": z.boolean(), "email": z.boolean(), "push": z.boolean() }) })), "quietHours": QuietHours, "email": z.looseObject({ "available": z.boolean(), "verified": z.boolean() }), "push": z.looseObject({ "publicKey": z.nullable(z.string()) }), "devices": z.array(PushDevice) });
+const NotificationSettings = z.looseObject({ "categories": z.array(z.looseObject({ "category": z.enum(["account", "security", "membership", "mailbox", "connect", "announcements", "alerts", "system"]), "label": z.string(), "hint": z.string(), "required": z.array(z.enum(["inbox", "email", "push"])), "unavailable": z.array(z.enum(["inbox", "email", "push"])), "channels": z.looseObject({ "inbox": z.boolean(), "email": z.boolean(), "push": z.boolean() }) })), "it": z.looseObject({ "available": z.boolean(), "enabled": z.boolean() }), "quietHours": QuietHours, "email": z.looseObject({ "available": z.boolean(), "verified": z.boolean() }), "push": z.looseObject({ "publicKey": z.nullable(z.string()) }), "devices": z.array(PushDevice) });
 const NotificationUnread = z.looseObject({ "unread": z.int() });
-const NotificationsDeleted = z.looseObject({ "deleted": z.int() });
+const NotificationsArchived = z.looseObject({ "changed": z.int() });
 const OAuthProvider = z.looseObject({ "provider": z.enum(["github", "discord"]), "configured": z.boolean() });
 const OAuthRedirect = z.looseObject({ "url": z.string() });
 const Ok = z.looseObject({ "ok": z.literal(true) });
@@ -240,7 +241,7 @@ const RouteExternals = z.looseObject({ "settings": ExternalSettings, "patterns":
 const RouteServiceTokens = z.looseObject({ "items": z.array(AccessToken) });
 const RouteSessionsRevoked = z.looseObject({ "ok": z.literal(true), "members": z.int(), "guests": z.int() });
 const RouteSsoLink = z.looseObject({ "applicationId": z.string() });
-const SaveNotificationSettings = z.looseObject({ "preferences": z.optional(z.array(z.looseObject({ "category": z.enum(["account", "security", "membership", "mailbox", "connect", "announcements", "alerts", "system"]), "channel": z.enum(["inbox", "email", "push"]), "enabled": z.boolean() }))), "quietHours": z.optional(QuietHours) });
+const SaveNotificationSettings = z.looseObject({ "preferences": z.optional(z.array(z.looseObject({ "category": z.enum(["account", "security", "membership", "mailbox", "connect", "announcements", "alerts", "system"]), "channel": z.enum(["inbox", "email", "push"]), "enabled": z.boolean() }))), "quietHours": z.optional(QuietHours), "it": z.optional(z.boolean()) });
 const SaveOnboarding = z.looseObject({ "version": z.int(), "outcome": z.enum(["completed", "dismissed"]) });
 const ServiceDetail = z.looseObject({ "id": z.string(), "name": z.string(), "kind": z.enum(["core", "route"]), "category": z.nullable(z.string()), "url": z.nullable(z.string()), "ingress": z.nullable(z.enum(["wan", "internal"])), "section": z.enum(["category", "member", "uncategorized"]), "owner": z.nullable(z.string()), "state": z.enum(["up", "down", "unknown"]), "uptime": z.looseObject({ "day": z.nullable(z.number()), "week": z.nullable(z.number()), "month": z.nullable(z.number()) }), "latencyMs": z.nullable(z.int()), "latencyP95Ms": z.nullable(z.int()), "totalMs": z.nullable(z.int()), "certExpiresAt": z.nullable(z.string()), "history": z.array(z.nullable(z.number())), "latencyTrend": z.array(z.nullable(z.int())), "checkedAt": z.string(), "range": z.enum(["24h", "7d", "30d"]), "stepSeconds": z.int(), "latency": z.looseObject({ "p50": z.array(z.nullable(z.int())), "p95": z.array(z.nullable(z.int())) }), "total": z.looseObject({ "p50": z.array(z.nullable(z.int())), "p95": z.array(z.nullable(z.int())) }), "phasesMs": z.looseObject({ "resolve": z.nullable(z.int()), "connect": z.nullable(z.int()), "tls": z.nullable(z.int()), "processing": z.nullable(z.int()), "transfer": z.nullable(z.int()) }), "availability": z.array(z.nullable(z.number())), "incidents": z.array(z.looseObject({ "start": z.string(), "end": z.nullable(z.string()), "seconds": z.int() })), "incidentStepSeconds": z.int(), "lastChangeAt": z.nullable(z.string()) });
 const ServiceSummary = z.looseObject({ "id": z.string(), "name": z.string(), "kind": z.enum(["core", "route"]), "category": z.nullable(z.string()), "url": z.nullable(z.string()), "ingress": z.nullable(z.enum(["wan", "internal"])), "section": z.enum(["category", "member", "uncategorized"]), "owner": z.nullable(z.string()), "state": z.enum(["up", "down", "unknown"]), "uptime": z.looseObject({ "day": z.nullable(z.number()), "week": z.nullable(z.number()), "month": z.nullable(z.number()) }), "latencyMs": z.nullable(z.int()), "latencyP95Ms": z.nullable(z.int()), "totalMs": z.nullable(z.int()), "certExpiresAt": z.nullable(z.string()), "history": z.array(z.nullable(z.number())), "latencyTrend": z.array(z.nullable(z.int())) });
@@ -464,10 +465,11 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   NotificationAct,
   NotificationActResult,
   NotificationInbox,
+  NotificationLog,
   NotificationReadCount,
   NotificationSettings,
   NotificationUnread,
-  NotificationsDeleted,
+  NotificationsArchived,
   OAuthProvider,
   OAuthRedirect,
   OidcApplicationSettings,

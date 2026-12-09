@@ -2,6 +2,7 @@ import type { NotificationChannel, Prisma } from "../../generated/prisma/client.
 import { administratorWhere } from "../../lib/administrators.ts";
 import { publish } from "../../lib/realtime/events.ts";
 import {
+  itTopic,
   topicChannelEnabled,
   type Category,
   type Channel,
@@ -43,7 +44,7 @@ export function originSessionIds(sessions: NotifyInput<unknown>["originSessions"
 
 export type NotifyClient = Pick<
   Prisma.TransactionClient,
-  "notification" | "notificationDelivery" | "notificationPreference" | "realtimeEvent"
+  "notification" | "notificationDelivery" | "notificationPreference" | "realtimeEvent" | "user"
 >;
 
 const toChannel: Record<NotificationChannel, Channel> = {
@@ -82,8 +83,14 @@ export async function notify<Data>(
   input: NotifyInput<NoInfer<Data>>,
 ): Promise<number> {
   const actorId = input.actorId || null;
-  const recipients = [...new Set(input.recipients)].filter((id) => id && id !== actorId);
+  let recipients = [...new Set(input.recipients)].filter((id) => id && id !== actorId);
   if (!recipients.length) return 0;
+  // An IT notification exists only for the IT staff, whoever the caller listed.
+  if (itTopic(topic as Topic<unknown>)) {
+    const staff = new Set(await itRecipients(tx, recipients));
+    recipients = recipients.filter((id) => staff.has(id));
+    if (!recipients.length) return 0;
+  }
   const data = topic.data.parse(input.data);
   const url = topic.url(input.subject, data);
   const saved = await savedPreferences(tx, recipients, topic.category);
@@ -112,6 +119,7 @@ export async function notify<Data>(
       url,
       dedupeKey: `${input.dedupeKey}:${plan.recipientId}`,
       // Inbox switched off: kept only so the outside channels have something to deliver.
+      inbox: plan.inbox,
       archivedAt: plan.inbox ? null : now,
     })),
     skipDuplicates: true,
@@ -138,7 +146,36 @@ export async function notify<Data>(
   return created.length;
 }
 
-/** Active administrators, the recipients of system and membership alerts. */
+/** IT notifications go to the person: 「IT／基礎設施人員」 on, an active administrator (2026-12-09). */
+export function itStaffWhere(): Prisma.UserWhereInput {
+  return {
+    ...administratorWhere(),
+    status: "ACTIVE",
+    mfaRecoveryRequired: false,
+    itNotifications: true,
+  };
+}
+
+/**
+ * The recipients of IT notifications (alerts, background jobs, automation accounts, onboarding,
+ * admin security): administrators who turned on 「IT／基礎設施人員」. Being an administrator alone
+ * brings none. `among` narrows to these people.
+ */
+export async function itRecipients(
+  tx: Pick<Prisma.TransactionClient, "user">,
+  among?: readonly string[],
+): Promise<string[]> {
+  const staff = await tx.user.findMany({
+    where: { ...itStaffWhere(), ...(among ? { id: { in: [...among] } } : {}) },
+    select: { id: true },
+  });
+  return staff.map((person) => person.id);
+}
+
+/**
+ * Active administrators: the fallback approvers of an app without an owner. An IT topic sent to
+ * them reaches only the IT staff among them (notify() narrows it); prefer itRecipients for those.
+ */
 export async function adminRecipients(
   tx: Pick<Prisma.TransactionClient, "user">,
 ): Promise<string[]> {

@@ -17235,6 +17235,7 @@ export interface paths {
                     category?: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
                     before?: string;
                     unread?: "true";
+                    scope?: "inbox" | "archived";
                 };
                 header?: never;
                 path?: never;
@@ -17476,7 +17477,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/notifications/delete": {
+    "/api/v1/notifications/archive": {
         parameters: {
             query?: never;
             header?: never;
@@ -17486,7 +17487,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Deletes the caller's own notifications by ID (with their pending deliveries); IDs of other people's notifications are ignored.
+         * @description Archives the caller's own notifications by ID (封存, reversible): out of the inbox, and their email or push that has not gone out is not sent. IDs of other people's notifications are ignored.
          *
          *     **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：每分鐘 60 次（每人）
          */
@@ -17512,7 +17513,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["NotificationsDeleted"];
+                        "application/json": components["schemas"]["NotificationsArchived"];
                     };
                 };
                 /** @description OK */
@@ -17547,7 +17548,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/notifications/clear-read": {
+    "/api/v1/notifications/unarchive": {
         parameters: {
             query?: never;
             header?: never;
@@ -17557,7 +17558,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Deletes every read notification the caller sees in the inbox.
+         * @description Moves the caller's own archived notifications back to the inbox.
          *
          *     **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：每分鐘 60 次（每人）
          */
@@ -17572,8 +17573,7 @@ export interface paths {
             requestBody?: {
                 content: {
                     "application/json": {
-                        /** @enum {string} */
-                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
+                        ids: string[];
                     };
                 };
             };
@@ -17584,7 +17584,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["NotificationsDeleted"];
+                        "application/json": components["schemas"]["NotificationsArchived"];
                     };
                 };
                 /** @description OK */
@@ -17613,6 +17613,212 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/archive-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Archives every read notification the caller sees in the inbox (封存已讀).
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：每分鐘 60 次（每人）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationsArchived"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notification-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description 通知紀錄: the caller's own notifications of the last 30 days, newest first, 50 per page, with each channel's result (inbox, push, email).
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：不限
+         */
+        get: {
+            parameters: {
+                query?: {
+                    topic?: string;
+                    channel?: "inbox" | "email" | "push";
+                    before?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationLog"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notification-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description 管理主控台 › 通知紀錄: everyone's notifications of the last 30 days, newest first, 50 per page, with each channel's result; filters by recipient, topic and channel combine. Administrators only.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
+        get: {
+            parameters: {
+                query?: {
+                    topic?: string;
+                    channel?: "inbox" | "email" | "push";
+                    before?: string;
+                    recipient?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationLog"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -17691,6 +17897,15 @@ export interface paths {
                 };
                 /** @description OK */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -18753,7 +18968,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Alertmanager webhook (version 4). Requires `Authorization: Bearer ALERTMANAGER_WEBHOOK_TOKEN`; 404 when no token is configured. Firing and resolved warning/critical alerts become 系統告警 notifications for administrators, once per transition.
+         * @description Alertmanager webhook (version 4). Requires `Authorization: Bearer ALERTMANAGER_WEBHOOK_TOKEN`; 404 when no token is configured. Warning and critical alerts are remembered for 需要處理; a critical alert that starts firing becomes a 系統告警 notification for the IT staff, and its resolve updates that notification in place.
          *
          *     **呼叫方式**：Webhook　**限流**：不限
          */
@@ -18827,7 +19042,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Alert groups that are still firing (系統告警 whose latest transition is firing); administrators only.
+         * @description Alert groups with a warning or critical alert still firing, from the alert state; administrators only.
          *
          *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
@@ -20814,6 +21029,7 @@ export interface components {
             recoveryRequired?: boolean;
             /** @enum {string|null} */
             nasTier?: "MEMBER" | "ADMIN" | null;
+            itNotifications?: boolean;
         };
         MfaRequired: {
             /** @enum {string} */
@@ -23211,6 +23427,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             readAt: string | null;
+            /** Format: date-time */
+            archivedAt: string | null;
         };
         NotificationUnread: {
             unread: number;
@@ -23218,8 +23436,40 @@ export interface components {
         NotificationReadCount: {
             read: number;
         };
-        NotificationsDeleted: {
-            deleted: number;
+        NotificationsArchived: {
+            changed: number;
+        };
+        NotificationLog: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                topic: string;
+                topicLabel: string;
+                title: string;
+                recipient: {
+                    /** Format: uuid */
+                    id: string;
+                    username: string;
+                    displayName: string;
+                };
+                /** Format: date-time */
+                createdAt: string;
+                channels: {
+                    /** @enum {string} */
+                    channel: "inbox" | "email" | "push";
+                    /** @enum {string} */
+                    result: "delivered" | "failed" | "skipped" | "pending";
+                    reason: string | null;
+                    /** Format: date-time */
+                    at: string | null;
+                }[];
+            }[];
+            /** Format: uuid */
+            nextCursor: string | null;
+            topics: {
+                key: string;
+                label: string;
+            }[];
         };
         NotificationSettings: {
             categories: {
@@ -23235,6 +23485,10 @@ export interface components {
                     push: boolean;
                 };
             }[];
+            it: {
+                available: boolean;
+                enabled: boolean;
+            };
             quietHours: components["schemas"]["QuietHours"];
             email: {
                 available: boolean;
@@ -23270,6 +23524,7 @@ export interface components {
                 enabled: boolean;
             }[];
             quietHours?: components["schemas"]["QuietHours"];
+            it?: boolean;
         };
         PushSubscribed: {
             /** Format: uuid */

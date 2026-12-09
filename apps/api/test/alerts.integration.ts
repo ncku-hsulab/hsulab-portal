@@ -24,7 +24,12 @@ const mailer = { async sendCode() {}, async sendNotice() {} };
 const api = createApp({ db, config, mailer });
 const hour = 3_600_000;
 
-async function person(name: string, roles: string[], status: "ACTIVE" | "DISABLED" = "ACTIVE") {
+async function person(
+  name: string,
+  roles: string[],
+  status: "ACTIVE" | "DISABLED" = "ACTIVE",
+  it = roles.includes("admin"),
+) {
   for (const key of roles)
     await db.role.upsert({ where: { key }, create: { key, label: key }, update: {} });
   const user = await db.user.create({
@@ -34,6 +39,7 @@ async function person(name: string, roles: string[], status: "ACTIVE" | "DISABLE
       displayName: name,
       status,
       emailVerifiedAt: new Date(),
+      itNotifications: it,
       roles: { create: roles.map((key) => ({ role: { connect: { key } } })) },
     },
   });
@@ -105,6 +111,16 @@ try {
   const quiet = await person("alerts-admin-quiet", ["admin", "member"]);
   const member = await person("alerts-member", ["member"]);
   const disabled = await person("alerts-admin-off", ["admin"], "DISABLED");
+  // An administrator without 「IT／基礎設施人員」: sees 需要處理, gets no alert notifications.
+  const notIt = await person("alerts-admin-not-it", ["admin", "member"], "ACTIVE", false);
+  const active = async () =>
+    (
+      (await (
+        await api.request("/api/v1/admin/alerts/active", {
+          headers: { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${notIt.session}` },
+        })
+      ).json()) as { items: { id: string; severity: string; count: number }[] }
+    ).items;
   // One administrator switched push off and email on for 系統告警.
   await db.notificationPreference.createMany({
     data: [
@@ -155,6 +171,7 @@ try {
   assert.deepEqual(await first.json(), { received: 1, ignored: 0, notified: 2 });
   assert.equal((await alertRows(member.id)).length, 0, "members never receive 系統告警");
   assert.equal((await alertRows(disabled.id)).length, 0, "disabled administrators neither");
+  assert.equal((await alertRows(notIt.id)).length, 0, "nor administrators with the IT switch off");
   const [fired] = await alertRows(admin.id);
   assert.ok(fired);
   assert.equal(fired.category, "alerts");
@@ -190,7 +207,7 @@ try {
   });
   assert.equal((await alertRows(admin.id)).length, 1);
 
-  // ── Grouping: new alerts in the group arrive as one notification ──
+  // ── Grouping: new critical alerts in the group arrive as one notification; warnings never ──
   const grouped = await post(
     webhook([
       alert("f1"),
@@ -200,9 +217,26 @@ try {
   );
   assert.equal(((await grouped.json()) as { notified: number }).notified, 2);
   const afterGroup = await alertRows(admin.id);
-  assert.equal(afterGroup.length, 2, "f2 and f3 together; f1 not repeated");
-  assert.deepEqual((afterGroup[1]!.data as { count: number }).count, 2);
-  assert.equal((afterGroup[1]!.data as { severity: string }).severity, "critical");
+  assert.equal(afterGroup.length, 2, "f2 alone (f3 is a warning); f1 not repeated");
+  assert.deepEqual((afterGroup[1]!.data as { count: number }).count, 1);
+  assert.deepEqual((afterGroup[1]!.data as { fingerprints: string[] }).fingerprints, ["f2"]);
+  const warningOnly = await post(
+    webhook([alert("e1", { labels: { alertname: "DiskLow", severity: "warning" } })], "warn"),
+  );
+  assert.deepEqual(await warningOnly.json(), { received: 1, ignored: 0, notified: 0 });
+  assert.equal(
+    await db.notification.count({ where: { subjectId: { not: afterGroup[0]!.subjectId } } }),
+    0,
+  );
+  const firingGroups = await active();
+  assert.equal(firingGroups.length, 2, "需要處理 lists the critical group and the warning one");
+  assert.deepEqual(
+    firingGroups.map((group) => [group.severity, group.count]),
+    [
+      ["critical", 3],
+      ["warning", 1],
+    ],
+  );
 
   // Severity none/info (e.g. Watchdog) is accepted and ignored.
   const watchdog = await post(
@@ -210,13 +244,23 @@ try {
   );
   assert.deepEqual(await watchdog.json(), { received: 1, ignored: 1, notified: 0 });
 
-  // ── Resolved: 已恢復 once ──
+  // ── Resolved: the firing notification turns into 已恢復 in place; nothing new is sent ──
   const resolve = webhook([
     alert("f1", { status: "resolved", endsAt: "2026-12-02T01:45:00.000Z" }),
   ]);
-  assert.equal(((await (await post(resolve)).json()) as { notified: number }).notified, 2);
+  const pushesBefore = await db.notificationDelivery.count();
   assert.equal(((await (await post(resolve)).json()) as { notified: number }).notified, 0);
-  const recovered = (await alertRows(admin.id)).at(-1)!;
+  assert.equal(((await (await post(resolve)).json()) as { notified: number }).notified, 0);
+  assert.equal((await alertRows(admin.id)).length, 2, "no second row");
+  assert.equal(await db.notificationDelivery.count(), pushesBefore, "no push for a resolve");
+  const recovered = (await alertRows(admin.id))[0]!;
+  assert.equal((recovered.data as { status: string }).status, "resolved");
+  assert.equal((recovered.data as { resolvedAt: string }).resolvedAt, "2026-12-02T01:45:00.000Z");
+  assert.equal(
+    ((await alertRows(admin.id))[1]!.data as { status: string }).status,
+    "firing",
+    "f2's notification is still firing",
+  );
   const recoveredInbox = (await (
     await api.request("/api/v1/notifications?category=alerts", {
       headers: { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${admin.session}` },
@@ -225,14 +269,14 @@ try {
   const shown = recoveredInbox.items.find((row) => row.id === recovered.id)!;
   assert.equal(shown.title, "已恢復：每小時備份超過 2 小時沒有成功（f1）");
   assert.match(shown.body, /已解除，持續約 45 分鐘/);
-  assert.equal(recovered.subjectId, afterGroup[0]!.subjectId, "same group, same push tag");
+  assert.equal(recovered.id, afterGroup[0]!.id, "the same notification");
 
   // A late retry of the old firing does not undo the resolve.
   assert.equal(
     ((await (await post(webhook([alert("f1")]))).json()) as { notified: number }).notified,
     0,
   );
-  // Firing again later (a newer start) is news again.
+  // Firing again later (a newer start) is news again: a new notification.
   const again = await post(webhook([alert("f1", { startsAt: "2026-12-02T06:00:00.000Z" })]));
   assert.equal(((await again.json()) as { notified: number }).notified, 2);
   // A resolve never seen firing tells nobody.

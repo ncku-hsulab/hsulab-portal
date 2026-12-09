@@ -136,6 +136,10 @@ model User {
   connectChainCreatedAt DateTime?
   /// 用其他裝置核准登入: sign-in may ask this person's recent devices instead of mailing a code.
   deviceApprovalSignIn  Boolean                  @default(true)
+  /// 個人設定 › 通知 › IT／基礎設施人員: whether IT notifications (alerts, background jobs,
+  /// automation accounts, onboarding, admin security) exist for this person at all. Only an
+  /// administrator receives them, and only with this on (2026-12-09 decision: off for everyone).
+  itNotifications       Boolean                  @default(false)
   /// The phone tab bar's four entries before 更多 (route paths, see features/tab-bar), per
   /// context. Empty: the default order.
   workspaceTabs         String[]                 @default([])
@@ -1449,7 +1453,9 @@ model Notification {
   dedupeKey        String                    @unique @db.VarChar(300)
   createdAt        DateTime                  @default(now())
   readAt           DateTime?
-  /// Hidden from the inbox (inbox switched off, or retired).
+  /// Whether the inbox channel was on when it was sent; false: it exists only for email or push.
+  inbox            Boolean                   @default(true)
+  /// Out of the inbox: archived by the person (reversible, 封存), or never in it (`inbox` false).
   archivedAt       DateTime?
   deliveries       NotificationDelivery[]
   actionTokens     NotificationActionToken[]
@@ -1693,6 +1699,11 @@ model SystemAlert {
   startsAt    DateTime
   endsAt      DateTime?
   alertname   String            @db.VarChar(120)
+  /// Alertmanager's group (sha of groupKey, 32 hex): 管理總覽 lists firing alerts per group.
+  groupId     String            @db.VarChar(32)
+  severity    String            @db.VarChar(16)
+  title       String            @db.VarChar(200)
+  summary     String            @default("") @db.VarChar(600)
   updatedAt   DateTime          @updatedAt
 
   @@index([status, updatedAt])
