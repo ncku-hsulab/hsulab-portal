@@ -453,6 +453,6 @@ jobs:
       - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/sign-in-removal.integration.ts
       - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/mfa-flow.integration.ts
       - name: Check restricted MFA recovery and fresh sign-in
-        run: node apps/api/test/mfa-reset.security.mjs
+        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/mfa-reset.security.mjs
       - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/saml-flow.integration.ts
       - run: bun run build
