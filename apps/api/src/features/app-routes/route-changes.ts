@@ -17,6 +17,7 @@ import {
   type MachineServicePolicy,
 } from "./machine-target.ts";
 import { deleteApplicationRecord } from "./sso-link.ts";
+import { reconcileGuestAdmissions } from "../gateway-guests/store.ts";
 import {
   enqueuePrefixDns,
   ensurePrefixIn,
@@ -543,6 +544,9 @@ export function createRouteChanges(
           : {}),
       },
     });
+    // 外部人員 turned off: the guests' sessions end now and the grants the rules made go with them.
+    if (route.externalsEnabled && !input.access.externals.enabled)
+      await reconcileGuestAdmissions(tx, route.id, { externalsEnabled: false });
     const record = await tx.appRoute.findUniqueOrThrow({
       where: { id: route.id },
       include: routeInclude,

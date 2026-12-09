@@ -70,16 +70,38 @@ export function patternMatches(pattern: Pattern, email: string): boolean {
   return domain.endsWith(`.${pattern.value}`);
 }
 
-export type GrantView = { status: "ACTIVE" | "REVOKED"; expiresAt: Date | null } | null;
+export type GrantView = {
+  status: "ACTIVE" | "REVOKED";
+  expiresAt: Date | null;
+  /** PATTERN: created by an ALLOW rule, so it stands only while the rules still admit the address. */
+  source?: "PATTERN" | "INVITE" | "LIST" | "REQUEST";
+} | null;
+
+/** What the rules say about an address: a DENY rule wins over every ALLOW rule. */
+export function patternDecision(
+  patterns: readonly { effect: "ALLOW" | "DENY"; pattern: string }[],
+  email: string,
+): "allow" | "deny" | "none" {
+  const matches = (effect: "ALLOW" | "DENY") =>
+    patterns.some((row) => {
+      if (row.effect !== effect) return false;
+      const parsed = parsePattern(row.pattern);
+      return "pattern" in parsed && patternMatches(parsed.pattern, email);
+    });
+  if (matches("DENY")) return "deny";
+  return matches("ALLOW") ? "allow" : "none";
+}
 
 export type Admission =
   | { admitted: true; reason: "guest_list" | "pattern"; createGrant: boolean }
   | { admitted: false; reason: "revoked" | "expired" | "denied_pattern" | "not_admitted" };
 
 /**
- * The admission order: a revoked grant denies; an active, unexpired grant admits; then a DENY
- * pattern denies; then an ALLOW pattern admits (and a PATTERN grant is created). An expired
- * grant stays expired: an invitation's end is not renewed by a pattern.
+ * The admission order: a revoked grant denies; an active, unexpired grant from the guest list admits;
+ * then a DENY pattern denies; then an ALLOW pattern admits (and a PATTERN grant is created). A PATTERN
+ * grant is derived from the rules, so it admits only while they still admit the address (2026-12-09):
+ * a DENY rule or the loss of every matching ALLOW rule ends it. An expired grant stays expired: an
+ * invitation's end is not renewed by a pattern.
  */
 export function admission(
   grant: GrantView,
@@ -88,17 +110,16 @@ export function admission(
   now: Date,
 ): Admission {
   if (grant?.status === "REVOKED") return { admitted: false, reason: "revoked" };
+  const rules = patternDecision(patterns, email);
+  if (grant?.source === "PATTERN") {
+    if (rules === "deny") return { admitted: false, reason: "denied_pattern" };
+    if (rules === "none") return { admitted: false, reason: "not_admitted" };
+  }
   if (grant && (!grant.expiresAt || grant.expiresAt > now))
     return { admitted: true, reason: "guest_list", createGrant: false };
   if (grant) return { admitted: false, reason: "expired" };
-  const matches = (effect: "ALLOW" | "DENY") =>
-    patterns.some((row) => {
-      if (row.effect !== effect) return false;
-      const parsed = parsePattern(row.pattern);
-      return "pattern" in parsed && patternMatches(parsed.pattern, email);
-    });
-  if (matches("DENY")) return { admitted: false, reason: "denied_pattern" };
-  if (matches("ALLOW")) return { admitted: true, reason: "pattern", createGrant: true };
+  if (rules === "deny") return { admitted: false, reason: "denied_pattern" };
+  if (rules === "allow") return { admitted: true, reason: "pattern", createGrant: true };
   return { admitted: false, reason: "not_admitted" };
 }
 

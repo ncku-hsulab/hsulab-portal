@@ -276,14 +276,14 @@ export function PatternsPage({ route }: PageProps) {
     <PageState status="ready" skeleton={patternsSkeleton}>
       <Section
         caption="允許"
-        info="符合的人登入後自動加入訪客名單，之後可以個別撤銷。"
+        info="符合的人登入後自動加入訪客名單；移除規則時，靠它進來的人立即失去存取。"
         footer={group("ALLOW").length ? undefined : "沒有規則：只有名單上的人能登入。"}
       >
         {rows("ALLOW")}
         <ActionRow icon={Plus} label="新增規則" onClick={() => setAdding(true)} />
       </Section>
       {group("DENY").length > 0 && (
-        <Section caption="排除" info="排除優先於允許規則；名單上的人不受影響。">
+        <Section caption="排除" info="排除優先於允許規則，靠規則進來的人立即失去存取；邀請或手動加入的人不受影響。">
           {rows("DENY")}
         </Section>
       )}

@@ -3,7 +3,13 @@ import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { digestHex } from "../app-routes/gateway-access.ts";
 import { routeHost, type RouteSuffixes } from "../app-routes/suffixes.ts";
-import { admission, guestSubject, type Admission, type GuestKeys } from "./admission.ts";
+import {
+  admission,
+  guestSubject,
+  patternDecision,
+  type Admission,
+  type GuestKeys,
+} from "./admission.ts";
 
 /**
  * External people in the database: the routes' guest policies, admission (with the PATTERN
@@ -148,6 +154,44 @@ export async function admit(
     update: {},
   });
   return { admission: decided, grantId: created.id };
+}
+
+/**
+ * After a route's guest access narrows (a rule removed or a DENY rule added, or 外部人員 turned off),
+ * ends what no longer qualifies, in the caller's transaction: PATTERN grants the rules no longer admit
+ * are deleted with their sessions (they are derived, so a later ALLOW rule admits the person again);
+ * with 外部人員 off every guest session of the route ends and every PATTERN grant goes, while the
+ * owner's own guest list stays for when it is turned back on. Returns how many grants were removed and
+ * sessions ended.
+ */
+export async function reconcileGuestAdmissions(
+  tx: Prisma.TransactionClient,
+  routeId: string,
+  options: { externalsEnabled: boolean },
+): Promise<{ grants: number; sessions: number }> {
+  let sessions = 0;
+  if (!options.externalsEnabled) {
+    if (await tx.externalSession.findFirst({ where: { routeId }, select: { id: true } }))
+      sessions = (await tx.externalSession.deleteMany({ where: { routeId } })).count;
+  }
+  const grants = await tx.externalGrant.findMany({
+    where: { routeId, source: "PATTERN", status: "ACTIVE" },
+    select: { id: true, email: true },
+  });
+  if (!grants.length) return { grants: 0, sessions };
+  const patterns = options.externalsEnabled
+    ? await tx.externalEmailPattern.findMany({
+        where: { routeId },
+        select: { effect: true, pattern: true },
+      })
+    : [];
+  const stale = grants
+    .filter((grant) => patternDecision(patterns, grant.email) !== "allow")
+    .map((grant) => grant.id);
+  if (!stale.length) return { grants: 0, sessions };
+  sessions += (await tx.externalSession.deleteMany({ where: { grantId: { in: stale } } })).count;
+  await tx.externalGrant.deleteMany({ where: { id: { in: stale } } });
+  return { grants: stale.length, sessions };
 }
 
 const token = () => randomBytes(32).toString("base64url");

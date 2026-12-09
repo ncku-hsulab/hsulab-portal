@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { readAccessContent } from "../src/features/gateway/access-state.ts";
-import { pruneGuests } from "../src/features/gateway-guests/store.ts";
+import { pruneGuests, reconcileGuestAdmissions } from "../src/features/gateway-guests/store.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
@@ -517,6 +517,50 @@ try {
   const pruned = await pruneGuests(db);
   assert.ok((pruned.sessions ?? 0) >= 1, JSON.stringify(pruned));
   assert.equal(await db.externalGrant.count({ where: { email: "alice@ncku.edu.tw" } }), 1);
+
+  // Narrowing the rules ends the grants they made (2026-12-09); the owner's own entries stay.
+  const aliceRow = () =>
+    db.externalGrant.findFirst({ where: { routeId, email: "alice@ncku.edu.tw" } });
+  const patternGrant = () =>
+    db.externalGrant.create({
+      data: {
+        routeId,
+        email: "alice@ncku.edu.tw",
+        subject: `external:${"a".repeat(26)}`,
+        source: "PATTERN",
+      },
+    });
+  assert.equal((await aliceRow())?.source, "PATTERN");
+  const withDeny = await json<{ patterns: { id: string; pattern: string }[] }>(
+    await owned(`/admin/app-routes/${routeId}/externals/patterns`, {
+      effect: "DENY",
+      pattern: "alice@ncku.edu.tw",
+    }),
+  );
+  assert.equal(await aliceRow(), null, "a DENY rule removes the grant a pattern made");
+  const denyRule = withDeny.patterns.find((row) => row.pattern === "alice@ncku.edu.tw")!;
+  await owned(`/admin/app-routes/${routeId}/externals/patterns/${denyRule.id}/delete`, {});
+  await patternGrant();
+  const allowRule = withDeny.patterns.find((row) => row.pattern === "*@ncku.edu.tw")!;
+  assert.equal(
+    (await owned(`/admin/app-routes/${routeId}/externals/patterns/${allowRule.id}/delete`, {}))
+      .status,
+    200,
+  );
+  assert.equal(await aliceRow(), null, "without its ALLOW rule the grant goes");
+  const kept = await db.externalGrant.count({ where: { routeId, source: { not: "PATTERN" } } });
+  assert.ok(kept > 0, "invited, listed and approved people stay");
+  // 外部人員 turned off: every guest session of the route ends, and PATTERN grants go.
+  await patternGrant();
+  const off = await db.$transaction((tx) =>
+    reconcileGuestAdmissions(tx, routeId, { externalsEnabled: false }),
+  );
+  assert.equal(off.grants, 1);
+  assert.equal(await db.externalSession.count({ where: { routeId } }), 0);
+  assert.equal(
+    await db.externalGrant.count({ where: { routeId, source: { not: "PATTERN" } } }),
+    kept,
+  );
 
   console.log(
     "Guests: chooser and silent sign-in, enumeration-flat start, code countdown, browser-bound link, name step, per-app sub, member addresses refused, request → approve, revoke and restore, /guest and sign-out, preview, housekeeping.",

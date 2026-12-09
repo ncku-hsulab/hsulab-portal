@@ -15,7 +15,7 @@ import {
 } from "./admission.ts";
 import { guestMail } from "./mail.ts";
 import type { GuestService } from "./service.ts";
-import { REQUEST_COOLDOWN_MS } from "./store.ts";
+import { reconcileGuestAdmissions, REQUEST_COOLDOWN_MS } from "./store.ts";
 
 /**
  * 外部人員 of one route, for its owner and admins: the sign-in settings, allow/deny patterns, the
@@ -305,9 +305,17 @@ export function registerExternalOwnerRoutes(
             createdById: result.auth.user.id,
           },
         });
+        // A DENY rule narrows who may come in: guests it now shuts out lose their access at once.
+        const ended =
+          input.effect === "DENY"
+            ? await reconcileGuestAdmissions(tx, result.route.id, {
+                externalsEnabled: result.route.externalsEnabled,
+              })
+            : { grants: 0, sessions: 0 };
         await audit(tx, result.auth.user.id, "guest.pattern.change", result.route.id, {
           add: parsed.text,
           effect: input.effect,
+          ...(ended.grants ? { removedGrants: ended.grants, endedSessions: ended.sessions } : {}),
         });
         return null;
       });
@@ -333,9 +341,17 @@ export function registerExternalOwnerRoutes(
         });
         if (!row) return false;
         await tx.externalEmailPattern.delete({ where: { id: row.id } });
+        // Without this ALLOW rule, the guests it alone let in lose their access at once.
+        const ended =
+          row.effect === "ALLOW"
+            ? await reconcileGuestAdmissions(tx, id, {
+                externalsEnabled: result.route.externalsEnabled,
+              })
+            : { grants: 0, sessions: 0 };
         await audit(tx, result.auth.user.id, "guest.pattern.change", id, {
           remove: row.pattern,
           effect: row.effect,
+          ...(ended.grants ? { removedGrants: ended.grants, endedSessions: ended.sessions } : {}),
         });
         return true;
       });

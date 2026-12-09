@@ -93,6 +93,24 @@ test("admission order: revoked, then a current grant, then deny, then allow", ()
     createGrant: true,
   });
   assert.equal(admission(null, patterns, "a@gmail.com", now).reason, "not_admitted");
+  // A PATTERN grant stands only while the rules still admit the address (2026-12-09).
+  const derived = { status: "ACTIVE" as const, expiresAt: null, source: "PATTERN" as const };
+  assert.equal(admission(derived, patterns, "a@ncku.edu.tw", now).admitted, true);
+  assert.equal(
+    admission(derived, patterns, "bad@ncku.edu.tw", now).reason,
+    "denied_pattern",
+    "a DENY rule ends a grant a pattern made",
+  );
+  assert.equal(
+    admission(derived, [], "a@ncku.edu.tw", now).reason,
+    "not_admitted",
+    "without its ALLOW rule the grant no longer admits",
+  );
+  assert.equal(
+    admission({ ...active, source: "INVITE" }, [], "a@ncku.edu.tw", now).reason,
+    "guest_list",
+    "an invitation does not depend on the rules",
+  );
 });
 
 test("a guest's sub is stable per app and differs between apps", () => {
