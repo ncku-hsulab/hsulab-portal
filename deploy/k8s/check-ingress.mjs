@@ -204,7 +204,7 @@ try {
   const proxies = items
     .filter((item) => item.kind === "Deployment")
     .flatMap((item) => item.spec.template.spec.containers)
-    .filter((container) => container.image === "traefik:v3.7.13");
+    .filter((container) => container.image.startsWith("traefik:v3.7.13@sha256:"));
   assert.equal(proxies.length, 3);
   for (const { args } of proxies) {
     assert.ok(args.includes("--accesslog.fields.defaultmode=drop"));
