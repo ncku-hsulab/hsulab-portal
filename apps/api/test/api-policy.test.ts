@@ -15,11 +15,17 @@ import {
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { memoryLimiter } from "../src/lib/rate-limit.ts";
+import { generateKeyPairSync } from "node:crypto";
 
+// Gateway signing on, so the routes registered only with it (the agent stream) are enumerated too.
 const config = readConfig({
   DATABASE_URL: "postgresql://localhost:5432/portal_test",
   PUBLIC_ORIGIN: "http://127.0.0.1:3000",
   OTP_SECRET: "01234567890123456789012345678901",
+  GATEWAY_AGENT_TOKEN: "a".repeat(48),
+  GATEWAY_CONFIG_SIGNING_KEY: generateKeyPairSync("ed25519")
+    .privateKey.export({ format: "der", type: "pkcs8" })
+    .toString("base64"),
 });
 const app = createApp({
   db: createDb(config.DATABASE_URL),

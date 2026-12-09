@@ -671,6 +671,8 @@ export const RAW_ROUTE_POLICIES: Record<string, Policy> = {
   // Prometheus with the metrics token (a shared secret, like a webhook).
   "GET /api/v1/internal/metrics": internal(["webhook"]),
   "GET /api/v1/gateway-agent/state": internal(["gateway_agent"]),
+  // Registered only when gateway signing is configured (GATEWAY_CONFIG_SIGNING_KEY + agent token).
+  "GET /api/v1/gateway-agent/stream": internal(["gateway_agent"]),
   "POST /api/v1/gateway-agent/redeem": internal(["gateway_agent"]),
   "POST /api/v1/gateway-agent/sessions/revoke": internal(["gateway_agent"]),
   "POST /api/v1/gateway-agent/usage": internal(["gateway_agent"]),
