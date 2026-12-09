@@ -7,7 +7,7 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type Authenticated, type RouteContext } from "../../http/context.ts";
-import { passkeyResponseSchema } from "../auth/passkey.ts";
+import { passkeyResponseSchema, passkeyAllowList } from "../auth/passkey.ts";
 import { nasVaultOptionsSchema, nasVaultSealedSchema } from "./contracts.ts";
 
 const VAULT_PURPOSE = "NAS_VAULT";
@@ -134,10 +134,7 @@ export function registerNasVaultRoutes({
       rpID,
       userVerification: "required",
       timeout: 60_000,
-      allowCredentials: credentials.map((credential) => ({
-        id: credential.credentialId,
-        transports: credential.transports,
-      })),
+      allowCredentials: passkeyAllowList(credentials),
     });
     const challenge = await db.passkeyChallenge.create({
       data: {

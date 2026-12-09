@@ -17,7 +17,7 @@ import { publish } from "../../../lib/realtime/events.ts";
 import { LIMITS } from "../../../lib/api-policy.ts";
 import { overLimit } from "../../../lib/rate-limit.ts";
 import type { PushSender } from "../../notifications/web-push.ts";
-import { optionsSchema, passkeyResponseSchema } from "../passkey.ts";
+import { optionsSchema, passkeyResponseSchema, passkeyAllowList } from "../passkey.ts";
 import { closeRequest, dispatch, expireIfDue } from "./requests.ts";
 
 const PURPOSE = "APPROVE_SIGN_IN";
@@ -197,10 +197,7 @@ export function registerSignInApprovalRoutes(
         rpID,
         userVerification: "required",
         timeout: 60_000,
-        allowCredentials: credentials.map((credential) => ({
-          id: credential.credentialId,
-          transports: credential.transports,
-        })),
+        allowCredentials: passkeyAllowList(credentials),
       });
       const challenge = await db.passkeyChallenge.create({
         data: {

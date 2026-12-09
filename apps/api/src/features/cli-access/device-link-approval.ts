@@ -3,6 +3,7 @@ import {
   type AuthenticationResponseJSON,
 } from "@simplewebauthn/server";
 import { z } from "zod";
+import { passkeyAllowList } from "../auth/passkey.ts";
 import type { Db } from "../../lib/db.ts";
 import {
   chainStartPayload,
@@ -78,7 +79,7 @@ export async function deviceLinkOffer(
     kind: "offer",
     link,
     rp,
-    credentials: credentials.map((row) => ({ id: row.credentialId, transports: row.transports })),
+    credentials: passkeyAllowList(credentials),
     fingerprint: keyFingerprint(link.document.newKey.keyId),
   };
 }
@@ -122,7 +123,7 @@ async function chainStartOffer(
     kind: "offer",
     link,
     rp,
-    credentials: credentials.map((row) => ({ id: row.credentialId, transports: row.transports })),
+    credentials: passkeyAllowList(credentials),
     fingerprint: keyFingerprint(key.keyId),
   };
 }

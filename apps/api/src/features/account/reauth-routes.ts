@@ -20,7 +20,7 @@ import { providerKeyOf, type ProviderKey } from "../auth/oauth.ts";
 import { mfaKey } from "../../lib/mfa.ts";
 import { RECENT_SIGN_IN_MS } from "../../lib/security.ts";
 import { checkEmailCode, consumeEmailCode, issueEmailCode } from "../auth/email-code.ts";
-import { optionsSchema, passkeyAssertionSchema } from "../auth/passkey.ts";
+import { optionsSchema, passkeyAssertionSchema, passkeyAllowList } from "../auth/passkey.ts";
 import { checkSessionKey, sessionKeyNonceChallenge } from "../auth/session-key.ts";
 import { passkeyCanSign } from "../connect-bridge/device-link.ts";
 import { consumeSecondFactor } from "../auth/second-factor.ts";
@@ -166,10 +166,7 @@ export function registerReauthRoutes(
         rpID,
         userVerification: "required",
         timeout: 60_000,
-        allowCredentials: credentials.map((credential) => ({
-          id: credential.credentialId,
-          transports: credential.transports,
-        })),
+        allowCredentials: passkeyAllowList(credentials),
       });
       const challenge = await db.passkeyChallenge.create({
         data: {
