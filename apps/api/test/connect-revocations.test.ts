@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import {
   planRevocations,
+  revocationsBodySchema,
   revocationItemSchema,
   type RevocationItem,
 } from "../src/features/connect-bridge/revocations.ts";
@@ -85,4 +86,10 @@ test("the body must name a user, a key, a position of at least 1, a head hash an
     false,
     "unknown fields are refused",
   );
+});
+
+test("an empty full set is accepted: Connect sends the chain roots only after this batch", () => {
+  assert.equal(revocationsBodySchema.safeParse({ revocations: [] }).success, true);
+  assert.equal(revocationsBodySchema.safeParse({}).success, false);
+  assert.deepEqual(planRevocations([], []), { writes: [], refused: [] });
 });

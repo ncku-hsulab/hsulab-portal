@@ -35,7 +35,9 @@ export const revocationItemSchema = z
   .strict();
 
 export const revocationsBodySchema = z
-  .object({ revocations: z.array(revocationItemSchema).min(1).max(MAX_REVOCATIONS) })
+  // The full set may be empty: Connect pushes only signed revocations, and it sends the chain roots after this
+  // batch is accepted, so refusing an empty set would hold the chain roots back from every snapshot.
+  .object({ revocations: z.array(revocationItemSchema).max(MAX_REVOCATIONS) })
   .strict()
   .openapi("ConnectRevocationsBatch");
 
@@ -161,7 +163,7 @@ export function registerRevocationsBridgeRoute(app: OpenAPIHono, deps: BridgeDep
       path: REVOCATIONS_PATH,
       tags: ["connect-bridge"],
       security: bridgeSecurity,
-      description: `P10. Device-key revocations (scope \`roster:write\`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. An entry whose key names another user than before is refused by itself: the answer is \`{stored, refused: [{keyId, userId, error: "revocation_user_conflict"}]}\` and the rest is stored. Portal serves them in the directory snapshot as \`revocations\` and does not verify the envelopes.`,
+      description: `P10. Device-key revocations (scope \`roster:write\`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. An entry whose key names another user than before is refused by itself: the answer is \`{stored, refused: [{keyId, userId, error: "revocation_user_conflict"}]}\` and the rest is stored. Portal serves them in the directory snapshot as \`revocations\` and does not verify the envelopes.`,
       request: { body: { content: { "application/json": { schema: revocationsBodySchema } } } },
       responses: {
         200: {

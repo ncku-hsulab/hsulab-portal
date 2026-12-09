@@ -20234,7 +20234,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. An entry whose key names another user than before is refused by itself: the answer is `{stored, refused: [{keyId, userId, error: "revocation_user_conflict"}]}` and the rest is stored. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.
+         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. An entry whose key names another user than before is refused by itself: the answer is `{stored, refused: [{keyId, userId, error: "revocation_user_conflict"}]}` and the rest is stored. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
