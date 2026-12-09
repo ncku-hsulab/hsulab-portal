@@ -8,6 +8,9 @@
 //   public TLS    relay.hsulab.net   -> apps-wan Traefik (SNI passthrough) -> connect-relay-tcp:443
 //   public WSS    connect.hsulab.net/v1/browser -> apps-wan Traefik -> connect-relay-browser:8090
 //                 (web terminal, PROTOCOL.md 12.8: Noise end to end, Traefik sees ciphertext only)
+//   public WSS    connect.hsulab.net/v1/tunnel -> apps-wan Traefik -> connect-relay-tunnel:8091
+//                 (WebSocket tunnel for TLS-inspecting proxies, PROTOCOL.md 8.1a: the relay's TLS 1.3 with
+//                 the client certificate runs inside the WebSocket; Traefik sees ciphertext only)
 //   QUIC          UDP 443 on VIP 10.70.50.102 (kube-vip-public, watching all namespaces; only
 //                 connect-relay-udp may be written) -> connect-relay-udp -> connect-relay:443
 //   gateway       X-HsuLab-Route HTTP -> connect-relay-traefik:8080 (kube-system Traefik only)
@@ -223,6 +226,11 @@ export function connectResources({ ns, image, acmeEmail }) {
             // connect.hsulab.net. Only Portal's terminal page may open it.
             env("HSULAB_RELAY_BROWSER_ADDR", ":8090"),
             env("HSULAB_RELAY_BROWSER_ORIGINS", "https://portal.hsulab.net"),
+            // WebSocket tunnel (PROTOCOL.md 8.1a): plain WebSocket behind apps-wan Traefik; the inner certificate is
+            // signed by the offline tunnel CA that clients pin (Secret connect-relay-tunnel-tls, runbook).
+            env("HSULAB_RELAY_TUNNEL_ADDR", ":8091"),
+            env("HSULAB_RELAY_TUNNEL_CERT_FILE", "/tls/tunnel/tls.crt"),
+            env("HSULAB_RELAY_TUNNEL_KEY_FILE", "/tls/tunnel/tls.key"),
             env("HSULAB_RELAY_INTERNAL_ADDR", ":8443"),
             env("HSULAB_RELAY_METRICS_ADDR", ":9100"),
             env("HSULAB_RELAY_CERT_FILE", "/tls/public/tls.crt"),
@@ -241,6 +249,7 @@ export function connectResources({ ns, image, acmeEmail }) {
             { name: "internal", containerPort: 8443, protocol: "TCP" },
             { name: "traefik", containerPort: 8080, protocol: "TCP" },
             { name: "browser", containerPort: 8090, protocol: "TCP" },
+            { name: "tunnel", containerPort: 8091, protocol: "TCP" },
             // Metrics listener (HSULAB_RELAY_METRICS_ADDR) also serves GET /healthz for the probes below.
             { name: "metrics", containerPort: 9100, protocol: "TCP" },
           ],
@@ -259,11 +268,13 @@ export function connectResources({ ns, image, acmeEmail }) {
             tlsMount("internal-tls", "/tls/internal"),
             tlsMount("feed-client", "/tls/feed"),
             tlsMount("internal-ca", "/tls/ca"),
+            tlsMount("tunnel-tls", "/tls/tunnel"),
           ],
         },
       ],
       volumes: [
         tlsVolume("public-tls", "relay-public-tls"),
+        tlsVolume("tunnel-tls", "connect-relay-tunnel-tls"),
         tlsVolume("internal-tls", "relay-internal-tls"),
         tlsVolume("feed-client", "relay-feed-client"),
         tlsVolume("internal-ca", "connect-internal-ca"),
@@ -318,6 +329,15 @@ export function connectResources({ ns, image, acmeEmail }) {
     },
   });
 
+  // WebSocket tunnel: ClusterIP, reached only by apps-wan Traefik (see NetworkPolicy).
+  service("connect-relay-tunnel", {
+    app: "connect-relay",
+    body: {
+      type: "ClusterIP",
+      ports: [{ name: "tunnel", port: 8091, targetPort: 8091, protocol: "TCP" }],
+    },
+  });
+
   // ---- Traefik (apps-wan) ------------------------------------------------------------------
   add("traefik.io/v1alpha1", "Middleware", "connect-security", {
     spec: {
@@ -349,6 +369,13 @@ export function connectResources({ ns, image, acmeEmail }) {
           kind: "Rule",
           match: `Host(\`${apiHost}\`) && Path(\`/v1/browser\`)`,
           services: [{ name: "connect-relay-browser", port: 8090 }],
+          middlewares: [{ name: "connect-security" }],
+        },
+        {
+          // The tunnel's outer leg ends here; the relay's own TLS runs inside the WebSocket.
+          kind: "Rule",
+          match: `Host(\`${apiHost}\`) && Path(\`/v1/tunnel\`)`,
+          services: [{ name: "connect-relay-tunnel", port: 8091 }],
           middlewares: [{ name: "connect-security" }],
         },
       ],
@@ -476,6 +503,7 @@ export function connectResources({ ns, image, acmeEmail }) {
           { protocol: "TCP", port: 443 },
           { protocol: "TCP", port: 8080 },
           { protocol: "TCP", port: 8090 },
+          { protocol: "TCP", port: 8091 },
         ],
       },
       { from: [{ podSelector: { matchLabels: { app: "connect-api" } } }], ports: [{ protocol: "TCP", port: 8443 }] },

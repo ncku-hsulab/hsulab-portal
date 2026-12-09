@@ -448,10 +448,36 @@ The manifest check (`check-connect.mjs`) fails on any variable name outside thes
 | `connect-cloudflare-dns`                                                                                         | `api-token`                                                                                                                                                                                                                         | Copied from `kube-system/traefik-acme-cloudflare`                  |
 | `connect-internal-ca`, `connect-internal-tls`, `relay-internal-tls`, `connect-relay-client`, `relay-feed-client` | `tls.crt`, `tls.key`, `ca.crt`                                                                                                                                                                                                      | cert-manager (`connect-selfsigned` → `connect-internal-ca-issuer`) |
 | `relay-public-tls`                                                                                               | `tls.crt`, `tls.key` for `relay.hsulab.net`                                                                                                                                                                                         | cert-manager, DNS-01 through `connect-letsencrypt-dns01`           |
+| `connect-relay-tunnel-tls`                                                                                       | `tls.crt`, `tls.key`: the relay's inner tunnel certificate for `relay.hsulab.net`, signed by the offline tunnel CA (PROTOCOL.md 8.1a)                                                                                               | Operator (see WebSocket tunnel below)                              |
 | `connect-letsencrypt-account`                                                                                    | ACME account key                                                                                                                                                                                                                    | cert-manager (automatic)                                           |
 | `ghcr-pull-secret`                                                                                               | registry pull                                                                                                                                                                                                                       | existing                                                           |
 
 The daily backup reads `connect-runtime`, `connect-portal-bridge` and `connect-internal-ca`, and includes them in the encrypted NAS archive.
+
+### WebSocket tunnel (TLS-inspecting proxies, PROTOCOL.md 8.1a)
+
+Clients behind egress proxies that re-sign TLS (the Codex cloud's Envoy answered 503 on `relay.hsulab.net`) reach the relay through `wss://connect.hsulab.net/v1/tunnel`. apps-wan Traefik ends the outer TLS with the existing `connect.hsulab.net` certificate and routes `/v1/tunnel` to `connect-relay-tunnel:8091`. The relay's own TLS 1.3, with the client certificate, runs inside the WebSocket. No new hostname, DNS record or public certificate is needed, and the `relay.hsulab.net` passthrough is unchanged. Order, after the relay build with the tunnel is released:
+
+1. Make the inner certificate from the tunnel CA in the owner's login Keychain. Run this on the Mac; nothing is printed:
+
+   ```sh
+   d=$(mktemp -d); mkdir -p "$d/ca"
+   cp <hsulab-connect-protocol>/pkg/transport/tunnel_ca.pem "$d/ca/ca.crt"
+   security find-generic-password -s net.hsulab.connect-tunnel-ca -w | base64 -d > "$d/ca/ca.key"; chmod 600 "$d/ca/ca.key"
+   (cd <hsulab-connect-protocol> && go run ./tools/tunnelcert leaf -ca "$d/ca" -out "$d/leaf" -days 730)
+   ```
+
+2. Create the Secret. The values go from the files straight to the API:
+
+   ```sh
+   cat "$d/leaf/tls.crt" | ssh hsulab-k3s 'cat > /tmp/t.crt'; cat "$d/leaf/tls.key" | ssh hsulab-k3s 'umask 077; cat > /tmp/t.key'
+   ssh hsulab-k3s 'sudo kubectl -n hsulab-production create secret tls connect-relay-tunnel-tls --cert=/tmp/t.crt --key=/tmp/t.key; rm -f /tmp/t.crt /tmp/t.key'
+   rm -rf "$d"
+   ```
+
+3. Apply the rendered Connect manifests (relay env, port 8091 and Secret volume, Service `connect-relay-tunnel`, NetworkPolicy port 8091, the `/v1/tunnel` rule on IngressRoute `connect-api`). A release only swaps images, so this pod-template change needs this manual apply. The relay restarts (Recreate).
+4. Check: `curl -s -o /dev/null -w '%{http_code}' https://connect.hsulab.net/v1/tunnel` returns a 4xx. A plain GET is not an upgrade, and the relay counts it as `relay_tunnel_handshakes_total{result="upgrade"}`. Then `hsulab connect doctor` lists `ws-tunnel` up to `relay_hello ok`, from a normal network and from the Codex cloud.
+5. Renew the leaf before it expires (730 days) with steps 1–2 and `kubectl ... create secret ... --dry-run=client -o yaml | kubectl apply -f -`; the relay reloads it without a restart.
 
 ### Decisions (recorded)
 

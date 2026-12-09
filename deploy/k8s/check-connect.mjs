@@ -76,6 +76,7 @@ const knownRelay = new Set([
   "HSULAB_RELAY_INTERNAL_CERT_FILE", "HSULAB_RELAY_INTERNAL_KEY_FILE", "HSULAB_RELAY_INTERNAL_CLIENT_CA_FILE",
   "HSULAB_RELAY_FEED_URL", "HSULAB_RELAY_FEED_CA_FILE", "HSULAB_RELAY_FEED_CERT_FILE", "HSULAB_RELAY_FEED_KEY_FILE",
   "HSULAB_RELAY_PROXY_TRUSTED_CIDRS", "HSULAB_RELAY_BROWSER_ADDR", "HSULAB_RELAY_BROWSER_ORIGINS",
+  "HSULAB_RELAY_TUNNEL_ADDR", "HSULAB_RELAY_TUNNEL_CERT_FILE", "HSULAB_RELAY_TUNNEL_KEY_FILE",
 ]);
 for (const env of byKind("Deployment", "connect-api").spec.template.spec.containers[0].env)
   assert.ok(knownApi.has(env.name), `unknown api env ${env.name}`);
@@ -110,6 +111,27 @@ assert.equal(relayEnv.find((e) => e.name === "HSULAB_RELAY_BROWSER_ORIGINS").val
 const browserRoute = byKind("IngressRoute", "connect-api").spec.routes.find((r) => r.match.includes("/v1/browser"));
 assert.equal(browserRoute.match, "Host(`connect.hsulab.net`) && Path(`/v1/browser`)");
 assert.deepEqual(browserRoute.services, [{ name: "connect-relay-browser", port: 8090 }]);
+
+// WebSocket tunnel (PROTOCOL.md 8.1a): only Traefik reaches 8091, only /v1/tunnel is routed there, and the
+// relay.hsulab.net passthrough is untouched. The inner certificate comes from an operator Secret.
+const tunnelSvc = byKind("Service", "connect-relay-tunnel");
+assert.equal(tunnelSvc.spec.type, "ClusterIP");
+assert.deepEqual(tunnelSvc.spec.ports.map((p) => p.port), [8091]);
+const to8091 = relayIngress.filter((r) => r.ports.some((p) => p.port === 8091));
+assert.equal(to8091.length, 1);
+assert.equal(to8091[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], "kube-system");
+const tunnelRoutes = byKind("IngressRoute", "connect-api").spec.routes.filter((r) => r.match.includes("/v1/tunnel"));
+assert.equal(tunnelRoutes.length, 1);
+assert.equal(tunnelRoutes[0].match, "Host(`connect.hsulab.net`) && Path(`/v1/tunnel`)");
+assert.deepEqual(tunnelRoutes[0].services, [{ name: "connect-relay-tunnel", port: 8091 }]);
+assert.equal(relayValue("HSULAB_RELAY_TUNNEL_ADDR"), ":8091");
+assert.ok(
+  relay.spec.template.spec.volumes.some((v) => v.secret?.secretName === "connect-relay-tunnel-tls"),
+  "tunnel certificate Secret mounted",
+);
+const tunnelFreeRoute = byKind("IngressRouteTCP", "connect-relay-tls");
+assert.equal(tunnelFreeRoute.spec.routes.length, 1);
+assert.ok(!JSON.stringify(tunnelFreeRoute).includes("tunnel"));
 
 // Public routes: HTTP API and SNI passthrough both enter only through apps-wan.
 const api = byKind("IngressRoute", "connect-api");
