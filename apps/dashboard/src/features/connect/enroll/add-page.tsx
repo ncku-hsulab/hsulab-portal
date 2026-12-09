@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import { displayCode } from "@/features/auth/components/otp-code";
 import { useState, type FormEvent } from "react";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Section } from "@ncku-hsulab/ui/list";
@@ -44,7 +45,7 @@ export function AddMachineBody({
   form = true,
 }: {
   isAdmin: boolean;
-  /** The code typed, as `ABCD-EFGH`. */
+  /** The code typed, as `ABCDE-FGHJK`. */
   onCode: (code: string) => void;
   /** Inside another form (a create flow): the code field submits with its own button only. */
   form?: boolean;
@@ -53,7 +54,7 @@ export function AddMachineBody({
   const [error, setError] = useState("");
   function go() {
     if (code.length !== CODE_LENGTH) return setError("代碼是 10 個英數字，例如 ABCDE-FGHJK。");
-    onCode(`${code.slice(0, 5)}-${code.slice(5)}`);
+    onCode(displayCode(code));
   }
   function submit(event: FormEvent) {
     event.preventDefault();

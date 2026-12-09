@@ -18,3 +18,14 @@ export function normaliseOtp(
 export function otpGroups(length: number): number[] {
   return length % 2 === 0 && length >= 4 ? [length / 2, length / 2] : [length];
 }
+
+/**
+ * A code as people compare it with the terminal: the two halves joined by a dash (`ABCDE-FGHJK`
+ * for the 10-character Connect and CLI codes, the same split as Connect's displayCode and the
+ * code field's slots). Accepts it typed or pasted with or without the dash, in any case.
+ */
+export function displayCode(raw: string): string {
+  const plain = raw.replace(/[-\s]/g, "").toUpperCase();
+  const groups = otpGroups(plain.length);
+  return groups.length === 2 ? `${plain.slice(0, groups[0])}-${plain.slice(groups[0])}` : plain;
+}

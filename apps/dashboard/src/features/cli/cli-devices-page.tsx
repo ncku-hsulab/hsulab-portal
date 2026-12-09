@@ -9,6 +9,7 @@ import { useRememberedCount } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { Button } from "@ncku-hsulab/ui/button";
 import { OtpInput } from "@/features/auth/components/otp-input";
+import { displayCode } from "@/features/auth/components/otp-code";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
@@ -48,7 +49,7 @@ export function CliDevicesPage() {
     }
     // The device page is served by the sign-in service; it shows the request's device name and
     // address before anything is granted. `from=devices` brings its 回到單一入口 back here.
-    const formatted = `${code.slice(0, 5)}-${code.slice(5)}`;
+    const formatted = displayCode(code);
     window.location.assign(`/device?user_code=${encodeURIComponent(formatted)}&from=devices`);
   }
 

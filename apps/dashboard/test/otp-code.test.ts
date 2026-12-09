@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { appHue, appMonogram } from "../src/components/app-tile";
-import { normaliseOtp, otpGroups } from "../src/features/auth/components/otp-code";
+import { displayCode, normaliseOtp, otpGroups } from "../src/features/auth/components/otp-code";
 
 test("a pasted or autofilled code keeps only its digits, up to the code length", () => {
   expect(normaliseOtp("1234 5678", 8)).toBe("12345678");
@@ -16,6 +16,12 @@ test("an even code splits into two halves; an odd one stays whole", () => {
   expect(otpGroups(8)).toEqual([4, 4]);
   expect(otpGroups(6)).toEqual([3, 3]);
   expect(otpGroups(5)).toEqual([5]);
+});
+
+test("a 10-character code shows as XXXXX-XXXXX, like Connect and the CLI", () => {
+  expect(displayCode("abcdefghjk")).toBe("ABCDE-FGHJK");
+  expect(displayCode("ABCD-EFGHJK")).toBe("ABCDE-FGHJK");
+  expect(displayCode(" abcde fghjk ")).toBe("ABCDE-FGHJK");
 });
 
 test("an app without an icon gets the same hue and monogram everywhere", () => {

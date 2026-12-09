@@ -14,7 +14,7 @@
  * MOCK_CHAIN=ended keeps the chain with every signer revoked (creating it again resets);
  * MOCK_CHAIN=retired also marks every Portal Passkey as stopped (a reset with one answers 409);
  * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|ended|retired|default` switches while running and puts
- * the pending link K7QM-3XPD back to waiting. MOCK_CONNECT_DOWN=1 (or
+ * the pending link K7QM3-XPDAB back to waiting. MOCK_CONNECT_DOWN=1 (or
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
  * hidden nav entry and the section's unavailable state. MOCK_LIVE=quiet|slow|bad|forbidden|busy|offline|backfill
  * (or `curl -X POST 'localhost:3012/__mock/live?mode=…'`) changes the live stream: no samples, the
@@ -27,9 +27,9 @@
  * the Passkey list, for the loading frames. MOCK_LATENCY_MS=<ms> slows every Portal read and
  * MOCK_WRITE_LATENCY_MS=<ms> every Portal write.
  *
- * Pending device links (PK-1): /security/devices/link/K7QM-3XPD (pending), R4TW-9HZN (linked),
- * M2CE-8VBA (expired). The CLI sign-in hand-off finds K7QM-3XPD by its key:
- * /security/devices/link?key=<GET /__mock/handoff-key>. Method A enrollment code: WDJB-MJHT.
+ * Pending device links (PK-1): /security/devices/link/K7QM3-XPDAB (pending), R4TW9-HZNCE (linked),
+ * M2CE8-VBAQR (expired). The CLI sign-in hand-off finds K7QM3-XPDAB by its key:
+ * /security/devices/link?key=<GET /__mock/handoff-key>. Method A enrollment code: WDJBM-JHTQA.
  *
  * All names and machines below are made up for the review; passkey signatures are accepted
  * without verification (the real Connect verifies them, PROTOCOL.md §3.4).
@@ -1381,7 +1381,7 @@ const requestJson = ({
 
 const enrollment = {
   id: "e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a81",
-  userCode: "WDJBMJHT",
+  userCode: "WDJBMJHTQA",
   name: "gpu3",
   kind: "PERSONAL" as "PERSONAL" | "LAB",
   machineKey: b64(sha("gpu3 machine")),
@@ -1436,18 +1436,18 @@ type PendingLink = {
 const seedLinks = () =>
   [
     {
-      code: "K7QM-3XPD",
+      code: "K7QM3-XPDAB",
       label: "實驗室 iMac",
       status: "PENDING" as const,
       expiresAt: iso(9 * 60_000),
     },
     {
-      code: "R4TW-9HZN",
+      code: "R4TW9-HZNCE",
       label: "ThinkPad T14",
       status: "LINKED" as const,
       expiresAt: iso(-60_000),
     },
-    { code: "M2CE-8VBA", label: "舊筆電", status: "EXPIRED" as const, expiresAt: iso(-5 * 60_000) },
+    { code: "M2CE8-VBAQR", label: "舊筆電", status: "EXPIRED" as const, expiresAt: iso(-5 * 60_000) },
   ].map((item): [string, PendingLink] => [
     item.code,
     {
@@ -2605,7 +2605,7 @@ createServer(async (req, res) => {
     return send(res, 200, { status: request.status });
   }
   if (path === "/__mock/handoff-key")
-    return send(res, 200, { keyId: keyIdOf(pendingLinks.get("K7QM-3XPD")!.publicKey) });
+    return send(res, 200, { keyId: keyIdOf(pendingLinks.get("K7QM3-XPDAB")!.publicKey) });
   if (path === "/__mock/live" && req.method === "POST") {
     liveMode = url.searchParams.get("mode") ?? "normal";
     return send(res, 200, { live: liveMode });

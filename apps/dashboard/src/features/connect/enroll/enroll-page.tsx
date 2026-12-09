@@ -7,6 +7,7 @@ import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { FieldRow, ProfileRow, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { OtpInput } from "@/features/auth/components/otp-input";
+import { displayCode } from "@/features/auth/components/otp-code";
 import { approveEnrollment, getDeviceChain, previewEnrollment, setAutoUpdate } from "../api/client";
 import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
@@ -173,7 +174,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
   const refresh = useConnectRefresh();
   const client = useQueryClient();
   const reduced = Boolean(useReducedMotion());
-  const userCode = submitted ? `${submitted.slice(0, 4)}-${submitted.slice(4)}` : "";
+  const userCode = submitted ? displayCode(submitted) : "";
   // The chain first: without one Connect cannot draft the approval, and the person creates it here.
   const [chain, retryChain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
     enabled: Boolean(userCode) && step !== "done",
@@ -348,7 +349,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
             length={CODE_LENGTH}
             kind="alphanumeric"
             name="enrollment-code"
-            label="8 個英數字的加入代碼"
+            label="10 個英數字的加入代碼"
           />
         </form>
       </Ceremony>

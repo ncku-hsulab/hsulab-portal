@@ -1,4 +1,5 @@
 import { authorizeComputer } from "@/features/app-kinds/copy";
+import { displayCode } from "@/features/auth/components/otp-code";
 import { useEffect, useState, type ReactNode } from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
@@ -31,11 +32,8 @@ import { openDeviceLinkDraft, ownerChain, signingInput } from "../signing/docume
 import { keyWords } from "../signing/fingerprint";
 import { keyIdOf } from "../signing/bytes";
 
-/** `XXXX-XXXX`, as the CLI prints it, from whatever was typed or linked. */
-export function normalizeLinkCode(code: string) {
-  const plain = code.replace(/[-\s]/g, "").toUpperCase();
-  return plain.length === 8 ? `${plain.slice(0, 4)}-${plain.slice(4)}` : plain;
-}
+/** `XXXXX-XXXXX`, as Connect and the CLI print it, from whatever was typed or linked. */
+export const normalizeLinkCode = displayCode;
 
 /** Where a request stands for the person, with the clock: an unexpired PENDING is open. */
 export function linkState(request: DeviceLinkRequest, now = Date.now()) {

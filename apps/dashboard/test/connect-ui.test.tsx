@@ -553,7 +553,7 @@ describe("reductions, history, confirmations and re-pin", () => {
 
 describe("update pass 3: device links, chain roots and contract fields", () => {
   const pending: DeviceLinkRequest = {
-    code: "K7QM-3XPD",
+    code: "K7QM3-XPDAB",
     label: "實驗室 iMac",
     words: [],
     publicKey: "AA",
@@ -564,8 +564,8 @@ describe("update pass 3: device links, chain roots and contract fields", () => {
   };
 
   test("a link code reads as XXXX-XXXX whatever was typed", () => {
-    expect(normalizeLinkCode("k7qm3xpd")).toBe("K7QM-3XPD");
-    expect(normalizeLinkCode("K7QM-3XPD")).toBe("K7QM-3XPD");
+    expect(normalizeLinkCode("k7qm3xpdab")).toBe("K7QM3-XPDAB");
+    expect(normalizeLinkCode("K7QM3-XPDAB")).toBe("K7QM3-XPDAB");
   });
 
   test("a pending link past its time reads as expired; linked and expired are final", () => {
