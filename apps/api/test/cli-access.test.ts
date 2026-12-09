@@ -144,11 +144,11 @@ test("Bearer alone authenticates when present; invalid tokens get invalid_token"
   assert.equal(other.status, 401);
 });
 
-test("CLI sessions get the browser's five-minute recent-verification window", () => {
+test("CLI sessions get the browser's ten-minute recent-verification window", () => {
   const now = Date.now();
   for (const via of ["cookie", "bearer"] as const) {
     assert.equal(isRecentlyVerified({ via, verifiedAt: new Date(now - 60_000) }), true);
-    assert.equal(isRecentlyVerified({ via, verifiedAt: new Date(now - 301_000) }), false);
+    assert.equal(isRecentlyVerified({ via, verifiedAt: new Date(now - 601_000) }), false);
   }
 });
 

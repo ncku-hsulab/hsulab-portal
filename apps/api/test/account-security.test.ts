@@ -10,8 +10,8 @@ import { notificationFakes } from "./notification-fakes.ts";
 
 test("self-service credential changes reject stale sessions before credential writes", async () => {
   const now = Date.now();
-  assert.equal(isRecentSignIn(new Date(now - 300_000), now), true);
-  assert.equal(isRecentSignIn(new Date(now - 300_001), now), false);
+  assert.equal(isRecentSignIn(new Date(now - 600_000), now), true);
+  assert.equal(isRecentSignIn(new Date(now - 600_001), now), false);
   assert.equal(isRecentSignIn(new Date(NaN), now), false);
   const userId = randomUUID();
   const credentialId = randomUUID();

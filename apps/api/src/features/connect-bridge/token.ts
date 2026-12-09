@@ -30,7 +30,7 @@ export type ConnectClaims = {
   sid: string;
   /**
    * Unix seconds of the session's last real verification: `Session.verifiedAt`, the value the
-   * five-minute recent-verification rule reads. A browser session moves it on sign-in and on
+   * ten-minute recent-verification rule reads. A browser session moves it on sign-in and on
    * 確認是你本人 (any one method: a Passkey, an email code, the authenticator or a recovery code;
    * REQUIREMENTS §3.3); a CLI session carries the
    * verification time of the browser sign-in that approved it and never moves. Token reissue

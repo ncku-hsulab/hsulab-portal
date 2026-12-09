@@ -2,12 +2,14 @@ import { canonicalBytes, type JsonObject } from "@/lib/connect-jcs";
 import { fromBase64Url, hex, sha256, toBase64Url } from "../signing/bytes";
 import { policyTime } from "../signing/document";
 import type { SessionRecord } from "./store";
+import { RECENT_SIGN_IN_MS } from "../../../../../../packages/recent-sign-in.ts";
 
 export const SESSION_KEY_TYPE = "hsulab.session-key/1";
 /** A delegation lasts as long as a sign-in: 30 days (PROTOCOL.md 12.3.2). */
 export const SESSION_LIFETIME_MS = 30 * 24 * 3600_000;
-/** A session key signs a high-risk change only this long after its sign-in (12.3.3). */
-export const HIGH_RISK_WINDOW_MS = 10 * 60_000;
+
+/** A session key signs a high-risk change only this long after its sign-in (12.3.3): the shared window. */
+export const HIGH_RISK_WINDOW_MS = RECENT_SIGN_IN_MS;
 
 /** A new non-extractable P-256 key, with its public point and key ID. */
 export async function newSessionKey(label: string): Promise<SessionRecord> {

@@ -45,11 +45,7 @@ export function sessionDigest(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/** Existing five-minute rule for changing the signed-in person's authentication methods. */
-export const RECENT_SIGN_IN_MS = 300_000;
-export function isRecentSignIn(verifiedAt: Date, now = Date.now()): boolean {
-  return now - verifiedAt.getTime() <= RECENT_SIGN_IN_MS;
-}
+export { RECENT_SIGN_IN_MS, isRecentSignIn } from "../../../../packages/recent-sign-in.ts";
 
 export function equalHex(left: string, right: string): boolean {
   const a = Buffer.from(left, "hex");

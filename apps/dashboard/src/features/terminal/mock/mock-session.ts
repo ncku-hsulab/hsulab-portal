@@ -1,5 +1,6 @@
 import { emitter, type OpenTerminal, type TerminalState } from "../session";
 import { FakeShell } from "./fake-shell";
+import { RECENT_SIGN_IN_MS as HIGH_RISK_WINDOW_MS } from "../../../../../../packages/recent-sign-in.ts";
 
 /**
  * DEV ONLY. `TerminalSession` over the fake shell, with the real client's states and timing:
@@ -8,7 +9,6 @@ import { FakeShell } from "./fake-shell";
  * `?mockTerminal=passkey-fail` makes the Passkey step fail; `slow` connects after 2.5 s.
  */
 
-const HIGH_RISK_WINDOW_MS = 10 * 60_000;
 let verifiedAt = 0;
 
 const option = () => new URLSearchParams(window.location.search).get("mockTerminal") ?? "";

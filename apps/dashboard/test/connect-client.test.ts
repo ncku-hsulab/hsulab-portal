@@ -768,14 +768,14 @@ describe("final contract paths (openapi.yaml)", () => {
 describe("recent verification", () => {
   const token = (claims: object) =>
     `h.${btoa(JSON.stringify(claims)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")}.s`;
-  test("reads auth_time and uses Connect's window as it is", () => {
+  test("reads auth_time and uses the shared recent sign-in window as it is", () => {
     const now = Date.parse("2026-11-29T12:00:00Z");
     expect(authTime(token({ auth_time: 100 }))).toBe(100);
     expect(authTime("not-a-jwt")).toBeNull();
     expect(isRecent(token({ auth_time: now / 1000 - 120 }), now)).toBe(true);
-    // Connect's 5 minutes, with no margin of the dashboard's own.
-    expect(isRecent(token({ auth_time: now / 1000 - 250 }), now)).toBe(true);
-    expect(isRecent(token({ auth_time: now / 1000 - 301 }), now)).toBe(false);
+    // The shared ten-minute window (packages/recent-sign-in.ts), with no margin of the dashboard's own.
+    expect(isRecent(token({ auth_time: now / 1000 - 599 }), now)).toBe(true);
+    expect(isRecent(token({ auth_time: now / 1000 - 601 }), now)).toBe(false);
     expect(isRecent(token({}), now)).toBe(false);
   });
 });

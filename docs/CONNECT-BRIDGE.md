@@ -397,7 +397,7 @@ UUID), `username`, `roles` (role **keys**, sorted), `admin` (has the `admin` rol
 `iat`, `exp` (`exp − iat = 300`). No `nbf`, no `jti`.
 
 `auth_time` (Unix seconds, floored) is that session's `verifiedAt`, the same value Portal's
-five-minute recent-verification rule reads. It moves only with a real verification:
+ten-minute recent-verification rule reads. It moves only with a real verification:
 
 - **Dashboard (cookie session):** set at sign-in, and moved to "now" by 確認是你本人 (passkey,
   or email code plus the authenticator when one is enabled). Issuing another token does not
@@ -560,7 +560,7 @@ made by `hsulab automation keygen`; it signs in only through the CLI's
 `urn:hsulab:params:oauth:grant-type:automation-key` grant (challenge from
 `POST /api/v1/cli/automation/challenge`, a signed `hsulab.automation-login/1` document), never
 with a cookie, Passkey, Email code or external identity. Its session lasts 12 hours and its
-verification time is the sign-in, so Connect's five-minute `auth_time` gate is met by signing in
+verification time is the sign-in, so Connect's ten-minute `auth_time` gate is met by signing in
 again; Portal's own 確認是你本人 never accepts a key sign-in. P1 carries `users[].automation: true`
 (with `hasPasskey: false`), so its chain starts at the CLI key (first use). Connect reports each
 document it signs (`connect.automation_signed`) and revokes its chain keys when the account

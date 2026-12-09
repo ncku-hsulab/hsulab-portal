@@ -8,7 +8,7 @@ import type { Db } from "../src/lib/db.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
 import { notificationFakes } from "./notification-fakes.ts";
 
-/** `verifiedAt`: when the actor last proved their identity (the five-minute high-risk check). */
+/** `verifiedAt`: when the actor last proved their identity (the ten-minute high-risk check). */
 function fixture(initialRoles = ["member", "website:admin"], verifiedAt = new Date()) {
   const config = readConfig({
     DATABASE_URL: "postgresql://localhost/unused",

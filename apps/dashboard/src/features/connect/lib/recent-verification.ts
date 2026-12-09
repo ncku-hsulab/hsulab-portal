@@ -2,18 +2,17 @@ import { ApiError } from "@/api/client";
 import { isConnectError } from "../api/request";
 import { getConnectToken, invalidateConnectToken } from "../api/token";
 
-/**
- * Connect's chain reset needs a verification within 5 minutes: the P6 token's `auth_time` is
- * the Portal session's last real verification, and Connect refuses an older one with 403
- * `recent_verification_required`. The dashboard routes that through Portal's own 確認是你本人
- * (ReauthProvider), then asks for a new token, which carries the new `auth_time`.
- */
+import { RECENT_SIGN_IN_MS } from "../../../../../../packages/recent-sign-in.ts";
 
 /**
- * Connect's own window, with no extra margin of the dashboard's (signing UX, 2026-12-03): a
- * margin turned a 4-minute-old sign-in into one more 確認是你本人 that Connect did not need.
+ * Connect's chain reset needs a verification within the shared window (ten minutes, the same value as
+ * Portal's): the P6 token's `auth_time` is the Portal session's last real verification, and Connect
+ * refuses an older one with 403 `recent_verification_required`. The dashboard routes that through
+ * Portal's own 確認是你本人 (ReauthProvider), then asks for a new token, which carries the new `auth_time`.
  */
-const WINDOW_SECONDS = 5 * 60;
+
+/** The shared window, with no extra margin of the dashboard's: a margin would ask 確認是你本人 needlessly. */
+const WINDOW_SECONDS = RECENT_SIGN_IN_MS / 1000;
 
 /** `auth_time` from the token's claims, without verifying it (Connect does that). */
 export function authTime(token: string): number | null {
