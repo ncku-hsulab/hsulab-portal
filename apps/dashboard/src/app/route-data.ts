@@ -1,5 +1,6 @@
 import type { QueryKey } from "@tanstack/react-query";
 import {
+  getAppConsents,
   getApps,
   getAdminApps,
   getAppCategories,
@@ -83,6 +84,9 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
         prepare(["apps"], getApps),
         prepare(["me", "directory-settings"], getDirectorySettings),
       );
+      break;
+    case "/account/apps":
+      reads.push(prepare(["account", "app-consents"], getAppConsents));
       break;
     case "/account":
     case "/account/notifications":

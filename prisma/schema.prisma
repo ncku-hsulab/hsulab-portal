@@ -159,6 +159,7 @@ model User {
   recoveryCodes         RecoveryCode[]
   mfaChallenges         MfaChallenge[]
   appPreferences        ApplicationPreference[]
+  appConsents           ApplicationConsent[]
   mailboxAccess         MailboxAccess[]
   mailStates            MailUserState[]
   ownedMailboxes        Mailbox[]                @relation("MailOwner")
@@ -600,6 +601,21 @@ model PasskeyChallenge {
   @@index([userId, purpose, createdAt])
 }
 
+/// A person's one-time yes to an OIDC app a member owns (2026-12-09): before such an app first learns
+/// who someone is, they see what it gets and who owns it. `owner` is who owned the app at that time
+/// (a user id, or `role:<id>`); a new owner asks again. Lab apps never ask.
+model ApplicationConsent {
+  userId        String      @db.Uuid
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId String      @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  owner         String
+  createdAt     DateTime    @default(now())
+
+  @@id([userId, applicationId])
+  @@index([applicationId])
+}
+
 model Application {
   id                        String                     @id @default(uuid()) @db.Uuid
   slug                      String                     @unique
@@ -623,6 +639,7 @@ model Application {
   directoryRoles            ApplicationDirectoryRole[]
   gatewayCodes              GatewayCode[]
   preferences               ApplicationPreference[]
+  consents                  ApplicationConsent[]
   /// Extra addresses shown beside the main URL (LAN address, external mirror, …).
   links                     ApplicationLink[]
   /// Forward-auth only: any active, signed-in account may pass (no role rule needed).

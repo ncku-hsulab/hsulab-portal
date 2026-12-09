@@ -3,6 +3,7 @@ import { validationAnswer } from "./http/validation.ts";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
+import { registerAppConsentRoutes } from "./features/account/app-consent.ts";
 import { registerAccountIdentityRoutes } from "./features/account/identity-routes.ts";
 import { registerAccountMfaRoutes } from "./features/account/mfa-routes.ts";
 import { registerReauthRoutes } from "./features/account/reauth-routes.ts";
@@ -293,6 +294,7 @@ export function createApp({
   registerClientDiagnostics(context);
   registerAccountPasskeyRoutes(context, enabledProviders);
   registerAccountIdentityRoutes(context, enabledProviders);
+  registerAppConsentRoutes(context);
   registerAccountMfaRoutes(context);
   registerReauthRoutes(context, enabledProviders);
   registerAppRouteRoutes(context, machineServices, guests, customHostLookup);

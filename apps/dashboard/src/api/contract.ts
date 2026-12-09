@@ -21,6 +21,7 @@ export type TabBar = components["schemas"]["TabBar"];
 export type TabBarUpdate = components["schemas"]["TabBarUpdate"];
 export type Passkey = components["schemas"]["Passkey"];
 export type ReauthStatus = components["schemas"]["ReauthStatus"];
+export type AppConsent = components["schemas"]["AppConsent"];
 export type ReauthResult = components["schemas"]["ReauthResult"];
 export type AccountSession = components["schemas"]["Session"];
 export type Application = components["schemas"]["Application"];
@@ -88,6 +89,7 @@ export type SignInDestination = components["schemas"]["SignInDestination"];
 export const parseSignInDestination = parseAs(schemas.SignInDestination);
 export const parseOAuthProviders = parseListOf(schemas.OAuthProvider);
 export const parseIdentities = parseListOf(schemas.LinkedIdentity);
+export const parseAppConsents = parseListOf(schemas.AppConsent);
 
 /** A provider authorization URL; only the two known provider hosts are accepted. */
 export function parseOAuthRedirect(value: unknown): string {

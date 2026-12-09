@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
-import { Bell, HardDrive, Shield, UserRound, type LucideIcon } from "lucide-react";
+import { AppWindow, Bell, HardDrive, Shield, UserRound, type LucideIcon } from "lucide-react";
 import { Row } from "@ncku-hsulab/ui/list";
 import { belowPath, SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { getMyNas } from "@/features/nas/client";
@@ -14,8 +14,9 @@ import { usePathname } from "@/hooks/use-pathname";
 import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import { accountCrumbs } from "./crumbs";
 import { AccountPage } from "./pages/account-page";
+import { AppConsentsPage } from "./pages/app-consents-page";
 
-type AccountTab = "profile" | "notifications" | "nas";
+type AccountTab = "profile" | "notifications" | "nas" | "apps";
 
 const tabs: {
   value: AccountTab;
@@ -27,6 +28,7 @@ const tabs: {
   { value: "profile", label: "個人資料", href: "/account", icon: UserRound },
   { value: "notifications", label: "通知設定", href: "/account/notifications", icon: Bell },
   { value: "nas", label: "NAS 帳號", href: "/account/nas", icon: HardDrive, tour: "account-nas" },
+  { value: "apps", label: "授權的應用", href: "/account/apps", icon: AppWindow },
 ];
 
 const tabOf = (route: RoutePath): AccountTab =>
@@ -70,6 +72,8 @@ export function AccountSection({
       <NotificationSettingsPage />
     ) : tab === "nas" ? (
       <NasAccountPage />
+    ) : tab === "apps" ? (
+      <AppConsentsPage />
     ) : (
       <AccountPage me={me} goTo={navigate} onMeChanged={onMeChanged} />
     );
@@ -83,7 +87,7 @@ export function AccountSection({
           phoneTitle="large"
           breadcrumbs={accountCrumbs()}
           title="個人資料"
-          info="帳號資料、通知方式與 NAS 帳號。"
+          info="帳號資料、通知方式、NAS 帳號與授權的應用。"
           refreshing={refreshing}
         />
       }

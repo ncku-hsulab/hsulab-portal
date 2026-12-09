@@ -213,6 +213,7 @@ function Screen({
     case "/account":
     case "/account/nas":
     case "/account/notifications":
+    case "/account/apps":
       return <AccountSection route={route} me={me} onMeChanged={onMeChanged} />;
     case "/notifications":
       return <InboxPage me={me} navigate={navigate} />;
@@ -280,6 +281,7 @@ const ownHeader = new Set<RoutePath>([
   "/account",
   "/account/nas",
   "/account/notifications",
+  "/account/apps",
   "/notifications",
   "/announcements",
   "/security",

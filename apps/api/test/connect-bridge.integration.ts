@@ -1720,6 +1720,7 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
   });
   assert.deepEqual(Object.keys(payload).sort(), [
     "admin",
+    "amr",
     "aud",
     "auth_time",
     "exp",
@@ -1733,6 +1734,7 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
   assert.equal(payload.sub, admin.user.id);
   assert.equal(payload.sid, admin.session.id);
   assert.equal(payload.admin, true);
+  assert.deepEqual(payload.amr, [String(admin.session.factor ?? "EMAIL").toLowerCase()]);
   assert.equal(payload.auth_time, Math.floor(admin.session.verifiedAt.getTime() / 1000));
   assert.deepEqual(payload.roles, ["admin", "member"]);
   assert.equal(payload.exp! - payload.iat!, 300);

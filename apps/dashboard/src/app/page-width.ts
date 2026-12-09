@@ -22,6 +22,7 @@ export const routeWidth: Record<RoutePath, PageWidth> = {
   "/account": "narrow",
   "/account/nas": "narrow",
   "/account/notifications": "narrow",
+  "/account/apps": "narrow",
   "/notifications": "narrow",
   "/security": "narrow",
   "/security/passkeys": "narrow",

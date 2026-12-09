@@ -147,6 +147,25 @@ const stepUp = process.env.MOCK_STEP_UP ?? "";
 let strong = !stepUp;
 const meNow = () =>
   strong ? { ...me, adminStepUp: false } : { ...me, roles: ["member"], adminStepUp: true };
+const appConsents =
+  process.env.MOCK_CONSENTS === "0"
+    ? []
+    : [
+        {
+          applicationId: "7d1e0c4a-2b3f-4a5e-9c6d-8e7f6a5b4c3d",
+          name: "論文進度表",
+          owner: "王小明",
+          url: "https://thesis.apps.hsulab.net/",
+          grantedAt: iso(-3 * 86_400_000),
+        },
+        {
+          applicationId: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          name: "GPU 排程",
+          owner: "系統組",
+          url: "https://gpu.apps.hsulab.net/",
+          grantedAt: iso(-40 * 86_400_000),
+        },
+      ];
 /** GET /me's tab bar (MOCK_TABS=a,b,c,d starts with a workspace choice). */
 const tabBar: { workspace: string[]; console: string[] } = {
   workspace: process.env.MOCK_TABS?.split(",") ?? [],
@@ -1911,6 +1930,16 @@ createServer(async (req, res) => {
       return send(res, 400, { error: "invalid_request" });
     tabBar[input.context] = tabs;
     return send(res, 200, tabBar);
+  }
+  // 個人資料 › 授權的應用 (MOCK_CONSENTS=0: none yet).
+  if (path === "/me/app-consents" && req.method === "GET")
+    return send(res, 200, appConsents);
+  const revokeConsent = /^\/me\/app-consents\/([^/]+)\/revoke$/.exec(path);
+  if (revokeConsent && req.method === "POST") {
+    const index = appConsents.findIndex((row) => row.applicationId === revokeConsent[1]);
+    if (index < 0) return send(res, 404, { error: "not_found" });
+    appConsents.splice(index, 1);
+    return send(res, 200, { ok: true });
   }
   if (path === "/me/connect-token" && req.method === "POST")
     return send(res, 200, {

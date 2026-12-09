@@ -529,6 +529,132 @@ try {
   );
   await db.appRoute.deleteMany({ where: { applicationId: routeApp.id } });
   await db.application.delete({ where: { id: routeApp.id } });
+  // A sign-in app a member registered (not first-party) asks once before it learns who someone
+  // is (2026-12-09): name, owner, what it gets; 允許 is remembered, 撤銷 ends its tokens at once.
+  const centralCookie = () => {
+    const name = sessionCookieName(config.PUBLIC_ORIGIN);
+    return `${name}=${cookies.get(name)!.value}`;
+  };
+  const admin = (path: string, body?: object) =>
+    api.request(`/api/v1${path}`, {
+      method: body ? "POST" : "GET",
+      headers: {
+        origin: config.PUBLIC_ORIGIN,
+        cookie: centralCookie(),
+        "content-type": "application/json",
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  // Registering takes an administrator; the person signing in is one only for this.
+  await db.userRole.create({ data: { userId: user.id, roleId: platformAdmin.id } });
+  const createdApp = await admin("/admin/apps", {
+    slug: "member-made",
+    name: "Member made",
+    category: "Test",
+    type: "OIDC",
+    url: "http://127.0.0.1:5173/",
+    roles: ["website:admin"],
+    protocolSettings: {
+      type: "OIDC",
+      redirectUris: [redirect],
+      authMethod: "client_secret_basic",
+      signingAlgorithm: "ES256",
+      scopes: ["openid", "profile", "email"],
+    },
+  });
+  assert.equal(createdApp.status, 201, await createdApp.clone().text());
+  const memberApp = await db.application.findUniqueOrThrow({
+    where: { id: ((await createdApp.json()) as { id: string }).id },
+  });
+  assert.equal((await admin(`/admin/apps/${memberApp.id}/enable`, {})).status, 200);
+  const secret = (
+    (await (await admin(`/admin/apps/${memberApp.id}/sso/secret`, { version: 1 })).json()) as {
+      secret: string;
+    }
+  ).secret;
+  await db.userRole.deleteMany({ where: { userId: user.id, roleId: platformAdmin.id } });
+  await db.application.update({
+    where: { id: memberApp.id },
+    data: { ownerId: owner.id, ownerRoleId: null },
+  });
+  const memberAuthorize = new URL(authorize.href);
+  memberAuthorize.searchParams.set("client_id", memberApp.oidcClientId!);
+  memberAuthorize.searchParams.set("scope", "openid profile email");
+  memberAuthorize.searchParams.set("state", "member-consent");
+  const consentStep = async () => {
+    let url = memberAuthorize.href;
+    for (let step = 0; step < 12; step++) {
+      const response = await request(url);
+      if (![302, 303].includes(response.status)) {
+        assert.equal(response.status, 200);
+        return { url, html: await response.text() };
+      }
+      url = new URL(response.headers.get("location") ?? "", url).href;
+      assert.ok(
+        !url.startsWith(redirect),
+        "a member app does not sign in before the person agrees",
+      );
+    }
+    throw new Error("no consent page");
+  };
+  const consent = await consentStep();
+  assert.match(consent.html, /登入 Member made/);
+  assert.match(consent.html, /Owner 建立的應用/);
+  assert.match(consent.html, /姓名與帳號名稱/);
+  assert.match(consent.html, /<li>Email<\/li>/);
+  const decide = (url: string, decision: string, origin = issuer) =>
+    request(url, {
+      method: "POST",
+      headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ decision }).toString(),
+    });
+  assert.equal((await decide(consent.url, "allow", "https://evil.example")).status, 403);
+  assert.equal(await db.applicationConsent.count({ where: { userId: user.id } }), 0);
+  const allowed = await decide(consent.url, "allow");
+  assert.ok([302, 303].includes(allowed.status), String(allowed.status));
+  const memberCode = await authorizationCode(
+    new URL(allowed.headers.get("location")!, consent.url).href,
+  );
+  assert.equal(await db.applicationConsent.count({ where: { userId: user.id } }), 1);
+  const memberTokens = (await (
+    await request(metadata.token_endpoint ?? "", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Basic ${Buffer.from(`${memberApp.oidcClientId}:${secret}`).toString("base64")}`,
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: memberCode,
+        redirect_uri: redirect,
+        code_verifier: verifier,
+      }),
+    })
+  ).json()) as { access_token: string };
+  assert.ok(memberTokens.access_token);
+  assert.equal((await userInfo(memberTokens.access_token)).status, 200);
+  // Asked once: the next sign-in goes straight through.
+  memberAuthorize.searchParams.set("state", "member-consent-again");
+  await authorizationCode(memberAuthorize.href);
+  // 個人資料 › 授權的應用 lists it; 撤銷 ends its access and the next sign-in asks again.
+  const listed = (await (await admin("/me/app-consents")).json()) as {
+    applicationId: string;
+    owner: string;
+  }[];
+  assert.deepEqual(
+    listed.map((row) => [row.applicationId, row.owner]),
+    [[memberApp.id, "Owner"]],
+  );
+  assert.equal((await admin(`/me/app-consents/${memberApp.id}/revoke`, {})).status, 200);
+  assert.notEqual((await userInfo(memberTokens.access_token)).status, 200, "revoked: no claims");
+  memberAuthorize.searchParams.set("state", "member-consent-third");
+  assert.match((await consentStep()).html, /登入 Member made/);
+  // 取消 ends the sign-in without remembering anything.
+  const declined = await decide((await consentStep()).url, "deny");
+  assert.ok([302, 303].includes(declined.status));
+  assert.equal(await db.applicationConsent.count({ where: { userId: user.id } }), 0);
+  await db.applicationSso.deleteMany({ where: { applicationId: memberApp.id } });
+  await db.application.delete({ where: { id: memberApp.id } });
   // Back to the lab's (the admin role) before the owner goes.
   await db.application.update({ where: { id: app.id }, data: { ownerId: null } });
   await db.user.delete({ where: { id: owner.id } });
@@ -540,6 +666,7 @@ try {
     server.close((error) => (error ? reject(error) : resolve())),
   );
   await db.oidcArtifact.deleteMany();
+  await db.applicationConsent.deleteMany({ where: { userId: user.id } });
   await db.application.deleteMany({ where: { oidcClientId: "flow-client" } });
   await db.user.delete({ where: { id: user.id } });
   await db.$disconnect();

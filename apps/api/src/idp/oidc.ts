@@ -27,7 +27,7 @@ import {
 } from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
 import { escapeHtml } from "../lib/html-page.ts";
-import { loggedOutPage, logoutPage, returnApp, statusPage } from "./pages.ts";
+import { consentPage, loggedOutPage, logoutPage, returnApp, statusPage } from "./pages.ts";
 import { oidcFailureReason } from "./sign-in-errors.ts";
 import {
   dropUnregisteredReturn,
@@ -35,7 +35,7 @@ import {
   notFinishedMessage,
   type LogoutTarget,
 } from "./logout-recovery.ts";
-import { oidcClientVersions } from "../features/application-sso/settings.ts";
+import { deploymentClient, oidcClientVersions } from "../features/application-sso/settings.ts";
 import {
   CLI_CLIENT_ID,
   CLI_CONNECT_SCOPE,
@@ -64,7 +64,15 @@ import {
   verifyLinkAssertion,
   type ApprovedLink,
 } from "../features/cli-access/device-link-approval.ts";
-import { LAB_OWNER_ROLE } from "../features/admin/app-access.ts";
+import {
+  consentOwner,
+  consentOwnerInclude,
+  grantConsent,
+  hasConsent,
+  ownedByMember as memberOwned,
+  ownerName,
+  sharedData,
+} from "../features/account/app-consent.ts";
 import { CONNECT_KEY_PARAM, DEVICE_LINK_PARAM } from "../features/connect-bridge/device-link.ts";
 import {
   cliExtraTokenClaims,
@@ -91,6 +99,10 @@ function required(value: string | undefined, name: string): string {
   if (!value) throw new Error(`${name} is required when OIDC is enabled`);
   return value;
 }
+
+/** The website directory and clients configured by deployment: never asked about, whoever owns them. */
+const firstPartyClient = (config: Config, clientId: string) =>
+  clientId === config.WEBSITE_DIRECTORY_CLIENT_ID || Boolean(deploymentClient(config, clientId));
 
 export function createOidcProvider(config: Config, db: Db): Provider {
   const issuer = required(config.OIDC_ISSUER, "OIDC_ISSUER");
@@ -148,6 +160,26 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   const adapter = oidcAdapter(db, key, config);
   const bindings = adapter("CentralSessionBinding");
   const policy = interactionPolicy.base();
+  // A member's app without a current consent always goes through the interaction, which asks
+  // (also after 撤銷, when the provider would otherwise reuse the earlier grant).
+  policy.get("consent")?.checks.add(
+    new interactionPolicy.Check(
+      "member_app_consent",
+      "The person has not agreed to this member's app",
+      async (ctx) => {
+        const accountId = ctx.oidc.session?.accountId;
+        const clientId = ctx.oidc.client?.clientId;
+        if (!accountId || !clientId || clientId === CLI_CLIENT_ID) return false;
+        if (firstPartyClient(config, clientId)) return false;
+        const app = await db.application.findUnique({
+          where: { oidcClientId: clientId },
+          include: consentOwnerInclude,
+        });
+        const owner = app ? consentOwner(app) : null;
+        return Boolean(app && owner && !(await hasConsent(db, accountId, app.id, owner)));
+      },
+    ),
+  );
   const loginPrompt = policy.get("login");
   if (!loginPrompt) throw new Error("OIDC login prompt is unavailable");
   loginPrompt.checks.add(
@@ -425,18 +457,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         }),
         db.application.findUnique({
           where: { oidcClientId: clientId },
-          include: {
-            roles: { include: { role: true } },
-            owner: {
-              select: {
-                id: true,
-                kind: true,
-                status: true,
-                roles: { select: { role: { select: { key: true } } } },
-              },
-            },
-            ownerRole: { select: { key: true } },
-          },
+          include: { roles: { include: { role: true } }, ...consentOwnerInclude },
         }),
       ]);
       if (
@@ -458,15 +479,13 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       // Apps owned by a non-administrator (or by a team role) learn only the roles that admit
       // someone to them, not the person's full role list (e.g. who is a Portal administrator).
       // The lab's own apps (the admin role, or an administrator) learn them all.
-      const ownedByMember = app.ownerRole
-        ? app.ownerRole.key !== LAB_OWNER_ROLE
-        : !(
-            app.owner &&
-            effectiveRoles(
-              app.owner,
-              app.owner.roles.map((row) => row.role.key),
-            ).includes("admin")
-          );
+      const ownedByMember = memberOwned(app);
+      // A member's app learns nothing until the person said yes to it, and revoking ends it: its
+      // tokens (code, access, refresh) resolve only with a current consent. The authorization step
+      // itself (no token) still finds the account, so the interaction can ask.
+      const consentFor = firstPartyClient(config, clientId) ? null : consentOwner(app);
+      if (consentFor && token && !(await hasConsent(db, user.id, app.id, consentFor)))
+        return undefined;
       const admitting = new Set(app.roles.map((rule) => rule.role.key));
       const appRoles = [...roles].filter(
         (role) =>
@@ -832,7 +851,7 @@ export function createOidcServer(
         }
         const app = await db.application.findUnique({
           where: { oidcClientId: clientId },
-          include: { roles: { include: { role: true } } },
+          include: { roles: { include: { role: true } }, ...consentOwnerInclude },
         });
         if (!app || !app.enabled || app.type !== "OIDC")
           return respond(
@@ -882,6 +901,39 @@ export function createOidcServer(
             403,
             statusPage("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN, back),
           );
+        // An app a member made asks once per person before it learns who they are (2026-12-09).
+        const consentFor = firstPartyClient(config, clientId) ? null : consentOwner(app);
+        if (consentFor && !(await hasConsent(db, session.userId, app.id, consentFor))) {
+          const scope = typeof details.params.scope === "string" ? details.params.scope : "openid";
+          if (req.method === "GET")
+            return respond(
+              res,
+              200,
+              consentPage({
+                appName: app.name,
+                owner: ownerName(app),
+                shared: sharedData(scope),
+                action: path,
+              }),
+            );
+          const form = await readDecisionForm(req);
+          if (form?.decision === "deny") {
+            await provider.interactionFinished(
+              req,
+              res,
+              { error: "access_denied", error_description: "End-User declined the app" },
+              { mergeWithLastSubmission: false },
+            );
+            return;
+          }
+          if (form?.decision !== "allow")
+            return respond(
+              res,
+              400,
+              statusPage("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN, back),
+            );
+          await grantConsent(db, session.userId, app.id, consentFor);
+        }
         const result: InteractionResults = {};
         if (details.prompt.name === "login")
           result.login = {

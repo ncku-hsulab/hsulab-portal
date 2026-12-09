@@ -151,6 +151,7 @@ const workspaceTree: NavGroup[] = [
           { href: "/account", label: "個人資料" },
           { href: "/account/notifications", label: "通知設定" },
           { href: "/account/nas", label: "NAS 帳號" },
+          { href: "/account/apps", label: "授權的應用" },
         ],
       },
       {

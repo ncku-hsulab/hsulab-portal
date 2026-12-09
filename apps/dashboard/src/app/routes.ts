@@ -13,6 +13,7 @@ export type RoutePath =
   | "/account"
   | "/account/nas"
   | "/account/notifications"
+  | "/account/apps"
   | "/notifications"
   | "/security"
   | "/security/passkeys"
@@ -47,6 +48,7 @@ const labels: Record<RoutePath, string> = {
   "/account": "個人資料",
   "/account/nas": "NAS 帳號",
   "/account/notifications": "通知設定",
+  "/account/apps": "授權的應用",
   "/notifications": "通知",
   "/security": "帳號安全",
   "/security/passkeys": "Passkey",

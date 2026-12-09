@@ -9,6 +9,7 @@ import {
   parseApp,
   parseAudit,
   parseIdentities,
+  parseAppConsents,
   parseMe,
   parseFullMe,
   parseTabBar,
@@ -444,6 +445,15 @@ export async function startOAuth(
 
 export async function getIdentities(signal?: AbortSignal): Promise<LinkedIdentity[]> {
   return parseIdentities(await request("/me/identities", { signal }));
+}
+
+/** 個人資料 › 授權的應用: member-made apps this person let in. */
+export async function getAppConsents(signal?: AbortSignal) {
+  return parseAppConsents(await request("/me/app-consents", { signal }));
+}
+
+export async function revokeAppConsent(applicationId: string): Promise<void> {
+  parseOk(await post(`/me/app-consents/${encodeURIComponent(applicationId)}/revoke`));
 }
 
 export async function unlinkIdentity(provider: ProviderKey): Promise<void> {

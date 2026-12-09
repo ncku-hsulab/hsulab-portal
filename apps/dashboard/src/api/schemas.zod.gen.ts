@@ -36,6 +36,7 @@ const ApiError = z.looseObject({ "error": z.string() });
 const ApiScopeInfo = z.looseObject({ "scope": z.enum(["profile:read", "apps:read", "apps:write", "guests:write", "notifications:read", "notifications:write", "announcements:read", "announcements:write", "status:read"]), "label": z.string(), "detail": z.string() });
 const ApiToken = z.looseObject({ "id": z.string(), "name": z.string(), "prefix": z.string(), "scopes": z.array(z.enum(["profile:read", "apps:read", "apps:write", "guests:write", "notifications:read", "notifications:write", "announcements:read", "announcements:write", "status:read"])), "owner": z.looseObject({ "id": z.string(), "displayName": z.string(), "username": z.string() }), "expiresAt": z.string(), "lastUsedAt": z.nullable(z.string()), "lastUsedFrom": z.nullable(z.string()), "rotatedAt": z.nullable(z.string()), "previousValidUntil": z.nullable(z.string()), "revokedAt": z.nullable(z.string()), "createdAt": z.string() });
 const ApiTokenList = z.looseObject({ "items": z.array(ApiToken), "scopes": z.array(ApiScopeInfo), "maxDays": z.int(), "defaultDays": z.int(), "maxActive": z.int() });
+const AppConsent = z.looseObject({ "applicationId": z.string(), "name": z.string(), "owner": z.string(), "url": z.string(), "grantedAt": z.string() });
 const AppDeleted = z.looseObject({ "ok": z.literal(true), "gatewayVersion": z.nullable(z.int()), "removalPending": z.boolean() });
 const AppDeletion = z.looseObject({ "app": z.looseObject({ "id": z.string(), "slug": z.string(), "name": z.string(), "type": z.enum(["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]) }), "route": z.nullable(z.looseObject({ "id": z.string(), "hostname": z.string(), "served": z.boolean() })), "linkedSignIn": z.nullable(z.looseObject({ "id": z.string(), "slug": z.string(), "name": z.string() })), "signInFor": z.nullable(z.looseObject({ "id": z.string(), "hostname": z.string() })), "sso": z.nullable(z.looseObject({ "protocol": z.enum(["OIDC", "SAML"]) })), "links": z.int(), "accessRoles": z.int(), "directoryRoles": z.int(), "preferences": z.int(), "icon": z.boolean(), "warnings": z.array(z.string()) });
 const AppDirectoryApp = z.looseObject({ "app": z.looseObject({ "id": z.string(), "name": z.string(), "host": z.string() }), "audiences": z.looseObject({ "members": z.boolean(), "externals": z.boolean() }), "scopes": z.array(z.string()), "token": z.looseObject({ "id": z.string(), "rotatedAt": z.nullable(z.string()), "previousValidUntil": z.nullable(z.string()) }) });
@@ -315,6 +316,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   ApiScopeInfo,
   ApiToken,
   ApiTokenList,
+  AppConsent,
   AppDeleted,
   AppDeletion,
   AppDirectoryApp,

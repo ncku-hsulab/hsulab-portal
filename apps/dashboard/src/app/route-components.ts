@@ -121,6 +121,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/account": loadAccountSection,
   "/account/nas": loadAccountSection,
   "/account/notifications": loadAccountSection,
+  "/account/apps": loadAccountSection,
   "/notifications": loadInboxPage,
   "/announcements": loadAnnouncementsPage,
   "/admin/nas": loadNasAdminPage,
