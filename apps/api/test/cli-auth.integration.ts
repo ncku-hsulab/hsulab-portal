@@ -831,7 +831,10 @@ try {
   ).json()) as Tokens;
   const passkeyOptions = (accessToken: string) =>
     bearer(accessToken, "/api/v1/me/passkeys/options", { method: "POST" });
-  assert.equal((await passkeyOptions(notRecentPortal.access_token)).status, 403);
+  // A new factor needs a browser session (strong session, 2026-12-09): never from the CLI.
+  const fromCli = await passkeyOptions(notRecentPortal.access_token);
+  assert.equal(fromCli.status, 403);
+  assert.deepEqual(await fromCli.json(), { error: "cookie_session_required" });
   const staleStepUp = await browserLogin("step-up", "approve", { maxAge: "0" });
   assert.equal(staleStepUp.tokens, null);
   assert.ok(staleStepUp.location?.startsWith(`${issuer}/reauth?returnTo=`), "stale → 確認是你本人");
@@ -857,16 +860,35 @@ try {
   const stepUpPortal = (await (
     await refresh(stepUp.tokens!.refresh_token, portalResource)
   ).json()) as Tokens;
-  assert.equal((await passkeyOptions(stepUpPortal.access_token)).status, 200, "recent CLI session");
+  // The recent-verification rule (a username change) holds for the CLI session as for a browser's.
+  const rename = async (accessToken: string, username: string) => {
+    const { username: current } = await db.user.findUniqueOrThrow({
+      where: { id: stepUpSession.userId },
+      select: { username: true },
+    });
+    return bearer(accessToken, "/api/v1/me/username", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, expectedUsername: current }),
+    });
+  };
+  assert.equal(
+    (await rename(stepUpPortal.access_token, "cli-step-up")).status,
+    200,
+    "recent CLI session",
+  );
+  assert.equal(
+    (await passkeyOptions(stepUpPortal.access_token)).status,
+    403,
+    "still no factor setup",
+  );
   await db.session.update({
     where: { id: stepUpSession.id },
     data: { verifiedAt: new Date(Date.now() - 11 * 60_000) },
   });
-  assert.equal(
-    (await passkeyOptions(stepUpPortal.access_token)).status,
-    403,
-    "the CLI session's five minutes run out like a browser's",
-  );
+  const late = await rename(stepUpPortal.access_token, "cli-user");
+  assert.equal(late.status, 403, "the CLI session's verification runs out like a browser's");
+  assert.deepEqual(await late.json(), { error: "recent_login_required" });
   // A browser verified within five minutes goes straight to the confirmation.
   await browserLogin("fresh-step-up", "approve", { maxAge: "0" });
   assert.equal(lastConfirmation.reauth, 0);

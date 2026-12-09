@@ -9,7 +9,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (!isLocalTestHost(databaseUrl.host))
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_email_flow_test";
+databaseUrl.pathname = "/portal_user_list_test";
 const db = createDb(databaseUrl.href);
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
 const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
