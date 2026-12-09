@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { preparedIsStale, sameReview } from "../src/features/connect/signing/fresh-prepare";
 import {
-  preparedIsStale,
-  sameReview,
+  CONNECT_PASSKEY_ISSUED_WINDOW_MS,
+  CONNECT_SESSION_ISSUED_WINDOW_MS,
   SESSION_PREPARED_MAX_AGE_MS,
-} from "../src/features/connect/signing/fresh-prepare";
+} from "../src/features/connect/signing/freshness";
 
 // A fake clock: the times are epoch milliseconds the test chooses.
 const PREPARED_AT = Date.parse("2026-12-09T10:00:00Z");
@@ -31,4 +32,12 @@ describe("session-key signing and the review's age (Connect refuses an issuedAt 
     );
     expect(sameReview(before, [before[1]!, before[0]!, before[2]!])).toBe(false);
   });
+});
+
+// Connect's windows (hsulab-connect): passkey-signed documents 5 min, session-key-signed documents 2 min.
+// The review margin must sit inside the session window, or a fresh-looking review would be refused.
+test("freshness constants match Connect and keep the review margin inside the session window", () => {
+  expect(CONNECT_PASSKEY_ISSUED_WINDOW_MS).toBe(5 * 60_000);
+  expect(CONNECT_SESSION_ISSUED_WINDOW_MS).toBe(2 * 60_000);
+  expect(SESSION_PREPARED_MAX_AGE_MS).toBeLessThan(CONNECT_SESSION_ISSUED_WINDOW_MS);
 });

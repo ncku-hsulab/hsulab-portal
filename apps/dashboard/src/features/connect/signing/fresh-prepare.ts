@@ -1,10 +1,4 @@
-/**
- * Connect refuses a session-key document whose issuedAt is older than about two minutes at upload
- * (it stops a backdated document from entering the 10-minute high-risk window). The dashboard sets
- * issuedAt when the review is prepared, so a review that is older than this is prepared again before
- * a session-key signature. The limit sits well inside Connect's two minutes.
- */
-export const SESSION_PREPARED_MAX_AGE_MS = 60_000;
+import { SESSION_PREPARED_MAX_AGE_MS } from "./freshness";
 
 /** True when a review prepared at `preparedAt` (epoch ms) is too old to sign with the session key. */
 export function preparedIsStale(preparedAt: number, now: number): boolean {

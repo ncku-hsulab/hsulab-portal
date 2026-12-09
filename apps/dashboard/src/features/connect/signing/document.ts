@@ -548,7 +548,7 @@ export async function openDeviceLinkDraft(
 /**
  * `hsulab.chain-root/1`, signed by the passkey it names: the root of a new chain from 簽名裝置.
  * It names its user so a captured root cannot root another account (PK-1 follow-ups); Connect
- * accepts it within five minutes of `issuedAt`.
+ * accepts it within CONNECT_PASSKEY_ISSUED_WINDOW_MS of `issuedAt`.
  */
 export function chainRootDocument(
   userId: string,
