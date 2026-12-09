@@ -448,7 +448,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway_test bun run db:deploy
-          node apps/api/test/apps-gateway.e2e.ts
+          node --import ./apps/api/test/roster-preload.ts apps/api/test/apps-gateway.e2e.ts
       - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/mailbox-admin-flow.integration.ts
       - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/sign-in-removal.integration.ts
       - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/mfa-flow.integration.ts
