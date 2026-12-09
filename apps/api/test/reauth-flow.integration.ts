@@ -147,6 +147,9 @@ try {
     passkey: true,
     email: user.email,
     mfa: false,
+    // The session's own factor is strong; no linked account with two-factor to verify with.
+    strong: true,
+    oauth: [],
   });
 
   // Passkey: only this account's credentials are offered and accepted.
