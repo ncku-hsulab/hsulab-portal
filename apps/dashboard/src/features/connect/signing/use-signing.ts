@@ -57,6 +57,11 @@ export type Prepared = {
    * for a chain link or an enrollment bundle. `highRisk` limits it to 10 minutes after sign-in.
    */
   session?: SessionUse;
+  /**
+   * Always signed with a Passkey, never with this browser's session key (the administrator roster,
+   * 2026-12-09): the session key does not sign it, whatever the sign-in.
+   */
+  passkeyOnly?: boolean;
   /** For an approval on another device: what kind of document, and for which machine. */
   documentKind?: string;
   machineId?: string;
@@ -166,7 +171,9 @@ export function useSigning(
         const prepared = { ...base, words: base.words ?? (await payloadWords(base.input.payload)) };
         // Decided before the click: a Passkey prompt must start inside it (WebKit).
         const signer: Signer =
-          sessionMaySign(record, base.session) && (await withDelegation(base.chains, record!))
+          !base.passkeyOnly &&
+          sessionMaySign(record, base.session) &&
+          (await withDelegation(base.chains, record!))
             ? "session"
             : "passkey";
         session.current = signer === "session" ? record : null;

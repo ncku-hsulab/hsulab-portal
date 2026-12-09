@@ -7994,7 +7994,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self). The NAS account is deleted in the background.
+         * @description Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self), nor the last administrator who can sign a roster change (409 last_admin). The NAS account is deleted in the background.
          *
          *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
@@ -8505,6 +8505,102 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/admin-roster/reminders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Sends an administrator without a signing Passkey a reminder to set one up, before the first list is signed (管理員). Admins only; only while no roster exists.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            ok: true;
+                        };
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -9028,6 +9124,15 @@ export interface paths {
                 };
                 /** @description OK */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -19967,7 +20072,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description P9. The signed administrator roster (scope `roster:write`): Connect's verified versions of `hsulab.admin-roster/1`, ascending, from the genesis. At most 200 per request. Portal checks the structure, the hash chain (prevHash is the hash of the previous payload) and the issuedAt order, and stores what is new; a version already stored with the same hash is accepted again. Signatures are verified by Connect and by every machine, not here. A conflicting batch answers 409 and changes nothing.
+         * @description P9. The signed administrator roster (scope `roster:write`): Connect's versions of `hsulab.admin-roster/1`, ascending, from the genesis, with `chainRevoked` and `rosterRevokedAt` (protocol v0.8.0 revocation positions; both or neither). Portal verifies the whole chain (stored and new) with the protocol's verifier before it stores anything: a chain that does not verify, or does not start at the configured genesis, answers 409 `roster_chain_invalid`. A conflicting batch answers 409 and changes nothing. 503 `roster_verifier_unavailable` when the verifier cannot run.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -21955,6 +22060,8 @@ export interface components {
         };
         AdminRoster: {
             genesis: boolean;
+            /** @enum {string} */
+            status: "legacy" | "verified" | "failed";
             version: number | null;
             hash: string | null;
             /** Format: date-time */
@@ -21974,6 +22081,7 @@ export interface components {
             email: string;
             passkeyReady: boolean;
             admin: boolean;
+            passkeyKeyIds: string[];
         };
         AutomationChallenge: {
             /** Format: uuid */
@@ -23612,6 +23720,14 @@ export interface components {
         };
         ConnectAdminRosterBatch: {
             versions: unknown[];
+            chainRevoked?: {
+                keyId: string;
+                revokedAtChainSeq: number;
+                revokedAtHeadHash: string;
+            }[];
+            rosterRevokedAt?: {
+                [key: string]: number;
+            };
         };
         GuestSignInInfo: {
             app: {

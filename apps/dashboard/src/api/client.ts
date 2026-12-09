@@ -200,7 +200,7 @@ export async function request(
       monitoring_not_configured: "伺服器尚未設定監控（Prometheus）。",
       icon_version_conflict: "圖示已被其他操作更新，請重新載入後再操作。",
       identity_exists: "帳號或電子郵件已存在。",
-      last_admin: "最後一位啟用中的 admin 不可停用，也不可移除 admin 角色。",
+      last_admin: "最後一位可簽署管理員名單的管理員不可停用、刪除或重設 MFA。請先指定其他管理員。",
       cannot_delete_self: "不能刪除自己的帳號。",
       email_unverified: "此帳號的 email 尚未驗證，伺服器拒絕啟用。",
       not_found: "資料不存在或已移除，請重新載入列表。",

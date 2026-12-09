@@ -14,11 +14,14 @@ import {
 import type { Review } from "@/features/connect/signing/describe";
 import { chainPasskeys } from "@/features/connect/signing/ceremony";
 import { openSignable, signingInput } from "@/features/connect/signing/document";
+import { chainRootMismatch, diffReview, draftedAdmins } from "./roster-review";
 import { SigningSheet } from "@/features/connect/signing/signing-sheet";
 import type { Prepared } from "@/features/connect/signing/use-signing";
+import { errorMessage } from "@/lib/errors";
 import {
   adminRosterKey,
   loadAdminRoster,
+  remindAdministrator,
   type AdminRoster,
   type AdminRosterPerson,
 } from "./client";
@@ -30,8 +33,8 @@ import {
  * roster it has (the one Connect pushed), so the footer names the version that is in force.
  */
 
-/** One change to the list: the next administrators, and the sentence that says it. */
-type Change = { title: string; admins: string[]; sentence: string };
+/** One change to the list: its title, and the administrators it leaves (user IDs). */
+type Change = { title: string; admins: string[] };
 
 const dateText = (iso: string | null) =>
   iso
@@ -42,19 +45,13 @@ const byId = (a: AdminRosterPerson, b: AdminRosterPerson) =>
   a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0;
 
 function startChange(data: AdminRoster): Change {
-  const admins = data.admins.map((person) => person.userId).sort();
-  return {
-    title: "建立管理員名單",
-    admins,
-    sentence: `建立管理員名單，共 ${admins.length} 位管理員`,
-  };
+  return { title: "建立管理員名單", admins: data.admins.map((person) => person.userId).sort() };
 }
 
 function addChange(data: AdminRoster, person: AdminRosterPerson): Change {
   return {
     title: "新增管理員",
     admins: [...data.admins.map((admin) => admin.userId), person.userId].sort(),
-    sentence: `新增 ${person.name} 為管理員`,
   };
 }
 
@@ -65,25 +62,45 @@ function removeChange(data: AdminRoster, person: AdminRosterPerson): Change {
       .filter((admin) => admin.userId !== person.userId)
       .map((admin) => admin.userId)
       .sort(),
-    sentence: `移除 ${person.name} 的管理員身分`,
   };
 }
 
-/** The draft from Connect, read and checked by the signing sheet, then the Passkey signature. */
-async function prepareChange(change: Change): Promise<Prepared> {
+/**
+ * The draft from Connect, checked against Portal's own view before anything is signed: each
+ * administrator's chain root must be one of that person's Passkeys. The signature is a Passkey
+ * one only (never this browser's session key).
+ */
+async function prepareChange(change: Change, data: AdminRoster): Promise<Prepared> {
   const [draft, keys] = await Promise.all([getAdminRosterDraft(change.admins), listDeviceKeys()]);
   const document = await openSignable(draft, ADMIN_ROSTER_TYPE);
+  const drafted = draftedAdmins(document);
+  const mismatch = chainRootMismatch(data.people, drafted);
+  if (mismatch)
+    throw new Error(`${mismatch} 的 Passkey 與這份名單對不上，沒有任何變更。請重新整理後再試。`);
   const [input, chain] = await Promise.all([signingInput(document), chainPasskeys(keys)]);
+  const { sentence, rows } = diffReview(data.people, {
+    genesis: data.genesis,
+    current: data.admins.map((admin) => admin.userId),
+    next: drafted.map((admin) => admin.userId).sort(),
+  });
   const review: Review = {
-    sentence: [{ text: change.sentence }],
-    note: "送出後立即生效。",
-    rows: [],
+    sentence: [{ text: sentence }],
+    note:
+      data.genesis && data.status === "legacy" ? "簽署後會保存，下一版生效。" : "送出後立即生效。",
+    rows,
     also: [],
     risks: [],
     from: 0,
     to: 0,
   };
-  return { input, chain, review, chains: draft.chains, documentKind: "admin-roster" };
+  return {
+    input,
+    chain,
+    review,
+    chains: draft.chains,
+    documentKind: "admin-roster",
+    passkeyOnly: true,
+  };
 }
 
 export function AdministratorsPage() {
@@ -121,7 +138,7 @@ export function AdministratorsPage() {
       signLabel="簽署並送出"
       doneTitle="已更新管理員名單"
       link="管理員"
-      prepare={() => () => prepareChange(change)}
+      prepare={() => () => prepareChange(change, data)}
       submit={async (envelope) => {
         await submitAdminRoster(envelope);
       }}
@@ -136,6 +153,14 @@ export function AdministratorsPage() {
         {sheet}
       </div>
     );
+  // While a stored list is not in force yet (legacy: the release sets the genesis later) or cannot
+  // be verified (failed: nobody is an administrator), say so under the list.
+  const statusNote =
+    data.status === "legacy"
+      ? "名單已簽署並儲存，將於下一版生效；目前仍依管理員角色判定。"
+      : data.status === "failed"
+        ? "名單目前無法驗證，因此沒有任何管理員。請聯絡維運人員。"
+        : "";
 
   const candidates = data.people.filter((person) => !person.admin).sort(byId);
   return (
@@ -166,7 +191,9 @@ export function AdministratorsPage() {
           />
         ))}
       </Section>
-      <Section footer="新增或移除都要由一位管理員用 Passkey 簽署。">
+      <Section
+        footer={`${statusNote}${statusNote ? " " : ""}新增或移除都要由一位管理員用 Passkey 簽署。`}
+      >
         <ActionRow label="新增管理員" onClick={() => setPicking(true)} />
       </Section>
       <EditSheet
@@ -202,6 +229,14 @@ function StartRoster({ data, onStart }: { data: AdminRoster; onStart: (change: C
   const admins = [...data.admins].sort(byId);
   const notReady = admins.filter((person) => !person.passkeyReady);
   const canStart = admins.length > 0 && notReady.length === 0;
+  async function remind(person: AdminRosterPerson) {
+    try {
+      await remindAdministrator(person.userId);
+      toast.success(`已提醒 ${person.name} 設定 Passkey`);
+    } catch (failure) {
+      toast.error(errorMessage(failure, "沒有送出提醒，請稍後再試。"));
+    }
+  }
   return (
     <>
       <Section
@@ -219,6 +254,16 @@ function StartRoster({ data, onStart }: { data: AdminRoster; onStart: (change: C
             detail={person.email}
             value={person.passkeyReady ? "已開啟簽署" : "未開啟 Passkey"}
             tone={person.passkeyReady ? "good" : "warn"}
+            trailing={
+              person.passkeyReady ? undefined : (
+                <RowButton
+                  label={`提醒 ${person.name} 設定 Passkey`}
+                  onClick={() => void remind(person)}
+                >
+                  提醒
+                </RowButton>
+              )
+            }
           />
         ))}
       </Section>
