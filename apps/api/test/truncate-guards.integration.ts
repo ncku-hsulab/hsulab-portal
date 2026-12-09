@@ -11,12 +11,7 @@ if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost")
   throw new Error("This integration check runs only against a local database");
 const db = createDb(databaseUrl);
 
-const guarded = [
-  "AdminRosterVersion",
-  "AdminRosterWatermark",
-  "ConnectKeyRevocation",
-  "ConnectChainRoot",
-];
+const guarded = ["ConnectKeyRevocation", "ConnectChainRoot"];
 // pg_trigger.tgtype: BEFORE is bit 1 (value 2), TRUNCATE is bit 5 (value 32), FOR EACH ROW is bit 0 (value 1, unset here).
 const TRUNCATE_BEFORE_STATEMENT = 32 | 2;
 

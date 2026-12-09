@@ -1,4 +1,4 @@
-import { adminRosterState, isAdministrator, noOtherSigningAdmin } from "../../lib/admin-roster.ts";
+import { hasOtherAdministrator, isAdministrator } from "../../lib/administrators.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema } from "../../http/contracts.ts";
@@ -193,7 +193,7 @@ type Deleted = { nasQueued: boolean; appsHandedOver: number; mailboxesHandedOver
 
 /**
  * Deletes the account with everything the preview lists; null when it no longer exists. Refused
- * with `last_admin` when the account is the last administrator who can sign a roster change.
+ * with `last_admin` when the account is the last administrator.
  */
 export async function deleteUser(
   db: Db,
@@ -211,14 +211,13 @@ export async function deleteUser(
         where: { id },
         include: { nasAccount: true, roles: { include: { role: true } } },
       });
-      const rosterState = adminRosterState();
+      // The last administrator cannot be deleted (no one would be left to administer Portal).
       if (
         isAdministrator(
           user,
           user.roles.map((row) => row.role.key),
-          rosterState,
         ) &&
-        (await noOtherSigningAdmin(tx, rosterState, id))
+        !(await hasOtherAdministrator(tx, id))
       )
         return { refused: "last_admin" as const };
       const admin = await tx.role.upsert({
@@ -376,7 +375,7 @@ export function registerUserDeletionRoutes({ app, db, config, authenticateReques
       method: "post",
       path: "/api/v1/admin/users/{id}/delete",
       description:
-        "Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self), nor the last administrator who can sign a roster change (409 last_admin). The NAS account is deleted in the background.",
+        "Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self), nor the last administrator (409 last_admin). The NAS account is deleted in the background.",
       request: { params },
       responses: {
         200: json(userDeletedSchema),

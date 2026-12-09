@@ -1,4 +1,4 @@
-import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
+import { isAdministrator } from "../../lib/administrators.ts";
 import type { Db } from "../../lib/db.ts";
 import { publish } from "../../lib/realtime/events.ts";
 import { spendActionToken } from "./action-tokens.ts";
@@ -45,9 +45,8 @@ export async function performAction(
     recipient.mfaRecoveryRequired ||
     (adminOnlyTopic(topic) &&
       !isAdministrator(
-        { id: recipient.id, kind: recipient.kind, status: recipient.status },
+        recipient,
         recipient.roles.map((row) => row.role.key),
-        adminRosterState(),
       ))
   )
     return { ok: false, error: "forbidden", url };

@@ -17,7 +17,7 @@
     "db:deploy": "prisma migrate deploy",
     "bootstrap": "node apps/api/src/scripts/bootstrap.ts",
     "typecheck": "bun run openapi:check && tsc --noEmit",
-    "test": "node --import ./apps/api/test/roster-preload.ts --test apps/api/test/*.test.ts",
+    "test": "node --test apps/api/test/*.test.ts",
     "lint": "oxlint apps/api/src apps/api/test packages/return-to.ts packages/icon-colors.ts packages/connect-jcs.ts examples",
     "format:check": "oxfmt --check apps/api/src apps/api/test packages/return-to.ts packages/icon-colors.ts packages/connect-jcs.ts examples '!apps/api/src/generated/**'",
     "openapi": "node apps/api/src/scripts/export-openapi.ts",

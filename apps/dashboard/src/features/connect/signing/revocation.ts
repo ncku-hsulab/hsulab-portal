@@ -106,6 +106,7 @@ export async function commitRevocationFor(
   documents: Envelope[],
 ) {
   try {
+    // Connect pushes the accepted revocations to Portal itself; the browser does not post them again.
     return await revokeDeviceKey(keyId, options, documents);
   } catch (failure) {
     if (isConnectError(failure) && revocationMessage(failure.code)) {

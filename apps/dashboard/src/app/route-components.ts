@@ -55,12 +55,6 @@ const loadUsersPage = () =>
   import("@/features/users/pages/users-page").then((module) => ({ default: module.UsersPage }));
 export const UsersPage = lazy(timedImport("UsersPage", loadUsersPage));
 
-const loadAdministratorsPage = () =>
-  import("@/features/administrators/admin-roster-page").then((module) => ({
-    default: module.AdministratorsPage,
-  }));
-export const AdministratorsPage = lazy(timedImport("AdministratorsPage", loadAdministratorsPage));
-
 // 應用目錄 and 應用路由 are two lists over the same entry pages.
 const loadCatalogPage = () =>
   import("@/features/catalog/catalog-page").then((module) => ({
@@ -133,7 +127,6 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/cli": loadCliSection,
   "/cli/devices": loadCliSection,
   "/admin/users": loadUsersPage,
-  "/admin/administrators": loadAdministratorsPage,
   "/admin/apps": loadCatalogPage,
   "/admin/mailboxes": loadMailboxAdminPage,
   "/admin/system": loadSystemPage,

@@ -2,7 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import type { Db } from "../../lib/db.ts";
-import { adminRosterState, administratorWhere, isAdministrator } from "../../lib/admin-roster.ts";
+import { administratorWhere, isAdministrator } from "../../lib/administrators.ts";
 import { signingPasskeyKeyIds } from "./device-link.ts";
 
 /**
@@ -37,15 +37,15 @@ export async function trustAnchorKeyIds(
   userId: string,
   withAdmins: boolean,
 ): Promise<string[]> {
-  const state = adminRosterState();
   const rows = await db.user.findMany({
     where: {
       status: "ACTIVE",
       mfaRecoveryRequired: false,
-      OR: [{ id: userId }, ...(withAdmins ? [administratorWhere(state)] : [])],
+      OR: [{ id: userId }, ...(withAdmins ? [administratorWhere()] : [])],
     },
     select: {
       id: true,
+      kind: true,
       roles: { select: { role: { select: { key: true } } } },
       passkeys: { select: { publicKey: true } },
     },
@@ -56,9 +56,8 @@ export async function trustAnchorKeyIds(
       row.id === userId ||
       (withAdmins &&
         isAdministrator(
-          { id: row.id, kind: "PERSON", status: "ACTIVE" },
+          row,
           row.roles.map((link) => link.role.key),
-          state,
         )),
   );
   return signingPasskeyKeyIds(
@@ -89,11 +88,7 @@ export function registerTrustAnchorRoutes({ app, db, authenticateRequest }: Rout
         return c.json({ error: "forbidden" }, 403);
       const { userId, admins } = c.req.valid("query");
       // L-1: a user reads only their own key IDs and no administrator's; an administrator reads any.
-      const callerIsAdmin = isAdministrator(
-        { id: auth.user.id, kind: auth.user.kind, status: auth.user.status },
-        auth.roles,
-        adminRosterState(),
-      );
+      const callerIsAdmin = isAdministrator(auth.user, auth.roles);
       if (!callerIsAdmin && (userId !== auth.user.id || admins === "1"))
         return c.json({ error: "forbidden" }, 403);
       const keyIds = await trustAnchorKeyIds(db, userId, admins === "1");

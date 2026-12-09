@@ -1,4 +1,4 @@
-import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
+import { isAdministrator } from "../../lib/administrators.ts";
 import { z } from "zod";
 import type { InventoryConfig } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
@@ -157,7 +157,7 @@ export async function syncGithubMembership(
     if (
       identity &&
       config.SYNC_GITHUB_ADMIN_TEAM &&
-      isAdministrator(identity.user, roleKeysOf(identity.user), adminRosterState())
+      isAdministrator(identity.user, roleKeysOf(identity.user))
     )
       wanted.add(config.SYNC_GITHUB_ADMIN_TEAM);
     const rawMembership = await call(
@@ -266,7 +266,7 @@ export async function syncGithubMembership(
         (scope === "" ||
           (scope === config.SYNC_GITHUB_ADMIN_TEAM &&
             live !== null &&
-            isAdministrator(live.user, roleKeysOf(live.user), adminRosterState()))),
+            isAdministrator(live.user, roleKeysOf(live.user)))),
       );
       if ((action === "add") !== stillWanted) throw new InventoryError("desired_state_changed", 60);
       await db.githubGrant.upsert({

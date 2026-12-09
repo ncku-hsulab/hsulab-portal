@@ -1,7 +1,6 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "../../lib/db.ts";
 import { CONNECT_CHANGE_KINDS, publish, type RealtimeEvent } from "../../lib/realtime/events.ts";
-import { adminRosterState } from "../../lib/admin-roster.ts";
 import {
   bridgeCaller,
   bridgeErrorSchema,
@@ -40,23 +39,11 @@ export const machineChangesSchema = z
   .openapi("ConnectMachineChanges");
 export type MachineChange = z.infer<typeof changeSchema>;
 
-/**
- * The administrators' audience (lib/admin-roster.ts): the roster's people once a verified roster
- * exists, the `admin` role while there is no genesis, nobody while a stored chain fails to verify.
- */
-function administratorAudience(): { roles: string[]; userIds: string[] } {
-  const state = adminRosterState();
-  switch (state.status) {
-    case "verified":
-      return { roles: [], userIds: [...state.roster.userIds] };
-    case "legacy":
-      return { roles: ["admin"], userIds: [] };
-    case "failed":
-      return { roles: [], userIds: [] };
-    case "unloaded":
-      throw new Error("admin roster not loaded");
-  }
-}
+/** The administrators hear about every machine change: the `admin` role is their audience (lib/administrators.ts). */
+const ADMINISTRATOR_AUDIENCE: { roles: string[]; userIds: string[] } = {
+  roles: ["admin"],
+  userIds: [],
+};
 
 /**
  * The realtime events for a batch: one per change, to its people, its roles (Connect sends Portal
@@ -71,7 +58,7 @@ export async function machineChangeEvents(
   const roles = roleIds.length
     ? await db.role.findMany({ where: { id: { in: roleIds } }, select: { id: true, key: true } })
     : [];
-  const admins = administratorAudience();
+  const admins = ADMINISTRATOR_AUDIENCE;
   const keyOf = new Map(roles.map((role) => [role.id, role.key]));
   return changes.map((change) => ({
     kind: "connect",

@@ -62,8 +62,6 @@ jobs:
       - run: bun run db:generate && bun run db:deploy
       - name: Install the SAML schema validator runtime
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
-      - name: Build the admin roster verifier (protocol version in apps/api/rosterverify.version, WASI)
-        run: apps/api/scripts/rosterverify.sh
       - run: bun run check
       - run: bun test deploy/k8s/shared-traefik.test.mjs
       - name: Check username and NAS lifecycle with real PostgreSQL locks
@@ -76,7 +74,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_account_lifecycle_test bun run db:deploy
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_account_lifecycle_test node --import ./apps/api/test/roster-preload.ts apps/api/test/nas-lifecycle.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_account_lifecycle_test node apps/api/test/nas-lifecycle.integration.ts
       - name: Check member deletion and the NAS account deletion job (mock DSM)
         run: |
           node --input-type=module <<'NODE'
@@ -87,7 +85,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_member_deletion_test bun run db:deploy
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_member_deletion_test node --import ./apps/api/test/roster-preload.ts apps/api/test/member-deletion.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_member_deletion_test node apps/api/test/member-deletion.integration.ts
       - name: Check the 需要 NAS 帳號 app setting and the app list it decides
         run: |
           node --input-type=module <<'NODE'
@@ -98,22 +96,20 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_nas_app_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/nas-app.integration.ts
-      - name: Check the signed administrator roster through the bridge store (protocol vectors, WASI)
+          node apps/api/test/nas-app.integration.ts
+      - name: Check the Connect revocations, chain roots and truncate guards with real PostgreSQL
         run: |
           node --input-type=module <<'NODE'
           import pg from 'pg';
           const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
           await client.connect();
-          try { await client.query('CREATE DATABASE portal_admin_roster_test'); }
+          try { await client.query('CREATE DATABASE portal_connect_bridge_test'); }
           finally { await client.end(); }
           NODE
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test bun run db:deploy
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/admin-roster.integration.ts
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/connect-revocations.integration.ts
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/connect-roster-http.integration.ts
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/chain-roots.integration.ts
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_admin_roster_test node --import ./apps/api/test/roster-preload.ts apps/api/test/truncate-guards.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_connect_bridge_test bun run db:deploy
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_connect_bridge_test node apps/api/test/connect-revocations.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_connect_bridge_test node apps/api/test/chain-roots.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_connect_bridge_test node apps/api/test/truncate-guards.integration.ts
       - name: Check that gateway triggers wake every replica's listener
         run: |
           node --input-type=module <<'NODE'
@@ -124,7 +120,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway_notify_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/gateway-notify.integration.ts
+          node apps/api/test/gateway-notify.integration.ts
       - name: Check that cached access-state parts build the same bytes as a full read
         run: |
           node --input-type=module <<'NODE'
@@ -135,7 +131,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway_access_cache_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/gateway-access-cache.integration.ts
+          node apps/api/test/gateway-access-cache.integration.ts
       - name: Check realtime events across two API replicas
         run: |
           node --input-type=module <<'NODE'
@@ -146,7 +142,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_realtime_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/realtime.integration.ts
+          node apps/api/test/realtime.integration.ts
       - name: Check that background jobs wake on notifications and run on one replica at a time
         run: |
           node --input-type=module <<'NODE'
@@ -157,7 +153,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_jobs_notify_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/jobs-notify.integration.ts
+          node apps/api/test/jobs-notify.integration.ts
       - name: Check that 登出 ends every sign-in and pushes skip the device that started them
         run: |
           node --input-type=module <<'NODE'
@@ -168,7 +164,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_sign_out_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/sign-out.integration.ts
+          node apps/api/test/sign-out.integration.ts
       - name: "Check token 輪替: 24-hour overlap, 立即撤銷舊密鑰, owner-only and rate-limited"
         run: |
           node --input-type=module <<'NODE'
@@ -179,7 +175,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_token_rotation_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/token-rotation.integration.ts
+          node apps/api/test/token-rotation.integration.ts
       - name: "Check per-device 接收登入請求: own sessions only, on needs a recent check"
         run: |
           node --input-type=module <<'NODE'
@@ -190,7 +186,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_sign_in_request_devices_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/sign-in-request-devices.integration.ts
+          node apps/api/test/sign-in-request-devices.integration.ts
       - run: bun deploy/k8s/check-receive.mjs
       - run: node deploy/k8s/check-delivery.mjs
       - run: node deploy/k8s/check-tunnel-route.mjs
@@ -207,9 +203,9 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_email_flow_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/email-flow.integration.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/oidc-flow.integration.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/oidc-adapter.integration.ts
+          node apps/api/test/email-flow.integration.ts
+      - run: node apps/api/test/oidc-flow.integration.ts
+      - run: node apps/api/test/oidc-adapter.integration.ts
       - name: Check history retention
         run: |
           node --input-type=module <<'NODE'
@@ -220,7 +216,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_retention_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/retention.integration.ts
+          node apps/api/test/retention.integration.ts
       - name: Check the release preflight for outdated gateway agents
         run: |
           node --input-type=module <<'NODE'
@@ -231,7 +227,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_release_gate_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/release-gate.integration.ts
+          node apps/api/test/release-gate.integration.ts
       - name: Check the shared rate limiter across two replicas
         run: |
           node --input-type=module <<'NODE'
@@ -242,7 +238,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_rate_limit_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/rate-limit.integration.ts
+          node apps/api/test/rate-limit.integration.ts
       - name: Check personal API tokens, scopes, the API guard and sign-in protection
         run: |
           node --input-type=module <<'NODE'
@@ -253,8 +249,8 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_api_tokens_test bun run db:deploy
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_api_tokens_test node --import ./apps/api/test/roster-preload.ts apps/api/test/api-tokens.integration.ts
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_api_tokens_test node --import ./apps/api/test/roster-preload.ts apps/api/test/sign-in-protection.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_api_tokens_test node apps/api/test/api-tokens.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_api_tokens_test node apps/api/test/sign-in-protection.integration.ts
       - name: Check gateway triggers cover every column the access state reads
         run: |
           node --input-type=module <<'NODE'
@@ -265,7 +261,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway_triggers_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/gateway-triggers.integration.ts
+          node apps/api/test/gateway-triggers.integration.ts
       - name: Check the member rule in the database and the sign-in audience constraint
         run: |
           node --input-type=module <<'NODE'
@@ -276,7 +272,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_member_access_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/member-access.integration.ts
+          node apps/api/test/member-access.integration.ts
       - name: Check the notification outbox, delivery, action tokens and inbox API
         run: |
           node --input-type=module <<'NODE'
@@ -287,7 +283,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_notifications_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/notifications.integration.ts
+          node apps/api/test/notifications.integration.ts
       - name: Check announcements (audience, visibility, email opt-in and 一定寄出, rate limit, deletion)
         run: |
           node --input-type=module <<'NODE'
@@ -298,7 +294,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_announcements_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/announcements.integration.ts
+          node apps/api/test/announcements.integration.ts
       - name: Check the HsuLab Connect bridge (credentials, stream, notify, leases, machine events, tokens)
         run: |
           node --input-type=module <<'NODE'
@@ -309,7 +305,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_s2_test bun run db:deploy
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_s2_test node --import ./apps/api/test/roster-preload.ts apps/api/test/connect-bridge.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_s2_test node apps/api/test/connect-bridge.integration.ts
       - name: Check D6 connect_key (empty chain at CLI sign-in)
         run: |
           node --input-type=module <<'NODE'
@@ -320,7 +316,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_cli_connect_key_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/cli-connect-key.integration.ts
+          node apps/api/test/cli-connect-key.integration.ts
       - name: Check automation test accounts (key sign-in, grouped notices, revocation)
         run: |
           node --input-type=module <<'NODE'
@@ -331,7 +327,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_automation_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/automation-flow.integration.ts
+          node apps/api/test/automation-flow.integration.ts
       - name: Check the sign-in page's destination lookup
         run: |
           node --input-type=module <<'NODE'
@@ -342,7 +338,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_destination_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/sign-in-destination.integration.ts
+          node apps/api/test/sign-in-destination.integration.ts
       - name: Check new-mail notifications for mailbox readers
         run: |
           node --input-type=module <<'NODE'
@@ -353,7 +349,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_mailpush_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/mailbox-notify.integration.ts
+          node apps/api/test/mailbox-notify.integration.ts
       - name: Check the Passkey-encrypted NAS password vault
         run: |
           node --input-type=module <<'NODE'
@@ -364,7 +360,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_nas_vault_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/nas-vault.integration.ts
+          node apps/api/test/nas-vault.integration.ts
       - name: Check managed application SSO credentials and protocol interoperability
         run: |
           node --input-type=module <<'NODE'
@@ -375,19 +371,19 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_sso_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/application-sso.integration.ts
+          node apps/api/test/application-sso.integration.ts
       - name: Check private preferences and independent directory/access roles
-        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/directory-preferences.integration.ts
+        run: node apps/api/test/directory-preferences.integration.ts
       - name: Check per-role application links and their owners
-        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/application-links.integration.ts
+        run: node apps/api/test/application-links.integration.ts
       - name: Check handing an app to another owner
-        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/app-owner.integration.ts
+        run: node apps/api/test/app-owner.integration.ts
       - name: Check placing an app in its directory section
-        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/app-position.integration.ts
+        run: node apps/api/test/app-position.integration.ts
       - name: Check the shared app category list and its member scope
-        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/app-categories.integration.ts
+        run: node apps/api/test/app-categories.integration.ts
       - name: Check the first-sign-in guide's per-user progress
-        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/onboarding-flow.integration.ts
+        run: node apps/api/test/onboarding-flow.integration.ts
       - name: Check durable provider jobs and outbound GitHub grants
         run: |
           node --input-type=module <<'NODE'
@@ -398,26 +394,26 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test bun run db:deploy
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node --import ./apps/api/test/roster-preload.ts apps/api/test/inventory-flow.integration.ts
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node --import ./apps/api/test/roster-preload.ts apps/api/test/github-membership.integration.ts
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node --import ./apps/api/test/roster-preload.ts apps/api/test/github-people.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node apps/api/test/inventory-flow.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node apps/api/test/github-membership.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node apps/api/test/github-people.integration.ts
       - name: Check application icons against private container S3
         env:
           S3_ENDPOINT: http://127.0.0.1:59000
           S3_ACCESS_KEY_ID: ci-icon-access-key
           S3_SECRET_ACCESS_KEY: ci-icon-secret-key-only-not-production
-        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/application-icons.integration.ts
+        run: node apps/api/test/application-icons.integration.ts
       - name: Check mailbox permissions, MIME and recoverable deletion against private S3
         env:
           S3_ENDPOINT: http://127.0.0.1:59000
           S3_ACCESS_KEY_ID: ci-icon-access-key
           S3_SECRET_ACCESS_KEY: ci-icon-secret-key-only-not-production
-        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/mailbox-flow.integration.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/operator-admin.integration.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/passkey-flow.integration.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/reauth-flow.integration.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/app-routes-flow.integration.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/gateway-probe.integration.ts
+        run: node apps/api/test/mailbox-flow.integration.ts
+      - run: node apps/api/test/operator-admin.integration.ts
+      - run: node apps/api/test/passkey-flow.integration.ts
+      - run: node apps/api/test/reauth-flow.integration.ts
+      - run: node apps/api/test/app-routes-flow.integration.ts
+      - run: node apps/api/test/gateway-probe.integration.ts
       - name: Check external people sign-in, guest lists and requests on isolated data
         run: |
           node --input-type=module <<'NODE'
@@ -428,7 +424,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_guests_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/gateway-guests.integration.ts
+          node apps/api/test/gateway-guests.integration.ts
       - name: Check a route and its sign-in app as one entry, and the migration's data step
         run: |
           node --input-type=module <<'NODE'
@@ -439,7 +435,7 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_route_sso_test bun run db:deploy
-          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_route_sso_test node --import ./apps/api/test/roster-preload.ts apps/api/test/route-sso-link.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_route_sso_test node apps/api/test/route-sso-link.integration.ts
       - name: Check the gateway agent with shared Traefik 3.6.10 and isolated data
         env:
           GATEWAY_E2E_TRAEFIK_IMAGE: traefik:v3.6.10
@@ -452,11 +448,11 @@ jobs:
           finally { await client.end(); }
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway_test bun run db:deploy
-          node --import ./apps/api/test/roster-preload.ts apps/api/test/apps-gateway.e2e.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/mailbox-admin-flow.integration.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/sign-in-removal.integration.ts
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/mfa-flow.integration.ts
+          node apps/api/test/apps-gateway.e2e.ts
+      - run: node apps/api/test/mailbox-admin-flow.integration.ts
+      - run: node apps/api/test/sign-in-removal.integration.ts
+      - run: node apps/api/test/mfa-flow.integration.ts
       - name: Check restricted MFA recovery and fresh sign-in
-        run: node --import ./apps/api/test/roster-preload.ts apps/api/test/mfa-reset.security.mjs
-      - run: node --import ./apps/api/test/roster-preload.ts apps/api/test/saml-flow.integration.ts
+        run: node apps/api/test/mfa-reset.security.mjs
+      - run: node apps/api/test/saml-flow.integration.ts
       - run: bun run build

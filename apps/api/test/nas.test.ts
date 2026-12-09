@@ -199,8 +199,6 @@ function permissionFixture() {
   const writes: unknown[] = [];
   const models = {
     ...notificationFakes().models,
-    // The roster is read inside the user write (lib/admin-roster.ts); no version exists here.
-    adminRosterVersion: { findFirst: async () => null },
     session: {
       async findUnique() {
         return {

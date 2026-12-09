@@ -457,7 +457,7 @@ const inventory = {
   command: ["node", "apps/api/src/features/inventory/worker.ts"],
   env: [
     "DATABASE_URL",
-    // The administrator roster's passkey RP (lib/admin-roster.ts): the GitHub admin team follows it.
+    // Not read by the worker since the administrator roster was removed; kept so the rendered manifest is unchanged.
     "PUBLIC_ORIGIN",
     "SYNC_GITHUB_ORG",
     "SYNC_GITHUB_APP_ID",

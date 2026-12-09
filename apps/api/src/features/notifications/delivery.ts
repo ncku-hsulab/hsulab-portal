@@ -1,4 +1,4 @@
-import { adminRosterState, isAdministrator } from "../../lib/admin-roster.ts";
+import { isAdministrator } from "../../lib/administrators.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import type { Mailer } from "../../lib/mail.ts";
@@ -179,9 +179,8 @@ async function attempt(
   );
   if (!rendered || !isCategory(row.category)) return { state: "SKIPPED", code: "unknown_topic" };
   const isAdmin = isAdministrator(
-    { id: recipient.id, kind: recipient.kind, status: recipient.status },
+    recipient,
     recipient.roles.map((row) => row.role.key),
-    adminRosterState(),
   );
   if (adminOnlyTopic(rendered.topic) && !isAdmin) return { state: "SKIPPED", code: "not_admin" };
   const channel: Channel = delivery.channel === "EMAIL" ? "email" : "push";

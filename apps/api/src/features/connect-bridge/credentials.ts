@@ -16,7 +16,7 @@ export const BRIDGE_SCOPES = [
   "notify:write",
   "leases:write",
   "routes:write",
-  // P9: the signed administrator roster (admin-roster.ts). Live credentials got it by migration.
+  // Chain roots and device-key revocations are pushed with this scope (chain-roots.ts, revocations.ts).
   "roster:write",
 ] as const;
 export type BridgeScope = (typeof BRIDGE_SCOPES)[number];

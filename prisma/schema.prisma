@@ -1608,34 +1608,6 @@ model ConnectDirectoryState {
   revokedCutoff DateTime @default(now())
 }
 
-/// The signed administrator roster (`hsulab.admin-roster/1`). Versions are contiguous from 1 (the
-/// genesis), each names the hash of the previous payload. The table is append-only at the database
-/// level (migration 202612100500: a trigger refuses UPDATE, DELETE and TRUNCATE), so a stored version
-/// can never be changed or removed by the application. Connect and every machine verify the
-/// signatures; Portal verifies the whole chain (the protocol's verifier) before it derives who is an
-/// administrator from the latest version.
-model AdminRosterVersion {
-  version   Int      @id
-  /// base64url(SHA-256(payload bytes)): what the next version names as prevHash.
-  hash      String   @unique @db.VarChar(64)
-  /// The envelope exactly as received: payload (base64url of the canonical bytes) and signatures.
-  envelope  Json
-  issuedAt  DateTime
-  createdAt DateTime @default(now())
-}
-
-/// The high watermark of the accepted roster (singleton, id 1): the highest version Portal has ever
-/// accepted and its hash. It only moves up, in the same transaction that stores accepted versions
-/// (a trigger refuses a lower version, a different hash at the same version, DELETE and TRUNCATE). A
-/// stored chain shorter than this, or one whose hash at this version differs, is a rollback: the
-/// roster state is `failed` and nobody is an administrator until it is repaired.
-model AdminRosterWatermark {
-  id        Int      @id @default(1)
-  version   Int      @default(0)
-  hash      String   @default("") @db.VarChar(64)
-  updatedAt DateTime @default(now()) @updatedAt
-}
-
 /// Device-key revocations Connect reports (protocol v0.9.1), served in the signed directory snapshot as
 /// `revocations`. One row per key with the lowest chain position seen; never raised, never deleted (the
 /// migration 202612100600 triggers enforce it). `envelope` is the signed hsulab.key-revocation/1 document

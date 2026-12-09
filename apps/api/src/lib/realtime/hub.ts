@@ -346,7 +346,7 @@ export class EventHub {
         roles: { select: { role: { select: { key: true } } } },
       },
     });
-    // Effective roles: the administrator rule decides `admin` (lib/admin-roster.ts).
+    // Effective roles: the administrator rule decides `admin` (lib/administrators.ts).
     const byUser = new Map(
       people.map((person) => [
         person.id,

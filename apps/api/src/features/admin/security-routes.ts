@@ -1,4 +1,4 @@
-import { adminRosterState, isAdministrator, noOtherSigningAdmin } from "../../lib/admin-roster.ts";
+import { hasOtherAdministrator, isAdministrator } from "../../lib/administrators.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema, okSchema, resetMfaSchema, userSecuritySchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -88,15 +88,13 @@ export function registerAdminSecurityRoutes({ app, db, authenticateRequest }: Ro
           include: { roles: { include: { role: true } } },
         });
         if (!user) return null;
-        // Forcing recovery takes an administrator out of the roster's signers (lib/admin-roster.ts).
-        const rosterState = adminRosterState();
+        // Forcing recovery takes an administrator out of the administrators (lib/administrators.ts).
         if (
           isAdministrator(
             user,
             user.roles.map((row) => row.role.key),
-            rosterState,
           ) &&
-          (await noOtherSigningAdmin(tx, rosterState, id))
+          !(await hasOtherAdministrator(tx, id))
         )
           return "last_admin" as const;
         await tx.user.update({ where: { id }, data: { mfaRecoveryRequired: true } });

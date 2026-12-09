@@ -5,18 +5,11 @@ import { createApp } from "../src/app.ts";
 import { updateUserSchema } from "../src/http/contracts.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
-import { setAdminRosterState, type AdminRosterState } from "../src/lib/admin-roster.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
 import { notificationFakes } from "./notification-fakes.ts";
 
-/**
- * `rosterAdmins(actor)`: the genesis roster's administrators, given the signed-in actor (who must
- * be one of them to act as an administrator). Null: no roster; the `admin` role decides.
- */
-function fixture(
-  initialRoles = ["member", "website:admin"],
-  rosterAdmins: (actor: string) => string[] | null = () => null,
-) {
+/** `verifiedAt`: when the actor last proved their identity (the five-minute high-risk check). */
+function fixture(initialRoles = ["member", "website:admin"], verifiedAt = new Date()) {
   const config = readConfig({
     DATABASE_URL: "postgresql://localhost/unused",
     PUBLIC_ORIGIN: "http://localhost:5174",
@@ -35,34 +28,14 @@ function fixture(
     roles: initialRoles.map((key) => ({ role: { key } })),
   };
   const effects: string[] = [];
-  const roster = rosterAdmins(actorId);
-  const rosterRow = roster && {
-    version: 1,
-    hash: "genesis",
-    issuedAt: new Date("2026-12-09T10:00:00Z"),
-    envelope: {
-      payload: Buffer.from(
-        JSON.stringify({
-          type: "hsulab.admin-roster/1",
-          version: 1,
-          prevHash: "",
-          admins: [...roster].sort().map((userId) => ({ userId, chainRootKeyId: "root" })),
-          issuedAt: "2026-12-09T10:00:00Z",
-        }),
-      ).toString("base64url"),
-      signatures: [],
-    },
-  };
   const models = {
     ...notificationFakes().models,
-    // The roster is read inside the user write (lib/admin-roster.ts) and for the actor's rights.
-    adminRosterVersion: { findFirst: async () => rosterRow ?? null },
     session: {
       async findUnique() {
         return {
           id: randomUUID(),
           authMethod: "EMAIL",
-          verifiedAt: new Date(),
+          verifiedAt,
           recoveryOnly: false,
           revokedAt: null,
           expiresAt: new Date(Date.now() + 60000),
@@ -115,22 +88,6 @@ function fixture(
     mailer: { async sendCode() {}, async sendNotice() {} },
     oauthProviders: new Map(),
   });
-  // The in-process snapshot the session's roles read, from the same roster as the database.
-  setAdminRosterState(
-    roster
-      ? {
-          status: "verified",
-          roster: {
-            version: 1,
-            hash: "genesis",
-            issuedAt: new Date("2026-12-09T10:00:00Z"),
-            admins: roster.map((userId) => ({ userId, chainRootKeyId: "root" })),
-            userIds: new Set(roster),
-            revokedSigners: [],
-          },
-        }
-      : ({ status: "legacy" } satisfies AdminRosterState),
-  );
   return {
     target,
     actorId,
@@ -212,31 +169,33 @@ test("expectedRoles compares the whole current set, including unrecognized keys 
   assert.equal((await empty.request({ roles: ["member"], expectedRoles: [] })).status, 200);
 });
 
-test("after the genesis, granting the admin role is refused; the roster is the only way in", async () => {
-  const f = fixture(["member", "website:admin"], (actor) => [actor]);
-  try {
-    const response = await f.request({
-      roles: ["member", "admin"],
-      expectedRoles: ["member", "website:admin"],
-    });
-    assert.equal(response.status, 409);
-    assert.deepEqual(await response.json(), { error: "admin_roster_required" });
-    assert.deepEqual(f.effects, []);
-  } finally {
-    setAdminRosterState({ status: "legacy" });
-  }
+test("granting the admin role needs a recent identity check; without one it is refused and nothing is written", async () => {
+  const f = fixture(["member", "website:admin"], new Date(Date.now() - 60 * 60_000));
+  const response = await f.request({
+    roles: ["member", "admin"],
+    expectedRoles: ["member", "website:admin"],
+  });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "recent_login_required" });
+  assert.deepEqual(f.effects, []);
 });
 
-test("after the genesis, changes that leave administrators alone still go through", async () => {
-  const f = fixture(["member", "website:admin"], (actor) => [actor]);
-  try {
-    const response = await f.request({
-      roles: ["member"],
-      expectedRoles: ["member", "website:admin"],
-    });
-    assert.equal(response.status, 200);
-    assert.deepEqual(f.effects, ["update", "revoke", "audit"]);
-  } finally {
-    setAdminRosterState({ status: "legacy" });
-  }
+test("granting the admin role after a recent identity check writes the change and its audit event", async () => {
+  const f = fixture(["member", "website:admin"]);
+  const response = await f.request({
+    roles: ["member", "admin"],
+    expectedRoles: ["member", "website:admin"],
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(f.effects, ["update", "revoke", "audit"]);
+});
+
+test("changes that leave the administrators alone need no identity check", async () => {
+  const f = fixture(["member", "website:admin"], new Date(Date.now() - 60 * 60_000));
+  const response = await f.request({
+    roles: ["member"],
+    expectedRoles: ["member", "website:admin"],
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(f.effects, ["update", "revoke", "audit"]);
 });

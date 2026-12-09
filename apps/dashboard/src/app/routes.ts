@@ -24,7 +24,6 @@ export type RoutePath =
   | "/services/apps"
   | "/admin"
   | "/admin/users"
-  | "/admin/administrators"
   | "/admin/apps"
   | "/admin/connect"
   | "/admin/mailboxes"
@@ -58,7 +57,6 @@ const labels: Record<RoutePath, string> = {
   "/services/apps": "我的應用",
   "/admin": "管理總覽",
   "/admin/users": "成員",
-  "/admin/administrators": "管理員",
   "/admin/apps": "應用目錄",
   "/admin/connect": "HsuLab Connect",
   "/admin/mailboxes": "信箱管理",

@@ -12,7 +12,6 @@ endpoints below; Portal never calls Connect and never waits on it.
 | P4 | `POST /api/v1/connect-bridge/leases/renew` | connect-api, scope `leases:write` |
 | P5 | `POST /api/v1/connect-bridge/machine-events` | connect-api, scope `routes:write` |
 | P8 | `POST /api/v1/connect-bridge/machine-changes` | connect-api, scope `notify:write` |
-| P9 | `POST /api/v1/connect-bridge/admin-roster` | connect-api, scope `roster:write` |
 | P6 | `POST /api/v1/me/connect-token` | dashboard (session cookie, same-origin POST) or CLI (Portal API access token) |
 | P7 | `GET /.well-known/connect-token-keys.json` | public |
 
@@ -39,8 +38,8 @@ Connect (connect-api):
 
 - **Type.** `hcb_` + 43 base64url characters (256 bits). Portal stores only its SHA-256
   (`BridgeCredential.tokenHash`) and the first 12 characters for recognition. Scopes are fixed:
-  `stream:read`, `notify:write`, `leases:write`, `routes:write`, `roster:write` (P9; added to live
-  credentials by migration 202612100300, so Connect needs no rotation).
+  `stream:read`, `notify:write`, `leases:write`, `routes:write`, `roster:write` (chain roots and revocations;
+  the scope was added to live credentials by migration 202612100300).
 - **Isolation.** Only `authenticateBridge` accepts it, and only on the connect-bridge endpoints.
   `authenticateRequest` (session cookie or CLI access token), the gateway agent token check and the
   gateway's access tokens (`hsl_…`) all refuse it; the bridge refuses everything else (cookies are
@@ -119,26 +118,19 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
     users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, passkeyKeyIds: [keyId…], automation: bool, status: "ACTIVE"|"DISABLED"}],
     roles:           [{id, name}],
     revokedSessions: [{sid, exp}],
-    machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}],
-    adminRoster:     [envelope…] }   // hsulab.admin-roster/1, every version Portal has, ascending; [] before the genesis
+    machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}] }
   ```
 
   Arrays are sorted by `id` / `sid` / `routeId`. `issuedAt` is an ISO 8601 string with
   milliseconds (when this copy was signed; one signature is reused for up to 10 s).
   `users` holds ACTIVE and DISABLED accounts (never PENDING); an account that must recover its
   sign-in methods is DISABLED. `roles` in a user are role **IDs**; `roles[].name` is the role's
-  label. `admin` is the one administrator rule (`isAdministrator`, lib/admin-roster.ts), read from the
-  process's roster state: `legacy` while `ADMIN_ROSTER_GENESIS` (lib/admin-roster-genesis.ts) is
-  empty, the person holds the role with key `admin`; once the genesis is set, `verified` means the
-  person is named in the latest version of a chain that verifies from that genesis, is an ACTIVE
-  PERSON account, and stored `admin` rows are ignored; `failed` (a stored chain does not verify, or
-  there is none) means nobody is an administrator. A process that has not loaded the state throws
-  rather than falling back to role rows. Automation accounts are never administrators. The
-  P6 `admin` claim uses the same rule. A DISABLED user gets `admin: false` and no token. Granting or
-  removing a role, renaming a role's key, or deleting the role bumps the generation (UserRole and
-  Role triggers); a roster version bumps it in the transaction that stores it.
-  `adminRoster` is the complete chain, ascending, as stored: Connect verifies every signature and
-  pins the genesis hash in its release; Portal verifies the same chain itself (below).
+  label. `admin` is the one administrator rule (`isAdministrator`, lib/administrators.ts): the person
+  holds the role with key `admin`, and automation accounts are never administrators. The P6 `admin`
+  claim uses the same rule. A DISABLED user gets `admin: false` and no token. Granting or removing a
+  role, renaming a role's key, or deleting the role bumps the generation (UserRole and Role triggers).
+  The signed administrator roster (`hsulab.admin-roster/1`) was removed on 2026-12-09: there is no
+  `adminRoster` field and no roster endpoint.
   `hasPasskey` is true when the person has at least one passkey (a stored PasskeyCredential;
   Portal has no disabled state, removing one deletes it; the same test sign-in and
   re-verification use). Per the 2026-11-30 decision their signing chain is then rooted in a
@@ -353,90 +345,12 @@ bring the machine back.
 `machine.services_changed` first applies the machine's pending 250 ms batch (cut short), then
 the set.
 
-### P9 `POST /api/v1/connect-bridge/admin-roster`
+### Removed: the administrator roster (2026-12-09)
 
-Added 2026-12-09 (the signed administrator roster, `hsulab.admin-roster/1`). Code:
-`features/connect-bridge/admin-roster.ts`. Scope `roster:write`. Connect pushes every version it
-has verified, ascending and idempotently, from the genesis on. Each version is the envelope exactly
-as Connect received it, `{payload, signatures, chains?}`; the payload is base64url of the roster
-document (`{type, version, prevHash, admins:[{userId, chainRootKeyId}], issuedAt}`, admins sorted by
-`userId`, at most 64).
-
-```json
-{"versions":[{"payload":"<base64url>","signatures":[{"type":"webauthn","keyId":"sha256:…", …}]}]}
-```
-
-- Portal decodes each payload strictly and computes its hash, `base64url(SHA-256(payload bytes))`,
-  which the next version names as `prevHash` (the genesis has `prevHash` ""). It checks the
-  structure, that versions are contiguous from 1, that each `prevHash` continues the stored chain,
-  and that `issuedAt` does not go back.
-- **It verifies the whole chain, stored and new, before it stores anything.** The protocol's
-  verifier (hsulab-connect-protocol `cmd/rosterverify` at `apps/api/rosterverify.version`, built as
-  WASI into `apps/api/wasm`, protocol v0.9.0) replays the signatures, passkey chain proofs and the
-  `revokedSigners` each version carries. The roster is self-contained: the push is `{versions}` only,
-  and the verifier's request is exactly `{genesisHash, versions, rpId, origins}`. A chain that does
-  not verify, or does not start at `ADMIN_ROSTER_GENESIS` when that is set, answers 409
-  `roster_chain_invalid`. A verifier that cannot run answers 503 `roster_verifier_unavailable`.
-  Both change nothing.
-- On load, every replica verifies the stored chain with the same verifier (on each roster
-  notification and every 30 s). A stored chain that fails gives no administrators, and it is logged.
-- Anti-rollback (migration `202612100500_admin_roster_anti_rollback`). `AdminRosterVersion` is
-  append-only at the database level: triggers refuse UPDATE, DELETE and TRUNCATE. `AdminRosterWatermark`
-  (singleton) keeps the highest accepted version and its hash; it moves only up, in the transaction that
-  stores accepted versions (a trigger refuses a lower version, the same version with another hash, and
-  DELETE). A stored chain shorter than the watermark, or one whose hash at the watermark's version
-  differs, is a rollback: the state is `failed` with reason `rollback`, logged as an ERROR, and nobody
-  is an administrator until it is repaired. A longer valid chain from Connect is stored and wins, and
-  the watermark moves to its head.
-- A second path (review H3): `POST /api/v1/admin/admin-roster/versions` takes one signed envelope from an
-  administrator of the current verified roster (session, as the other admin routes). It is stored only
-  if the whole chain verifies and it is exactly the next version; the same version again is a no-op; a
-  different one answers 409. Before the genesis is pinned in this release, only a legacy administrator
-  (the `admin` role) may submit, from the browser; the bridge (P9) answers 409 `roster_not_pinned` until
-  the pin (H-2). A version that needs more signatures (protocol v0.10.0 threshold) answers 409
-  `roster_threshold_unmet` and is not stored.
-- A version already stored with the same hash is accepted again and not stored twice. A stored
-  version is never changed or deleted.
-- A batch that conflicts with what Portal stores changes nothing and answers 409 with one of
-  `roster_version_conflict` (the same version with other content), `roster_chain_conflict` (a
-  `prevHash` that does not continue the chain), `roster_version_gap` (a missing earlier version;
-  send from the genesis) or `roster_issued_before_previous`. Each refusal is logged and written to
-  the audit trail (`admin_roster.refused`).
-- A stored version bumps the gateway access generation (the `gateway_auth_admin_roster` trigger)
-  and `ConnectDirectoryState.generation`, in the transaction
-  that stores it: a removed administrator loses admin in gateway-protected apps at once, and every
-  replica's watcher reloads the roster and the next P1 snapshot carries it.
-**Device-key revocations (P10, protocol v0.9.1).** `POST /api/v1/connect-bridge/revocations` (scope
-`roster:write`) takes `{"revocations": [{userId, keyId, chainSeq, headHash, envelope}]}`: the full set or
-the changed ones. Every entry carries its signed envelope (400 otherwise); `reason` is dropped
-(migration `202612100700_round3_roster_guard_and_revocations`). Portal keeps the lowest chain position per key in `ConnectKeyRevocation`
-(migration `202612100600_connect_key_revocations`): a position is never raised, a row is never deleted
-(triggers). A key that names another user is refused by itself: the answer is 200 `{stored, refused:
-[{keyId, userId, error: "revocation_user_conflict"}]}`, the rest of the batch is stored, and each refusal
-is audited (`connect.revocations.refused`). A stored change bumps the directory generation. The same store
-is the only delivery path: Connect pushes its accepted revocations to Portal, and the browser does not post
-them again. Portal does not verify the envelopes; hsulabd does. The signed directory
-snapshot carries them as `revocations: [{keyId, chainSeq, headHash, envelope}]`, ascending by `keyId`.
-Unsigned positions are never served. The administrator flags in the snapshot are derived from the roster
-rows and watermark read in the same transaction as the users (M-6).
-
-**Chain roots (round 3).** `POST /api/v1/connect-bridge/chain-roots` (scope `roster:write`) takes
-`{"chainRoots": [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Portal keeps the
-latest per user in `ConnectChainRoot` (migration `202612100800_connect_chain_roots`); `generation` is
-Connect's per-user counter and only goes up. A lower generation, or another root at the same one, answers
-refused for that user alone: the answer is 200 `{stored, refused: [{userId, error}]}` with `error`
-`chain_root_lower_generation` or `chain_root_conflict`, the other users are stored, and each refusal is
-audited (`connect.chain_roots.refused`). A concurrent write answers 503 and the batch is retried. The snapshot
-carries them as `chainRoots: [{userId, rootKeyId, generation}]`, ascending by `userId`. The exact Connect
-payload is to be confirmed by Connect; this endpoint follows the shape given for round 3.
-
-- `200 {"stored": n, "current": {"version", "hash"} | null}`; 400 `invalid_request` or `roster_invalid`;
-  429 with `Retry-After`; 401/403/503 as above. A rollback answers 409 `roster_rollback`.
-
-Drafting and signing happen in the browser: Connect offers the next version for the chosen
-administrators (`POST /api/v1/admin-roster/drafts`), the administrator signs it with a Passkey, and
-Connect stores it (`POST /api/v1/admin-roster`) and pushes it here. The admin console's 管理員 page
-reads the result from `GET /api/v1/admin/admin-roster`.
+The signed roster, its bridge push (formerly P9), its verifier, its tables and the browser's second
+delivery path are gone. Administrators are the `admin` role again, changed through the user screens
+with a recent identity check. Chain roots and device-key revocations still arrive on scope
+`roster:write` (their bridge routes keep the scope name).
 
 ### P8 `POST /api/v1/connect-bridge/machine-changes`
 

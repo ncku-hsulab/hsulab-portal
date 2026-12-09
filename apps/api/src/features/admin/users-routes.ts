@@ -14,12 +14,7 @@ import {
   removesActiveAdmin,
   effectiveRoles,
 } from "../../lib/security.ts";
-import {
-  adminRosterState,
-  administratorWhere,
-  isAdministrator,
-  noOtherSigningAdmin,
-} from "../../lib/admin-roster.ts";
+import { isAdministrator } from "../../lib/administrators.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json, isRecentlyVerified } from "../../http/context.ts";
@@ -28,10 +23,7 @@ import { accountActivated, accountRolesChanged, userCreated } from "../notificat
 import { adminRecipients, notify } from "../notifications/notify.ts";
 import { registerUserDeletionRoutes } from "./user-deletion.ts";
 
-/**
- * The fixed system roles a person holds, as the administrator rule sees them: `admin` comes from
- * the roster once it exists, never from a stored role row (team roles are managed under 角色).
- */
+/** The fixed system roles a person holds (team roles are managed under 系統設定 › 角色). */
 const systemRoleKeys = (person: {
   id: string;
   kind: string;
@@ -42,9 +34,6 @@ const systemRoleKeys = (person: {
     person,
     person.roles.filter((row) => !row.role.team).map((row) => row.role.key),
   );
-
-/** Roster-era admin changes go through the roster screen (docs/CONNECT-BRIDGE.md, 管理員). */
-const ADMIN_ROSTER_REQUIRED = { error: "admin_roster_required" } as const;
 
 /** The accounts a list filter matches; every condition must hold. */
 export function userListWhere(filter: {
@@ -63,11 +52,7 @@ export function userListWhere(filter: {
       ],
     });
   if (filter.status) and.push({ status: filter.status });
-  const rosterState = adminRosterState();
-  // Once the roster governs (genesis set), `admin` is who the rule names, never a stored role row.
-  if (filter.role === "admin" && rosterState.status !== "legacy")
-    and.push(administratorWhere(rosterState));
-  else if (filter.role) and.push({ roles: { some: { role: { key: filter.role } } } });
+  if (filter.role) and.push({ roles: { some: { role: { key: filter.role } } } });
   if (filter.passkey === "yes") and.push({ passkeys: { some: {} } });
   if (filter.passkey === "no") and.push({ passkeys: { none: {} } });
   return and.length ? { AND: and } : {};
@@ -294,11 +279,9 @@ export function registerAdminUserRoutes(context: RouteContext): void {
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const input = c.req.valid("json");
-      // Once the roster exists, administrators are named there, not by a role row.
-      if (input.roles.includes("admin") && adminRosterState().status !== "legacy")
-        return c.json(ADMIN_ROSTER_REQUIRED, 409);
       const username = normalizedIdentity(input.username);
-      if (input.nasTier !== null && !isRecentlyVerified(auth))
+      // A new administrator, like a NAS tier, is a high-risk change: a recent identity check first.
+      if ((input.nasTier !== null || input.roles.includes("admin")) && !isRecentlyVerified(auth))
         return c.json({ error: "recent_login_required" }, 403);
       const email = normalizedIdentity(input.email);
       let created;
@@ -395,18 +378,6 @@ export function registerAdminUserRoutes(context: RouteContext): void {
               return { kind: "email_unverified" as const };
             if (input.status === "PENDING" && current.emailVerifiedAt)
               return { kind: "already_verified" as const };
-            // Once the roster governs, the admin rule decides who is an administrator: a request may
-            // not change that (it goes through the roster screen) and stored admin rows are not written.
-            const rosterState = adminRosterState();
-            const governed = rosterState.status !== "legacy";
-            const currentKeys = current.roles.map((row) => row.role.key);
-            if (
-              governed &&
-              input.roles &&
-              input.roles.includes("admin") !== isAdministrator(current, currentKeys, rosterState)
-            )
-              return { kind: "admin_roster_required" as const };
-            const storedRoles = input.roles?.filter((key) => !governed || key !== "admin");
             // Team roles are kept as they are: they are managed under 系統設定 › 角色.
             const oldRoles = systemRoleKeys(current);
             if (
@@ -416,15 +387,15 @@ export function registerAdminUserRoutes(context: RouteContext): void {
                   JSON.stringify([...input.expectedRoles].sort()))
             )
               return { kind: "concurrent_change" as const };
-            if (governed) {
-              // Disabling the last administrator who can sign would leave no one to change the roster.
-              if (
-                input.status === "DISABLED" &&
-                isAdministrator(current, currentKeys, rosterState) &&
-                (await noOtherSigningAdmin(tx, rosterState, id))
-              )
-                return { kind: "last_admin" as const };
-            } else if (removesActiveAdmin(current.status, oldRoles, input.status, input.roles)) {
+            // Granting or removing `admin` is a high-risk change: the recent identity check (the same five
+            // minutes as a Passkey sign-in), and the audit event below records the roles before and after.
+            if (
+              input.roles &&
+              input.roles.includes("admin") !== oldRoles.includes("admin") &&
+              !isRecentlyVerified(auth)
+            )
+              return { kind: "recent_login_required" as const };
+            if (removesActiveAdmin(current.status, oldRoles, input.status, input.roles)) {
               const activeAdmins = await tx.user.count({
                 where: {
                   status: "ACTIVE",
@@ -451,7 +422,7 @@ export function registerAdminUserRoutes(context: RouteContext): void {
                               .map((row) => row.roleId),
                           },
                         },
-                        create: (storedRoles ?? []).map((key) => ({ role: { connect: { key } } })),
+                        create: (input.roles ?? []).map((key) => ({ role: { connect: { key } } })),
                       },
                     }
                   : {}),
@@ -514,7 +485,8 @@ export function registerAdminUserRoutes(context: RouteContext): void {
         if (result.kind === "email_unverified") return c.json({ error: "email_unverified" }, 400);
         if (result.kind === "already_verified") return c.json({ error: "already_verified" }, 400);
         if (result.kind === "last_admin") return c.json({ error: "last_admin" }, 409);
-        if (result.kind === "admin_roster_required") return c.json(ADMIN_ROSTER_REQUIRED, 409);
+        if (result.kind === "recent_login_required")
+          return c.json({ error: "recent_login_required" }, 403);
         if (result.kind === "automation_admin")
           return c.json({ error: "automation_admin_not_allowed" }, 409);
         const user = result.user;

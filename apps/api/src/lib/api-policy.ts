@@ -558,7 +558,6 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/connect-bridge/leases/renew": internal(["bridge"]),
   "POST /api/v1/connect-bridge/machine-events": internal(["bridge"]),
   "POST /api/v1/connect-bridge/machine-changes": internal(["bridge"]),
-  "POST /api/v1/connect-bridge/admin-roster": internal(["bridge"]),
   "POST /api/v1/connect-bridge/revocations": internal(["bridge"]),
   "POST /api/v1/connect-bridge/chain-roots": internal(["bridge"]),
 
@@ -568,9 +567,6 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/admin/users/{id}/email": p("管理", S, { limits: ["emailLink"] }),
   "POST /api/v1/admin/users/{id}/invitation": p("管理", S, { limits: ["memberInvite"] }),
   "GET /api/v1/admin/users": p("管理", S),
-  "GET /api/v1/admin/admin-roster": p("管理", S),
-  "POST /api/v1/admin/admin-roster/reminders/{id}": p("管理", S, { limits: ["adminNotice"] }),
-  "POST /api/v1/admin/admin-roster/versions": p("管理", S),
   "POST /api/v1/admin/users": p("管理", S, { limits: ["memberInvite", "adminNotice"] }),
   "GET /api/v1/admin/users/{id}": p("管理", S),
   "PATCH /api/v1/admin/users/{id}": p("管理", S, { limits: ["adminNotice"] }),

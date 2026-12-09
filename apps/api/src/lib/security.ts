@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { adminRosterState, isAdministrator, type AdminRosterState } from "./admin-roster.ts";
+import { isAdministrator } from "./administrators.ts";
 
 export const SESSION_COOKIE = "__Host-hsulab_session";
 // Central sign-in lasts 30 days so apps can renew silently the next day; revocation,
@@ -66,19 +66,13 @@ export function hasAdminRole(auth: { roles: readonly string[] } | null): boolean
 }
 
 /**
- * The role keys that count for an account. The `admin` key is derived, never taken from the stored
- * role rows once the administrator roster exists (lib/admin-roster.ts `isAdministrator`, the one
- * rule): it is present exactly when the rule says so. Automation test accounts are never
- * administrators (granting one is refused, see features/admin/users-routes.ts and
- * features/automation/routes.ts).
+ * The role keys that count for an account: `admin` only for a person who holds it (lib/administrators.ts).
+ * Automation test accounts are never administrators (granting one is refused, see
+ * features/admin/users-routes.ts).
  */
-export function effectiveRoles(
-  user: { id: string; kind: string; status: string },
-  roleKeys: readonly string[],
-  state: AdminRosterState = adminRosterState(),
-): string[] {
+export function effectiveRoles(user: { kind: string }, roleKeys: readonly string[]): string[] {
   const others = roleKeys.filter((key) => key !== "admin");
-  return isAdministrator(user, roleKeys, state) ? [...others, "admin"] : others;
+  return isAdministrator(user, roleKeys) ? [...others, "admin"] : others;
 }
 
 export function removesActiveAdmin(

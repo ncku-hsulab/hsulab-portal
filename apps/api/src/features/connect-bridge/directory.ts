@@ -6,8 +6,7 @@ import { every, exclusive, type JobCoordination, type ScheduledJob } from "../..
 import { routeAddress, routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import { CachedGeneration, SignedStream } from "../gateway/signed-stream.ts";
-import { isAdministrator, rosterAnchor, rosterStateFrom } from "../../lib/admin-roster.ts";
-import type { RosterEnvelope } from "./admin-roster.ts";
+import { isAdministrator } from "../../lib/administrators.ts";
 import { signingPasskeyKeyIds } from "./device-link.ts";
 import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
 
@@ -85,13 +84,6 @@ export type DirectoryContent = {
   roles: DirectoryRole[];
   revokedSessions: RevokedSession[];
   machineRoutes: MachineRoute[];
-  /**
-   * Every version of the signed administrator roster Portal has, ascending, from the genesis
-   * (`hsulab.admin-roster/1`); [] before the genesis. Connect verifies the chain itself: the
-   * genesis hash is pinned in its release, and each version is signed by an administrator of the
-   * one before (docs/CONNECT-BRIDGE.md, P1).
-   */
-  adminRoster: RosterEnvelope[];
   /**
    * Device-key revocations Connect reported, ascending by keyId (protocol v0.9.1). Each key carries its
    * lowest chain position and the signed hsulab.key-revocation/1 document that proves it. Unsigned
@@ -206,22 +198,10 @@ export async function directoryIn(
     },
   });
   const suffixes = routeSuffixes(config);
-  const rosterRows = await tx.adminRosterVersion.findMany({
-    orderBy: { version: "asc" },
-    select: { version: true, hash: true, issuedAt: true, envelope: true },
-  });
   const chainRootRows = await tx.connectChainRoot.findMany({
     orderBy: { userId: "asc" },
     select: { userId: true, rootKeyId: true, chainGeneration: true },
   });
-  // M-6: the administrators come from the roster rows and watermark read above, in this same
-  // transaction, so the admin flags and the user rows always describe one snapshot.
-  const watermark = await tx.adminRosterWatermark.findUnique({ where: { id: 1 } });
-  const rosterState = await rosterStateFrom(
-    rosterRows,
-    watermark,
-    rosterAnchor(config.PUBLIC_ORIGIN ?? ""),
-  );
   // Only signed positions: an entry without its envelope is never served (round 3).
   const revocationRows = await tx.connectKeyRevocation.findMany({
     where: { envelope: { not: Prisma.DbNull } },
@@ -243,15 +223,10 @@ export async function directoryIn(
         name: user.displayName,
         picture: null,
         roles: user.roles.map((row) => row.roleId).sort(),
-        // The administrator rule (lib/admin-roster.ts), over the verified roster.
+        // The administrator rule (lib/administrators.ts): the admin role, read in the same snapshot.
         admin: isAdministrator(
-          {
-            id: user.id,
-            kind: user.kind,
-            status: user.status === "ACTIVE" && !user.mfaRecoveryRequired ? "ACTIVE" : "DISABLED",
-          },
+          user,
           user.roles.map((row) => row.role.key),
-          rosterState,
         ),
         hasPasskey: user.passkeys.length > 0,
         passkeyKeyIds: signingPasskeyKeyIds(
@@ -269,7 +244,6 @@ export async function directoryIn(
     revokedSessions: revoked
       .map((row) => ({ sid: row.id, exp: Math.floor(row.expiresAt.getTime() / 1000) }))
       .sort(byKey((row) => row.sid)),
-    adminRoster: rosterRows.map((row) => row.envelope as RosterEnvelope),
     chainRoots: chainRootRows.map((row) => ({
       userId: row.userId,
       rootKeyId: row.rootKeyId,

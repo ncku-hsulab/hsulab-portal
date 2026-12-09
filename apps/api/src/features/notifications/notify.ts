@@ -1,5 +1,5 @@
 import type { NotificationChannel, Prisma } from "../../generated/prisma/client.ts";
-import { adminRosterState, administratorWhere } from "../../lib/admin-roster.ts";
+import { administratorWhere } from "../../lib/administrators.ts";
 import { publish } from "../../lib/realtime/events.ts";
 import {
   topicChannelEnabled,
@@ -143,10 +143,9 @@ export async function adminRecipients(
   tx: Pick<Prisma.TransactionClient, "user">,
 ): Promise<string[]> {
   const admins = await tx.user.findMany({
-    // The administrator rule (lib/admin-roster.ts): the roster once it governs, never a stored row
-    // alone; automation test accounts are never administrators.
+    // The administrator rule (lib/administrators.ts): the admin role; automation accounts never count.
     where: {
-      ...administratorWhere(adminRosterState()),
+      ...administratorWhere(),
       status: "ACTIVE",
       mfaRecoveryRequired: false,
     },

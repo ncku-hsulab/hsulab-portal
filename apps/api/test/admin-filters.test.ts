@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { auditWhere } from "../src/features/admin/audit-routes.ts";
 import { userListOrder, userListWhere } from "../src/features/admin/users-routes.ts";
-import { setAdminRosterState } from "../src/lib/admin-roster.ts";
 
 test("user list filters combine, and passkey yes/no is about any registered passkey", () => {
   assert.deepEqual(userListWhere({}), {});
@@ -16,30 +15,6 @@ test("user list filters combine, and passkey yes/no is about any registered pass
   assert.deepEqual(userListWhere({ passkey: "yes" }), { AND: [{ passkeys: { some: {} } }] });
   const searched = userListWhere({ query: "lin" });
   assert.equal(searched.AND && Array.isArray(searched.AND) && searched.AND.length, 1);
-});
-
-test("once the roster exists, the admin filter is who it names", () => {
-  setAdminRosterState({
-    status: "verified",
-    roster: {
-      version: 1,
-      hash: "h",
-      issuedAt: new Date(0),
-      admins: [{ userId: "u1", chainRootKeyId: "k" }],
-      userIds: new Set(["u1"]),
-      revokedSigners: [],
-    },
-  });
-  try {
-    assert.deepEqual(userListWhere({ role: "admin" }), {
-      AND: [{ id: { in: ["u1"] }, kind: "PERSON", status: "ACTIVE" }],
-    });
-    assert.deepEqual(userListWhere({ role: "website:admin" }), {
-      AND: [{ roles: { some: { role: { key: "website:admin" } } } }],
-    });
-  } finally {
-    setAdminRosterState({ status: "legacy" });
-  }
 });
 
 test("every user sort ends on the id, so cursor pages are a total order", () => {
