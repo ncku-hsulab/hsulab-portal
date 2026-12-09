@@ -477,6 +477,12 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
                     key={item.id}
                     name={`通知：${item.title}`}
                     onDelete={() => (archived ? restoreMany([item]) : remove(item, index))}
+                    // Archiving is reversible (封存 lists it): named so, and not red.
+                    primary={
+                      archived
+                        ? { label: "移回收件匣", icon: ArchiveRestore, tone: "primary" }
+                        : { label: "封存", icon: Archive, tone: "primary" }
+                    }
                     selecting={editing}
                     selected={selected.has(item.id)}
                     onSelectedChange={(on) =>
