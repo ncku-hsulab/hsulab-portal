@@ -122,6 +122,16 @@ try {
       .json.error,
     "pin_admin_only",
   );
+  // Only administrators address everyone (2026-12-09).
+  const toAll = await post(alice.token, { audience: { all: true, roleIds: [], userIds: [] } });
+  assert.equal(toAll.status, 403);
+  assert.equal(toAll.json.error, "audience_all_admin_only");
+  const aliceOptions = await call("/announcements/options", { token: alice.token });
+  assert.equal(aliceOptions.json.poster.canTargetAll, false);
+  assert.equal(aliceOptions.json.poster.dailyLimit, postLimits.member.day.limit);
+  const adminOptions = await call("/announcements/options", { token: admin.token });
+  assert.equal(adminOptions.json.poster.canTargetAll, true);
+  assert.equal(adminOptions.json.poster.dailyLimit, postLimits.admin.day.limit);
   assert.equal(
     (await post(alice.token, { audience: { all: false, roleIds: [], userIds: [] } })).json.error,
     "audience_empty",
@@ -130,7 +140,7 @@ try {
     (
       await post(alice.token, {
         body: "[x](javascript:alert(1))",
-        audience: { all: true, roleIds: [], userIds: [] },
+        audience: { all: false, roleIds: [], userIds: [bob.id] },
       })
     ).json.error,
     "invalid_link",
@@ -360,52 +370,26 @@ try {
     ["announcement.create", "announcement.create", "announcement.update", "announcement.delete"],
   );
 
-  // ── Rate limit: deleting does not give posts back ──
-  // carol has posted 1; the hour bucket (10) trips first.
-  for (let index = 1; index < postLimits.hour.limit; index++) {
+  // ── Rate limits: a member 5 a day; deleting does not give posts back ──
+  const postsBy = (id: string) =>
+    db.auditEvent.count({ where: { actorId: id, action: "announcement.create" } });
+  for (let index = await postsBy(carol.id); index < postLimits.member.day.limit; index++) {
     const made = await post(carol.token, {
       audience: { all: false, roleIds: [], userIds: [alice.id] },
     });
     assert.equal(made.status, 201, `post ${index + 1}`);
   }
-  const limited = await post(carol.token, {
-    audience: { all: false, roleIds: [], userIds: [alice.id] },
-  });
-  assert.equal(limited.status, 429);
-  assert.equal(limited.json.scope, "hour");
-  assert.equal(limited.json.limit, postLimits.hour.limit);
-  assert.ok(Date.parse(limited.json.retryAt) > Date.now() + 0.9 * hour);
-  // Older posts fill carol's day: 30 in the last 24 h trips the day bucket.
-  const carolPosts = await db.auditEvent.findMany({
-    where: { actorId: carol.id, action: "announcement.create" },
-    select: { id: true },
-  });
-  await db.auditEvent.updateMany({
-    where: { id: { in: carolPosts.map((row) => row.id) } },
-    data: { createdAt: new Date(Date.now() - 2 * hour) },
-  });
-  await db.auditEvent.createMany({
-    data: Array.from({ length: postLimits.day.limit - carolPosts.length }, () => ({
-      actorId: carol.id,
-      action: "announcement.create",
-      outcome: "success",
-      targetType: "announcement",
-      createdAt: new Date(Date.now() - 3 * hour),
-    })),
-  });
   const daily = await post(carol.token, {
     audience: { all: false, roleIds: [], userIds: [alice.id] },
   });
   assert.equal(daily.status, 429);
   assert.equal(daily.json.scope, "day");
+  assert.equal(daily.json.limit, postLimits.member.day.limit);
   const retryAfter = Number(daily.headers.get("retry-after"));
   assert.ok(Math.abs(Date.now() + retryAfter * 1000 - Date.parse(daily.json.retryAt)) < 5_000);
   assert.ok(Date.parse(daily.json.retryAt) > Date.now() + 20 * hour);
   // Racing requests never get past the limit together.
-  const alicePosted = await db.auditEvent.count({
-    where: { actorId: alice.id, action: "announcement.create" },
-  });
-  const room = postLimits.hour.limit - alicePosted;
+  const room = postLimits.member.day.limit - (await postsBy(alice.id));
   const racing = await Promise.all(
     Array.from({ length: room + 2 }, () =>
       post(alice.token, { audience: { all: false, roleIds: [], userIds: [bob.id] } }),
@@ -414,21 +398,36 @@ try {
   assert.equal(racing.filter((result) => result.status === 201).length, room);
   assert.equal(racing.filter((result) => result.status === 429).length, 2);
 
-  // The whole site shares 60 a day.
-  const siteCount = await db.auditEvent.count({
-    where: { action: "announcement.create", createdAt: { gt: new Date(Date.now() - 24 * hour) } },
-  });
+  // Members together post 60 a day; that never holds an administrator back.
+  const adminPosts = await postsBy(admin.id);
+  const memberPosts =
+    (await db.auditEvent.count({
+      where: { action: "announcement.create", createdAt: { gt: new Date(Date.now() - 24 * hour) } },
+    })) - adminPosts;
   await db.auditEvent.createMany({
-    data: Array.from({ length: Math.max(0, postLimits.site.limit - siteCount) }, () => ({
+    data: Array.from({ length: Math.max(0, postLimits.member.site.limit - memberPosts) }, () => ({
       actorId: null,
       action: "announcement.create",
       outcome: "success",
       targetType: "announcement",
     })),
   });
-  const site = await post(admin.token, { audience: { all: true, roleIds: [], userIds: [] } });
+  const site = await post(bob.token, {
+    audience: { all: false, roleIds: [], userIds: [alice.id] },
+  });
   assert.equal(site.status, 429);
   assert.equal(site.json.scope, "site");
+  // An administrator: 10 an hour, counted apart from members.
+  for (let index = adminPosts; index < postLimits.admin.hour.limit; index++) {
+    const made = await post(admin.token, { audience: { all: true, roleIds: [], userIds: [] } });
+    assert.equal(made.status, 201, `admin post ${index + 1}`);
+  }
+  const adminLimited = await post(admin.token, {
+    audience: { all: true, roleIds: [], userIds: [] },
+  });
+  assert.equal(adminLimited.status, 429);
+  assert.equal(adminLimited.json.scope, "hour");
+  assert.equal(adminLimited.json.limit, postLimits.admin.hour.limit);
 
   // Unauthenticated: nothing.
   assert.equal((await call("/announcements")).status, 401);

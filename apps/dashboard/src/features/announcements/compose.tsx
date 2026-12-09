@@ -142,7 +142,13 @@ export function ComposeView({
   onSave: (patch: AnnouncementPatch) => Promise<void>;
 }) {
   const reduced = useReducedMotion();
-  const [draft, setDraft] = useState<Draft>(() => (editing ? fromAnnouncement(editing) : blank));
+  const [draft, setDraft] = useState<Draft>(() =>
+    editing
+      ? fromAnnouncement(editing)
+      : options.poster.canTargetAll
+        ? blank
+        : { ...blank, audience: { all: false, roleIds: [], userIds: [] } },
+  );
   const [step, setStep] = useState<"form" | "review">("form");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -321,6 +327,7 @@ export function ComposeView({
             {!editing && (
               <AudiencePicker
                 options={options}
+                canTargetAll={poster.canTargetAll}
                 value={draft.audience}
                 onChange={(audience) => set({ audience })}
               />

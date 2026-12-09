@@ -51,9 +51,13 @@ const sending = (
 export const LIMITS = {
   // Sends mail, push or inbox notifications. The announcements feature counts its three itself,
   // from successful posts in the audit log (a failed post never counts).
-  announcementPerHour: sending("announcement-post", 10, HOUR, "user"),
-  announcementPerDay: sending("announcement-post-day", 30, DAY, "user"),
-  announcementSite: sending("announcement-post-all", 60, DAY, "site"),
+  // Members and administrators have separate budgets, so members can never use up the administrators'
+  // (2026-12-09): a member posts 5 a day and all members 60 a day together; an administrator 10 an hour
+  // and 30 a day, with no shared ceiling.
+  announcementMemberDay: sending("announcement-member-day", 5, DAY, "user"),
+  announcementMembers: sending("announcement-members-day", 60, DAY, "site"),
+  announcementAdminHour: sending("announcement-admin-hour", 10, HOUR, "user"),
+  announcementAdminDay: sending("announcement-admin-day", 30, DAY, "user"),
   guestInvite: sending("guest-invite", 20, HOUR, "user", "policy"),
   guestInviteRoute: sending("guest-invite-route", 50, DAY, "route", "policy"),
   accessRequest: sending("access-request", 20, HOUR, "ip"),
@@ -637,7 +641,12 @@ export const ANNOUNCEMENT_POLICIES: Record<string, Policy> = {
   "GET /api/v1/announcements/options": scoped("公告", "announcements:read"),
   "POST /api/v1/announcements/reach": scoped("公告", "announcements:read"),
   "POST /api/v1/announcements": scoped("公告", "announcements:write", {
-    limits: ["announcementPerHour", "announcementPerDay", "announcementSite"],
+    limits: [
+      "announcementMemberDay",
+      "announcementMembers",
+      "announcementAdminHour",
+      "announcementAdminDay",
+    ],
   }),
   "PATCH /api/v1/announcements/{id}": scoped("公告", "announcements:write"),
   "GET /api/v1/announcements/{id}/deletion": scoped("公告", "announcements:read"),

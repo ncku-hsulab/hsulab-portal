@@ -10,7 +10,7 @@ import {
   audienceOptions,
   audienceReach,
   canPost,
-  postLimits,
+  dailyLimit,
   checkAudience,
   deleteAnnouncement,
   deletionImpact,
@@ -153,6 +153,7 @@ const optionsSchema = z
       canForceEmail: z.boolean(),
       canPin: z.boolean(),
       dailyLimit: z.number().int(),
+      canTargetAll: z.boolean(),
     }),
   })
   .openapi("AnnouncementOptions");
@@ -249,7 +250,8 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
             canPost: true,
             canForceEmail: me.isAdmin,
             canPin: me.isAdmin,
-            dailyLimit: postLimits.day.limit,
+            dailyLimit: dailyLimit(me),
+            canTargetAll: me.isAdmin,
           },
         },
         200,
@@ -283,7 +285,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
       method: "post",
       path: "/api/v1/announcements",
       description:
-        "Posts an announcement and notifies its audience. Members post 5 a day and administrators 30; only administrators pin or send email to everyone (FORCED).",
+        "Posts an announcement and notifies its audience. A member posts 5 a day (all members together 60 a day); an administrator 10 an hour and 30 a day, apart from members. Only administrators address everyone (`audience.all`), pin, or send email to everyone (FORCED).",
       request: { body: json(createSchema) },
       responses: {
         201: json(createdSchema),
@@ -300,6 +302,8 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
       if (input.email === "FORCED" && !me.isAdmin)
         return c.json({ error: "email_force_admin_only" }, 403);
       if (input.pinned && !me.isAdmin) return c.json({ error: "pin_admin_only" }, 403);
+      if (input.audience.all && !me.isAdmin)
+        return c.json({ error: "audience_all_admin_only" }, 403);
       const problem = contentProblem(input) ?? (await checkAudience(db, input.audience));
       if (problem) return c.json({ error: problem }, 400);
       const result = await postAnnouncement(db, me, input);

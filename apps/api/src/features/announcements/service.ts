@@ -4,9 +4,10 @@ import { notify } from "../notifications/notify.ts";
 import { excerpt, plainText } from "./markdown.ts";
 import { announcementPosted, type AnnouncementCategoryKey } from "./topic.ts";
 import { roleName } from "../roles/names.ts";
+import { LIMITS } from "../../lib/api-policy.ts";
 
 /**
- * 公告 (2026-12-06): every member and administrator posts to everyone, to roles or to people.
+ * 公告 (2026-12-06): members post to roles or people; administrators also to everyone (2026-12-09).
  * Visibility follows the audience as it is now (a role's new member sees its older posts);
  * notifications go to the audience as it was when posting. Administrators see and may delete
  * every announcement; only the author edits one.
@@ -18,15 +19,36 @@ export type Viewer = { userId: string; roleKeys: readonly string[]; isAdmin: boo
 export const canPost = (viewer: Viewer) => viewer.isAdmin || viewer.roleKeys.includes("member");
 
 /**
- * Posting limits, the same numbers as the shared API policy table: per poster 10 an hour and 30 a
- * day, 60 a day across the site. Counted from the audit log so deleting does not give posts back.
+ * Posting limits (lib/api-policy.ts holds the numbers). Members and administrators count separately:
+ * a member 5 a day, and every member together 60 a day; an administrator 10 an hour and 30 a day,
+ * never held back by members. Counted from the audit log so deleting does not give posts back.
  */
 export const postLimits = {
-  hour: { limit: 10, windowMs: 3_600_000 },
-  day: { limit: 30, windowMs: 24 * 3_600_000 },
-  site: { limit: 60, windowMs: 24 * 3_600_000 },
+  member: {
+    day: {
+      limit: LIMITS.announcementMemberDay.limit,
+      windowMs: LIMITS.announcementMemberDay.windowMs,
+    },
+    site: {
+      limit: LIMITS.announcementMembers.limit,
+      windowMs: LIMITS.announcementMembers.windowMs,
+    },
+  },
+  admin: {
+    hour: {
+      limit: LIMITS.announcementAdminHour.limit,
+      windowMs: LIMITS.announcementAdminHour.windowMs,
+    },
+    day: {
+      limit: LIMITS.announcementAdminDay.limit,
+      windowMs: LIMITS.announcementAdminDay.windowMs,
+    },
+  },
 } as const;
-export type PostLimitScope = keyof typeof postLimits;
+/** The poster's own daily limit, for the compose screen. */
+export const dailyLimit = (viewer: Pick<Viewer, "isAdmin">) =>
+  viewer.isAdmin ? postLimits.admin.day.limit : postLimits.member.day.limit;
+export type PostLimitScope = "hour" | "day" | "site";
 
 /** People and roles one announcement may name. */
 export const audienceLimits = { roles: 30, people: 300 } as const;
@@ -156,23 +178,48 @@ export async function postAnnouncement(
   return db.$transaction(async (tx) => {
     // One site-wide lock: the site bucket is shared, so posts are counted one at a time.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('announcement:post'))`;
-    const since = new Date(now.getTime() - postLimits.day.windowMs);
+    const since = new Date(now.getTime() - 24 * 3_600_000);
     const recent = await tx.auditEvent.findMany({
       where: { action: "announcement.create", outcome: "success", createdAt: { gt: since } },
       orderBy: { createdAt: "asc" },
-      select: { createdAt: true, actorId: true },
+      select: { createdAt: true, actorId: true, detail: true },
     });
+    // A post counts in the administrators' budget only when it was posted as an administrator.
+    const byAdmin = (row: (typeof recent)[number]) =>
+      Boolean(
+        row.detail &&
+        typeof row.detail === "object" &&
+        !Array.isArray(row.detail) &&
+        (row.detail as Record<string, unknown>).admin === true,
+      );
     const mine = recent.filter((row) => row.actorId === viewer.userId);
-    const buckets: [PostLimitScope, { createdAt: Date }[]][] = [
-      [
-        "hour",
-        mine.filter((row) => row.createdAt.getTime() > now.getTime() - postLimits.hour.windowMs),
-      ],
-      ["day", mine],
-      ["site", recent],
-    ];
-    for (const [scope, rows] of buckets) {
-      const { limit, windowMs } = postLimits[scope];
+    const within = (rows: typeof recent, windowMs: number) =>
+      rows.filter((row) => row.createdAt.getTime() > now.getTime() - windowMs);
+    const buckets: [PostLimitScope, { limit: number; windowMs: number }, { createdAt: Date }[]][] =
+      viewer.isAdmin
+        ? [
+            ["hour", postLimits.admin.hour, within(mine, postLimits.admin.hour.windowMs)],
+            ["day", postLimits.admin.day, within(mine, postLimits.admin.day.windowMs)],
+          ]
+        : [
+            [
+              "day",
+              postLimits.member.day,
+              within(
+                mine.filter((row) => !byAdmin(row)),
+                postLimits.member.day.windowMs,
+              ),
+            ],
+            [
+              "site",
+              postLimits.member.site,
+              within(
+                recent.filter((row) => !byAdmin(row)),
+                postLimits.member.site.windowMs,
+              ),
+            ],
+          ];
+    for (const [scope, { limit, windowMs }, rows] of buckets) {
       if (rows.length < limit) continue;
       const oldest = rows[rows.length - limit]!.createdAt;
       return {
@@ -246,6 +293,7 @@ export async function postAnnouncement(
           push: input.push,
           email: input.email,
           pinned: input.pinned,
+          admin: viewer.isAdmin,
         },
         createdAt: now,
       },

@@ -258,6 +258,7 @@ export async function announcementsMock(
         canForceEmail: admin,
         canPin: admin,
         dailyLimit: admin ? 30 : 5,
+        canTargetAll: admin,
       },
     });
   if (parts[1] === "reach" && method === "POST") {

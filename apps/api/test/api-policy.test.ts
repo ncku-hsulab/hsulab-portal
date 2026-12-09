@@ -161,7 +161,7 @@ test("policy lookup prefers literal paths and reads parameters", () => {
 
 test("limits read as Chinese sentences", () => {
   assert.equal(describeLimit(LIMITS.guestInvite), "每小時 20 次（每人）");
-  assert.equal(describeLimit(LIMITS.announcementPerDay), "每天 30 次（每人）");
+  assert.equal(describeLimit(LIMITS.announcementMemberDay), "每天 5 次（每人）");
   assert.equal(describeLimit(LIMITS.emailStart), "每 10 分鐘 30 次（每個來源 IP）");
 });
 

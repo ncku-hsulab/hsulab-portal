@@ -18314,9 +18314,9 @@ export interface paths {
         };
         put?: never;
         /**
-         * @description Posts an announcement and notifies its audience. Members post 5 a day and administrators 30; only administrators pin or send email to everyone (FORCED).
+         * @description Posts an announcement and notifies its audience. A member posts 5 a day (all members together 60 a day); an administrator 10 an hour and 30 a day, apart from members. Only administrators address everyone (`audience.all`), pin, or send email to everyone (FORCED).
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:write`）　**限流**：每小時 10 次（每人）；每天 30 次（每人）；每天 60 次（全站）
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:write`）　**限流**：每天 5 次（每人）；每天 60 次（全站）；每小時 10 次（每人）；每天 30 次（每人）
          */
         post: {
             parameters: {
@@ -23605,6 +23605,7 @@ export interface components {
                 canForceEmail: boolean;
                 canPin: boolean;
                 dailyLimit: number;
+                canTargetAll: boolean;
             };
         };
         AnnouncementReach: {

@@ -66,7 +66,7 @@ export function announcementError(error: unknown, fallback: string): string {
       const at = body?.retryAt ? dayTime.format(new Date(body.retryAt)) : null;
       const then = at ? `，${at} 後可以再發佈` : "";
       const limit = body?.limit ?? "幾";
-      if (body?.scope === "site") return `今天全站的公告已達上限${then}。`;
+      if (body?.scope === "site") return `今天成員的公告已達上限${then}。`;
       if (body?.scope === "hour") return `一小時最多發佈 ${limit} 則${then}。`;
       return `一天最多發佈 ${limit} 則${then}。`;
     }
@@ -83,6 +83,8 @@ export function announcementError(error: unknown, fallback: string): string {
       return "只有管理員可以設定一定寄出。";
     case "pin_admin_only":
       return "只有管理員可以置頂。";
+    case "audience_all_admin_only":
+      return "只有管理員可以發給所有人。";
     case "not_found":
       return "這則公告已刪除。";
     case "body_too_large":

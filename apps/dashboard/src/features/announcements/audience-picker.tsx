@@ -15,10 +15,13 @@ const SHOWN = 6;
  */
 export function AudiencePicker({
   options,
+  canTargetAll,
   value,
   onChange,
 }: {
   options: AnnouncementOptions;
+  /** Only administrators address everyone; members pick roles or people. */
+  canTargetAll: boolean;
   value: Audience;
   onChange: (value: Audience) => void;
 }) {
@@ -45,17 +48,19 @@ export function AudiencePicker({
 
   return (
     <>
-      <Section caption="對象">
-        <ChoiceRows
-          name="announcement-audience"
-          value={value.all ? "all" : "some"}
-          onChange={(kind) => onChange({ ...value, all: kind === "all" })}
-          options={[
-            { value: "all", label: "所有人", hint: "實驗室每位成員" },
-            { value: "some", label: "指定對象", hint: "角色或個別成員" },
-          ]}
-        />
-      </Section>
+      {canTargetAll && (
+        <Section caption="對象">
+          <ChoiceRows
+            name="announcement-audience"
+            value={value.all ? "all" : "some"}
+            onChange={(kind) => onChange({ ...value, all: kind === "all" })}
+            options={[
+              { value: "all", label: "所有人", hint: "實驗室每位成員" },
+              { value: "some", label: "指定對象", hint: "角色或個別成員" },
+            ]}
+          />
+        </Section>
+      )}
       {!value.all && (
         <>
           <Section caption="角色" info="有這個角色的人都看得到，之後加入角色的人也看得到。">
