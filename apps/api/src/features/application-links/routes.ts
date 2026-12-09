@@ -250,10 +250,7 @@ export function registerApplicationLinkRoutes({
         if (result.count !== 1) return false;
         // Its icon object expires; the icon cleanup removes the stored image.
         if (found?.iconId)
-          await tx.applicationIconObject.updateMany({
-            where: { id: found.iconId },
-            data: { expiresAt: new Date() },
-          });
+          await tx.$executeRaw`UPDATE "ApplicationIconObject" SET "expiresAt" = NOW() WHERE "id" = ${found.iconId}`;
         await audit(tx, actorId, "application.link.delete", id, { linkId });
         return true;
       });

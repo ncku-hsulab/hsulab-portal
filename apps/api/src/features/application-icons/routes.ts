@@ -265,10 +265,7 @@ export function registerIconRoutes(
             data: { expiresAt: null },
           });
           if (iconId)
-            await tx.applicationIconObject.update({
-              where: { id: iconId },
-              data: { expiresAt: new Date() },
-            });
+            await tx.$executeRaw`UPDATE "ApplicationIconObject" SET "expiresAt" = NOW() WHERE "id" = ${iconId}`;
           await auditIcon(tx, auth.user.id, target, "update");
           return true;
         });
@@ -295,10 +292,7 @@ export function registerIconRoutes(
     if (expected === "none") return c.json({ error: "icon_version_conflict" }, 409);
     const done = await db.$transaction(async (tx) => {
       if (!(await swap(tx, target, expected, null))) return false;
-      await tx.applicationIconObject.update({
-        where: { id: expected },
-        data: { expiresAt: new Date() },
-      });
+      await tx.$executeRaw`UPDATE "ApplicationIconObject" SET "expiresAt" = NOW() WHERE "id" = ${expected}`;
       await auditIcon(tx, auth.user.id, target, "remove");
       return true;
     });

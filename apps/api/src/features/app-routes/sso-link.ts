@@ -240,14 +240,8 @@ export async function deleteApplicationRecord(
 ): Promise<void> {
   await tx.applicationSso.deleteMany({ where: { applicationId: app.id } });
   await tx.samlRequest.deleteMany({ where: { spSlug: app.slug } });
-  await tx.applicationIconObject.updateMany({
-    where: { link: { applicationId: app.id } },
-    data: { expiresAt: new Date() },
-  });
+  await tx.$executeRaw`UPDATE "ApplicationIconObject" SET "expiresAt" = NOW() WHERE "id" IN (SELECT l."iconId" FROM "ApplicationLink" l WHERE l."applicationId" = ${app.id} AND l."iconId" IS NOT NULL)`;
   await tx.application.delete({ where: { id: app.id } });
   if (app.iconId)
-    await tx.applicationIconObject.updateMany({
-      where: { id: app.iconId },
-      data: { expiresAt: new Date() },
-    });
+    await tx.$executeRaw`UPDATE "ApplicationIconObject" SET "expiresAt" = NOW() WHERE "id" = ${app.iconId}`;
 }
