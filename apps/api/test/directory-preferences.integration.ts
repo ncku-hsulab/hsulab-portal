@@ -17,7 +17,11 @@ if (
 )
   throw new Error("Use the dedicated local container test database");
 const db = createDb(databaseUrl.href);
-const config = readConfig({ ...process.env, APP_ROUTE_SUFFIX: "apps.hsulab.test" });
+const config = readConfig({
+  ...process.env,
+  APP_ROUTE_SUFFIX: "apps.hsulab.test",
+  APP_ROUTE_INFRA_SUFFIX: "int.hsulab.test",
+});
 const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
 const prefix = `directory-${randomUUID().slice(0, 8)}`;
 const users = [randomUUID(), randomUUID(), randomUUID()];
@@ -60,10 +64,10 @@ function adminRequest(user: number | null, body?: object, origin = config.PUBLIC
   });
 }
 
-function directAccess(user: number) {
+function directAccess(user: number, parent = "apps.hsulab.test") {
   const params = new URLSearchParams({
     route: routeId,
-    returnTo: `https://${prefix}.apps.hsulab.test/`,
+    returnTo: `https://${prefix}.${parent}/`,
     state: "s".repeat(32),
   });
   return api.request(`/api/v1/gateway/authorize?${params}`, {
@@ -250,6 +254,23 @@ try {
   }
   assert.equal((await directAccess(0)).status, 303);
   assert.equal((await directAccess(1)).status, 403);
+  // Lab infrastructure needs a strong session (2026-12-09): a weaker sign-in verifies again first.
+  const strongIn = await directAccess(0);
+  assert.match(strongIn.headers.get("location") ?? "", /\/_hsulab\/auth\/callback\?/);
+  await db.appRoute.update({ where: { id: routeId }, data: { zone: "INFRA" } });
+  assert.match(
+    (await directAccess(0, "int.hsulab.test")).headers.get("location") ?? "",
+    /\/_hsulab\/auth\/callback\?/,
+  );
+  await db.session.updateMany({ where: { userId: users[0]! }, data: { factor: "EMAIL" } });
+  const stepUp = await directAccess(0, "int.hsulab.test");
+  assert.equal(stepUp.status, 303);
+  const stepUpUrl = new URL(stepUp.headers.get("location")!);
+  assert.equal(stepUpUrl.pathname, "/reauth");
+  assert.equal(stepUpUrl.searchParams.get("strong"), "1");
+  assert.match(stepUpUrl.searchParams.get("returnTo") ?? "", /\/api\/v1\/gateway\/authorize\?/);
+  await db.session.updateMany({ where: { userId: users[0]! }, data: { factor: "PASSKEY" } });
+  await db.appRoute.update({ where: { id: routeId }, data: { zone: "LAB" } });
   // An owner-chosen app name is text on the gateway's page, never markup.
   const original = await db.application.findUniqueOrThrow({ where: { id: applications[3]! } });
   await db.application.update({
@@ -442,23 +463,6 @@ try {
   } finally {
     await db.application.deleteMany({ where: { id: memberOnly } });
   }
-  // Lab infrastructure needs a strong session (2026-12-09): a weaker sign-in verifies again first.
-  const strongIn = await directAccess(2);
-  assert.match(strongIn.headers.get("location") ?? "", /\/_hsulab\/auth\/callback\?/);
-  await db.appRoute.update({ where: { id: routeId }, data: { zone: "INFRA" } });
-  assert.match(
-    (await directAccess(2)).headers.get("location") ?? "",
-    /\/_hsulab\/auth\/callback\?/,
-  );
-  await db.session.updateMany({ where: { userId: users[2]! }, data: { factor: "EMAIL" } });
-  const stepUp = await directAccess(2);
-  assert.equal(stepUp.status, 303);
-  const stepUpUrl = new URL(stepUp.headers.get("location")!);
-  assert.equal(stepUpUrl.pathname, "/reauth");
-  assert.equal(stepUpUrl.searchParams.get("strong"), "1");
-  assert.match(stepUpUrl.searchParams.get("returnTo") ?? "", /\/api\/v1\/gateway\/authorize\?/);
-  await db.session.updateMany({ where: { userId: users[2]! }, data: { factor: "PASSKEY" } });
-  await db.appRoute.update({ where: { id: routeId }, data: { zone: "LAB" } });
   // Revoked visibility cannot be recovered through previously stored favorites/recent usage.
   await db.userRole.delete({ where: { userId_roleId: { userId: users[0]!, roleId } } });
   assert.deepEqual(await (await request(0)).json(), []);
