@@ -1622,6 +1622,15 @@ model AdminRosterVersion {
   createdAt DateTime @default(now())
 }
 
+/// The revocation positions Connect pushed with the roster chain (singleton, id 1). The verifier
+/// replays them with the versions; a stored chain that fails to verify gives no administrators.
+model AdminRosterRevocation {
+  id              Int      @id @default(1)
+  chainRevoked    Json     @default("[]")
+  rosterRevokedAt Json     @default("{}")
+  updatedAt       DateTime @default(now()) @updatedAt
+}
+
 /// Notify event IDs from Connect (P3), for 24 h idempotency and the hourly limit.
 model ConnectNotifyEvent {
   id         String   @id @db.VarChar(200)
