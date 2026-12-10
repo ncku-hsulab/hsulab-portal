@@ -11,6 +11,7 @@ const byDetail: Record<string, DisconnectReason> = {
   network: "network",
   shutdown: "network",
   host_key: "host-key",
+  host_keys_unsupported: "host-keys-unsupported",
   target_unverified: "target-unverified",
   handshake: "refused",
   invalid_config: "refused",
