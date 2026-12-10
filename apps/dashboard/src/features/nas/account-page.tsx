@@ -1,3 +1,4 @@
+import { AppLaunchRow } from "@/components/app-launch-link";
 import { ArrowUpRight, FolderOpen, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
 import { useState } from "react";
 import { CopyRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
@@ -134,12 +135,11 @@ function Overview({
           value={sync[account.status].label}
           tone={sync[account.status].tone}
         />
-        <NavigationRow
+        <AppLaunchRow
           icon={ArrowUpRight}
           title="開啟 NAS 網頁版"
           action
           href={dsmUrl}
-          external
           tour="nas-account"
         />
       </Section>

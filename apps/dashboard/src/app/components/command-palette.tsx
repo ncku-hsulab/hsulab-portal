@@ -23,6 +23,7 @@ import { reachesMachine } from "@/features/connect/machines/relation";
 import { userList } from "@/features/users/lib/user-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useResource } from "@/hooks/use-resource";
+import { openExternalApp } from "@/lib/app-launch";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { contextLabel, navTree, pagesOf, type ConsoleContext } from "../navigation";
 import { groupOrder, searchPalette, type PaletteGroup, type PaletteItem } from "../palette";
@@ -89,7 +90,8 @@ export function CommandPalette({
     // The destination takes focus (the page's main), not the element left behind.
     returnFocus.current = null;
     onOpenChange(false);
-    if (item.external) window.open(item.href, "_blank", "noopener,noreferrer");
+    if (item.group === "應用") openExternalApp(item.href);
+    else if (item.external) window.open(item.href, "_blank", "noopener,noreferrer");
     else navigate(item.href);
   };
   return (

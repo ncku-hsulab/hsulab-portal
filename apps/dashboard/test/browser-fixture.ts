@@ -52,7 +52,11 @@ async function within<T>(promise: Promise<T>, ms: number, stage: string): Promis
  * Chrome at each window size. The fixture sets `document.body.dataset.result` to "PASS" or to
  * what failed; returns that value per size.
  */
-export async function runFixture(code: string, sizes: string[]): Promise<string[]> {
+export async function runFixture(
+  code: string,
+  sizes: string[],
+  expectedNavigations?: string[],
+): Promise<string[]> {
   const directory = await mkdtemp(join(tmpdir(), "dashboard-fixture-"));
   let server: ReturnType<typeof Bun.serve> | undefined;
   try {
@@ -120,7 +124,13 @@ await Bun.write(${JSON.stringify(join(directory, "fixture.js"))}, await bundle.o
     const results: string[] = [];
     for (const size of sizes) {
       results.push(
-        await readFixturePage(server.url.href, directory, size, (stage) => lap(`${stage} ${size}`)),
+        await readFixturePage(
+          server.url.href,
+          directory,
+          size,
+          (stage) => lap(`${stage} ${size}`),
+          expectedNavigations,
+        ),
       );
       lap(`page ${size}`);
     }
@@ -140,6 +150,7 @@ export async function readFixturePage(
   directory: string,
   size?: string,
   timing?: (stage: string) => void,
+  expectedNavigations?: string[],
 ): Promise<string> {
   const profile = await mkdtemp(join(directory, "profile-"));
   const browser = Bun.spawn(
@@ -157,9 +168,30 @@ export async function readFixturePage(
     { stdout: "ignore", stderr: "pipe" },
   );
   try {
-    const page = await within(devtoolsPage(browser.stderr, url), STAGE_MS.chrome, "Chrome start");
+    const page = await within(
+      devtoolsPage(browser.stderr, expectedNavigations ? "about:blank" : url),
+      STAGE_MS.chrome,
+      "Chrome start",
+    );
     timing?.("Chrome");
-    return await resultOf(page, () => timing?.("load"));
+    const navigations: string[] = [];
+    if (expectedNavigations) {
+      page.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data));
+        if (message.method === "Page.frameRequestedNavigation")
+          navigations.push(message.params.url);
+      });
+      page.send(JSON.stringify({ id: -1, method: "Page.enable" }));
+      page.send(JSON.stringify({ id: -2, method: "Page.navigate", params: { url } }));
+    }
+    const result = await resultOf(page, () => timing?.("load"));
+    if (
+      result === "PASS" &&
+      expectedNavigations &&
+      JSON.stringify(navigations) !== JSON.stringify(expectedNavigations)
+    )
+      return `unexpected navigation requests: ${JSON.stringify(navigations)}`;
+    return result;
   } finally {
     browser.kill();
     await browser.exited;

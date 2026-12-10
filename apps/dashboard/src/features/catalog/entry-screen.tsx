@@ -1,3 +1,4 @@
+import { AppLaunchLink } from "@/components/app-launch-link";
 import {
   Activity,
   KeyRound,
@@ -631,7 +632,7 @@ export function EntryScreen({
             .filter(Boolean)
             .join(" · ")}
           actions={
-            <a
+            <AppLaunchLink
               href={app.url}
               target="_blank"
               rel="noopener noreferrer"
@@ -639,7 +640,7 @@ export function EntryScreen({
             >
               開啟
               <ArrowUpRight className="size-4" aria-hidden />
-            </a>
+            </AppLaunchLink>
           }
         />
       }

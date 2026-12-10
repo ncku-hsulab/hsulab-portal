@@ -1,3 +1,4 @@
+import { AppLaunchLink } from "@/components/app-launch-link";
 import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { ArrowUpRight, Star } from "lucide-react";
 import { useId } from "react";
@@ -83,7 +84,7 @@ export function AppRow({
         <span className="flex min-h-[3.75rem] min-w-0 flex-1 items-center gap-1 py-2.5 pr-2 [li+li_&]:border-t [li+li_&]:border-border/80">
           <span className="min-w-0 flex-1">
             {app.url ? (
-              <a
+              <AppLaunchLink
                 href={app.url}
                 {...open}
                 aria-label={`開啟${app.name}（新分頁）`}
@@ -91,7 +92,7 @@ export function AppRow({
                 className="app-open block truncate text-[15px] font-medium outline-none after:absolute after:inset-0 after:content-['']"
               >
                 {app.name}
-              </a>
+              </AppLaunchLink>
             ) : (
               // No address yet (an INFRA route with no INFRA domain): nothing to open.
               <span className="block truncate text-[15px] font-medium text-muted-foreground">
@@ -119,7 +120,7 @@ export function AppRow({
                 className="relative z-10 mt-1.5 flex flex-wrap gap-1.5"
               >
                 {extra.map((link) => (
-                  <a
+                  <AppLaunchLink
                     key={link.id}
                     role="listitem"
                     href={link.url}
@@ -131,7 +132,7 @@ export function AppRow({
                     <LinkIcon appId={app.id} link={link} className="-ml-1 mr-0.5" />
                     <span className="truncate">{link.label}</span>
                     <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                  </a>
+                  </AppLaunchLink>
                 ))}
               </span>
             )}
