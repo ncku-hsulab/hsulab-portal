@@ -24,6 +24,7 @@ describe("terminal client", () => {
     expect(reasonOfDetail("revoked")).toBe("revoked");
     expect(reasonOfDetail("target_offline")).toBe("offline");
     expect(reasonOfDetail("host_key")).toBe("host-key");
+    expect(reasonOfDetail("host_keys_unsupported")).toBe("host-keys-unsupported");
     expect(reasonOfDetail("target_unverified")).toBe("target-unverified");
     expect(reasonOfDetail("something_new")).toBe("refused");
     expect(reasonOfDetail(undefined)).toBe("refused");

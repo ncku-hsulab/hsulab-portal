@@ -25,6 +25,7 @@ export type DisconnectReason =
   | "verification"
   /** The host key does not match the machine-signed `hsulab.host-keys/1`: never retried. */
   | "host-key"
+  | "host-keys-unsupported"
   /** The machine's genesis is not anchored to a trusted signer, so its identity is unverified: never retried. */
   | "target-unverified"
   /** This build has no terminal client. */
