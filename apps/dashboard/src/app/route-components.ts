@@ -44,12 +44,12 @@ const loadSecuritySection = () =>
   }));
 export const SecuritySection = lazy(timedImport("SecuritySection", loadSecuritySection));
 
-// Also the recovery screen (an administrator reset the authenticator).
-const loadAuthenticatorPage = () =>
-  import("@/features/account/pages/authenticator-page").then((module) => ({
-    default: module.AuthenticatorPage,
+// The recovery screen (an administrator reset the account's MFA): Passkey or authenticator.
+const loadRecoveryScreen = () =>
+  import("@/features/account/pages/recovery-screen").then((module) => ({
+    default: module.RecoveryScreen,
   }));
-export const AuthenticatorPage = lazy(timedImport("AuthenticatorPage", loadAuthenticatorPage));
+export const RecoveryScreen = lazy(timedImport("RecoveryScreen", loadRecoveryScreen));
 
 const loadUsersPage = () =>
   import("@/features/users/pages/users-page").then((module) => ({ default: module.UsersPage }));
