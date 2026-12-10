@@ -1,3 +1,4 @@
+import { AppLaunchLink } from "@/components/app-launch-link";
 import { ChevronsUpDown, LayoutList, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
@@ -139,14 +140,14 @@ export function ServiceView({
             }
             subtitle={
               service.url ? (
-                <a
+                <AppLaunchLink
                   href={service.url}
                   target="_blank"
                   rel="noreferrer"
                   className="font-mono text-[13px] [overflow-wrap:anywhere] hover:text-foreground"
                 >
                   <Breakable text={service.url.replace(/^https?:\/\//, "").replace(/\/$/, "")} />
-                </a>
+                </AppLaunchLink>
               ) : undefined
             }
           />

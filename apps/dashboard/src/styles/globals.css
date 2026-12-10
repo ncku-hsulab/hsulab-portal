@@ -12,6 +12,14 @@
   font-display: swap;
 }
 
+/* Keep the normal URL available in an app launch link’s touch callout. */
+@media (hover: none) and (pointer: coarse) {
+  a[data-app-launch],
+  [data-app-launch-row] a[href] {
+    -webkit-touch-callout: default;
+  }
+}
+
 .font-brand {
   font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
 }

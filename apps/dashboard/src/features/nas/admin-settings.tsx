@@ -1,3 +1,4 @@
+import { AppLaunchRow } from "@/components/app-launch-link";
 import { useContentSwap } from "@ncku-hsulab/ui/loading";
 import { ArrowUpRight, KeyRound, Plus, Power, RefreshCw, Server } from "lucide-react";
 import { Settings2, ShieldCheck, UsersRound } from "lucide-react";
@@ -147,12 +148,11 @@ function NasSsoGroup({
       caption="單一登入"
       info={data.app ? "啟用後，NAS 出現在有 NAS 帳號者的我的應用。" : undefined}
     >
-      <NavigationRow
+      <AppLaunchRow
         icon={ArrowUpRight}
         title="DSM"
         value={hostOf(data.dsmUrl)}
         href={data.dsmUrl}
-        external
       />
       {data.app ? (
         <>

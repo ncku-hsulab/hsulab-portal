@@ -1,3 +1,4 @@
+import { AppLaunchRow } from "@/components/app-launch-link";
 import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import {
   CalendarClock,
@@ -104,7 +105,7 @@ export function AppOverview({
 
       <Section caption="資訊">
         <ValueRow icon={kindMeta[kind].icon} label="類型" value={kindLabel(app)} />
-        <NavigationRow icon={Globe} title="網址" value={hostOf(app.url)} href={app.url} external />
+        <AppLaunchRow icon={Globe} title="網址" value={hostOf(app.url)} href={app.url} />
         <NavigationRow icon={Tag} title="類別" value={app.category} {...link(section("basics"))} />
         {console && (
           <ValueRow

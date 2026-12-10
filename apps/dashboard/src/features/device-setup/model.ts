@@ -3,6 +3,8 @@
  * the device and browser are, how the portal is installed here, and where push stands. Pure.
  */
 
+import { isIos } from "@/lib/platform";
+
 export type Platform = "ios" | "android" | "desktop";
 export type Browser = "safari" | "chrome" | "edge" | "firefox" | "samsung" | "other";
 export type InAppBrowser = "LINE" | "Facebook" | "Instagram" | "Messenger" | "WeChat";
@@ -19,12 +21,11 @@ const inAppPatterns: [InAppBrowser, RegExp][] = [
 
 /** iPadOS reports a desktop Mac user agent; touch points tell them apart. */
 export function detectDevice(userAgent: string, maxTouchPoints: number): Device {
-  const platform: Platform =
-    /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)
-      ? "ios"
-      : /Android/.test(userAgent)
-        ? "android"
-        : "desktop";
+  const platform: Platform = isIos(userAgent, maxTouchPoints)
+    ? "ios"
+    : /Android/.test(userAgent)
+      ? "android"
+      : "desktop";
   const inApp = inAppPatterns.find(([, pattern]) => pattern.test(userAgent))?.[0] ?? null;
   return { platform, browser: browserOf(userAgent, platform), inApp };
 }

@@ -1,6 +1,7 @@
 import { ArrowUpRight, LogOut } from "lucide-react";
 import { useState } from "react";
-import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { AppLaunchRow } from "@/components/app-launch-link";
+import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { Button } from "@ncku-hsulab/ui/button";
 import { guestApi, type GuestMe } from "./client";
 import { GuestShell, StepHeading, TextAction } from "./guest-shell";
@@ -30,11 +31,10 @@ export function GuestHome({ me, onSignedOut }: { me: GuestMe; onSignedOut: () =>
       <Section caption={t.apps} className="mt-8 mb-0">
         {me.apps.length ? (
           me.apps.map((app) => (
-            <NavigationRow
+            <AppLaunchRow
               key={app.url}
               href={app.url}
-              // Another app's own address: a full page load, never the in-app router.
-              onNavigate={() => window.location.assign(app.url)}
+              sameTab
               title={app.name}
               subtitle={app.expiresAt ? t.accessUntil(dateIn(lang, app.expiresAt)) : undefined}
               chevron={false}

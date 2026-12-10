@@ -10,11 +10,15 @@ Post-change reads confirmed all seven original account UIDs, original administra
 
 ## OIDC configuration
 
-1. Register a dedicated confidential OIDC application with client ID `hsulab-nas`, exact redirect URI `https://nas.hsulab.net/`, and scopes `openid profile email`.
+1. Register a dedicated confidential OIDC application with client ID `hsulab-nas`, exact redirect URIs `https://direct-nas.hsulab.net/` and `https://nas.hsulab.net/`, and scopes `openid profile email`.
 2. Keep PKCE required unless the actual DSM authorization request omits PKCE. A compatibility exception is available per confidential HTTPS client; other clients keep their own default-on policy.
 3. Choose a signing algorithm supported by DSM. RS256 requires a matching RSA key in the issuer's JWKS. Preserve existing signing keys when adding a new key.
-4. In DSM, select the generic OIDC profile. Use issuer `https://portal.hsulab.net`, discovery `https://portal.hsulab.net/.well-known/openid-configuration`, the dedicated client ID/secret, the exact callback above, `openid profile email`, username claim `preferred_username`, and allow local accounts. DSM 7.3.2 rejects the deprecated `/webman/login.cgi` callback.
+4. In DSM, select the generic OIDC profile. Use issuer `https://portal.hsulab.net`, discovery `https://portal.hsulab.net/.well-known/openid-configuration`, the dedicated client ID/secret, the exact callbacks above, `openid profile email`, username claim `preferred_username`, and allow local accounts. DSM 7.3.2 rejects the deprecated `/webman/login.cgi` callback.
 5. Preserve normal DSM login and leave default SSO login off during acceptance. Verify a complete code/token/UserInfo flow for a newly provisioned account before enabling the application and SSO.
+
+DSM SSO needs a full browser. The sign-in popup uses `window.open` and returns to its opener with `window.opener.postMessage`. The iOS and iPadOS home-screen Portal hands external app launches to Safari so DSM can complete that exchange.
+
+DSM selects the OIDC callback by `Host`. Drive and Photos launch paths lose that value, so DSM falls back to the **last** entry of `oidc_redirect_uri`. Keep the list in this order: `https://direct-nas.hsulab.net/,https://nas.hsulab.net/`. Recheck the order and test DSM, Drive and Photos after any DSM SSO settings edit. The previous configuration is backed up on the NAS at `/root/oidc.conf.bak-20261210`.
 
 The NAS app (slug `nas`, client `NAS_OIDC_CLIENT_ID`) is created with **需要 NAS 帳號** on. An administrator can turn the same setting on for another OIDC app (its 存取 settings in 管理主控台), for example a service that signs in with the NAS username. Only those apps receive the bound NAS username as `preferred_username`, and the app list shows them only to people with an active NAS binding. Their immutable `sub` remains the Portal UUID. Both consent and token issuance require an active Portal user, application access role and active NAS binding with a recorded NAS UID. No existing NAS account is adopted based on username or email.
 
