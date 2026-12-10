@@ -116,8 +116,8 @@ async function main() {
   console.log(
     `[ci] ${steps.length} steps, ${jobs} at once; postgres on 127.0.0.1:${pgPort}, object storage on 127.0.0.1:${s3Port}`,
   );
-  // A throwaway server: durability settings off (nothing here survives the run), and room for every
-  // parallel step's connection pools.
+  // A throwaway server: data in memory and durability settings off (nothing here survives the run, and
+  // the developer's SSD is not written), and room for every parallel step's connection pools.
   const pg = docker([
     "run",
     "-d",
@@ -125,6 +125,8 @@ async function main() {
     "--name",
     pgName,
     "--shm-size=512m",
+    "--tmpfs",
+    "/var/lib/postgresql/data",
     "-e",
     `POSTGRES_USER=${PG_USER}`,
     "-e",
@@ -150,6 +152,9 @@ async function main() {
     "--rm",
     "--name",
     s3Name,
+    // RustFS runs as its own user: the in-memory volume must be writable by it.
+    "--tmpfs",
+    "/data:mode=1777",
     "-e",
     `RUSTFS_ACCESS_KEY=${RUSTFS_KEY}`,
     "-e",
