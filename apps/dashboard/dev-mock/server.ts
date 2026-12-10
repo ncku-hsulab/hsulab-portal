@@ -26,7 +26,7 @@
  * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
  * Passkey `canSign: false` (an algorithm Connect cannot verify). MOCK_SLOW_PASSKEYS=<ms> delays
  * the Passkey list, for the loading frames. MOCK_LATENCY_MS=<ms> slows every Portal read and
- * MOCK_WRITE_LATENCY_MS=<ms> every Portal write.
+ * MOCK_WRITE_LATENCY_MS=<ms> every Portal write. MOCK_RECOVERY=1 opens the MFA-reset re-enrollment screen.
  *
  * Pending device links (PK-1): /security/devices/link/K7QM3-XPDAB (pending), R4TW9-HZNCE (linked),
  * M2CE8-VBAQR (expired). The CLI sign-in hand-off finds K7QM3-XPDAB by its key:
@@ -146,8 +146,18 @@ const me = {
  */
 const stepUp = process.env.MOCK_STEP_UP ?? "";
 let strong = !stepUp;
+/**
+ * MOCK_RECOVERY=1: an administrator reset this account's MFA, so the session is recovery-only (no
+ * roles) and the app shows the re-enrollment screen: 新增 Passkey first, then 設定驗證器. As on Portal,
+ * the session stays restricted after either; only signing in again leaves it.
+ */
+const recovery = process.env.MOCK_RECOVERY === "1";
 const meNow = () =>
-  strong ? { ...me, adminStepUp: false } : { ...me, roles: ["member"], adminStepUp: true };
+  recovery
+    ? { ...me, roles: [], recoveryRequired: true, adminStepUp: false }
+    : strong
+      ? { ...me, adminStepUp: false }
+      : { ...me, roles: ["member"], adminStepUp: true };
 const appConsents =
   process.env.MOCK_CONSENTS === "0"
     ? []
@@ -1965,6 +1975,9 @@ createServer(async (req, res) => {
     });
     return;
   }
+  // 登出 (DEV ONLY): this browser becomes a guest; clear the mock_as cookie to sign in again.
+  if (path === "/auth/logout" && req.method === "POST")
+    return send(res, 200, { ok: true }, { "Set-Cookie": "mock_as=guest; Path=/; SameSite=Lax" });
   if (path === "/me" && asGuest) return send(res, 401, { error: "unauthorized" });
   if (path === "/me") return send(res, 200, { ...meNow(), tabBar });
   // The phone tab bar's choice (the real API validates the IDs; here, only the shape).

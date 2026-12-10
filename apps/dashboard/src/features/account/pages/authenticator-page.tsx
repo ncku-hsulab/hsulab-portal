@@ -28,7 +28,16 @@ const order = { status: 0, setup: 1, codes: 1 } as const;
 export function AuthenticatorPage({
   recovery = false,
   onRecovered,
-}: { recovery?: boolean; onRecovered?: () => Promise<void> } = {}) {
+  startSetup = false,
+  onCancelSetup,
+}: {
+  recovery?: boolean;
+  onRecovered?: () => Promise<void>;
+  /** Begin the setup as soon as the status arrives (the recovery screen's 改用驗證器). */
+  startSetup?: boolean;
+  /** Leaving the setup returns here instead of to the status rows. */
+  onCancelSetup?: () => void;
+} = {}) {
   const [status, reload] = useResource(getMfaStatus, ["account", "mfa"]);
   const [step, setStep] = useState<Step>({ name: "status" });
   const [direction, setDirection] = useState(1);
@@ -36,15 +45,23 @@ export function AuthenticatorPage({
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState<"disable" | "regenerate" | null>(null);
   const reauth = useReauth();
+  // Starting at once shows only the pending mark until the setup step is on screen.
+  const [starting, setStarting] = useState(startSetup);
   // `?setup=1` (帳號安全 › 概覽 「設定」): start the setup at once, once.
-  const autoStart = useRef(new URLSearchParams(window.location.search).get("setup") === "1");
+  const autoStart = useRef(
+    startSetup || new URLSearchParams(window.location.search).get("setup") === "1",
+  );
   useEffect(() => {
     if (!autoStart.current || status.status !== "ready") return;
     autoStart.current = false;
     const url = new URL(window.location.href);
-    url.searchParams.delete("setup");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search);
-    if (status.value.available && !status.value.totpEnabled) void begin();
+    if (url.searchParams.has("setup")) {
+      url.searchParams.delete("setup");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search);
+    }
+    if (status.value.available && !status.value.totpEnabled)
+      void begin().finally(() => setStarting(false));
+    else setStarting(false);
     // `begin` reads the latest state when it runs; this runs once, when the status arrives.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [status.status]);
@@ -97,7 +114,7 @@ export function AuthenticatorPage({
     body = (
       <TotpSetupFlow
         setup={step.setup}
-        onCancel={() => go({ name: "status" })}
+        onCancel={() => (onCancelSetup ? onCancelSetup() : go({ name: "status" }))}
         onConfirmed={() => {
           if (!recovery) reload();
         }}
@@ -194,7 +211,7 @@ export function AuthenticatorPage({
       {/* The recovery screen stands alone; in 帳號安全 the section header names the page. */}
       {recovery && <PageHeader phoneTitle="bar" title="驗證器與復原碼" />}
       <StepSlide stepKey={step.name} direction={direction}>
-        {recovery && status.status === "loading" ? (
+        {recovery && (status.status === "loading" || (starting && status.status === "ready")) ? (
           // The recovery screen is a ceremony: no list placeholder, only the small mark.
           <PendingIndicator pending className="mx-auto block" />
         ) : (

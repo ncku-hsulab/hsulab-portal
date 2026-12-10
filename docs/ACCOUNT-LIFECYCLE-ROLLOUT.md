@@ -8,9 +8,31 @@ none (the default), member, or NAS administrator. Desired access is saved with
 the account; no separate manual provisioning action is required.
 
 An application using a username as its SAML NameID must complete an explicit
-identity migration before username edits are allowed. Renaming must never free
-an identifier that another user could present as the previous owner's identity.
-The 2026-11-08 read-only production check found no configured SAML applications.
+identity migration before username edits are allowed: while one is configured,
+renames answer `409 username_saml_identity_in_use`. The 2026-11-08 read-only
+production check found no configured SAML applications.
+
+### The old username (decided 2026-12-10, issue #4)
+
+A rename releases the old username at once: anyone may take it next, with no
+reservation period. The owner accepted these risks:
+
+- **SSH default account.** Connect's same-name default (PROTOCOL.md 12.5) logs a
+  person with SSH access into the local account named after their *current*
+  Portal username. After a rename, the person's default moves to the new name;
+  whoever takes the old name later gets the old local account (and its home) by
+  default on machines where they have SSH access. `ssh.accountMap` entries are
+  keyed by user ID and are unaffected. Map the old account explicitly, or remove
+  it, when a member with machine access renames.
+- **Apps keyed by username.** Apps that match people by `preferred_username`
+  rather than `sub`, such as the PBS users added by hand for `pbs-sso`, follow
+  the name: the next holder of the old name becomes that app user. Rename or
+  remove the app user when its owner renames.
+
+What stays: the user ID, sessions, linked sign-in methods, Passkeys and the
+personal address prefix (個人網址 changes only when the member changes it). The
+NAS account is renamed in place with the same UID, and the Connect directory and
+the gateway identity pick up the new name when the User change wakes them.
 
 Website draft and member deletion changes are in the separate website feature
 branch. They do not delete Portal or NAS users. Deleting a Portal member

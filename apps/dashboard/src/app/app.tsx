@@ -109,7 +109,7 @@ import {
   AnnouncementsPage,
   AdminTokensPage,
   SecuritySection,
-  AuthenticatorPage,
+  RecoveryScreen,
   CliSection,
   UsersPage,
   CatalogPage,
@@ -773,40 +773,18 @@ export function App() {
     );
   else if (session.me.recoveryRequired)
     screen = (
-      <CenteredScreen>
-        <ReauthProvider userId={session.me.id}>
-          <div className="w-full max-w-xl py-8">
-            <output className="mb-5 block rounded-2xl border border-border bg-card p-4 text-sm leading-6">
-              管理員重設了你的驗證器。重新設定並保存復原碼後，再登入一次。
-            </output>
-            <Suspense fallback={<RecoveryPending />}>
-              <AuthenticatorPage
-                recovery
-                onRecovered={() =>
-                  signOutHere(async () => {
-                    await logout();
-                    endedHere();
-                  })
-                }
-              />
-            </Suspense>
-            <Button
-              className="mt-5 rounded-full"
-              variant="ghost"
-              onClick={() =>
-                void signOutHere(async () => {
-                  await logout();
-                  endedHere();
-                }).catch((failure: unknown) =>
-                  toast.error(errorMessage(failure, "登出失敗，請稍後重試。")),
-                )
-              }
-            >
-              登出
-            </Button>
-          </div>
-        </ReauthProvider>
-      </CenteredScreen>
+      <ReauthProvider userId={session.me.id}>
+        <Suspense fallback={<RecoveryPending />}>
+          <RecoveryScreen
+            onSignOut={() =>
+              signOutHere(async () => {
+                await logout();
+                endedHere();
+              })
+            }
+          />
+        </Suspense>
+      </ReauthProvider>
     );
   else if (reauthPath() && continuation() && strongReauth())
     screen = (
