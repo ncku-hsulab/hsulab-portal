@@ -113,10 +113,11 @@ export function Words({ words, label }: { words: string[]; label: string }) {
  * instead of one long column); one after the other on phones and tablets.
  */
 export function Columns({ children }: { children: ReactNode }) {
-  // Paired groups share one height on wide screens: each group fills its cell, so the two cards
-  // line up instead of leaving a gap under the shorter one (2026-12-09).
+  // Paired groups share one height on wide screens: the grid stretches each section and its card
+  // fills the rest, so the two cards line up. The pair keeps the gap to the next group itself:
+  // a section's own bottom margin would push past a stretched cell and touch what follows.
   return (
-    <div className="lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-x-6 lg:[&>*]:h-full">
+    <div className="mb-6 last:mb-0 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:[&>section]:mb-0 lg:[&>section]:flex lg:[&>section]:flex-col lg:[&>section>ul]:flex-1">
       {children}
     </div>
   );
