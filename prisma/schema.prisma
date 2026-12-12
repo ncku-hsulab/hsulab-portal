@@ -1674,6 +1674,23 @@ model ConnectChainRoot {
   updatedAt       DateTime @default(now()) @updatedAt
 }
 
+/// A LAB policy's original approval. It outlives role changes and contains
+/// only the signed commitment, never a machine policy or a device chain.
+model ConnectMeshApproval {
+  machineId  String   @db.Uuid
+  version    BigInt
+  policyHash String   @db.VarChar(43)
+  userId     String   @db.Uuid
+  rootKeyId  String   @db.VarChar(71)
+  keyId      String   @db.VarChar(71)
+  publicKey  String
+  commitment Json
+  signature  Json
+  approvedAt DateTime @default(now())
+
+  @@id([machineId, version])
+}
+
 /// Notify event IDs from Connect (P3), for 24 h idempotency and the hourly limit.
 model ConnectNotifyEvent {
   id         String   @id @db.VarChar(200)

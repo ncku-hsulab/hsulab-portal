@@ -20419,6 +20419,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connect-bridge/mesh-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Record a LAB policy commitment signed by a current administrator, or omit approval to renew proof of the exact recorded version for ten minutes (roster:write).
+         *
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConnectMeshApprovalRequest"];
+                };
+            };
+            responses: {
+                /** @description Signed short-lived signer binding */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectMeshSignerProof"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing bridge credential */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing scope or unverified signer */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description A different policy hash already occupies this version */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
+                    };
+                };
+                /** @description Bridge not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connect-bridge/mesh-signer": {
         parameters: {
             query?: never;
@@ -24200,6 +24298,38 @@ export interface components {
             kid: string;
             body: string;
             signature: string;
+        };
+        ConnectMeshApprovalRequest: {
+            /** Format: uuid */
+            machineId: string;
+            version: number;
+            policyHash: string;
+            approval?: {
+                /** Format: uuid */
+                userId: string;
+                rootKeyId: string;
+                keyId: string;
+                links: unknown[];
+                commitment: {
+                    /** @enum {string} */
+                    type: "hsulab.mesh-commitment/1";
+                    cardHash: string;
+                    policyHash: string;
+                };
+                signature: {
+                    /** @enum {string} */
+                    type: "ed25519";
+                    keyId: string;
+                    signature: string;
+                } | {
+                    /** @enum {string} */
+                    type: "webauthn";
+                    keyId: string;
+                    signature: string;
+                    authenticatorData: string;
+                    clientDataJSON: string;
+                };
+            };
         };
         ConnectMeshSignerRequest: {
             /** Format: uuid */

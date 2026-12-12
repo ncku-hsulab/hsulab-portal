@@ -597,3 +597,21 @@ type `hsulab.mesh-edge/1`, kind and publicKey. An absent key disables that
 service. Reusing a key disables both. Rotation changes the deployment
 configuration, leaving owner grants intact. An existing proof can remain
 valid until expiry. No service identity grants SSH login by itself.
+
+### Connect 2 preview — LAB approvals
+
+`POST /api/v1/connect-bridge/mesh-approval` uses `roster:write`. Connect
+validates the private policy, including machine ID, version and lease, before
+submitting its digest with the signed commitment and signer chain. Portal
+checks current administrator status, Passkey root, revocations and the
+signature, including on retries. The original machine/version record is
+append-only. A conflicting digest returns 409. Save the original signed
+request across retries if the Connect transaction fails after acceptance.
+
+Omit `approval` to request a fresh ten-minute STREAM proof of the recorded
+machine ID, version, policy hash and original signer identity and public key.
+A role change prevents new approvals while preserving existing shares.
+The daemon must check the digest and the signed policy's machine and version
+against this proof. Portal stores the commitment and signature without
+storing the policy, account list, grants or signer chain. This endpoint
+does not change the P1 directory snapshot.

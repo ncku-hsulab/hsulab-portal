@@ -10,6 +10,8 @@ import {
   passkeyKeyId,
 } from "../src/features/connect-bridge/device-link.ts";
 import { verifyMeshChain } from "../src/features/connect-bridge/mesh-chain.ts";
+import { meshApproval, meshApprovalRequest } from "../src/features/connect-bridge/mesh-approval.ts";
+import type { Db } from "../src/lib/db.ts";
 
 const userId = randomUUID();
 const issuedAt = "2026-12-13T00:00:00Z";
@@ -202,4 +204,143 @@ test("a second Passkey needs a registered key and exactly its own authenticated 
   assert.equal(await verify([implicit, first, approve(device(2, hash(link)).link)]), false);
   const wrong = { ...link, newKey: { ...link.newKey, publicKey: root.publicKey } };
   assert.equal(await verify([implicit, approve(wrong)]), false);
+});
+
+test("LAB approvals persist the verified public signer and survive removal without allowing new writes", async () => {
+  const cli = device(1, "");
+  const ref = { machineId: randomUUID(), version: 1, policyHash: hash("private policy") };
+  const commitment = {
+    type: "hsulab.mesh-commitment/1",
+    cardHash: hash("card"),
+    policyHash: ref.policyHash,
+  };
+  const approval = {
+    userId,
+    rootKeyId,
+    keyId: cli.keyId,
+    links: [implicit, approve(cli.link)],
+    commitment,
+    signature: cli.authorize(commitment).signatures[0],
+  };
+  const input = meshApprovalRequest.parse({ ...ref, approval });
+  let admin = true;
+  let revoked: string[] = [];
+  type RecordRow = {
+    machineId: string;
+    version: bigint;
+    userId: string;
+    rootKeyId: string;
+    keyId: string;
+    policyHash: string;
+    publicKey: string;
+  };
+  const rows: RecordRow[] = [];
+  const tx = {
+    connectChainRoot: { findUnique: async () => ({ rootKeyId }) },
+    user: {
+      findFirst: async ({ where }: { where: unknown }) => {
+        assert.deepEqual(where, {
+          id: userId,
+          kind: "PERSON",
+          roles: { some: { role: { key: "admin" } } },
+        });
+        return admin
+          ? { status: "ACTIVE", mfaRecoveryRequired: false, passkeys: [{ publicKey: cose }] }
+          : null;
+      },
+    },
+    connectKeyRevocation: { findMany: async () => revoked.map((keyId) => ({ keyId })) },
+    connectMeshApproval: {
+      createMany: async ({
+        data: [row],
+        skipDuplicates,
+      }: {
+        data: [RecordRow];
+        skipDuplicates: boolean;
+      }) => {
+        assert.equal(skipDuplicates, true);
+        assert.deepEqual(
+          Object.keys(row).sort(),
+          [
+            "machineId",
+            "version",
+            "policyHash",
+            "userId",
+            "rootKeyId",
+            "keyId",
+            "publicKey",
+            "commitment",
+            "signature",
+          ].sort(),
+        );
+        if (!rows.some((r) => r.machineId === row.machineId && r.version === row.version))
+          rows.push(row);
+      },
+      findUnique: async ({
+        where: { machineId_version: id },
+      }: {
+        where: { machineId_version: Pick<RecordRow, "machineId" | "version"> };
+      }) => {
+        const row = rows.find((r) => r.machineId === id.machineId && r.version === id.version);
+        if (!row) return null;
+        const { policyHash, rootKeyId, userId, keyId, publicKey } = row;
+        return { policyHash, rootKeyId, userId, keyId, publicKey };
+      },
+    },
+  };
+  const db = {
+    ...tx,
+    $transaction: (run: (t: typeof tx) => Promise<unknown>) => run(tx),
+  } as unknown as Db;
+  assert.equal(await meshApproval(db, ref), "denied");
+  const tampered = meshApprovalRequest.parse({
+    ...ref,
+    approval: { ...approval, commitment: { ...commitment, cardHash: hash("wrong") } },
+  });
+  assert.equal(await meshApproval(db, tampered), "denied");
+  assert.equal(await meshApproval(db, { ...input, policyHash: hash("wrong") }), "denied");
+  assert.equal(
+    meshApprovalRequest.safeParse({ ...ref, approval: { ...approval, grants: [] } }).success,
+    false,
+  );
+  assert.equal(meshApprovalRequest.safeParse({ ...ref, version: 0 }).success, false);
+  revoked = [cli.keyId];
+  assert.equal(await meshApproval(db, input), "denied");
+  revoked = [];
+  const expected = {
+    type: "hsulab.mesh-approval/1",
+    ...ref,
+    userId,
+    rootKeyId,
+    keyId: cli.keyId,
+    publicKey: cli.link.newKey.publicKey,
+  };
+  assert.deepEqual(await meshApproval(db, input), expected);
+  assert.deepEqual(await meshApproval(db, input), expected);
+  assert.equal(rows.length, 1);
+  assert.equal(await meshApproval(db, { ...ref, policyHash: hash("fork") }), "conflict");
+  admin = false;
+  assert.equal(await meshApproval(db, input), "denied");
+  assert.deepEqual(await meshApproval(db, ref), expected);
+  assert.equal(await meshApproval(db, { ...ref, version: 2 }), "denied");
+  assert.equal(await meshApproval(db, { ...ref, machineId: randomUUID() }), "denied");
+  admin = true;
+  const direct = meshApprovalRequest.parse({
+    ...ref,
+    version: 2,
+    approval: {
+      userId,
+      rootKeyId,
+      keyId: rootKeyId,
+      links: [],
+      commitment,
+      signature: approve(commitment).signatures[0],
+    },
+  });
+  assert.deepEqual(await meshApproval(db, direct), {
+    ...expected,
+    version: 2,
+    keyId: rootKeyId,
+    publicKey: cose.toString("base64url"),
+  });
 });

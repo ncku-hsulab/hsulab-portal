@@ -9,8 +9,12 @@ import {
   rateLimited,
   type BridgeDeps,
 } from "./context.ts";
-import { passkeyCanSign, passkeyKeyId, signingPasskeyKeyIds } from "./device-link.ts";
-import { verifyMeshChain } from "./mesh-chain.ts";
+import {
+  activeMeshSigner,
+  meshApproval,
+  meshApprovalRequest,
+  meshSignerRequest,
+} from "./mesh-approval.ts";
 import { bridgeLimits, take } from "./rate.ts";
 
 const path = "/api/v1/connect-bridge/mesh-signer";
@@ -19,11 +23,8 @@ const edgeRequest = z
   .object({ kind: z.enum(["gateway", "web-terminal"]) })
   .strict()
   .openapi("ConnectMeshEdgeRequest");
-const keyId = z.string().regex(/^sha256:[0-9a-f]{64}$/);
-const request = z
-  .object({ userId: z.uuid(), rootKeyId: keyId, keyId, links: z.array(z.unknown()).max(1024) })
-  .strict()
-  .openapi("ConnectMeshSignerRequest");
+const request = meshSignerRequest.openapi("ConnectMeshSignerRequest");
+const approvalPath = "/api/v1/connect-bridge/mesh-approval";
 const result = z
   .object({ kid: z.string(), body: z.string(), signature: z.string() })
   .strict()
@@ -65,7 +66,7 @@ export function meshEdgeIdentity(config: EdgeConfig, kind: z.infer<typeof edgeRe
 }
 
 function attest(
-  subject: Record<string, string>,
+  subject: Record<string, string | number>,
   stream: { key: KeyObject; kid: string },
   now: number,
 ) {
@@ -81,42 +82,14 @@ function attest(
   };
 }
 
-async function authorized(deps: BridgeDeps, input: Input) {
-  const { userId, rootKeyId } = input;
-  const [root, user, revocations] = await deps.db.$transaction(
-    [
-      deps.db.connectChainRoot.findUnique({ where: { userId }, select: { rootKeyId: true } }),
-      deps.db.user.findUnique({
-        where: { id: userId },
-        select: {
-          status: true,
-          mfaRecoveryRequired: true,
-          passkeys: { select: { publicKey: true } },
-        },
-      }),
-      deps.db.connectKeyRevocation.findMany({ where: { userId }, select: { keyId: true } }),
-    ],
-    { isolationLevel: "RepeatableRead" },
-  );
-  if (
-    !user ||
-    user.status !== "ACTIVE" ||
-    user.mfaRecoveryRequired ||
-    root?.rootKeyId !== rootKeyId
-  )
-    return false;
-  const revoked = new Set(revocations.map((r) => r.keyId));
-  if (revoked.has(input.keyId) || revoked.has(rootKeyId)) return false;
-  const rootKey = user.passkeys.find((p) => passkeyKeyId(p.publicKey) === rootKeyId)?.publicKey;
-  if (!rootKey || !passkeyCanSign(rootKey)) return false;
-  if (input.keyId === rootKeyId) return input.links.length === 0;
-  const active = new Set(signingPasskeyKeyIds(user.passkeys.map((p) => p.publicKey)));
-  return verifyMeshChain(input, rootKey, revoked, active);
-}
-
 export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
   const failure = { content: { "application/json": { schema: bridgeErrorSchema } } };
   for (const [endpoint, schema, description] of [
+    [
+      approvalPath,
+      meshApprovalRequest,
+      "Record a LAB policy commitment signed by a current administrator, or omit approval to renew proof of the exact recorded version for ten minutes (roster:write).",
+    ],
     [
       path,
       request,
@@ -144,6 +117,14 @@ export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
           400: { description: "Invalid request", ...failure },
           401: { description: "Missing bridge credential", ...failure },
           403: { description: "Missing scope or unverified signer", ...failure },
+          ...(endpoint === approvalPath
+            ? {
+                409: {
+                  description: "A different policy hash already occupies this version",
+                  ...failure,
+                },
+              }
+            : {}),
           429: {
             description: "Limit reached",
             content: { "application/json": { schema: bridgeRateLimitedSchema } },
@@ -153,6 +134,18 @@ export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
       }),
     );
   }
+  app.post(approvalPath, async (c) => {
+    const auth = await bridgeCaller(deps, c, "roster:write");
+    if ("response" in auth) return auth.response;
+    const input = meshApprovalRequest.safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.json({ error: "invalid_request" }, 400);
+    const budget = await take(deps.db, bridgeLimits.meshApproval);
+    if (!budget.ok) return rateLimited(c, budget.retryAfterSeconds);
+    const subject = await meshApproval(deps.db, input.data);
+    if (subject === "denied") return c.json({ error: "unverified_mesh_approval" }, 403);
+    if (subject === "conflict") return c.json({ error: "mesh_approval_conflict" }, 409);
+    return c.json(attest(subject, await auth.keys.signingKey("STREAM"), Date.now()), 200);
+  });
   app.post(edgePath, async (c) => {
     const auth = await bridgeCaller(deps, c, "roster:write");
     if ("response" in auth) return auth.response;
@@ -171,7 +164,11 @@ export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
     if (!input.success) return c.json({ error: "invalid_request" }, 400);
     const budget = await take(deps.db, bridgeLimits.meshSigner);
     if (!budget.ok) return rateLimited(c, budget.retryAfterSeconds);
-    if (!(await authorized(deps, input.data)))
+    if (
+      !(await deps.db.$transaction((tx) => activeMeshSigner(tx, input.data), {
+        isolationLevel: "RepeatableRead",
+      }))
+    )
       return c.json({ error: "unverified_mesh_signer" }, 403);
     return c.json(
       signMeshSigner(input.data, await auth.keys.signingKey("STREAM"), Date.now()),

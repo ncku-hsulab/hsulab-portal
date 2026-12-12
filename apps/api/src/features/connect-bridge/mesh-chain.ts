@@ -16,19 +16,18 @@ const signature = z.strictObject({
   keyId: z.string(),
   signature: z.string(),
 });
+export const meshSignature = z.discriminatedUnion("type", [
+  signature,
+  signature.extend({
+    type: z.literal("webauthn"),
+    authenticatorData: z.string(),
+    clientDataJSON: z.string(),
+  }),
+]);
 const envelope = z.strictObject({
   payload: z.string(),
   signatures: z
-    .array(
-      z.discriminatedUnion("type", [
-        signature,
-        signature.extend({
-          type: z.literal("webauthn"),
-          authenticatorData: z.string(),
-          clientDataJSON: z.string(),
-        }),
-      ]),
-    )
+    .array(meshSignature)
     .nullable()
     .transform((signatures) => signatures ?? []),
 });
@@ -143,10 +142,19 @@ export async function verifyMeshChain(
   revoked: ReadonlySet<string>,
   activePasskeyIDs?: ReadonlySet<string>,
 ): Promise<boolean> {
+  return Boolean(await meshSignerPublicKey(input, rootPublicKey, revoked, activePasskeyIDs));
+}
+
+export async function meshSignerPublicKey(
+  input: Input,
+  rootPublicKey: Uint8Array,
+  revoked: ReadonlySet<string>,
+  activePasskeyIDs?: ReadonlySet<string>,
+  assertion?: { payload: Buffer; signature: z.infer<typeof meshSignature> },
+): Promise<string | false> {
   try {
     const { userId, rootKeyId, keyId, links } = input;
     if (
-      links.length < 2 ||
       links.length > 1024 ||
       revoked.has(keyId) ||
       revoked.has(rootKeyId) ||
@@ -154,6 +162,24 @@ export async function verifyMeshChain(
       !passkeyCanSign(rootPublicKey)
     )
       return false;
+    const checkSigner = async (key: SigningKey) => {
+      if (
+        assertion &&
+        (assertion.signature.keyId !== keyId ||
+          !(await verifySignatures(
+            assertion.payload,
+            [assertion.signature],
+            new Map([[keyId, key]]),
+            revoked,
+          )))
+      )
+        return false;
+      return Buffer.from(key.bytes).toString("base64url");
+    };
+    if (keyId === rootKeyId) {
+      return links.length === 0 && (await checkSigner({ type: "webauthn", bytes: rootPublicKey }));
+    }
+    if (links.length < 2) return false;
     const keys = new Map<string, SigningKey>([
       [rootKeyId, { type: "webauthn", bytes: rootPublicKey }],
     ]);
@@ -216,7 +242,12 @@ export async function verifyMeshChain(
       const canSign =
         kind !== "MACHINE" &&
         (newKey.type === "ed25519" || activePasskeyIDs?.has(newKey.keyId) === true);
-      if (newKey.keyId === keyId) return canSign && index === links.length - 1;
+      if (newKey.keyId === keyId)
+        return (
+          canSign &&
+          index === links.length - 1 &&
+          (await checkSigner({ type: newKey.type, bytes: pub }))
+        );
       used.add(newKey.keyId);
       if (canSign) keys.set(newKey.keyId, { type: newKey.type, bytes: pub });
       // A bundle signs the whole approval but only its inner link advances the chain.

@@ -12509,6 +12509,143 @@
         ],
         "additionalProperties": false
       },
+      "ConnectMeshApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "policyHash": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "approval": {
+            "type": "object",
+            "properties": {
+              "userId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "rootKeyId": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "keyId": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "links": {
+                "type": "array",
+                "items": {},
+                "maxItems": 1024
+              },
+              "commitment": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "hsulab.mesh-commitment/1"
+                    ]
+                  },
+                  "cardHash": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  },
+                  "policyHash": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "cardHash",
+                  "policyHash"
+                ],
+                "additionalProperties": false
+              },
+              "signature": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "ed25519"
+                        ]
+                      },
+                      "keyId": {
+                        "type": "string"
+                      },
+                      "signature": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "keyId",
+                      "signature"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "webauthn"
+                        ]
+                      },
+                      "keyId": {
+                        "type": "string"
+                      },
+                      "signature": {
+                        "type": "string"
+                      },
+                      "authenticatorData": {
+                        "type": "string"
+                      },
+                      "clientDataJSON": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "keyId",
+                      "signature",
+                      "authenticatorData",
+                      "clientDataJSON"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "userId",
+              "rootKeyId",
+              "keyId",
+              "links",
+              "commitment",
+              "signature"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "machineId",
+          "version",
+          "policyHash"
+        ],
+        "additionalProperties": false
+      },
       "ConnectMeshSignerRequest": {
         "type": "object",
         "properties": {
@@ -38110,6 +38247,100 @@
           },
           "503": {
             "description": "Bridge not configured, or a concurrent write: retry the batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        },
+        "x-hsulab-callers": [
+          "bridge"
+        ]
+      }
+    },
+    "/api/v1/connect-bridge/mesh-approval": {
+      "post": {
+        "tags": [
+          "內部"
+        ],
+        "security": [],
+        "description": "Record a LAB policy commitment signed by a current administrator, or omit approval to renew proof of the exact recorded version for ten minutes (roster:write).\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectMeshApprovalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed short-lived signer binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectMeshSignerProof"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bridge credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or unverified signer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A different policy hash already occupies this version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeRateLimited"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
             "content": {
               "application/json": {
                 "schema": {
