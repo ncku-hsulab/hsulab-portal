@@ -38129,12 +38129,8 @@
         "tags": [
           "內部"
         ],
-        "security": [
-          {
-            "connectBridge": []
-          }
-        ],
-        "description": "Verify a Connect 2 device chain against its current Passkey root and attest only the machine-card signer for ten minutes (roster:write).",
+        "security": [],
+        "description": "Verify a Connect 2 device chain against its current Passkey root and attest only the machine-card signer for ten minutes (roster:write).\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "requestBody": {
           "required": true,
           "content": {
@@ -38206,7 +38202,10 @@
               }
             }
           }
-        }
+        },
+        "x-hsulab-callers": [
+          "bridge"
+        ]
       }
     },
     "/api/v1/connect-bridge/mesh-edge": {
@@ -38214,12 +38213,8 @@
         "tags": [
           "內部"
         ],
-        "security": [
-          {
-            "connectBridge": []
-          }
-        ],
-        "description": "Attest the configured Connect 2 service key for ten minutes (roster:write).",
+        "security": [],
+        "description": "Attest the configured Connect 2 service key for ten minutes (roster:write).\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "requestBody": {
           "required": true,
           "content": {
@@ -38291,7 +38286,10 @@
               }
             }
           }
-        }
+        },
+        "x-hsulab-callers": [
+          "bridge"
+        ]
       }
     },
     "/.well-known/connect-token-keys.json": {

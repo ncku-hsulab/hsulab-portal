@@ -20428,7 +20428,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Verify a Connect 2 device chain against its current Passkey root and attest only the machine-card signer for ten minutes (roster:write). */
+        /**
+         * @description Verify a Connect 2 device chain against its current Passkey root and attest only the machine-card signer for ten minutes (roster:write).
+         *
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;
@@ -20513,7 +20517,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Attest the configured Connect 2 service key for ten minutes (roster:write). */
+        /**
+         * @description Attest the configured Connect 2 service key for ten minutes (roster:write).
+         *
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;
