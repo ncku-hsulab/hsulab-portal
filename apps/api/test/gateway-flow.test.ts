@@ -49,10 +49,12 @@ function compileDb(busyPasses: number) {
   const changes = fakeConfigChanges();
   const versions: { version: number; body: string }[] = [];
   let busy = busyPasses;
+  let versionReads = 0;
   const tx = {
     gatewayConfigChange: changes,
     gatewayConfigVersion: {
       async findFirst() {
+        versionReads++;
         return versions.at(-1) ?? null;
       },
     },
@@ -70,7 +72,7 @@ function compileDb(busyPasses: number) {
       return run(tx);
     },
   } as unknown as Db;
-  return { db, changes };
+  return { db, changes, versionReads: () => versionReads };
 }
 
 // Without a signing key nothing is signed: the compile stamps changes with "no version".
@@ -96,4 +98,18 @@ test("a change whose compile does not come in time answers pending", async () =>
     pending: true,
   });
   assert.equal(changes.rows[0]!.compiledAt, null, "left for the sweep");
+});
+
+test("an already stamped request reads its receipt without compiling an empty batch", async () => {
+  const { db, changes, versionReads } = compileDb(0);
+  const { id } = await changes.create();
+  await changes.updateMany({
+    where: { id: { in: [id] } },
+    data: { compiledAt: new Date(), version: 42 },
+  });
+  assert.deepEqual(await settleChange(db, unsigned, Number(id)), {
+    configVersion: 42,
+    pending: false,
+  });
+  assert.equal(versionReads(), 0);
 });
