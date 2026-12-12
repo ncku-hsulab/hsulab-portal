@@ -3,6 +3,9 @@ import type { Grant, Machine, Permission } from "../api/types";
 
 /** Words for machines, grants and times, shared by every Connect page. */
 
+export const isLiveGrant = (grant: Grant, now: number) =>
+  !grant.revokedAt && (!grant.expiresAt || Date.parse(grant.expiresAt) > now);
+
 export const permissionLabel: Record<Permission, string> = {
   VIEW: "查看",
   FORWARD: "使用服務",

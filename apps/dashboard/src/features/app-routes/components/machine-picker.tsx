@@ -39,7 +39,7 @@ export function attachableMachines(items: readonly Machine[], scope: MachineScop
  * their policy opens to 自架服務.
  *
  * With a `viewer` (the create flow), what is missing is added right here, never on the Connect
- * page: 加入機器 (its instructions, then its signing ceremony) and 公開服務, each selected once
+ * page: 加入機器 (its instructions, then its signing ceremony) and 新增服務, each selected once
  * it exists. Without one (a route's settings) those are links to Connect. When HsuLab Connect
  * cannot be reached it shows `fallback` (typing the machine ID).
  */
@@ -264,7 +264,7 @@ function enrollNav(exit: (view: { name: string; machine?: string }) => void): Co
 
 /**
  * The machine's services open to 自架服務, to pick one. In the create flow, a closed service is
- * opened by signing (允許自架服務指向它) and a new port is published, both without leaving it.
+ * opened by signing (允許使用對外網址) and a new port is published, both without leaving it.
  */
 function ServiceRows({
   target,
@@ -350,8 +350,8 @@ function FlowServiceRows({
     <>
       <Section
         caption="服務"
-        info="機器上允許自架服務指向的服務。"
-        footer={canSign ? undefined : "只有機器的擁有者或簽署者可以開放服務。"}
+        info="選擇要透過這個網址連線的服務。"
+        footer={canSign ? undefined : "只有機器的擁有者或簽署者能允許使用對外網址。"}
       >
         {open.length > 0 && (
           <ChoiceRows
@@ -370,10 +370,10 @@ function FlowServiceRows({
             <ActionRow
               key={service.name}
               icon={Settings2}
-              label={`開放 ${service.name}`}
+              label={`允許 ${service.name} 使用對外網址`}
               detail={`${serviceHint(service)} · 需要簽署`}
               onClick={() =>
-                signer.sign(`允許自架服務指向 ${service.name}`, {
+                signer.sign(`允許 ${service.name} 使用對外網址`, {
                   kind: "set-public-route",
                   name: service.name,
                   value: true,
@@ -384,7 +384,7 @@ function FlowServiceRows({
         {canSign && (
           <ActionRow icon={Plus} label="其他連接埠" onClick={() => setPublishing(true)} />
         )}
-        {open.length === 0 && !canSign && <ValueRow label="沒有開放給自架服務的服務" disabled />}
+        {open.length === 0 && !canSign && <ValueRow label="沒有可使用對外網址的服務" disabled />}
       </Section>
       {signer.sheet}
       <PublishSheet
@@ -419,20 +419,20 @@ function LinkedServiceRows({
   return (
     <Section
       caption="服務"
-      info="機器上允許自架服務指向的服務。"
+      info="選擇要透過這個網址連線的服務。"
       footer={
         closed.length > 0 && open.length > 0
-          ? `未開放：${closed.map((service) => service.name).join("、")}`
+          ? `尚未允許使用對外網址：${closed.map((service) => service.name).join("、")}`
           : undefined
       }
     >
       {open.length === 0 ? (
         <ValueRow
           icon={TriangleAlert}
-          label="沒有開放給自架服務的服務"
+          label="沒有可使用對外網址的服務"
           detail={
             closed.length
-              ? `未開放：${closed.map((service) => service.name).join("、")}`
+              ? `尚未允許使用對外網址：${closed.map((service) => service.name).join("、")}`
               : undefined
           }
         />
@@ -449,12 +449,7 @@ function LinkedServiceRows({
         />
       )}
       {servicesHref && (
-        <NavigationRow
-          icon={Settings2}
-          title={open.length ? "開放其他服務" : "開放服務"}
-          action
-          href={servicesHref}
-        />
+        <NavigationRow icon={Settings2} title="管理服務" action href={servicesHref} />
       )}
     </Section>
   );

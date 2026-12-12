@@ -44,20 +44,20 @@ export function ServicesPage({ machine, access, nav }: MachineProps) {
         title="服務"
         actions={
           access.can("sign") ? (
-            <NavAddButton label="新增公開服務" onClick={() => setAdding(true)} />
+            <NavAddButton label="新增服務" onClick={() => setAdding(true)} />
           ) : undefined
         }
       />
       <Section
-        caption="已公開"
+        caption="已設定的服務"
         info={
           access.grantee
             ? `開著「掛載到我的電腦」時，用 名稱.${machine.name}.hsulab.internal 就能連到，連線經 HsuLab Connect 加密轉送。`
-            : `公開只對有存取權的人，不會開到網際網路；他們用 名稱.${machine.name}.hsulab.internal 連到這台機器上的連接埠。`
+            : "有存取權的人可以透過 Connect 連線。若要提供網址，請在「自架服務」設定網址與存取方式。"
         }
       >
         {services.length === 0 ? (
-          <ValueRow label="還沒有公開服務" disabled />
+          <ValueRow label="尚未設定服務" disabled />
         ) : (
           services.map((service) => (
             <NavigationRow
@@ -66,10 +66,9 @@ export function ServicesPage({ machine, access, nav }: MachineProps) {
               title={service.name}
               subtitle={[
                 `${service.protocol} ${service.port}`,
-                access.can("reduce") && `${service.users} 人可使用`,
                 access.can("reduce") &&
                   service.routes.length > 0 &&
-                  `${service.routes.length} 個自架服務`,
+                  `${service.routes.length} 個對外網址`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -79,8 +78,8 @@ export function ServicesPage({ machine, access, nav }: MachineProps) {
           ))
         )}
       </Section>
-      {machine.mine && (
-        <Section caption="擁有者連線" footer="把 5432 換成要連的連接埠；你自己不必先公開。">
+      {machine.mine && machine.policy?.ownerAnyPort && (
+        <Section caption="擁有者連線" footer="將 5432 換成要連線的連接埠，不必先新增服務。">
           <Terminal
             lines={[`hsulab connect port ${machine.name} 5432`]}
             copy={`hsulab connect port ${machine.name} 5432`}
@@ -128,7 +127,6 @@ export function ServicePage({
       <Section label="位址">
         <CopyRow icon={Boxes} label="位址" value={address} />
         <ValueRow label="協定" value={service.protocol} />
-        {access.can("reduce") && <ValueRow label="可使用" value={`${service.users} 人`} />}
       </Section>
       {/* Public addresses are a manager's detail: a member sees the service, not where it is routed. */}
       {access.can("reduce") && (service.routes.length > 0 || service.protocol === "HTTP") && (
@@ -136,34 +134,36 @@ export function ServicePage({
           caption="自架服務"
           info={
             access.can("reduce") && service.protocol === "HTTP"
-              ? "自架服務把一個 HTTPS 網址經入口接到這個服務，網址能否免登入由自架服務決定。開啟需要簽署，關閉不需簽署，已接上的網址會停止。"
+              ? "開啟需簽署。關閉後，已設定的對外網址會停止轉送，Connect 內部連線不受影響。"
               : undefined
           }
         >
           {access.can("reduce") && service.protocol === "HTTP" && (
             <ToggleRow
               icon={Route}
-              label="允許自架服務指向它"
+              label="允許使用對外網址"
               detail={
                 !service.publicRoute && !access.can("sign")
                   ? "只有擁有者或簽署者可以開啟"
                   : service.publicRoute
-                    ? "可以用網址連到這個服務"
-                    : "沒有網址能接到這個服務"
+                    ? service.routes.length > 0
+                      ? "是否需要登入，由自架服務決定"
+                      : "到「自架服務」設定網址"
+                    : "目前未開放對外網址"
               }
               checked={service.publicRoute}
               busy={reducer.busy("unpublish_route", service.name)}
               disabled={!service.publicRoute && !access.can("sign")}
               onChange={(value) =>
                 value
-                  ? signer.sign(`允許自架服務指向 ${service.name}`, {
+                  ? signer.sign(`允許 ${service.name} 使用對外網址`, {
                       kind: "set-public-route",
                       name: service.name,
                       value: true,
                     })
                   : void reducer.reduce(
                       "unpublish_route",
-                      `停止 ${service.name} 的自架服務`,
+                      `停用 ${service.name} 的對外網址`,
                       service.name,
                     )
               }
@@ -203,8 +203,7 @@ export function ServicePage({
           title={`移除 ${service.name}？`}
           removed={[
             `服務 ${service.name}（${service.protocol} ${service.port}）`,
-            ...service.routes.map((route) => `自架服務 ${route.host}，立即停止`),
-            ...(service.users ? [`${service.users} 人無法再使用`] : []),
+            ...service.routes.map((route) => `對外網址 ${route.host}，停止轉送`),
           ]}
           kept={[`${machine.name} 上的程式本身，與其他服務`]}
           hold={false}
@@ -256,7 +255,7 @@ function MountSwitch({
 }
 
 /**
- * 公開服務: a new port on the machine, signed. From a 自架服務's 連線 step (`forRoute`) it is
+ * 新增服務: a new port on the machine, signed. From a 自架服務's 連線 step (`forRoute`) it is
  * HTTP and open to routes from the start, and the caller learns its name to select it.
  */
 export function PublishSheet({
@@ -296,7 +295,7 @@ export function PublishSheet({
     <SigningSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="公開服務"
+      title="新增服務"
       machine={machine.name}
       link="服務"
       canContinue={valid}
@@ -346,12 +345,8 @@ export function PublishSheet({
             )}
           </Section>
           {protocol === "HTTP" && !forRoute && (
-            <Section caption="自架服務" info="之後可以用自架服務把公開網址接到這個服務。">
-              <ToggleRow
-                label="允許自架服務指向它"
-                checked={publicRoute}
-                onChange={setPublicRoute}
-              />
+            <Section caption="自架服務" info="開啟後可在「自架服務」設定網址與存取方式。">
+              <ToggleRow label="允許使用對外網址" checked={publicRoute} onChange={setPublicRoute} />
             </Section>
           )}
         </>

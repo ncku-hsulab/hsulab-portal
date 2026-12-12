@@ -1,6 +1,6 @@
 import type { RowTone } from "@ncku-hsulab/ui/list";
 import type { MachineDetail } from "../api/types";
-import { hasUpdate } from "../lib/format";
+import { hasUpdate, isLiveGrant } from "../lib/format";
 import type { MachinePage } from "../views";
 import { effectivePolicy } from "./reductions";
 
@@ -16,24 +16,27 @@ export function machineSummaries(
   viewerId: string,
 ): Partial<Record<MachinePage, PageSummary>> {
   const effective = effectivePolicy(machine);
-  const published = effective.services.length;
+  const count = effective.services.length;
   const pending = machine.pendingRequestCount ?? 0;
-  // Anyone besides the viewer with a live grant.
-  const others = new Set(
-    machine.grants
-      .filter(
-        (grant) =>
-          !grant.revokedAt && !(grant.grantee.type === "user" && grant.grantee.id === viewerId),
-      )
-      .map((grant) => `${grant.grantee.type}:${grant.grantee.id}`),
-  ).size;
+  const people = new Set<string>();
+  const roles = new Set<string>();
+  const now = Date.now();
+  for (const grant of machine.grants) {
+    if (!isLiveGrant(grant, now)) continue;
+    const { grantee } = grant;
+    if (grantee.type === "role") roles.add(grantee.id);
+    else if (grantee.id !== viewerId) people.add(grantee.id);
+  }
+  const audience = [people.size && `${people.size} 人`, roles.size && `${roles.size} 個角色`]
+    .filter(Boolean)
+    .join(" · ");
   return {
-    ...(published ? { services: { text: `${published} 個公開中` } } : {}),
+    ...(count ? { services: { text: `已設定 ${count} 個服務` } } : {}),
     ssh: sshSummary(machine, effective),
     access: pending
       ? { text: `${pending} 個請求待核准`, tone: "warn" }
-      : others
-        ? { text: `${others} 人` }
+      : audience
+        ? { text: audience }
         : undefined,
     ...(hasUpdate(machine) ? { settings: { text: "有新版 hsulabd", tone: "warn" as const } } : {}),
   };
