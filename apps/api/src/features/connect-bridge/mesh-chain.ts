@@ -1,0 +1,230 @@
+import { parseAuthenticatorData, verifySignature } from "@simplewebauthn/server/helpers";
+import { createHash, createPublicKey, verify } from "node:crypto";
+import { z } from "zod";
+import { canonicalBytes, isObject, parseStrict } from "../../../../../packages/connect-jcs.ts";
+import {
+  CONNECT_RP_ID,
+  CONNECT_RP_ORIGIN,
+  DEVICE_LINK_TYPE,
+  deviceLinkChallenge,
+  passkeyCanSign,
+  passkeyKeyId,
+} from "./device-link.ts";
+
+const signature = z.strictObject({
+  type: z.literal("ed25519"),
+  keyId: z.string(),
+  signature: z.string(),
+});
+const envelope = z.strictObject({
+  payload: z.string(),
+  signatures: z
+    .array(
+      z.discriminatedUnion("type", [
+        signature,
+        signature.extend({
+          type: z.literal("webauthn"),
+          authenticatorData: z.string(),
+          clientDataJSON: z.string(),
+        }),
+      ]),
+    )
+    .nullable()
+    .transform((signatures) => signatures ?? []),
+});
+const timestamp = z.iso.datetime({ precision: 0 });
+const root = z.strictObject({
+  type: z.literal("hsulab.chain-root/1"),
+  userId: z.uuid(),
+  credentialId: z.string(),
+  publicKey: z.string(),
+  issuedAt: timestamp.optional(),
+});
+const link = z.strictObject({
+  type: z.literal(DEVICE_LINK_TYPE),
+  kind: z.enum(["", "MACHINE"]).optional(),
+  userId: z.uuid(),
+  chainSeq: z.number().int(),
+  prevHash: z.string(),
+  newKey: z.strictObject({
+    keyId: z.string(),
+    type: z.enum(["ed25519", "webauthn"]),
+    publicKey: z.string(),
+    label: z.string().optional(),
+  }),
+  noiseKey: z.string().optional(),
+  label: z.string(),
+});
+const approval = z.strictObject({
+  type: z.literal("hsulab.enrollment-approval/1"),
+  machineLink: link,
+  // Only the machine binding matters here. No authority is inferred from policy fields.
+  genesis: z.object({
+    type: z.literal("hsulab.machine-policy/1"),
+    machineId: z.uuid(),
+    version: z.literal(1),
+    prevHash: z.literal(""),
+    ownerUserId: z.uuid(),
+    machineKeyId: z.string(),
+    noiseKeyId: z.string(),
+    issuedAt: timestamp,
+    kind: z.enum(["PERSONAL", "LAB"]),
+    signers: z.array(z.unknown()),
+    services: z.array(z.unknown()),
+    grants: z.array(z.unknown()),
+  }),
+});
+
+type SigningKey = { type: "webauthn" | "ed25519"; bytes: Uint8Array };
+type Input = { userId: string; rootKeyId: string; keyId: string; links: unknown[] };
+
+function decode(value: string) {
+  const bytes = Buffer.from(value, "base64url");
+  if (!bytes.length || bytes.toString("base64url") !== value) throw new Error("Invalid base64url");
+  return bytes;
+}
+
+const rpHash = createHash("sha256").update(CONNECT_RP_ID).digest();
+
+async function verifySignatures(
+  payload: Buffer,
+  signatures: z.infer<typeof envelope>["signatures"],
+  keys: ReadonlyMap<string, SigningKey>,
+  revoked: ReadonlySet<string>,
+) {
+  const seen = new Set<string>();
+  for (const sig of signatures) {
+    const key = keys.get(sig.keyId);
+    if (!key || key.type !== sig.type || seen.has(sig.keyId) || revoked.has(sig.keyId))
+      return false;
+    seen.add(sig.keyId);
+    const bytes = decode(sig.signature);
+    if (sig.type === "ed25519") {
+      const publicKey = createPublicKey({
+        format: "jwk",
+        key: { kty: "OKP", crv: "Ed25519", x: Buffer.from(key.bytes).toString("base64url") },
+      });
+      if (!verify(null, payload, publicKey, bytes)) return false;
+      continue;
+    }
+
+    // Replay a historical assertion. Its counter can be zero or older than the current login.
+    const auth = decode(sig.authenticatorData);
+    const { flags, rpIdHash } = parseAuthenticatorData(auth);
+    const client = decode(sig.clientDataJSON);
+    const data = parseStrict(client.toString("utf8"));
+    if (
+      !flags.up ||
+      !flags.uv ||
+      !rpHash.equals(rpIdHash) ||
+      !isObject(data) ||
+      data.type !== "webauthn.get" ||
+      data.origin !== CONNECT_RP_ORIGIN ||
+      (data.crossOrigin !== undefined && data.crossOrigin !== false) ||
+      data.challenge !== deviceLinkChallenge(payload)
+    )
+      return false;
+    if (
+      !(await verifySignature({
+        credentialPublicKey: new Uint8Array(key.bytes),
+        data: Buffer.concat([auth, createHash("sha256").update(client).digest()]),
+        signature: bytes,
+      }))
+    )
+      return false;
+  }
+  return seen.size > 0;
+}
+
+/** Require exactly the prefix introducing the requested CLI or registered Passkey. */
+export async function verifyMeshChain(
+  input: Input,
+  rootPublicKey: Uint8Array,
+  revoked: ReadonlySet<string>,
+  activePasskeyIDs?: ReadonlySet<string>,
+): Promise<boolean> {
+  try {
+    const { userId, rootKeyId, keyId, links } = input;
+    if (
+      links.length < 2 ||
+      links.length > 1024 ||
+      revoked.has(keyId) ||
+      revoked.has(rootKeyId) ||
+      passkeyKeyId(rootPublicKey) !== rootKeyId ||
+      !passkeyCanSign(rootPublicKey)
+    )
+      return false;
+    const keys = new Map<string, SigningKey>([
+      [rootKeyId, { type: "webauthn", bytes: rootPublicKey }],
+    ]);
+    const used = new Set([rootKeyId]);
+    let head = "";
+    for (const [index, entry] of links.entries()) {
+      const { payload, signatures } = envelope.parse(entry);
+      const bytes = decode(payload);
+      const doc = parseStrict(bytes.toString("utf8"));
+      if (!isObject(doc) || !bytes.equals(canonicalBytes(doc))) return false;
+
+      if (index === 0) {
+        const anchor = root.parse(doc);
+        if (
+          anchor.userId !== userId ||
+          !decode(anchor.publicKey).equals(rootPublicKey) ||
+          decode(anchor.credentialId).length > 1023
+        )
+          return false;
+        // A nil Go signature slice encodes as null. Only an implicit root can
+        // have no signatures, and it must be authenticated by link 1.
+        if (!anchor.issuedAt) {
+          if (signatures.length !== 0) return false;
+          continue;
+        }
+        if (!(await verifySignatures(bytes, signatures, keys, revoked))) return false;
+        head = deviceLinkChallenge(bytes);
+        continue;
+      }
+
+      const bundle = doc.type === "hsulab.enrollment-approval/1" ? approval.parse(doc) : null;
+      const device = bundle?.machineLink ?? link.parse(doc);
+      const { newKey, noiseKey, kind } = device;
+      const pub = decode(newKey.publicKey);
+      if (
+        device.userId !== userId ||
+        device.chainSeq !== index ||
+        device.prevHash !== head ||
+        used.has(newKey.keyId) ||
+        passkeyKeyId(pub) !== newKey.keyId
+      )
+        return false;
+      if (newKey.type === "ed25519") {
+        if (pub.length !== 32 || !noiseKey || decode(noiseKey).length !== 32) return false;
+      } else if (kind === "MACHINE" || noiseKey !== undefined || !passkeyCanSign(pub)) return false;
+      if (bundle) {
+        const { genesis } = bundle;
+        if (
+          signatures.length !== 1 ||
+          kind !== "MACHINE" ||
+          genesis.ownerUserId !== userId ||
+          genesis.machineKeyId !== newKey.keyId ||
+          !noiseKey ||
+          genesis.noiseKeyId !== passkeyKeyId(decode(noiseKey))
+        )
+          return false;
+      } else if (!head && kind === "MACHINE") return false;
+
+      if (!(await verifySignatures(bytes, signatures, keys, revoked))) return false;
+      const canSign =
+        kind !== "MACHINE" &&
+        (newKey.type === "ed25519" || activePasskeyIDs?.has(newKey.keyId) === true);
+      if (newKey.keyId === keyId) return canSign && index === links.length - 1;
+      used.add(newKey.keyId);
+      if (canSign) keys.set(newKey.keyId, { type: newKey.type, bytes: pub });
+      // A bundle signs the whole approval but only its inner link advances the chain.
+      head = deviceLinkChallenge(bundle ? Buffer.from(canonicalBytes(doc.machineLink!)) : bytes);
+    }
+    return false;
+  } catch {
+    // Malformed JCS, envelopes, COSE keys or signatures cannot prove a signer.
+    return false;
+  }
+}

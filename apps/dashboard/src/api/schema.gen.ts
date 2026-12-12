@@ -20419,6 +20419,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connect-bridge/mesh-signer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Verify a Connect 2 device chain against its current Passkey root and attest only the machine-card signer for ten minutes (roster:write). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConnectMeshSignerRequest"];
+                };
+            };
+            responses: {
+                /** @description Signed short-lived signer binding */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectMeshSignerProof"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing bridge credential */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing scope or unverified signer */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
+                    };
+                };
+                /** @description Bridge not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connect-bridge/mesh-edge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Attest the configured Connect 2 service key for ten minutes (roster:write). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConnectMeshEdgeRequest"];
+                };
+            };
+            responses: {
+                /** @description Signed short-lived signer binding */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectMeshSignerProof"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing bridge credential */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing scope or unverified signer */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
+                    };
+                };
+                /** @description Bridge not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/.well-known/connect-token-keys.json": {
         parameters: {
             query?: never;
@@ -24017,6 +24187,22 @@ export interface components {
                 rootKeyId: string;
                 generation: number;
             }[];
+        };
+        ConnectMeshSignerProof: {
+            kid: string;
+            body: string;
+            signature: string;
+        };
+        ConnectMeshSignerRequest: {
+            /** Format: uuid */
+            userId: string;
+            rootKeyId: string;
+            keyId: string;
+            links: unknown[];
+        };
+        ConnectMeshEdgeRequest: {
+            /** @enum {string} */
+            kind: "gateway" | "web-terminal";
         };
         GuestSignInInfo: {
             app: {

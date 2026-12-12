@@ -77,8 +77,16 @@ export type DraftResponse = Signable & {
   chains?: unknown[];
 };
 
-export async function getPolicyDraft(machineId: string): Promise<DraftResponse> {
-  const data = obj(await connectRequest(`/machines/${id(machineId)}/policy/draft`));
+export async function getPolicyDraft(
+  machineId: string,
+  format?: "mesh",
+  signal?: AbortSignal,
+): Promise<DraftResponse> {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/policy/draft${format ? "?format=mesh" : ""}`, {
+      signal,
+    }),
+  );
   return {
     machineId: str(data.machineId),
     version: Number(data.version),

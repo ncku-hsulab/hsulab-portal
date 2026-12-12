@@ -163,6 +163,14 @@ const envSchema = z.object({
     .transform((value) => value === "true"),
   // HsuLab Connect bridge (P1–P7): seals Portal's Connect signing keys and forwarded push
   // tokens. Unset leaves every connect-bridge endpoint answering 503 and issues no tokens.
+  CONNECT_GATEWAY_PUBLIC_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
+  CONNECT_TERMINAL_PUBLIC_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
   CONNECT_SEALING_KEY: z.string().min(32).optional(),
   /** The Connect API origin: the JWT audience, the token resource and push action target. */
   CONNECT_AUDIENCE: z.url().default("https://connect.hsulab.net"),

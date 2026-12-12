@@ -104,6 +104,9 @@ const ConnectMachineChange = z.looseObject({ "machineId": z.string(), "kinds": z
 const ConnectMachineChanges = z.looseObject({ "changes": z.array(ConnectMachineChange) });
 const ConnectMachineEvent = z.union([z.looseObject({ "type": z.enum(["machine.addresses_changed"]), "machineId": z.string(), "services": z.array(z.looseObject({ "service": z.string(), "directCandidate": z.nullable(z.string()) })) }), z.looseObject({ "type": z.enum(["machine.removed"]), "machineId": z.string() }), z.looseObject({ "type": z.enum(["machine.services_changed"]), "machineId": z.string(), "policyVersion": z.int(), "ownerUserId": z.optional(z.string()), "services": z.array(z.looseObject({ "name": z.string(), "publicRoute": z.boolean() })) }), z.looseObject({ "type": z.enum(["service.removed"]), "machineId": z.string(), "service": z.string() })]);
 const ConnectMachineEventProblem = z.looseObject({ "error": z.string(), "code": z.string(), "service": z.optional(z.string()) });
+const ConnectMeshEdgeRequest = z.looseObject({ "kind": z.enum(["gateway", "web-terminal"]) });
+const ConnectMeshSignerProof = z.looseObject({ "kid": z.string(), "body": z.string(), "signature": z.string() });
+const ConnectMeshSignerRequest = z.looseObject({ "userId": z.string(), "rootKeyId": z.string(), "keyId": z.string(), "links": z.array(z.unknown()) });
 const ConnectNotifyEvent = z.looseObject({ "id": z.string(), "topic": z.string(), "recipient": z.string(), "data": z.record(z.string(), z.unknown()), "actions": z.optional(z.array(z.looseObject({ "id": z.string(), "method": z.string(), "url": z.string(), "token": z.string() }))) });
 const ConnectNotifyBatch = z.looseObject({ "events": z.array(ConnectNotifyEvent) });
 const ConnectNotifyResult = z.looseObject({ "accepted": z.array(z.string()), "duplicates": z.array(z.string()), "dropped": z.array(z.looseObject({ "id": z.string(), "reason": z.enum(["invalid_event", "unknown_topic", "unknown_recipient", "inactive_recipient", "muted"]) })), "ignoredActions": z.array(z.string()) });
@@ -382,6 +385,9 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   ConnectMachineChanges,
   ConnectMachineEvent,
   ConnectMachineEventProblem,
+  ConnectMeshEdgeRequest,
+  ConnectMeshSignerProof,
+  ConnectMeshSignerRequest,
   ConnectNotifyBatch,
   ConnectNotifyEvent,
   ConnectNotifyResult,

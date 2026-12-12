@@ -40,6 +40,7 @@ import { hasUpdate, isDnsLabel } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { RemoveMachine } from "../deletion/remove-machine";
 import { Columns } from "../lib/ui";
+import { MeshEnrollment } from "./mesh-enrollment";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { DocLink } from "@/features/docs/doc-link";
 
@@ -157,6 +158,10 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
         </Section>
 
         <Section caption="連線">
+          {import.meta.env.VITE_CONNECT2 === "1" &&
+            machine.kind === "PERSONAL" &&
+            machine.mine &&
+            access.can("sign") && <MeshEnrollment key={machine.id} machine={machine} />}
           <ValueRow
             icon={Radio}
             label={machine.online ? "已連線" : "離線"}

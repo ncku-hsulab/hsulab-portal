@@ -573,3 +573,27 @@ again; Portal's own 確認是你本人 never accepts a key sign-in. P1 carries `
 document it signs (`connect.automation_signed`) and revokes its chain keys when the account
 leaves ACTIVE; `POST /api/v1/admin/automation-accounts/{id}/revoke` does that in one step. Its
 address `<username>@automation.invalid` is reserved and no mail path sends to it.
+
+### Connect 2 preview — signing key proof
+
+Connect API calls `POST /api/v1/connect-bridge/mesh-signer` with the existing
+`roster:write` credential. The request supplies userId, rootKeyId, keyId and
+the chain through that key. Portal checks the registered root, current account
+state, signatures and revocations. Only the signed ten-minute
+`hsulab.mesh-signer/1` key binding goes to another owner. It contains no
+chain links, machine names, SSH accounts or port permissions. Never log
+request bodies. The receiver still verifies the machine card and enforces
+local grants. A missing current Passkey root prevents issuance.
+
+### Connect 2 preview — service identity
+
+Set distinct Ed25519 public keys in `CONNECT_GATEWAY_PUBLIC_KEY` and
+`CONNECT_TERMINAL_PUBLIC_KEY` (raw 32 bytes, unpadded base64url). Keep
+each private key in its own service. The authenticated bridge accepts only
+`{kind:"gateway"}` or `{kind:"web-terminal"}` at
+`POST /api/v1/connect-bridge/mesh-edge`. It uses the same STREAM proof
+envelope and ten-minute lifetime as mesh-signer, with a separate signed
+type `hsulab.mesh-edge/1`, kind and publicKey. An absent key disables that
+service. Reusing a key disables both. Rotation changes the deployment
+configuration, leaving owner grants intact. An existing proof can remain
+valid until expiry. No service identity grants SSH login by itself.
