@@ -1,5 +1,5 @@
 import type { MachineDetail } from "../api/types";
-import { isAccountName } from "../lib/format";
+import { isAccountName, isLiveGrant } from "../lib/format";
 import type { Effective } from "./reductions";
 
 /** One person who may log in with a HsuLab certificate, and the local accounts they get. */
@@ -62,9 +62,6 @@ export function localAccountExists(
  */
 const RESERVED = new Set(["root", "daemon", "bin", "sys", "nobody", "admin"]);
 
-const live = (grant: MachineDetail["grants"][number], now: number) =>
-  !grant.revokedAt && (!grant.expiresAt || Date.parse(grant.expiresAt) > now);
-
 /**
  * Who may SSH in with a HsuLab certificate, the way hsulabd decides it (daemon/sshd BuildIndex):
  * signers get their `accountMap` accounts; a user with an SSH grant gets the accounts both the
@@ -108,7 +105,11 @@ export function sshPeople(
     });
   }
   for (const grant of machine.grants) {
-    if (grant.grantee.type !== "user" || !grant.permissions.includes("SSH") || !live(grant, now))
+    if (
+      grant.grantee.type !== "user" ||
+      !grant.permissions.includes("SSH") ||
+      !isLiveGrant(grant, now)
+    )
       continue;
     const id = grant.grantee.id;
     const known = people.get(id);

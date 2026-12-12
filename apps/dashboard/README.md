@@ -96,3 +96,14 @@ Lists use TanStack Query with a 30-second freshness window and five-minute reten
 `src/components/view-transition.tsx` preserves the system pages' directional Motion: forward from the right, back from the left, and a subtle rise between siblings, with 260 ms entrances. Pass a stable `viewKey` and hierarchy `depth`; response updates must not change that key. Outgoing views become inert and leave the layout immediately, so the replacement can enter without waiting. Reduced motion skips the animation. `viewportFixed` uses opacity only for the mailbox's fixed desktop panes. A live router Outlet must set `retainExit={false}` to avoid retaining a second subscriber to the incoming route.
 
 Pages are lazy imports in `src/app/route-components.ts`. Navigation prepares their chunks and primary reads on pointer or keyboard intent; native module caching and TanStack Query share that work with the mounted page. Clicks do not wait for these reads. The shell remains usable during a cold import or failed chunk, and replacing a lazy fallback does not replay the page entrance. Data preparation has a 15-second request deadline and never retries a write. User search and audit pagination retain previous rows while loading, with pagination disabled until the matching response arrives. Mailbox response updates do not replay the list's entrance animation or commit an extra frame of stale messages.
+
+### Connect service labels and cross-device signing
+
+「已設定的服務」 counts machine services. The permission to attach a gateway, an attached
+hostname and unauthenticated access are three distinct facts. Only the route's access
+settings establish the last one. The v1 service user count describes machine grants,
+so it cannot tell who can reach a particular port. Count people and roles separately.
+Show the owner port example only when the policy enables ownerAnyPort.
+
+When waiting for a signature from another device, issue one read at a time. Cancellation,
+unmount and expiry invalidate outstanding responses before they can start an upload.

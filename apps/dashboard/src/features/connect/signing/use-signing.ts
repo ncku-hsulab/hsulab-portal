@@ -1,3 +1,4 @@
+import { waitForSignature } from "./wait-for-signature";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { getPolicyDraft, listDeviceKeys, type Applied } from "../api/client";
@@ -151,7 +152,7 @@ export function useSigning(
   const [state, setState] = useState<SignState>({ phase: "preparing" });
   const round = useRef(0);
   const session = useRef<SessionRecord | null>(null);
-  const polling = useRef<number | null>(null);
+  const polling = useRef<(() => void) | null>(null);
   const submitRef = useRef(submit);
   useEffect(() => {
     submitRef.current = submit;
@@ -197,7 +198,7 @@ export function useSigning(
     // Anything still on its way is discarded.
     return () => {
       rounds.current++;
-      if (polling.current !== null) window.clearInterval(polling.current);
+      polling.current?.();
     };
   }, [load]);
 
@@ -344,41 +345,48 @@ export function useSigning(
           requestId: created.id,
           expiresAt: created.expiresAt,
         });
-        polling.current = window.setInterval(() => {
-          void getSigningRequest(created.id)
-            .then((request) => {
-              if (request.status === "PENDING") return;
-              window.clearInterval(polling.current!);
-              polling.current = null;
-              if (request.status !== "SIGNED" || !request.signature)
-                return setState({
-                  phase: "ready",
-                  prepared,
-                  at: Date.now(),
-                  note: request.status === "DENIED" ? "denied" : "expired",
-                });
-              return finish(prepared, {
-                payload: prepared.input.payload,
-                signatures: [request.signature],
-                ...(request.chains?.length ? { chains: request.chains } : {}),
+        polling.current = waitForSignature(
+          (signal) => getSigningRequest(created.id, signal),
+          created.expiresAt,
+          (request) => {
+            if (mine !== round.current) return;
+            polling.current = null;
+            if (request?.status !== "SIGNED" || !request.signature)
+              return setState({
+                phase: "ready",
+                prepared,
+                at: Date.now(),
+                note: request?.status === "DENIED" ? "denied" : "expired",
               });
-            })
-            .catch(() => undefined);
-        }, 2_000);
+            void finish(prepared, {
+              payload: prepared.input.payload,
+              signatures: [request.signature],
+              ...(request.chains?.length ? { chains: request.chains } : {}),
+            }).catch((failure: unknown) => {
+              if (mine === round.current)
+                setState({
+                  phase: "error",
+                  prepared,
+                  message: errorMessage(failure, "無法確認變更是否已套用，請重新整理。"),
+                });
+            });
+          },
+        );
       })
-      .catch((failure: unknown) =>
+      .catch((failure: unknown) => {
+        if (mine !== round.current) return;
         setState({
           phase: "error",
           prepared,
           message: errorMessage(failure, "暫時無法通知其他裝置。"),
-        }),
-      );
+        });
+      });
   }
 
   /** Stops waiting for another device; the request is closed so nobody signs it later. */
   function stopElsewhere() {
     if (state.phase !== "elsewhere") return;
-    if (polling.current !== null) window.clearInterval(polling.current);
+    polling.current?.();
     polling.current = null;
     void denySigningRequest(state.requestId).catch(() => undefined);
     setState({ phase: "ready", prepared: state.prepared, at: Date.now(), note: "cancelled" });
