@@ -20419,6 +20419,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connect-bridge/mesh-group-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Record the next signed LAB group commitment, or omit approval to renew only the latest version for ten minutes (roster:write).
+         *
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConnectMeshGroupApprovalRequest"];
+                };
+            };
+            responses: {
+                /** @description Signed short-lived signer binding */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectMeshSignerProof"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing bridge credential */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Missing scope or unverified signer */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Group version or hash conflicts with the current head */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+                /** @description Limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
+                    };
+                };
+                /** @description Bridge not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectBridgeError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connect-bridge/mesh-approval": {
         parameters: {
             query?: never;
@@ -24298,6 +24396,42 @@ export interface components {
             kid: string;
             body: string;
             signature: string;
+        };
+        ConnectMeshGroupApprovalRequest: {
+            /** Format: uuid */
+            groupId: string;
+            version: number;
+            groupHash: string;
+            approval?: {
+                /** Format: uuid */
+                userId: string;
+                rootKeyId: string;
+                keyId: string;
+                links: unknown[];
+                commitment: {
+                    /** @enum {string} */
+                    type: "hsulab.mesh-group-commitment/1";
+                    /** Format: uuid */
+                    groupId: string;
+                    version: number;
+                    prevHash?: string;
+                    nameHash: string;
+                    membersRoot: string;
+                };
+                signature: {
+                    /** @enum {string} */
+                    type: "ed25519";
+                    keyId: string;
+                    signature: string;
+                } | {
+                    /** @enum {string} */
+                    type: "webauthn";
+                    keyId: string;
+                    signature: string;
+                    authenticatorData: string;
+                    clientDataJSON: string;
+                };
+            };
         };
         ConnectMeshApprovalRequest: {
             /** Format: uuid */

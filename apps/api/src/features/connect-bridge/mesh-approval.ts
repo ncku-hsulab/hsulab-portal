@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { canonicalBytes } from "../../../../../packages/connect-jcs.ts";
+import { canonicalBytes, type JsonObject } from "../../../../../packages/connect-jcs.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { administratorWhere } from "../../lib/administrators.ts";
 import { isTransactionWriteConflict, type Db } from "../../lib/db.ts";
@@ -13,15 +13,15 @@ export const meshSignerRequest = z.strictObject({
   keyId,
   links: z.array(z.unknown()).max(1024),
 });
-const digest = z
+export const meshDigest = z
   .string()
   .regex(/^[A-Za-z0-9_-]{43}$/)
   .refine((value) => Buffer.from(value, "base64url").toString("base64url") === value);
 const approval = meshSignerRequest.extend({
   commitment: z.strictObject({
     type: z.literal("hsulab.mesh-commitment/1"),
-    cardHash: digest,
-    policyHash: digest,
+    cardHash: meshDigest,
+    policyHash: meshDigest,
   }),
   signature: meshSignature,
 });
@@ -29,22 +29,23 @@ export const meshApprovalRequest = z
   .strictObject({
     machineId: z.uuid(),
     version: z.int().positive(),
-    policyHash: digest,
+    policyHash: meshDigest,
     approval: approval.optional(),
   })
   .openapi("ConnectMeshApprovalRequest");
 
 type Request = z.infer<typeof meshApprovalRequest>;
 type Input = z.infer<typeof meshSignerRequest>;
+type Signed = Input & { commitment: JsonObject; signature: z.infer<typeof meshSignature> };
 type Transaction = Pick<
   Prisma.TransactionClient,
   "connectChainRoot" | "user" | "connectKeyRevocation"
 >;
 
 // Both kinds of proof require the same current, unrevoked chain. Only
-// acceptance of a new LAB policy additionally requires an administrator
+// acceptance of a new LAB policy or group additionally requires an administrator
 // and a signature by the exact proven key over the canonical commitment.
-export async function activeMeshSigner(tx: Transaction, input: Input | z.infer<typeof approval>) {
+export async function activeMeshSigner(tx: Transaction, input: Input | Signed) {
   const { userId, rootKeyId } = input;
   const signed = "commitment" in input ? input : undefined;
   const root = await tx.connectChainRoot.findUnique({
@@ -79,13 +80,41 @@ export async function activeMeshSigner(tx: Transaction, input: Input | z.infer<t
   );
 }
 
-const select = {
+export const approvalSignerFields = {
   userId: true,
   rootKeyId: true,
   keyId: true,
   publicKey: true,
-  policyHash: true,
 } as const;
+
+type VerifiedApproval = Omit<Signed, "links"> & { publicKey: string };
+
+// Verify even a duplicate submission against the current administrator set.
+// The original device chain is never included in the record.
+export async function recordApproval(
+  db: Db,
+  signed: Signed,
+  store: (tx: Prisma.TransactionClient, row: VerifiedApproval) => Promise<"conflict" | "accepted">,
+) {
+  if (signed.signature.keyId !== signed.keyId) return "denied";
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await db.$transaction(
+        async (tx) => {
+          const publicKey = await activeMeshSigner(tx, signed);
+          if (!publicKey) return "denied" as const;
+          const { userId, rootKeyId, keyId, commitment, signature } = signed;
+          return store(tx, { userId, rootKeyId, keyId, publicKey, commitment, signature });
+        },
+        { isolationLevel: "RepeatableRead" },
+      );
+    } catch (error) {
+      // Concurrent duplicates at RepeatableRead can conflict. Retry the
+      // full authorization so a role change also applies to the retry.
+      if (attempt > 0 || !isTransactionWriteConflict(error)) throw error;
+    }
+  }
+}
 
 // machineId and version index an opaque hash. Connect verifies both fields
 // in the salted policy before calling us, and the daemon rechecks them.
@@ -93,46 +122,21 @@ const select = {
 export async function meshApproval(db: Db, request: Request) {
   const { machineId, version, policyHash, approval: signed } = request;
   const index = { machineId, version: BigInt(version) };
-  const where = { machineId_version: index };
   if (signed) {
-    if (signed.commitment.policyHash !== policyHash || signed.signature.keyId !== signed.keyId)
-      return "denied";
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const verified = await db.$transaction(
-          async (tx) => {
-            const publicKey = await activeMeshSigner(tx, signed);
-            if (!publicKey) return false;
-            const { userId, rootKeyId, keyId, commitment, signature } = signed;
-            await tx.connectMeshApproval.createMany({
-              data: [
-                {
-                  ...index,
-                  policyHash,
-                  userId,
-                  rootKeyId,
-                  keyId,
-                  publicKey,
-                  commitment,
-                  signature,
-                },
-              ],
-              skipDuplicates: true,
-            });
-            return true;
-          },
-          { isolationLevel: "RepeatableRead" },
-        );
-        if (!verified) return "denied";
-        break;
-      } catch (error) {
-        // RepeatableRead may reject concurrent duplicate inserts. Retry the
-        // entire authorization rather than trusting the competing request.
-        if (attempt > 0 || !isTransactionWriteConflict(error)) throw error;
-      }
-    }
+    if (signed.commitment.policyHash !== policyHash) return "denied";
+    const result = await recordApproval(db, signed, async (tx, row) => {
+      await tx.connectMeshApproval.createMany({
+        data: [{ ...index, policyHash, ...row }],
+        skipDuplicates: true,
+      });
+      return "accepted";
+    });
+    if (result !== "accepted") return result;
   }
-  const row = await db.connectMeshApproval.findUnique({ where, select });
+  const row = await db.connectMeshApproval.findUnique({
+    where: { machineId_version: index },
+    select: { ...approvalSignerFields, policyHash: true },
+  });
   if (!row) return "denied";
   if (row.policyHash !== policyHash) return "conflict";
   return { type: "hsulab.mesh-approval/1", machineId, version, ...row };

@@ -615,3 +615,21 @@ The daemon must check the digest and the signed policy's machine and version
 against this proof. Portal stores the commitment and signature without
 storing the policy, account list, grants or signer chain. This endpoint
 does not change the P1 directory snapshot.
+
+### Connect 2 preview — LAB group approvals
+
+`POST /api/v1/connect-bridge/mesh-group-approval` requires `roster:write`.
+Send `groupId`, `version` and `groupHash` with the same administrator proof
+as a LAB machine approval. The administrator signs the JCS encoding of
+`{type:"hsulab.mesh-group-commitment/1",groupId,version,prevHash?,nameHash,membersRoot}`.
+`groupHash` is its SHA-256 digest encoded as unpadded base64url. Version 1
+omits `prevHash`. Each subsequent version must increase by one and include
+the previous `groupHash`. Portal stores the commitment and signer evidence
+without receiving group names, member lists or salts.
+
+Omit `approval` to renew only the latest recorded version. The ten-minute
+STREAM proof uses `hsulab.mesh-group-approval/1` and includes the group ID,
+version, group hash, original signer identity and public key. The current
+version remains renewable after the signer leaves. Signed retries still
+require an active administrator. Stale versions, gaps and forks return 409.
+The append-only history is separate from the P1 directory snapshot.

@@ -15,7 +15,8 @@ import {
   meshApprovalRequest,
   meshSignerRequest,
 } from "./mesh-approval.ts";
-import { bridgeLimits, take } from "./rate.ts";
+import { meshGroupApproval, meshGroupApprovalRequest } from "./mesh-group-approval.ts";
+import { bridgeLimits, take, type RateWindow } from "./rate.ts";
 
 const path = "/api/v1/connect-bridge/mesh-signer";
 const edgePath = "/api/v1/connect-bridge/mesh-edge";
@@ -25,6 +26,7 @@ const edgeRequest = z
   .openapi("ConnectMeshEdgeRequest");
 const request = meshSignerRequest.openapi("ConnectMeshSignerRequest");
 const approvalPath = "/api/v1/connect-bridge/mesh-approval";
+const groupApprovalPath = "/api/v1/connect-bridge/mesh-group-approval";
 const result = z
   .object({ kid: z.string(), body: z.string(), signature: z.string() })
   .strict()
@@ -86,6 +88,11 @@ export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
   const failure = { content: { "application/json": { schema: bridgeErrorSchema } } };
   for (const [endpoint, schema, description] of [
     [
+      groupApprovalPath,
+      meshGroupApprovalRequest,
+      "Record the next signed LAB group commitment, or omit approval to renew only the latest version for ten minutes (roster:write).",
+    ],
+    [
       approvalPath,
       meshApprovalRequest,
       "Record a LAB policy commitment signed by a current administrator, or omit approval to renew proof of the exact recorded version for ten minutes (roster:write).",
@@ -117,10 +124,13 @@ export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
           400: { description: "Invalid request", ...failure },
           401: { description: "Missing bridge credential", ...failure },
           403: { description: "Missing scope or unverified signer", ...failure },
-          ...(endpoint === approvalPath
+          ...(endpoint === approvalPath || endpoint === groupApprovalPath
             ? {
                 409: {
-                  description: "A different policy hash already occupies this version",
+                  description:
+                    endpoint === groupApprovalPath
+                      ? "Group version or hash conflicts with the current head"
+                      : "A different policy hash already occupies this version",
                   ...failure,
                 },
               }
@@ -134,18 +144,35 @@ export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
       }),
     );
   }
-  app.post(approvalPath, async (c) => {
-    const auth = await bridgeCaller(deps, c, "roster:write");
-    if ("response" in auth) return auth.response;
-    const input = meshApprovalRequest.safeParse(await c.req.json().catch(() => null));
-    if (!input.success) return c.json({ error: "invalid_request" }, 400);
-    const budget = await take(deps.db, bridgeLimits.meshApproval);
-    if (!budget.ok) return rateLimited(c, budget.retryAfterSeconds);
-    const subject = await meshApproval(deps.db, input.data);
-    if (subject === "denied") return c.json({ error: "unverified_mesh_approval" }, 403);
-    if (subject === "conflict") return c.json({ error: "mesh_approval_conflict" }, 409);
-    return c.json(attest(subject, await auth.keys.signingKey("STREAM"), Date.now()), 200);
-  });
+  function registerApproval<T>(
+    endpoint: string,
+    schema: z.ZodType<T>,
+    limit: RateWindow,
+    approve: (
+      db: BridgeDeps["db"],
+      input: T,
+    ) => Promise<"denied" | "conflict" | Record<string, string | number>>,
+  ) {
+    app.post(endpoint, async (c) => {
+      const auth = await bridgeCaller(deps, c, "roster:write");
+      if ("response" in auth) return auth.response;
+      const input = schema.safeParse(await c.req.json().catch(() => null));
+      if (!input.success) return c.json({ error: "invalid_request" }, 400);
+      const budget = await take(deps.db, limit);
+      if (!budget.ok) return rateLimited(c, budget.retryAfterSeconds);
+      const subject = await approve(deps.db, input.data);
+      if (subject === "denied") return c.json({ error: "unverified_mesh_approval" }, 403);
+      if (subject === "conflict") return c.json({ error: "mesh_approval_conflict" }, 409);
+      return c.json(attest(subject, await auth.keys.signingKey("STREAM"), Date.now()), 200);
+    });
+  }
+  registerApproval(approvalPath, meshApprovalRequest, bridgeLimits.meshApproval, meshApproval);
+  registerApproval(
+    groupApprovalPath,
+    meshGroupApprovalRequest,
+    bridgeLimits.meshGroupApproval,
+    meshGroupApproval,
+  );
   app.post(edgePath, async (c) => {
     const auth = await bridgeCaller(deps, c, "roster:write");
     if ("response" in auth) return auth.response;

@@ -11,6 +11,10 @@ import {
 } from "../src/features/connect-bridge/device-link.ts";
 import { verifyMeshChain } from "../src/features/connect-bridge/mesh-chain.ts";
 import { meshApproval, meshApprovalRequest } from "../src/features/connect-bridge/mesh-approval.ts";
+import {
+  meshGroupApproval,
+  meshGroupApprovalRequest,
+} from "../src/features/connect-bridge/mesh-group-approval.ts";
 import type { Db } from "../src/lib/db.ts";
 
 const userId = randomUUID();
@@ -206,6 +210,25 @@ test("a second Passkey needs a registered key and exactly its own authenticated 
   assert.equal(await verify([implicit, approve(wrong)]), false);
 });
 
+function approvalDirectory(admin: () => boolean, revoked: () => string[]) {
+  return {
+    connectChainRoot: { findUnique: async () => ({ rootKeyId }) },
+    user: {
+      findFirst: async ({ where }: { where: unknown }) => {
+        assert.deepEqual(where, {
+          id: userId,
+          kind: "PERSON",
+          roles: { some: { role: { key: "admin" } } },
+        });
+        return admin()
+          ? { status: "ACTIVE", mfaRecoveryRequired: false, passkeys: [{ publicKey: cose }] }
+          : null;
+      },
+    },
+    connectKeyRevocation: { findMany: async () => revoked().map((keyId) => ({ keyId })) },
+  };
+}
+
 test("LAB approvals persist the verified public signer and survive removal without allowing new writes", async () => {
   const cli = device(1, "");
   const ref = { machineId: randomUUID(), version: 1, policyHash: hash("private policy") };
@@ -236,20 +259,10 @@ test("LAB approvals persist the verified public signer and survive removal witho
   };
   const rows: RecordRow[] = [];
   const tx = {
-    connectChainRoot: { findUnique: async () => ({ rootKeyId }) },
-    user: {
-      findFirst: async ({ where }: { where: unknown }) => {
-        assert.deepEqual(where, {
-          id: userId,
-          kind: "PERSON",
-          roles: { some: { role: { key: "admin" } } },
-        });
-        return admin
-          ? { status: "ACTIVE", mfaRecoveryRequired: false, passkeys: [{ publicKey: cose }] }
-          : null;
-      },
-    },
-    connectKeyRevocation: { findMany: async () => revoked.map((keyId) => ({ keyId })) },
+    ...approvalDirectory(
+      () => admin,
+      () => revoked,
+    ),
     connectMeshApproval: {
       createMany: async ({
         data: [row],
@@ -343,4 +356,138 @@ test("LAB approvals persist the verified public signer and survive removal witho
     keyId: rootKeyId,
     publicKey: cose.toString("base64url"),
   });
+});
+
+test("LAB groups require an administrator's signed successor and renew only the current membership", async () => {
+  const groupId = randomUUID();
+  let admin = true;
+  let revoked: string[] = [];
+  type Row = {
+    groupId: string;
+    version: bigint;
+    groupHash: string;
+    userId: string;
+    rootKeyId: string;
+    keyId: string;
+    publicKey: string;
+  };
+  const rows: Row[] = [];
+  const tx = {
+    ...approvalDirectory(
+      () => admin,
+      () => revoked,
+    ),
+    connectMeshGroupApproval: {
+      findFirst: async ({ where, orderBy }: { where: { groupId: string }; orderBy: unknown }) => {
+        assert.deepEqual(orderBy, { version: "desc" });
+        return (
+          rows
+            .slice()
+            .reverse()
+            .find((r) => r.groupId === where.groupId) ?? null
+        );
+      },
+      createMany: async ({
+        data: [row],
+        skipDuplicates,
+      }: {
+        data: [Row];
+        skipDuplicates: boolean;
+      }) => {
+        assert.equal(skipDuplicates, true);
+        assert.deepEqual(
+          Object.keys(row).sort(),
+          [
+            "groupId",
+            "version",
+            "groupHash",
+            "userId",
+            "rootKeyId",
+            "keyId",
+            "publicKey",
+            "commitment",
+            "signature",
+          ].sort(),
+        );
+        rows.push(row);
+      },
+    },
+  };
+  const db = {
+    ...tx,
+    $transaction: (run: (t: typeof tx) => Promise<unknown>) => run(tx),
+  } as unknown as Db;
+  function proposal(version: number, prevHash?: string, nameHash = hash("name")) {
+    const commitment = {
+      type: "hsulab.mesh-group-commitment/1",
+      groupId,
+      version,
+      ...(prevHash === undefined ? {} : { prevHash }),
+      nameHash,
+      membersRoot: hash("members"),
+    };
+    const ref = { groupId, version, groupHash: hash(commitment) };
+    const approval = {
+      userId,
+      rootKeyId,
+      keyId: rootKeyId,
+      links: [],
+      commitment,
+      signature: approve(commitment).signatures[0],
+    };
+    const signed = meshGroupApprovalRequest.parse({ ...ref, approval });
+    const expected = {
+      type: "hsulab.mesh-group-approval/1",
+      ...ref,
+      userId,
+      rootKeyId,
+      keyId: rootKeyId,
+      publicKey: cose.toString("base64url"),
+    };
+    return { ref, signed, approval, expected };
+  }
+  const first = proposal(1),
+    second = proposal(2, first.ref.groupHash);
+  assert.equal(await meshGroupApproval(db, first.ref), "denied");
+  assert.equal(await meshGroupApproval(db, proposal(1, hash("wrong")).signed), "conflict");
+  assert.equal(
+    await meshGroupApproval(db, { ...first.signed, groupHash: hash("wrong") }),
+    "denied",
+  );
+  assert.equal(await meshGroupApproval(db, { ...first.signed, groupId: randomUUID() }), "denied");
+  assert.equal(await meshGroupApproval(db, { ...first.signed, version: 2 }), "denied");
+  assert.equal(
+    meshGroupApprovalRequest.safeParse({
+      ...first.ref,
+      approval: { ...first.approval, commitment: { ...first.approval.commitment, members: [] } },
+    }).success,
+    false,
+  );
+  assert.deepEqual(await meshGroupApproval(db, first.signed), first.expected);
+  assert.deepEqual(await meshGroupApproval(db, first.signed), first.expected);
+  const forged = meshGroupApprovalRequest.parse({
+    ...first.ref,
+    approval: { ...first.approval, signature: second.approval.signature },
+  });
+  assert.equal(await meshGroupApproval(db, forged), "denied");
+  assert.equal(
+    await meshGroupApproval(db, proposal(1, undefined, hash("fork")).signed),
+    "conflict",
+  );
+  assert.equal(await meshGroupApproval(db, proposal(2, hash("fork")).signed), "conflict");
+  assert.equal(await meshGroupApproval(db, proposal(3, first.ref.groupHash).signed), "conflict");
+  assert.equal(rows.length, 1);
+  admin = false;
+  assert.equal(await meshGroupApproval(db, first.signed), "denied");
+  assert.equal(await meshGroupApproval(db, second.signed), "denied");
+  assert.deepEqual(await meshGroupApproval(db, first.ref), first.expected);
+  admin = true;
+  revoked = [rootKeyId];
+  assert.equal(await meshGroupApproval(db, second.signed), "denied");
+  revoked = [];
+  assert.deepEqual(await meshGroupApproval(db, second.signed), second.expected);
+  assert.equal(await meshGroupApproval(db, first.ref), "conflict");
+  assert.equal(await meshGroupApproval(db, first.signed), "conflict");
+  assert.deepEqual(await meshGroupApproval(db, second.ref), second.expected);
+  assert.equal(rows.length, 2);
 });

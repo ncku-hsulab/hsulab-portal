@@ -1691,6 +1691,23 @@ model ConnectMeshApproval {
   @@id([machineId, version])
 }
 
+/// An append-only chain of signed LAB group commitments. Only the latest
+/// version may receive a fresh proof. Names and membership stay in Connect.
+model ConnectMeshGroupApproval {
+  groupId    String   @db.Uuid
+  version    BigInt
+  groupHash  String   @db.VarChar(43)
+  userId     String   @db.Uuid
+  rootKeyId  String   @db.VarChar(71)
+  keyId      String   @db.VarChar(71)
+  publicKey  String
+  commitment Json
+  signature  Json
+  approvedAt DateTime @default(now())
+
+  @@id([groupId, version])
+}
+
 /// Notify event IDs from Connect (P3), for 24 h idempotency and the hourly limit.
 model ConnectNotifyEvent {
   id         String   @id @db.VarChar(200)

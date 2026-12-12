@@ -574,6 +574,7 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/connect-bridge/chain-roots": internal(["bridge"]),
   "POST /api/v1/connect-bridge/mesh-signer": internal(["bridge"]),
   "POST /api/v1/connect-bridge/mesh-approval": internal(["bridge"]),
+  "POST /api/v1/connect-bridge/mesh-group-approval": internal(["bridge"]),
   "POST /api/v1/connect-bridge/mesh-edge": internal(["bridge"]),
 
   // 管理
