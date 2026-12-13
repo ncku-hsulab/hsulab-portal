@@ -1,6 +1,15 @@
 import { Inbox, Mail, MailSearch } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
 import { EmptyState, Notice, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
@@ -26,6 +35,7 @@ import {
   ALL_MAILBOXES,
   filterMessages,
   folderLabel,
+  inFolder,
   linkedMessageId,
   unreadCount,
   type Folder,
@@ -38,6 +48,7 @@ import {
 export type MailboxScenario = "ready" | "loading" | "error" | "empty" | "unavailable";
 
 const ease = [0.22, 1, 0.36, 1] as const;
+const emptyMessages: MailMessage[] = [];
 
 /**
  * The open message is a page of its own: /mailbox/m/<id> (also a notification's link). Opening
@@ -101,6 +112,8 @@ export function MailboxPage({
   const messages = snapshot.items;
   const [detail, setDetail] = useState<MailMessage | null>(null);
   const [acting, setBusy] = useState(false);
+  // Swiping another row must not lock the reader or race a write to the same message.
+  const pendingWrites = useRef(new Set<string>());
   // The message whose read finished (or failed); until then the reader waits for it.
   const [loaded, setLoaded] = useState<string | null>(null);
   const requestGeneration = useRef(0);
@@ -124,15 +137,18 @@ export function MailboxPage({
   const returnFocusTo = useRef<string | null>(null);
   const reduced = useReducedMotion();
 
-  const source = scenario === "empty" ? [] : messages;
-  const visible = remote
-    ? source
-    : filterMessages(source, mailboxes, { mailboxId, folder, query, unreadOnly });
-  const remoteFilter = useRef(remote?.filter);
-  remoteFilter.current = remote?.filter;
+  const source = scenario === "empty" ? emptyMessages : messages;
+  const visible = useMemo(
+    () =>
+      live
+        ? source.filter((message) => inFolder(message, folder))
+        : filterMessages(source, mailboxes, { mailboxId, folder, query, unreadOnly }),
+    [live, source, folder, mailboxes, mailboxId, query, unreadOnly],
+  );
+  const remoteFilter = useEffectEvent((filter: MailboxFilter) => remote?.filter(filter));
   useEffect(() => {
     const timer = window.setTimeout(
-      () => remoteFilter.current?.({ mailboxId, folder, query, unreadOnly }),
+      () => remoteFilter({ mailboxId, folder, query, unreadOnly }),
       query ? 250 : 0,
     );
     return () => window.clearTimeout(timer);
@@ -166,16 +182,6 @@ export function MailboxPage({
     }
   }, [desktop, readingOnPhone, selectedId, shown]);
 
-  // Escape returns from the phone reader, like the top bar's ‹.
-  useEffect(() => {
-    if (!readingOnPhone) return;
-    const leave = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) back();
-    };
-    document.addEventListener("keydown", leave);
-    return () => document.removeEventListener("keydown", leave);
-  });
-
   function update(id: string, change: (message: MailMessage) => Partial<MailMessage>) {
     setSnapshot((current) => ({
       ...current,
@@ -203,14 +209,16 @@ export function MailboxPage({
   }
 
   function open(id: string) {
-    if (busy || id === selectedId) return;
+    if (busy || id === selectedId || pendingWrites.current.has(id)) return;
     show(id);
   }
 
   // Reads the message the URL names (a tap, back/forward, a notification's link to a message
   // filed anywhere) and marks it read.
-  const latest = useRef({ remote, update, show });
-  latest.current = { remote, update, show };
+  const latest = useRef({ remote, update, show, selectedId, folder, act });
+  useLayoutEffect(() => {
+    latest.current = { remote, update, show, selectedId, folder, act };
+  });
   useEffect(() => {
     const generation = ++requestGeneration.current;
     const { remote } = latest.current;
@@ -247,62 +255,83 @@ export function MailboxPage({
     show(null);
   }
 
+  // Escape returns from the phone reader, unless the address popover consumed it.
+  useEffect(() => {
+    if (!readingOnPhone) return;
+    const leave = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) back();
+    };
+    document.addEventListener("keydown", leave);
+    return () => document.removeEventListener("keydown", leave);
+  });
+
   function changeView(next: { mailboxId?: string; folder?: Folder }) {
     if (next.mailboxId !== undefined) setMailboxId(next.mailboxId);
     if (next.folder !== undefined) setFolder(next.folder);
     if (selectedId !== null) show(null);
   }
 
-  async function act(action: ReaderAction) {
-    if (!selected || busy) return;
-    const id = selected.id;
+  async function act(action: ReaderAction, row?: MailMessage) {
+    const target = row ?? selected;
+    if (!target || pendingWrites.current.has(target.id)) return;
+    const id = target.id;
+    const reading = id === selectedId;
+    if (reading && busy) return;
+    if (row && (action !== "toggle-archive" || row.trashedAt !== null)) return;
     if (remote) {
-      setBusy(true);
+      pendingWrites.current.add(id);
+      if (reading) setBusy(true);
       try {
-        const changed = await remote.act(selected, action);
+        const changed = await remote.act(target, action);
         if (changed && changed !== "pending") {
-          setDetail(changed);
+          if (latest.current.selectedId === id) setDetail(changed);
           update(id, () => changed);
         }
         if (["trash", "restore", "purge", "toggle-archive"].includes(action)) {
-          show(null);
-          remote.refresh();
+          if (
+            latest.current.selectedId === id &&
+            !(action === "toggle-archive" && latest.current.folder === "starred")
+          )
+            latest.current.show(null);
+          latest.current.remote?.refresh();
         }
+        if (action === "toggle-archive") toast(target.archived ? "已移回收件匣" : "已封存");
         if (action === "purge") toast(changed === "pending" ? "永久刪除處理中" : "已永久刪除");
         else if (action === "trash") toast("已移到垃圾桶，保留 30 天");
         else if (action === "restore") toast("已還原信件");
       } catch {
         toast.error("操作未能確認，請重新整理後再試。");
-        remote.refresh();
+        latest.current.remote?.refresh();
       } finally {
-        setBusy(false);
+        pendingWrites.current.delete(id);
+        if (reading) setBusy(false);
       }
       return;
     }
     if (action === "toggle-read") update(id, (message) => ({ read: !message.read }));
     if (action === "toggle-star") update(id, (message) => ({ starred: !message.starred }));
     if (action === "toggle-archive") {
-      const archived = !selected.archived;
+      const archived = !target.archived;
       update(id, () => ({ archived }));
-      if (folder !== "starred") leaveSelection();
+      if (reading && folder !== "starred") leaveSelection();
       toast(archived ? "已封存" : "已移回收件匣", {
         action: { label: "復原", onClick: () => update(id, () => ({ archived: !archived })) },
       });
     }
     if (action === "trash" || action === "restore" || action === "purge") {
       // Preview guard only; the real Worker must enforce the same mailbox manage ACL.
-      if (!mailboxes.find((box) => box.id === selected.mailboxId)?.canManage) return;
-      if (action === "trash" && selected.trashedAt === null) {
+      if (!mailboxes.find((box) => box.id === target.mailboxId)?.canManage) return;
+      if (action === "trash" && target.trashedAt === null) {
         update(id, () => ({ trashedAt: new Date().toISOString() }));
         leaveSelection();
         toast("已移到垃圾桶，保留 30 天", {
           action: { label: "復原", onClick: () => update(id, () => ({ trashedAt: null })) },
         });
-      } else if (action === "restore" && selected.trashedAt !== null) {
+      } else if (action === "restore" && target.trashedAt !== null) {
         update(id, () => ({ trashedAt: null }));
         leaveSelection();
         toast("已還原到原資料夾");
-      } else if (action === "purge" && selected.trashedAt !== null) {
+      } else if (action === "purge" && target.trashedAt !== null) {
         setSnapshot((current) => ({
           ...current,
           items: current.items.filter((message) => message.id !== id),
@@ -377,6 +406,7 @@ export function MailboxPage({
           showRecipient={mailboxId === ALL_MAILBOXES}
           label={`${mailboxName(mailboxId)}・${folderLabel[folder]}，${visible.length} 封`}
           onOpen={open}
+          onArchive={(message) => latest.current.act("toggle-archive", message)}
           complete={!remote?.more?.hasMore}
           getScrollElement={desktop ? paneScroller : undefined}
         />

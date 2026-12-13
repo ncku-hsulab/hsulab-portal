@@ -47,7 +47,22 @@ export function MailboxLivePage() {
             // A message body is private reading: kept 5 minutes, not the session's hour.
             gcTime: 5 * 60_000,
           }),
-        act: changeMail,
+        act: async (message, action) => {
+          const result = await changeMail(message, action);
+          // A row can move without ever opening its reader. Do not reuse a cached
+          // stateVersion for that message or an old page when switching folders.
+          if (action === "toggle-archive") {
+            void queryClient.invalidateQueries({
+              queryKey: ["mailbox", "message", message.id],
+              refetchType: "none",
+            });
+            void queryClient.invalidateQueries({
+              queryKey: ["mailbox", "messages"],
+              refetchType: "none",
+            });
+          }
+          return result;
+        },
         filter: (next) =>
           setFilter((current) =>
             JSON.stringify(current) === JSON.stringify(next) ? current : next,

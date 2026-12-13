@@ -28,7 +28,7 @@ export const folderLabel: Record<Folder, string> = {
   trash: "垃圾桶",
 };
 
-function inFolder(message: MailMessage, folder: Folder) {
+export function inFolder(message: MailMessage, folder: Folder) {
   if (folder === "trash") return message.trashedAt !== null;
   if (message.trashedAt !== null) return false;
   if (folder === "archive") return message.archived;

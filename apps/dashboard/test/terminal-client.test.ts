@@ -71,3 +71,36 @@ describe("terminal genesis", () => {
     expect(reasonOfDetail("target_unverified")).toBe("target-unverified");
   });
 });
+
+import { needsDirectSignature, needsNewChallenge } from "../src/features/terminal/client/freshness";
+
+test("only a live delegation for this sign-in may reuse the cached key", () => {
+  const cached = { keyId: "local" };
+  expect(needsDirectSignature(cached, [])).toBe(true);
+  expect(needsDirectSignature(cached, [{ keyId: "local", current: false }])).toBe(true);
+  expect(needsDirectSignature(cached, [{ keyId: "other", current: true }])).toBe(true);
+  expect(needsDirectSignature(cached, [{ keyId: "local", current: true }])).toBe(false);
+  expect(needsDirectSignature(undefined, [])).toBe(false);
+});
+
+test("a terminal left open before verification requests a new challenge", () => {
+  expect(needsNewChallenge(100, 101)).toBe(false);
+  expect(needsNewChallenge(100, 90_100)).toBe(true);
+  expect(needsNewChallenge(100, 100 + 48 * 60_000)).toBe(true);
+  expect(needsNewChallenge(100, 99)).toBe(true);
+});
+
+import { ConnectError } from "../src/features/connect/api/request";
+import { browserKeyUnavailable, isNotSigner } from "../src/features/terminal/client/reasons";
+
+test("losing a browser delegation does not imply the Passkey cannot sign", () => {
+  for (const code of ["session_key_unknown", "session_key_other_session", "session_key_revoked"]) {
+    const error = new ConnectError("", 422, code);
+    expect(browserKeyUnavailable(error)).toBe(true);
+    expect(isNotSigner(error)).toBe(false);
+    expect(reasonOfFailure(error)).toBe("expired");
+  }
+  const missing = new ConnectError("", 422, "passkey_not_in_chain");
+  expect(isNotSigner(missing)).toBe(true);
+  expect(browserKeyUnavailable(missing)).toBe(false);
+});

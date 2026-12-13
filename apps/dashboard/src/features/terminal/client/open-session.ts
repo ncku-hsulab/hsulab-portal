@@ -44,7 +44,8 @@ import {
 } from "./keys";
 import { genesisOwner, trustAnchorsOf } from "./genesis";
 import { signInPasskeyToEnable } from "@/features/connect/session/sign-in-passkey";
-import { isNotSigner, reasonOfDetail, reasonOfFailure } from "./reasons";
+import { browserKeyUnavailable, isNotSigner, reasonOfDetail, reasonOfFailure } from "./reasons";
+import { needsDirectSignature, needsNewChallenge } from "./freshness";
 import { loadWebterm, type WebtermHandle } from "./webterm-loader";
 
 /*
@@ -77,8 +78,6 @@ type Prepared = {
   machine: MachineDetail;
   hostKeys: string;
   keys: TerminalKeys;
-  payload: string;
-  challenge: Uint8Array;
   userId: string;
   genesis: string;
   trustAnchors: string[];
@@ -94,6 +93,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
   let registeredKeyId: string | null = null;
   let prepared: Prepared | null = null;
   let reauth: Promise<IssuedChallenge> | null = null;
+  let requestedAt = 0;
   let mode: "reauth" | "passkey" = "reauth";
   /** Set once this sign-in's Passkey turned out not to sign: the screen that offers the fix. */
   let notSigner: NotSigner | null = null;
@@ -143,12 +143,25 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     const trustAnchors = await trustAnchorsOf(owner);
     const chain = await getDeviceChain();
     const keys = await newTerminalKeys();
+    return {
+      machine,
+      hostKeys: JSON.stringify(hostDoc.envelope),
+      keys,
+      userId: chain.userId,
+      genesis: JSON.stringify(machine.genesisBundle),
+      trustAnchors,
+      chain,
+    };
+  }
+
+  // Issue the document at signing time, even if the tab waited on verification.
+  async function issue({ keys, machine: { id: machineId }, userId }: Prepared) {
     const now = new Date();
     const nonce = crypto.getRandomValues(new Uint8Array(16));
     const document = {
       type: "hsulab.terminal-key/1",
-      userId: chain.userId,
-      machineId: machine.id,
+      userId,
+      machineId,
       publicKey: b64url(keys.helloPublic),
       keyId: await keyIdOf(b64url(keys.helloPublic)),
       noiseKey: b64url(keys.noisePublic),
@@ -159,17 +172,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       expiresAt: policyTime(new Date(now.getTime() + TERMINAL_LIFETIME_MS)),
     };
     const bytes = canonicalBytes(document);
-    return {
-      machine,
-      hostKeys: JSON.stringify(hostDoc.envelope),
-      keys,
-      payload: toBase64Url(bytes),
-      challenge: await sha256(bytes),
-      userId: chain.userId,
-      genesis: JSON.stringify(machine.genesisBundle),
-      trustAnchors,
-      chain,
-    };
+    return { payload: toBase64Url(bytes), challenge: await sha256(bytes) };
   }
 
   /** The session key may sign the terminal key now (a high-risk step: within 10 minutes). */
@@ -183,13 +186,20 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       prepared = await prepare();
       if (ended()) return;
       if (prepared.machine.online === false) return end("offline");
-      const record = await freshSession();
+      const cached = await readSession();
+      const direct = needsDirectSignature(cached, prepared.chain.sessionKeys);
+      const record = direct ? null : await freshSession();
       if (record) return await connect(await sessionSigned(record));
       // A re-check would bind this sign-in's Passkey again; when it does not sign, ask a signer.
       if (!(await signInSigns(prepared.chain))) return await askSigner();
+      if (ended()) return;
       // The ceremony needs the click's user activation: fetch everything it needs first.
-      mode = sessionKeysSupported() ? "reauth" : "passkey";
-      if (mode === "reauth") reauth = getBoundReauthOptions();
+      mode = !direct && sessionKeysSupported() ? "reauth" : "passkey";
+      if (mode === "reauth") {
+        requestedAt = Date.now();
+        reauth = getBoundReauthOptions();
+        void reauth.catch(() => undefined);
+      }
       set({ kind: "verifying", busy: false });
     } catch (failure) {
       await fail(failure);
@@ -199,6 +209,12 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
   /** Ends the session, unless the failure only means the sign-in's Passkey does not sign. */
   async function fail(failure: unknown) {
     if (ended()) return;
+    // Revocation can race the initial directory read. Offer a fresh one-off
+    // signature without changing the account's chain or restoring a retired key.
+    if (prepared && !registeredKeyId && mode !== "passkey" && browserKeyUnavailable(failure)) {
+      mode = "passkey";
+      return set({ kind: "verifying", busy: false });
+    }
     if (isNotSigner(failure) && prepared) return askSigner().catch(() => end("not-signer"));
     end(reasonOfFailure(failure));
   }
@@ -227,9 +243,10 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
   }
 
   async function sessionSigned(record: SessionRecord) {
-    const signature = await signWithSessionKey(record, prepared!.payload);
+    const { payload } = await issue(prepared!);
+    const signature = await signWithSessionKey(record, payload);
     return {
-      envelope: { payload: prepared!.payload, signatures: [signature] },
+      envelope: { payload, signatures: [signature] },
       delegation: delegationEnvelope(record),
     };
   }
@@ -238,20 +255,26 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     if (state.kind !== "verifying" || state.busy || !prepared) return;
     set({ kind: "verifying", busy: true, ...(notSigner ? { notSigner } : {}) });
     try {
-      if (mode === "passkey") {
+      if (mode === "passkey" || otherDevice) {
         // Every signer Passkey is offered (the browser's sheet picks), or a phone's by QR.
+        const { payload, challenge } = await issue(prepared);
+        if (ended()) return;
         const signature = await requestSignature(
-          prepared.challenge,
+          challenge,
           await chainPasskeys(prepared.chain.keys),
           { otherDevice },
         );
         return await connect({
-          envelope: { payload: prepared.payload, signatures: [signature] },
+          envelope: { payload, signatures: [signature] },
           delegation: null,
         });
       }
-      const ready = await reauth!;
+      const ready = await (needsNewChallenge(requestedAt, Date.now())
+        ? getBoundReauthOptions()
+        : reauth!);
+      if (ended()) return;
       await reverifyWithPasskey(ready);
+      if (ended()) return;
       await registerSessionKey();
       const record = await freshSession();
       if (record) return await connect(await sessionSigned(record));
@@ -261,7 +284,6 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     } catch (failure) {
       if (failure instanceof DOMException || (failure as Error)?.name === "CeremonyCancelled") {
         // Cancelled: the person may try again from the same screen.
-        if (mode === "reauth") reauth = getBoundReauthOptions();
         if (notSigner) return set({ kind: "verifying", busy: false, notSigner });
         return end("verification");
       }
@@ -270,6 +292,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
   }
 
   async function connect(signed: { envelope: unknown; delegation: unknown }) {
+    if (ended()) return;
     const p = prepared!;
     const registered = (await connectRequest("/terminal-keys", {
       method: "POST",
@@ -296,6 +319,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       ...(signed.delegation ? { delegation: signed.delegation } : {}),
       terminal: signed.envelope,
     });
+    if (ended()) return;
     const webterm = await loadWebterm();
     if (ended()) return;
     handle = webterm.open({
