@@ -14,9 +14,7 @@ import { clearNasVault } from "./vault.ts";
 import { processNasDeletions } from "./deletion-job.ts";
 import { nasDisabled, nasEnabled, nasSyncError } from "../notifications/catalog.ts";
 import { itRecipients, notify } from "../notifications/notify.ts";
-
-/** Administrators hear about an account only once it has failed this many times in a row. */
-const ALERT_AFTER_ATTEMPTS = 3;
+import { ALERT_AFTER_ATTEMPTS, RETRY_MS, reconcileNasTimeout } from "./timeout-alert.ts";
 
 /*
  * NAS reconciliation keeps one DSM account per opted-in Portal user in the state an admin
@@ -41,8 +39,6 @@ export const NAS_TOPIC = "nas";
 const LEASE_MS = 3 * 60_000;
 /** Drift (an account edited by hand in DSM) is corrected within this period. */
 const VERIFY_MS = 6 * 60 * 60_000;
-/** Back-off after consecutive failures of the same desired state. */
-const RETRY_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
 
 type NasUser = Pick<
   User,
@@ -225,7 +221,7 @@ async function commit(
         data: { username: progress.username },
         dedupeKey: `account.nas_disabled:${account.userId}:${account.version}`,
       });
-    if (!settled && attempts >= ALERT_AFTER_ATTEMPTS && errorCode)
+    if (!settled && attempts >= ALERT_AFTER_ATTEMPTS && errorCode && errorCode !== "nas_timeout")
       await notify(tx, nasSyncError, {
         recipients: await itRecipients(tx),
         subject,
@@ -347,7 +343,7 @@ export function nasNeedsClaim(
 }
 
 /** Reconcile every opted-in account that needs it; returns after one full pass. */
-export async function reconcileAllNasUsers(db: Db, config: Config) {
+export async function reconcileAllNasUsers(db: Db, config: Config, checkTimeout = false) {
   if (!config.NAS_SYNC_ENABLED || !nasConfigured(config)) return;
   const dsm = lazyDsm(config);
   try {
@@ -370,13 +366,16 @@ export async function reconcileAllNasUsers(db: Db, config: Config) {
       });
       const now = new Date();
       for (const user of users)
-        if (nasNeedsClaim(config, user, user.nasAccount, now))
+        if (nasNeedsClaim(config, user, user.nasAccount, now)) {
+          if ((user.nasAccount?.attempts ?? 0) >= ALERT_AFTER_ATTEMPTS - 1) checkTimeout = true;
           await reconcileNasUser(db, config, user.id, dsm.open);
+        }
       cursor = users.length === 50 ? users.at(-1)!.id : undefined;
     } while (cursor);
   } finally {
     await dsm.close();
   }
+  if (checkTimeout) await db.$transaction((tx) => reconcileNasTimeout(tx));
 }
 
 let job: ScheduledJob | undefined;
@@ -395,12 +394,18 @@ export function startNasSync(
   coordination?: JobCoordination,
 ): ScheduledJob | undefined {
   if (!config.NAS_SYNC_ENABLED || !nasConfigured(config)) return undefined;
+  // Inspect outstanding incidents on startup and after an interrupted pass.
+  let reviewPending = true;
   job = every(
     "NAS reconciliation",
     POLL_MS,
     async () => {
       try {
-        await reconcileAllNasUsers(db, config);
+        await reconcileAllNasUsers(db, config, reviewPending);
+        reviewPending = false;
+      } catch (error) {
+        reviewPending = true;
+        throw error;
       } finally {
         // Deleted members' accounts (NasDeletion) are worked off in the same pass.
         const dsm = lazyDsm(config);
