@@ -1,6 +1,6 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
-import { Inbox, Server, Share2, type LucideIcon } from "lucide-react";
+import { Inbox, Server, Share2, Network, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/contract";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
@@ -9,6 +9,7 @@ import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { listRequests } from "./api/client";
+import { NetworkPage } from "./network/page";
 import { ConnectGate } from "./connect-gate";
 import { AddMachinePage } from "./enroll/add-page";
 import { EnrollPage } from "./enroll/enroll-page";
@@ -52,6 +53,12 @@ const listTabs = [
     view: { name: "machines", scope: "shared" },
   },
   {
+    value: "network",
+    label: "網路",
+    icon: Network,
+    view: { name: "network" },
+  },
+  {
     value: "requests",
     label: "存取請求",
     icon: Inbox,
@@ -68,6 +75,7 @@ type ListTab = (typeof listTabs)[number]["value"] | "signing";
 /** The tab a list-level view belongs to; null for pages below a list (a machine, 加入機器). */
 function tabOf(view: ConnectView): ListTab | null {
   if (view.name === "machines") return view.scope === "shared" ? "shared" : "mine";
+  if (view.name === "network") return "network";
   if (view.name === "requests") return "requests";
   return null;
 }
@@ -110,6 +118,9 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
 
   let content;
   switch (view.name) {
+    case "network":
+      content = <NetworkPage nav={nav} />;
+      break;
     case "machines":
       content = <MachinesPage scope={view.scope} viewer={viewer} nav={nav} />;
       break;
@@ -154,7 +165,7 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
         depth={connectDepth(view)}
         // A machine's split view and charts use the whole width; lists and flows of plain rows
         // keep the narrow column (app/page-width.ts).
-        width={view.name === "machine" ? "wide" : "narrow"}
+        width={view.name === "machine" || view.name === "network" ? "wide" : "narrow"}
       >
         {tab !== null ? (
           <ConnectSection tab={tab} adminScope={adminScope} nav={nav}>
@@ -211,14 +222,10 @@ function ConnectSection({
       }
     />
   );
-  // The console lists every machine on one page: no sub-pages.
-  if (adminScope)
-    return (
-      <>
-        {header}
-        {children}
-      </>
-    );
+  // Both scopes share the network. The console has a single machine list.
+  const tabs = adminScope
+    ? listTabs.filter((item) => item.value === "mine" || item.value === "network")
+    : listTabs;
   return (
     <SectionLayout
       label="HsuLab Connect 頁面"
@@ -232,17 +239,15 @@ function ConnectSection({
         const target = listTabs.find((item) => item.value === value);
         if (target) nav.replace(target.view);
       }}
-      pages={[
-        ...listTabs.map((item) => ({
-          value: item.value as ListTab,
-          label: item.label,
-          icon: item.icon,
-          href: nav.href(item.view),
-          badge: item.value === "requests" ? <TabCount value={pending} /> : undefined,
-          summary: item.value === "requests" && pending ? `${pending} 個待核准` : undefined,
-          tone: "warn" as const,
-        })),
-      ]}
+      pages={tabs.map((item) => ({
+        value: item.value as ListTab,
+        label: adminScope && item.value === "mine" ? "所有機器" : item.label,
+        icon: item.icon,
+        href: nav.href(item.view),
+        badge: item.value === "requests" ? <TabCount value={pending} /> : undefined,
+        summary: item.value === "requests" && pending ? `${pending} 個待核准` : undefined,
+        tone: "warn" as const,
+      }))}
     >
       {children}
     </SectionLayout>

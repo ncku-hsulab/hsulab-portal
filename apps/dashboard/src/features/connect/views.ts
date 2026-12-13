@@ -20,6 +20,7 @@ export type MachinePage =
   | "handover";
 
 export type ConnectView =
+  | { name: "network" }
   | { name: "machines"; scope: MachineScope }
   | { name: "add" }
   | { name: "enroll"; code: string }
@@ -43,6 +44,7 @@ export function parseConnectView(
   base: ConnectBase = BASE,
 ): ConnectView {
   const parts = pathname.slice(base.length).split("/").filter(Boolean);
+  if (parts[0] === "network") return { name: "network" };
   // The console has the lab-wide list and the machines' pages; the rest is the workspace's.
   if (base === CONSOLE && parts[0] !== "m") return { name: "machines", scope: "all" };
   if (parts[0] === "shared") return { name: "machines", scope: "shared" };
@@ -85,6 +87,8 @@ export function parseConnectView(
 
 export function connectPath(view: ConnectView, base: ConnectBase = BASE): string {
   switch (view.name) {
+    case "network":
+      return base + "/network";
     case "machines":
       if (view.scope === "all") return CONSOLE;
       return view.scope === "mine" ? BASE : `${BASE}/${view.scope}`;
@@ -118,14 +122,16 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
  * are stages of their own inside it) and 加入機器 1, a request 2.
  */
 export function connectDepth(view: ConnectView): number {
-  if (view.name === "machines" || view.name === "requests") return 0;
+  if (view.name === "network" || view.name === "machines" || view.name === "requests") return 0;
   if (view.name === "request" || view.name === "approve") return 2;
   return 1;
 }
 
 /** Views a section renders itself; others (enrollment, requests) belong to the workspace. */
 export const inConsole = (view: ConnectView) =>
-  view.name === "machine" || (view.name === "machines" && view.scope === "all");
+  view.name === "network" ||
+  view.name === "machine" ||
+  (view.name === "machines" && view.scope === "all");
 
 /** Where 「‹」 leads. */
 export function parentView(view: ConnectView): ConnectView {

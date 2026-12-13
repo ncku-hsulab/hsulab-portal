@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { Network } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Network, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
-import { ActionRow, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
+import { CheckRows } from "@ncku-hsulab/ui/choice-rows";
+import { ActionRow, CopyRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { errorMessage } from "@/lib/errors";
+import { canonicalize } from "@/lib/connect-jcs";
 import { getDeviceChain, getPolicyDraft } from "../api/client";
-import { connectRequest } from "../api/request";
+import { list, obj, str } from "../api/parse";
+import { connectRequest, isConnectError } from "../api/request";
 import type { MachineDetail } from "../api/types";
 import {
   chainPasskeys,
@@ -14,88 +17,192 @@ import {
   CeremonyCancelled,
 } from "../signing/ceremony";
 import { SigningError } from "../signing/document";
-import { prepareMeshJoin } from "../signing/mesh";
+import { openMeshPolicy, type MeshGrant, type MeshPolicy } from "../signing/mesh";
+import {
+  AddSource,
+  GrantForm,
+  editGrant,
+  commitFields,
+  type GroupOption,
+  type GrantFields,
+} from "./mesh-grant-fields";
+import {
+  ingressChoices,
+  newGrant,
+  portText,
+  setIngress,
+  sourceKey,
+  sourceName,
+} from "./mesh-rules";
 
-async function prepare(machine: MachineDetail, signal: AbortSignal) {
-  const [draft, chain] = await Promise.all([
-    getPolicyDraft(machine.id, "mesh", signal),
-    getDeviceChain(signal),
-  ]);
-  const review = await prepareMeshJoin(machine, draft);
-  const [passkeys, chains] = await Promise.all([chainPasskeys(chain.keys), ownerChainProof(chain)]);
-  if (
-    !passkeys.some((k) => k.credentialId) ||
-    !chains.length ||
-    chain.userId !== machine.ownerUserId
-  )
-    throw new SigningError("mesh_passkey", "請先到「簽署裝置」啟用 Passkey。");
-  return { ...review, passkeys, chains };
+async function groupOptions(machineId: string, signal: AbortSignal): Promise<GroupOption[]> {
+  const data = obj(await connectRequest("/mesh-groups", { signal }));
+  return list(data.items, (item) => {
+    const row = obj(item);
+    return {
+      id: str(row.groupId),
+      name: str(row.name),
+      member: list(row.members, str).includes(machineId),
+    };
+  });
 }
 
-export function MeshEnrollment({ machine }: { machine: MachineDetail }) {
-  const pending = useRef<AbortController | null>(null);
-  const signing = useRef(false);
-  const [review, setReview] = useState<Awaited<ReturnType<typeof prepare>>>();
+async function prepare(machine: MachineDetail, isAdmin: boolean, signal: AbortSignal) {
+  const [draft, chain, groups] = await Promise.all([
+    getPolicyDraft(machine.id, "mesh", signal),
+    getDeviceChain(signal),
+    isAdmin ? groupOptions(machine.id, signal).catch(() => []) : [],
+  ]);
+  const policy = await openMeshPolicy(machine, draft, isAdmin);
+  const [keys, chains] = await Promise.all([chainPasskeys(chain.keys), ownerChainProof(chain)]);
+  const passkeys = keys.filter((k) => k.credentialId && !chain.retiredKeyIds.includes(k.keyId));
+  if (
+    !passkeys.length ||
+    !chains.length ||
+    (machine.kind === "PERSONAL" && chain.userId !== machine.ownerUserId)
+  )
+    throw new SigningError("mesh_passkey", "請先到「簽署裝置」啟用 Passkey。");
+  const names = new Map<string, string>();
+  for (const g of machine.grants)
+    if (g.granteeName) names.set(g.grantee.type + "/" + g.grantee.id, g.granteeName);
+  for (const g of groups) names.set("group/" + g.id, g.name);
+  return { policy, passkeys, chains, groups, names };
+}
+
+type Props = { machine: MachineDetail; isAdmin?: boolean; onSaved?: () => void };
+type Draft = Awaited<ReturnType<typeof prepare>>;
+type Review = Awaited<ReturnType<MeshPolicy["prepare"]>>;
+
+export function MeshEnrollment({ machine, isAdmin = false, onSaved }: Props) {
   const [open, setOpen] = useState(false);
-  const [allow, setAllow] = useState(true);
+  if (!machine.capabilities.includes("sign") || (machine.kind === "LAB" ? !isAdmin : !machine.mine))
+    return null;
+  return (
+    <>
+      <ActionRow icon={Network} label="Mesh 連入規則" onClick={() => setOpen(true)} />
+      {open && (
+        <Editor
+          key={machine.id}
+          machine={machine}
+          isAdmin={isAdmin}
+          onSaved={onSaved}
+          close={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: () => void }) {
+  const [draft, setDraft] = useState<Draft>();
+  const [grants, setGrants] = useState<MeshGrant[]>([]);
+  const [fields, setFields] = useState<GrantFields>();
+  const [adding, setAdding] = useState(false);
+  const [review, setReview] = useState<Review>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => () => pending.current?.abort(), []);
-  function close() {
-    pending.current?.abort();
-    pending.current = null;
-    signing.current = false;
-    setOpen(false);
-  }
-  function start() {
-    if (pending.current) return;
+  const [stale, setStale] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const signing = useRef(false);
+  const [target] = useState(machine);
+  useEffect(() => {
     const op = new AbortController();
     pending.current = op;
-    setAllow(true);
-    setBusy(false);
-    setReview(undefined);
-    setError("");
-    setOpen(true);
-    void prepare(machine, op.signal).then(
-      (value) => {
-        if (!op.signal.aborted) setReview(value);
+    void prepare(target, isAdmin, op.signal).then(
+      (initial) => {
+        if (op.signal.aborted) return;
+        setDraft(initial);
+        setGrants(initial.policy.grants);
       },
       (err) => {
-        if (!op.signal.aborted) setError(errorMessage(err, "無法取得機器資料，請稍後再試。"));
+        if (!op.signal.aborted) setError(errorMessage(err, "無法取得機器資料，請重新開啟設定。"));
       },
     );
+    return () => op.abort();
+  }, [target, isAdmin]);
+  const changed = useMemo(
+    () =>
+      !!draft &&
+      (draft.policy.version === 1 || canonicalize(draft.policy.grants) !== canonicalize(grants)),
+    [draft, grants],
+  );
+  const editing = fields && grants.some((g) => g.id === fields.grant.id);
+  const names = draft?.names ?? new Map<string, string>();
+  const choices = useMemo(() => ingressChoices(target), [target]);
+  const original = draft?.policy.grants ?? [];
+  function back() {
+    if (signing.current) return;
+    setError("");
+    setFields(undefined);
+    setAdding(false);
+    setReview(undefined);
+  }
+  function cancel() {
+    pending.current?.abort();
+    close();
+  }
+  function add(grant: MeshGrant, name: string) {
+    if (!draft || signing.current) return;
+    const names = new Map(draft.names);
+    names.set(sourceKey(grant.grantee), name);
+    setDraft({ ...draft, names });
+    setAdding(false);
+    setFields(editGrant(grant));
   }
   async function submit() {
     const op = pending.current;
-    if (!op || !review || signing.current) return;
+    if (!draft || !op || op.signal.aborted || signing.current || stale || adding) return;
+    setError("");
+    if (fields) {
+      try {
+        const grant = commitFields(fields);
+        setGrants(
+          editing ? grants.map((g) => (g.id === grant.id ? grant : g)) : [...grants, grant],
+        );
+        back();
+      } catch (e) {
+        setError(errorMessage(e, "請檢查連接埠。"));
+      }
+      return;
+    }
+    if (!changed) return;
     signing.current = true;
     setBusy(true);
-    setError("");
-    const input = allow ? review.allow : review.deny;
     try {
-      const sig = await requestSignature(input.challengeBytes, review.passkeys);
+      // Prepare the exact policy displayed on the review screen. The next
+      // click starts WebAuthn synchronously, even on Safari.
+      if (!review) {
+        const snapshot = await draft.policy.prepare(grants);
+        if (!op.signal.aborted) setReview(snapshot);
+        return;
+      }
+      const sig = await requestSignature(review.challengeBytes, draft.passkeys);
       if (op.signal.aborted) return;
-      const result = await connectRequest(
-        "/machines/" + encodeURIComponent(machine.id) + "/policy",
-        {
+      const result = obj(
+        await connectRequest("/machines/" + encodeURIComponent(target.id) + "/policy", {
           method: "POST",
-          body: { payload: input.payload, signatures: [sig], chains: review.chains },
+          body: { payload: review.payload, signatures: [sig], chains: draft.chains },
           signal: op.signal,
-        },
+        }),
       );
       if (op.signal.aborted) return;
       if (
-        !result ||
-        typeof result !== "object" ||
-        !("headHash" in result) ||
-        result.headHash !== input.headHash
-      )
+        result.headHash !== review.headHash ||
+        result.machineId !== target.id ||
+        result.version !== draft.policy.version
+      ) {
+        setStale(true);
         throw new SigningError("mesh_response", "無法核對儲存結果，請重新開啟設定。");
-      close();
-      toast.success("已儲存 Connect 2 設定");
+      }
+      cancel();
+      onSaved?.();
+      toast.success(target.online ? "已儲存連入規則" : "已儲存，機器上線後同步");
     } catch (e) {
-      if (!op.signal.aborted && !(e instanceof CeremonyCancelled))
-        setError(errorMessage(e, "無法儲存，請重新開啟設定。"));
+      if (op.signal.aborted || e instanceof CeremonyCancelled) return;
+      if (isConnectError(e) && e.httpStatus === 409) {
+        setStale(true);
+        setError("設定已變更，請關閉後重新開啟。");
+      } else setError(errorMessage(e, "無法儲存，請重新開啟設定。"));
     } finally {
       if (!op.signal.aborted) {
         signing.current = false;
@@ -103,43 +210,217 @@ export function MeshEnrollment({ machine }: { machine: MachineDetail }) {
       }
     }
   }
+
+  const used = useMemo(() => new Set(grants.map((g) => sourceKey(g.grantee))), [grants]);
+  const title = fields
+    ? sourceName(fields.grant.grantee, names)
+    : adding
+      ? "新增來源"
+      : review
+        ? "確認連入規則"
+        : "Mesh 連入規則";
+  return (
+    <EditSheet
+      open
+      onOpenChange={(open) => {
+        if (!open) cancel();
+      }}
+      title={title}
+      description={
+        target.name + " · " + (draft?.policy.address ?? (error ? "無法取得位址" : "讀取中…"))
+      }
+      busy={busy}
+      disabled={!draft || stale || (!fields && !changed)}
+      error={error}
+      submitLabel={adding ? undefined : fields ? "完成" : review ? "用 Passkey 確認" : "檢查變更"}
+      onSubmit={() => void submit()}
+    >
+      {(adding || fields || review) && (
+        <Section>
+          <ActionRow label="返回編輯" disabled={busy} onClick={back} />
+        </Section>
+      )}
+      {draft &&
+        (fields ? (
+          <GrantForm
+            fields={fields}
+            onChange={setFields}
+            eligible={fields.grant.grantee.type === "owner-machines" ? choices.owner : []}
+            remove={
+              editing
+                ? () => {
+                    setGrants(grants.filter((g) => g.id !== fields.grant.id));
+                    back();
+                  }
+                : undefined
+            }
+          />
+        ) : adding ? (
+          <AddSource allowed={used} groups={draft.groups} add={add} />
+        ) : review ? (
+          <ReviewRows
+            before={original}
+            after={review.grants}
+            names={names}
+            first={draft.policy.version === 1}
+          />
+        ) : (
+          <>
+            <Section caption="允許連入" footer="這裡只控制連入這台機器的權限。">
+              {grants
+                .filter((g) => !["web-terminal", "gateway"].includes(g.grantee.type))
+                .map((g) => (
+                  <NavigationRow
+                    key={g.id}
+                    title={sourceName(g.grantee, names)}
+                    subtitle={
+                      portText(g.ports) +
+                      (g.sshAccounts?.length ? " · SSH " + g.sshAccounts.join("、") : "")
+                    }
+                    onClick={() => setFields(editGrant(g))}
+                  />
+                ))}
+              {target.kind === "PERSONAL" && !used.has("owner-machines") && (
+                <ActionRow
+                  icon={Plus}
+                  label="我的其他機器"
+                  onClick={() =>
+                    setFields(
+                      editGrant(
+                        original.find((g) => g.grantee.type === "owner-machines") ??
+                          newGrant({ type: "owner-machines" }),
+                      ),
+                    )
+                  }
+                />
+              )}
+              <ActionRow icon={Plus} label="成員、角色或群組" onClick={() => setAdding(true)} />
+            </Section>
+            <IngressFields choices={choices} grants={grants} original={original} set={setGrants} />
+          </>
+        ))}
+    </EditSheet>
+  );
+}
+
+function IngressFields({
+  grants,
+  original,
+  choices,
+  set,
+}: {
+  grants: MeshGrant[];
+  original: MeshGrant[];
+  choices: ReturnType<typeof ingressChoices>;
+  set: (next: MeshGrant[]) => void;
+}) {
+  const gateway = grants.find((g) => g.grantee.type === "gateway");
+  const ports = gateway && gateway.ports !== "all" ? gateway.ports.map((p) => String(p.from)) : [];
+  const accounts = grants.find((g) => g.grantee.type === "web-terminal")?.sshAccounts ?? [];
+  const oldGateway = original.find((g) => g.grantee.type === "gateway")?.ports;
+  const oldPorts = oldGateway && oldGateway !== "all" ? oldGateway.map((r) => String(r.from)) : [];
+  const available = [...new Set([...choices.gateway.keys(), ...oldPorts, ...ports])];
+  const oldAccounts = original.find((g) => g.grantee.type === "web-terminal")?.sshAccounts ?? [];
+  const eligible = [...new Set([...choices.accounts, ...oldAccounts, ...accounts])];
   return (
     <>
-      <ActionRow icon={Network} label="設定 Connect 2" onClick={start} />
-      <EditSheet
-        open={open}
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
-        title="設定 Connect 2"
-        busy={busy}
-        disabled={!review}
-        error={error}
-        submitLabel="用 Passkey 確認"
-        onSubmit={() => void submit()}
-      >
-        <Section caption="這台機器">
-          <ValueRow label="名稱" value={machine.name} />
-          <ValueRow label="內部位址" value={review?.address ?? (error ? "—" : "讀取中…")} />
-        </Section>
-        {review && (
-          <Section
-            caption="連線權限"
-            footer={
-              allow
-                ? "同帳號的個人機器可連入所有 TCP、UDP 連接埠，也可以 ping。SSH 登入需另外授權。"
-                : "其他機器不會因此取得連線權限。"
-            }
-          >
-            <ToggleRow
-              label="允許我的其他機器連入"
-              checked={allow}
-              onChange={setAllow}
-              disabled={busy}
-            />
-          </Section>
+      <Section caption="網址閘道" footer="取消後，該連接埠的對外網址將無法使用。">
+        {available.length ? (
+          <CheckRows
+            value={ports}
+            options={available.map((key) => ({
+              key,
+              label: choices.gateway.get(key) ?? "HTTP 服務",
+              hint: "TCP " + key,
+            }))}
+            onChange={(values) => set(setIngress(grants, original, "gateway", values))}
+          />
+        ) : (
+          <ValueRow label="尚無允許對外網址的服務" />
         )}
-      </EditSheet>
+      </Section>
+      <Section caption="網頁終端機" footer="僅限原本可使用該 SSH 帳號的成員。">
+        {eligible.length ? (
+          <CheckRows
+            value={accounts}
+            options={eligible.map((key) => ({ key, label: key }))}
+            onChange={(values) => set(setIngress(grants, original, "web-terminal", values))}
+          />
+        ) : (
+          <ValueRow label="尚無可使用的 SSH 帳號" />
+        )}
+      </Section>
+    </>
+  );
+}
+
+function ReviewRows({
+  before,
+  after,
+  names,
+  first,
+}: {
+  before: MeshGrant[];
+  after: MeshGrant[];
+  names: ReadonlyMap<string, string>;
+  first: boolean;
+}) {
+  const previous = new Map(before.map((g) => [g.id, g]));
+  const retained = new Set(after.map((g) => g.id));
+  const removed = before.filter((g) => !retained.has(g.id));
+  return (
+    <>
+      {!after.length && (
+        <Section>
+          <ValueRow label="不允許任何 Mesh 連線" />
+        </Section>
+      )}
+      {[...after, ...removed].map((g) => {
+        const prior = previous.get(g.id);
+        const status = !retained.has(g.id)
+          ? first
+            ? "不加入"
+            : "移除"
+          : first || !prior
+            ? "新增"
+            : canonicalize(prior) === canonicalize(g)
+              ? "保留"
+              : "修改";
+        const who = g.grantee;
+        return (
+          <Section key={g.id} caption={status + " · " + sourceName(who, names)}>
+            {"id" in who && <CopyRow label="來源 ID" value={who.id} stack />}
+            {g.deviceKey && <CopyRow label="僅限裝置" value={g.deviceKey} stack />}
+            {who.type === "user" && <CopyRow label="身分金鑰" value={who.chainRootKeyId} stack />}
+            {g.ports === "all" || !g.ports.length ? (
+              <ValueRow label={portText(g.ports)} />
+            ) : (
+              g.ports.map((p, i) => (
+                <ValueRow
+                  key={i}
+                  label={p.proto}
+                  value={p.from === p.to ? String(p.from) : p.from + "–" + p.to}
+                />
+              ))
+            )}
+            {g.sshAccounts?.map((a) => (
+              <ValueRow key={a} label="SSH 帳號" value={a} />
+            ))}
+            {!g.sshAccounts?.length && g.ports === "all" && (
+              <ValueRow label="SSH 登入" value="未開放" />
+            )}
+            <ValueRow label="生效時間" value={new Date(g.startsAt).toLocaleString("zh-TW")} stack />
+            {g.expiresAt && (
+              <ValueRow
+                label="到期時間"
+                value={new Date(g.expiresAt).toLocaleString("zh-TW")}
+                stack
+              />
+            )}
+            {g.idleExpiry && <ValueRow label="閒置失效" value={g.idleExpiry + " 天"} />}
+          </Section>
+        );
+      })}
     </>
   );
 }

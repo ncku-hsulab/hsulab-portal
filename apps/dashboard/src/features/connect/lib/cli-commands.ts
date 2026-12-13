@@ -1,9 +1,14 @@
+import type { NetworkSnapshot } from "../network/model";
+import { isAccountName, isDnsLabel, meshAddress } from "./format";
+
 /**
  * Commands the Connect pages show to copy. Each one is listed in test/fixtures/cli-commands.txt,
  * which hsulab-cli checks against its real flags (TestPortalCommandsParse), so a page never shows a
  * flag the CLI does not have. Placeholders in angle brackets stand for one argument.
  */
 export const cliCommands = {
+  setupSsh: "hsulab connect ssh setup <machine>",
+  dial: "hsulab connect dial <machine>.hsulab.internal 5432",
   addHere: "hsulab connect machine add",
   addOverSsh: "hsulab connect machine add --ssh user@host --name gpu1",
   joinToken: "hsulab connect machine join-token --count 10 --expires 1h",
@@ -12,3 +17,27 @@ export const cliCommands = {
 
 /** What the copy button copies: the command up to its first placeholder, ready for the value. */
 export const copyable = (command: string) => command.replace(/<[^>]+>.*$/, "");
+
+/** The owner wildcard and the certificate login list are independent. */
+export function ownerNetworkGrant(network: NetworkSnapshot, machineId: string) {
+  const node = network.nodes.find((item) => item.id === machineId);
+  if (node?.kind !== "PERSONAL" || !node.address || !node.online) return;
+  const sources = new Set(
+    network.selectors
+      .filter(
+        (source) =>
+          source.type === "owner-machines" && source.members.some((id) => id !== machineId),
+      )
+      .map((source) => source.id),
+  );
+  return network.grants.find((grant) => grant.to === machineId && sources.has(grant.selector));
+}
+
+export function sshExample(machine: string, accounts: string[]) {
+  const account = accounts.find(isAccountName);
+  if (!account || !isDnsLabel(machine)) return;
+  return [
+    cliCommands.setupSsh.replace("<machine>", machine),
+    `ssh ${account}@${meshAddress(machine)}`,
+  ];
+}
