@@ -27,10 +27,11 @@ import {
   AlertDialogTrigger,
 } from "@ncku-hsulab/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ncku-hsulab/ui/tooltip";
-import { formatDate } from "@ncku-hsulab/ui/lib/format";
+import { formatDate, formatDateTime } from "@ncku-hsulab/ui/lib/format";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { paneBar } from "@ncku-hsulab/ui/split-panes";
 import { formatBytes, trashExpiresAt, type MailMessage } from "@/features/mailbox/model";
+import { MessageAddresses } from "./mailbox-addresses";
 import { MailHtmlFrame } from "./mail-html-frame";
 
 export type ReaderAction =
@@ -247,33 +248,21 @@ export function MessageReader({
           id="mail-subject"
           ref={headingRef}
           tabIndex={-1}
-          className="text-xl font-semibold tracking-tight text-pretty outline-none"
+          className="text-xl font-semibold tracking-tight text-pretty [overflow-wrap:anywhere] outline-none"
         >
           {message.subject}
         </h2>
-        <div className="mt-4 flex flex-wrap items-start gap-x-3 gap-y-1">
-          <InitialAvatar name={message.from.name} className="size-9 text-xs" />
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-medium">{message.from.name}</span>
-              <span className="text-[13px] break-all text-muted-foreground">
-                {message.from.address}
-              </span>
-            </p>
-            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              <span>收件地址</span>
-              <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground/80">
-                {message.recipient}
-              </span>
-              <span aria-hidden>·</span>
-              <span>{mailboxLabel}</span>
-            </p>
-          </div>
+        <div className="mt-4 flex items-center gap-3">
+          <InitialAvatar
+            name={message.from.name || message.from.address}
+            className="size-9 shrink-0 text-xs"
+          />
+          <MessageAddresses key={message.id} message={message} mailboxLabel={mailboxLabel} />
           <time
             dateTime={message.receivedAt}
-            className="shrink-0 text-xs text-muted-foreground tabular-nums max-sm:basis-full max-sm:pl-12"
+            className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums"
           >
-            {formatDate(message.receivedAt)}
+            {formatDateTime(message.receivedAt)}
           </time>
         </div>
 
@@ -304,7 +293,7 @@ export function MessageReader({
         ) : (
           <div
             data-selectable=""
-            className="mt-6 max-w-3xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90"
+            className="mt-6 max-w-3xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90 [overflow-wrap:anywhere]"
           >
             {message.body}
           </div>

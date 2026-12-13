@@ -1,7 +1,8 @@
-import { Paperclip, Star } from "lucide-react";
+import { Archive, ArchiveRestore, Paperclip, Star } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useId, type KeyboardEvent } from "react";
 import { VirtualList } from "@ncku-hsulab/ui/virtual-list";
+import { SwipeRow } from "@ncku-hsulab/ui/swipe-row";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { MailMessage } from "@/features/mailbox/model";
@@ -9,7 +10,7 @@ import type { MailMessage } from "@/features/mailbox/model";
 /** Arrow keys and j/k move between rows; Enter or Space opens the focused one. */
 function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
   const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[event.key];
-  const list = event.currentTarget.closest("ul");
+  const list = event.currentTarget.closest("ul[aria-label]");
   if (!step || !list) return;
   const rows = [...list.querySelectorAll<HTMLButtonElement>("[data-mail-row]")];
   const index = rows.indexOf(event.currentTarget);
@@ -25,6 +26,7 @@ export function MessageList({
   showRecipient,
   label,
   onOpen,
+  onArchive,
   complete = true,
   getScrollElement,
 }: {
@@ -34,6 +36,7 @@ export function MessageList({
   showRecipient: boolean;
   label: string;
   onOpen: (id: string) => void;
+  onArchive: (message: MailMessage) => Promise<void>;
   /** False while older pages may still load. */
   complete?: boolean;
   /** The pane that scrolls the list on wide screens; phones scroll the shell. */
@@ -49,10 +52,10 @@ export function MessageList({
       label={label}
       complete={complete}
       getScrollElement={getScrollElement}
-      className="divide-y divide-border"
+      className={messages[0]?.trashedAt ? "divide-y divide-border" : undefined}
       renderItem={(message) => {
         const current = message.id === selectedId;
-        return (
+        const row = (
           <button
             type="button"
             data-mail-row
@@ -87,7 +90,7 @@ export function MessageList({
                   )}
                 >
                   {!message.read && <span className="sr-only">未讀，</span>}
-                  {message.from.name}
+                  {message.from.name || message.from.address}
                 </span>
                 <time
                   dateTime={message.receivedAt}
@@ -124,6 +127,25 @@ export function MessageList({
               </span>
             </span>
           </button>
+        );
+        if (message.trashedAt !== null) return row;
+        // VirtualList owns the accessible list item and its position. SwipeRow renders
+        // its own li, so keep its inner list presentational (no second list announced).
+        return (
+          <ul role="presentation">
+            <SwipeRow
+              name={`信件：${message.subject}`}
+              inset={36}
+              primary={
+                message.archived
+                  ? { label: "移回收件匣", icon: ArchiveRestore, tone: "primary" }
+                  : { label: "封存", icon: Archive, tone: "primary" }
+              }
+              onDelete={() => onArchive(message)}
+            >
+              {row}
+            </SwipeRow>
+          </ul>
         );
       }}
     />
