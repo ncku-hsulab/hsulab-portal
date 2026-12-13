@@ -36,8 +36,13 @@ function Route({
       <ValueRow
         icon={reverse ? ArrowDownLeft : ArrowUpRight}
         label={from.name + " → " + to.name}
-        stack
-        value={data.grants.map(rights).join("、") || "沒有對應的連入規則"}
+        badges={
+          <span className="grid min-w-0 basis-full gap-1 text-[13px] font-normal leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+            {data.grants.length
+              ? data.grants.map((grant, index) => <span key={index}>{rights(grant)}</span>)
+              : "沒有對應的連入規則"}
+          </span>
+        }
       />
       {data.bps !== undefined && data.bytes !== undefined && (
         <ValueRow
