@@ -72,15 +72,23 @@ describe("terminal genesis", () => {
   });
 });
 
-import { needsDirectSignature, needsNewChallenge } from "../src/features/terminal/client/freshness";
+import { terminalBinding, needsNewChallenge } from "../src/features/terminal/client/freshness";
 
-test("only a live delegation for this sign-in may reuse the cached key", () => {
-  const cached = { keyId: "local" };
-  expect(needsDirectSignature(cached, [])).toBe(true);
-  expect(needsDirectSignature(cached, [{ keyId: "local", current: false }])).toBe(true);
-  expect(needsDirectSignature(cached, [{ keyId: "other", current: true }])).toBe(true);
-  expect(needsDirectSignature(cached, [{ keyId: "local", current: true }])).toBe(false);
-  expect(needsDirectSignature(undefined, [])).toBe(false);
+test("a retired key is replaced, then the same sign-in can open more terminals for ten minutes", () => {
+  const now = Date.parse("2026-12-13T10:00:00Z");
+  const cached = {
+    keyId: "local",
+    issuedAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 3600000).toISOString(),
+  };
+  const active = [{ keyId: "local", current: true }];
+  expect(terminalBinding(undefined, [], now)).toBe("new");
+  expect(terminalBinding(cached, [], now)).toBe("new");
+  expect(terminalBinding(cached, [{ keyId: "local", current: false }], now)).toBe("new");
+  expect(terminalBinding(cached, [{ keyId: "other", current: true }], now)).toBe("new");
+  expect(terminalBinding(cached, active, now + 599999)).toBe("reuse");
+  expect(terminalBinding(cached, active, now + 600001)).toBe("renew");
+  expect(terminalBinding({ ...cached, expiresAt: cached.issuedAt }, active, now)).toBe("renew");
 });
 
 test("a terminal left open before verification requests a new challenge", () => {
