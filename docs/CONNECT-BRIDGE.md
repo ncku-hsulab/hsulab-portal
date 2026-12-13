@@ -633,3 +633,7 @@ version, group hash, original signer identity and public key. The current
 version remains renewable after the signer leaves. Signed retries still
 require an active administrator. Stale versions, gaps and forks return 409.
 The append-only history is separate from the P1 directory snapshot.
+
+### Terminal re-verification
+
+Before reusing a cached browser signing key, the terminal checks the live session keys returned by Connect for the current sign-in. If the key has been revoked or belongs to another session, an approved Passkey can sign just this terminal key. This does not reactivate the browser key. The terminal prepares its signed document at signing time and refreshes old Portal challenges before verification. The server still enforces the original freshness windows.

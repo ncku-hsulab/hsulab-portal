@@ -40,11 +40,13 @@ export class TargetUnverified extends Error {}
  * Connect's answers that mean this sign-in's Passkey does not sign: the page offers the signer
  * Passkeys, another device and 開啟簽署 instead of a dead end.
  */
-const notSignerCodes = new Set([
-  "passkey_not_in_chain",
-  "session_key_unknown",
-  "session_key_other_session",
-]);
+const notSignerCodes = new Set(["passkey_not_in_chain"]);
+
+export const browserKeyUnavailable = (failure: unknown) =>
+  isConnectError(failure) &&
+  (failure.code === "session_key_unknown" ||
+    failure.code === "session_key_other_session" ||
+    failure.code === "session_key_revoked");
 
 /** Whether a failure means the sign-in's Passkey is not a signer (see `notSignerCodes`). */
 export const isNotSigner = (failure: unknown) =>
@@ -60,7 +62,7 @@ export function reasonOfFailure(failure: unknown): DisconnectReason {
       return "expired";
     if (notSignerCodes.has(failure.code ?? "")) return "not-signer";
     // The browser key was retired (a new sign-in, a stopped Passkey): verify again.
-    if (failure.code === "session_key_revoked") return "expired";
+    if (browserKeyUnavailable(failure)) return "expired";
     return "refused";
   }
   if (failure instanceof TypeError) return "network";
