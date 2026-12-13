@@ -14,6 +14,11 @@ assert.throws(() => connectResources({ ns, image: "ghcr.io/ncku-hsulab/hsulab-co
 assert.throws(() => connectResources({ ns, image, acmeEmail: "" }));
 
 const { items } = connectResources({ ns, image, acmeEmail: "ops@example.org" });
+const edges = spawnSync(process.execPath, [new URL("./connect-edges.mjs", import.meta.url).pathname], {
+  env: { ...process.env, CONNECT_IMAGE: image, RELAY_CLUSTER_IP: "10.43.0.1" }, encoding: "utf8",
+});
+assert.equal(edges.status, 0, edges.stderr);
+items.push(...JSON.parse(edges.stdout).items);
 const text = JSON.stringify(items);
 const byKind = (kind, name) => {
   const found = items.find((i) => i.kind === kind && i.metadata.name === name);
@@ -64,7 +69,7 @@ assert.equal(relayValue("HSULAB_RELAY_PROXY_TRUSTED_CIDRS"), "10.42.0.0/16");
 // names fail here instead of being silently ignored in production.
 const knownApi = new Set([
   "CONNECT_LOG_LEVEL", "CONNECT_LISTEN_ADDR", "CONNECT_INTERNAL_LISTEN_ADDR", "CONNECT_INTERNAL_TLS_CERT",
-  "CONNECT_INTERNAL_TLS_KEY", "CONNECT_INTERNAL_CLIENT_CA", "CONNECT_RELAY_INTERNAL_URL", "CONNECT_RELAY_CLIENT_CERT",
+  "CONNECT_INTERNAL_TLS_KEY", "CONNECT_EDGE_CLIENT_CA", "CONNECT_INTERNAL_CLIENT_CA", "CONNECT_RELAY_INTERNAL_URL", "CONNECT_RELAY_CLIENT_CERT",
   "CONNECT_RELAY_CLIENT_KEY", "CONNECT_RELAY_CA", "CONNECT_PORTAL_ORIGIN", "CONNECT_TOKEN_ISSUER", "CONNECT_AUDIENCE",
   "CONNECT_PUBLIC_API_BASE", "CONNECT_TRUSTED_PROXY_CIDRS", "CONNECT_MIGRATE", "CONNECT_SSH_CA_CREATE", "CONNECT_CHAIN_RESET_NOTIFY", "CONNECT_AUTHORITY_NOTIFY",
   "CONNECT_DATABASE_URL", "HSULAB_PORTAL_BRIDGE_TOKEN", "CONNECT_ACTION_TOKEN_KEY", "CONNECT_SSH_CA_SEAL_KEY",
@@ -96,7 +101,9 @@ const traefikSvc = byKind("Service", "connect-relay-traefik");
 assert.equal(traefikSvc.spec.type, "ClusterIP");
 assert.deepEqual(traefikSvc.spec.ports.map((p) => p.port), [8080]);
 const relayIngress = byKind("NetworkPolicy", "connect-relay-ingress").spec.ingress;
-const to8080 = relayIngress.filter((r) => r.ports.some((p) => p.port === 8080));
+assert.equal(traefikSvc.spec.selector.app, "connect-gateway");
+assert.ok(!relayIngress.some((r) => r.ports.some((p) => p.port === 8080)));
+const to8080 = byKind("NetworkPolicy", "connect-gateway").spec.ingress.filter((r) => r.ports.some((p) => p.port === 8080));
 assert.equal(to8080.length, 1);
 assert.equal(to8080[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], "kube-system");
 
@@ -104,10 +111,14 @@ assert.equal(to8080[0].from[0].namespaceSelector.matchLabels["kubernetes.io/meta
 const browserSvc = byKind("Service", "connect-relay-browser");
 assert.equal(browserSvc.spec.type, "ClusterIP");
 assert.deepEqual(browserSvc.spec.ports.map((p) => p.port), [8090]);
-const to8090 = relayIngress.filter((r) => r.ports.some((p) => p.port === 8090));
+assert.equal(browserSvc.spec.selector.app, "connect-web-terminal");
+assert.ok(!relayIngress.some((r) => r.ports.some((p) => p.port === 8090)));
+const to8090 = byKind("NetworkPolicy", "connect-web-terminal").spec.ingress.filter((r) => r.ports.some((p) => p.port === 8090));
 assert.equal(to8090.length, 1);
 assert.equal(to8090[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"], "kube-system");
-assert.equal(relayEnv.find((e) => e.name === "HSULAB_RELAY_BROWSER_ORIGINS").value, "https://portal.hsulab.net");
+assert.equal(relayValue("HSULAB_RELAY_BROWSER_ADDR"), undefined);
+assert.equal(relayValue("HSULAB_RELAY_TRAEFIK_ADDR"), undefined);
+assert.equal(byKind("Deployment", "connect-web-terminal").spec.template.spec.containers[0].env.find((e) => e.name === "CONNECT_EDGE_PORTAL_ORIGIN").value, "https://portal.hsulab.net");
 const browserRoute = byKind("IngressRoute", "connect-api").spec.routes.find((r) => r.match.includes("/v1/browser"));
 assert.equal(browserRoute.match, "Host(`connect.hsulab.net`) && Path(`/v1/browser`)");
 assert.deepEqual(browserRoute.services, [{ name: "connect-relay-browser", port: 8090 }]);
@@ -203,6 +214,10 @@ assert.equal(relay9100[0].from[0].podSelector.matchLabels["app.kubernetes.io/nam
 echo "kubectl $*" >> "$FIXTURE_ROOT/events"
 case "$*" in
   *" get secret connect-db-owner"*) exit "\${OWNER_SECRET_MISSING:-0}" ;;
+  *" get deployment connect-"*)
+    case "$*" in *" --ignore-not-found -o name") ;; *) exit 1 ;; esac
+    case " $EDGES " in *" $5 "*) echo "deployment.apps/$5" ;; esac
+    exit "\${EDGE_LOOKUP_FAILURE:-0}" ;;
   *"jsonpath={.status.succeeded}/{.status.failed}"*) echo "1/" ;;
   *"jsonpath={.status.succeeded}"*) echo "1" ;;
   *" get job "*) exit 1 ;;
@@ -224,10 +239,33 @@ exit 0
     assert.match(missing.stderr, /connect-db-owner is missing/);
     assert.doesNotMatch(readFileSync(join(root, "events"), "utf8"), /scale|backup|create/);
 
-    const ok = release();
+    const failedLookup = release({ EDGE_LOOKUP_FAILURE: "1" });
+    assert.notEqual(failedLookup.status, 0);
+    assert.doesNotMatch(readFileSync(join(root, "events"), "utf8"), /scale|backup|create/);
+
+    const ok = release({ EDGES: "" });
     assert.equal(ok.status, 0, ok.stderr);
     const events = readFileSync(join(root, "events"), "utf8");
     assert.ok(events.indexOf("get secret connect-db-owner") < events.indexOf("scale deployment"));
+    assert.doesNotMatch(events, /(?:scale deployment |set image deployment\/|rollout status deployment\/)connect-(gateway|web-terminal)/);
+    for (const edges of [["connect-gateway"], ["connect-gateway", "connect-web-terminal"]]) {
+      const update = release({ EDGES: edges.join(" ") });
+      assert.equal(update.status, 0, update.stderr);
+      const log = readFileSync(join(root, "events"), "utf8");
+      for (const name of ["connect-api", "connect-relay", ...edges]) {
+        const container = name === "connect-api" ? "api" : name === "connect-relay" ? "relay" : "edge";
+        const order = [
+          `scale deployment ${name} --replicas=0`,
+          "backup",
+          "create -f",
+          `set image deployment/${name} ${container}=${image}`,
+          `scale deployment ${name} --replicas=1`,
+          `rollout status deployment/${name}`,
+        ].map((step) => log.indexOf(step));
+        assert.ok(order.every((pos, i) => pos >= 0 && (!i || pos > order[i - 1])), log);
+      }
+      if (edges.length === 1) assert.doesNotMatch(log, /set image deployment\/connect-web-terminal/);
+    }
     const jobFile = readdirSync(join(root, "state")).find((name) => name.startsWith("migrate-connect-") && name.endsWith(".json"));
     assert.ok(jobFile, "migration Job not written");
     const job = JSON.parse(readFileSync(join(root, "state", jobFile), "utf8"));

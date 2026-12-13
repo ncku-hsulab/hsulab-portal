@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # HsuLab Connect release step, called by receive-release.sh after the shared warm-up.
 # Connect is a distroless Go service with goose migrations, so its sequence is always the
-# stopped-writer flow: stop both serving Deployments, back up while they are stopped,
-# migrate once in a bounded Job, then roll both to the new image. Called as:
+# stopped-writer flow: stop all serving Deployments, back up while they are stopped,
+# migrate once in a bounded Job, then roll them to the new image. Called as:
 #   connect-release.sh VERSION IMAGE ACTOR
 set -euo pipefail
 umask 077
@@ -32,6 +32,13 @@ resume() {
 # (db-roles.sql). Without the owner Secret the Job could not start, so check it before stopping anything.
 owner_secret=connect-db-owner
 "${k[@]}" get secret "$owner_secret" >/dev/null || { echo "Secret $owner_secret is missing; nothing was changed." >&2; exit 1; }
+
+# The first release can precede creation of either edge Deployment. Only skip
+# NotFound. A failed lookup must stop the release before scaling anything.
+for name in connect-gateway connect-web-terminal; do
+ existing=$("${k[@]}" get deployment "$name" --ignore-not-found -o name)
+ if [[ -n $existing ]]; then serving+=("$name"); fi
+done
 
 # 1. Freeze writers. The relay holds the live control connections, so it stops as well.
 for name in "${serving[@]}"; do "${k[@]}" scale deployment "$name" --replicas=0; done
@@ -67,9 +74,15 @@ if [[ $("${k[@]}" get "job/$job" -o jsonpath='{.status.succeeded}') != 1 ]]; the
 fi
 "${k[@]}" logs "job/$job" > "$root/state/$job.log"
 
-# 4. Roll both Deployments to the same image, then bring them back.
-"${k[@]}" set image deployment/connect-api api="$image"
-"${k[@]}" set image deployment/connect-relay relay="$image"
+# 4. Roll all discovered Deployments to the same image, then bring them back.
+for name in "${serving[@]}"; do
+ case "$name" in
+  connect-api) container=api ;;
+  connect-relay) container=relay ;;
+  connect-gateway|connect-web-terminal) container=edge ;;
+ esac
+ "${k[@]}" set image "deployment/$name" "$container=$image"
+done
 resume
 
 # 5. Public proof before the receipt: the API answers on its real hostname (an unauthenticated
