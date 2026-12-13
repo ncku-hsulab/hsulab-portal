@@ -2,15 +2,24 @@ import { useState, useEffect } from "react";
 import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
 import { ActionRow, FieldRow, Section, ValueRow, insetControl } from "@ncku-hsulab/ui/list";
 import { Input } from "@ncku-hsulab/ui/input";
+import type { Service } from "../api/types";
 import { searchPeople } from "../api/client";
 import { useConnect } from "../lib/query";
 import { groupIdPattern, type MeshGrant, type MeshSource } from "../signing/mesh";
-import { newGrant, parseRanges, portText, sourceKey, withAccounts, withPorts } from "./mesh-rules";
+import {
+  newGrant,
+  portInputs,
+  readPortInputs,
+  type PortInputs,
+  sourceKey,
+  withAccounts,
+  withPorts,
+} from "./mesh-rules";
 
 export type GrantFields = {
   grant: MeshGrant;
   mode: "all" | "custom" | "view";
-  text: string;
+  text: PortInputs;
   accounts: string[];
 };
 
@@ -19,7 +28,7 @@ export function editGrant(grant: MeshGrant): GrantFields {
   return {
     grant,
     mode: ports === "all" ? "all" : ports.length ? "custom" : "view",
-    text: ports === "all" || !ports.length ? "" : portText(ports),
+    text: portInputs(ports),
     accounts: grant.sshAccounts ?? [],
   };
 }
@@ -27,18 +36,20 @@ export function editGrant(grant: MeshGrant): GrantFields {
 export function commitFields({ grant, mode, text, accounts }: GrantFields) {
   return withPorts(
     withAccounts(grant, accounts),
-    mode === "all" ? "all" : mode === "view" ? [] : parseRanges(text),
+    mode === "all" ? "all" : mode === "view" ? [] : readPortInputs(text, grant.ports),
   );
 }
 
 export function GrantForm({
   fields,
   onChange,
+  services,
   eligible,
   remove,
 }: {
   fields: GrantFields;
   onChange: (f: GrantFields) => void;
+  services: Service[];
   eligible: string[];
   remove?: () => void;
 }) {
@@ -64,19 +75,63 @@ export function GrantForm({
           ]}
           onChange={(mode) => onChange({ ...fields, mode })}
         />
-        {mode === "custom" && (
-          <FieldRow stacked label="連接埠" id="mesh-ports" hint="可用逗號分隔多個連接埠或範圍。">
-            <Input
-              id="mesh-ports"
-              className={insetControl}
-              placeholder="TCP 443, UDP 5000-5010"
-              value={text}
-              autoComplete="off"
-              onChange={(e) => onChange({ ...fields, text: e.target.value })}
-            />
-          </FieldRow>
-        )}
+        {mode === "custom" &&
+          (["TCP", "UDP"] as const).map((proto) => (
+            <FieldRow
+              key={proto}
+              stacked
+              label={proto}
+              id={"mesh-ports-" + proto}
+              hint={
+                proto === "UDP"
+                  ? "多個連接埠用逗號分隔，也可以填範圍。不使用的協定留空。"
+                  : undefined
+              }
+            >
+              <Input
+                id={"mesh-ports-" + proto}
+                className={insetControl}
+                placeholder={proto === "TCP" ? "443, 8080" : "5000-5010"}
+                value={text[proto]}
+                autoComplete="off"
+                onChange={(e) =>
+                  onChange({ ...fields, text: { ...text, [proto]: e.target.value } })
+                }
+              />
+            </FieldRow>
+          ))}
       </Section>
+      {mode === "custom" && services.length > 0 && (
+        <Section
+          caption="從已設定的服務加入"
+          info="授權的是連接埠。之後更換服務，使用同一個連接埠的程式仍可被連線。"
+        >
+          {services.map((service) => {
+            const proto = service.protocol === "UDP" ? "UDP" : "TCP";
+            const value = text[proto].trim();
+            const included = value.split(/[,，、]/).some((part) => {
+              const [from, to = from] = part.trim().split("-").map(Number);
+              return (
+                from !== undefined && to !== undefined && from <= service.port && service.port <= to
+              );
+            });
+            return (
+              <ActionRow
+                key={service.name}
+                label={service.name}
+                value={proto + " " + service.port}
+                disabled={included}
+                onClick={() =>
+                  onChange({
+                    ...fields,
+                    text: { ...text, [proto]: [value, service.port].filter(Boolean).join(", ") },
+                  })
+                }
+              />
+            );
+          })}
+        </Section>
+      )}
       {options.length > 0 && (
         <Section caption="SSH 帳號" footer="登入需同時允許 TCP 22。">
           <CheckRows
@@ -88,7 +143,7 @@ export function GrantForm({
       )}
       {remove && (
         <Section>
-          <ActionRow destructive label="移除這條規則" onClick={remove} />
+          <ActionRow destructive label="停止這筆連接埠分享" onClick={remove} />
         </Section>
       )}
     </>

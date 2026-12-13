@@ -1,3 +1,4 @@
+import { SharedPorts } from "./shared-ports";
 import { MeshGroups } from "./mesh-groups";
 import { Plus } from "lucide-react";
 import { TourLink } from "@/features/tours";
@@ -89,12 +90,24 @@ export function MachinesPage({
         ? items.filter((machine) => machineRelation(machine) === "shared")
         : items.filter((machine) => machine.mine);
     const shown = filterMachines(inScope, query);
-    const toolbar = inScope.length > 0 && (
+    const shared = scope === "shared";
+    const personal = shared && items.some((machine) => machine.mine && machine.kind === "PERSONAL");
+    const lab = shared
+      ? filterMachines(
+          items.filter((m) => !m.mine && machineRelation(m) === "lab"),
+          query,
+        )
+      : [];
+    const toolbar = (inScope.length > 0 || (shared && (items.length > 0 || isNarrowed(query)))) && (
       <ListToolbar
         search={{
           value: query.q,
           onChange: (q) => setQuery({ q }),
-          placeholder: all ? "搜尋名稱、主機或擁有者" : "搜尋名稱或主機",
+          placeholder: shared
+            ? "搜尋機器、Mesh IP 或連接埠"
+            : all
+              ? "搜尋名稱、主機或擁有者"
+              : "搜尋名稱或主機",
         }}
         filters={[
           {
@@ -169,23 +182,39 @@ export function MachinesPage({
       ) : (
         <ByOwner machines={shown} nav={nav} />
       );
-    else if (scope === "shared")
+    else if (shared) {
+      const unmatched = !shown.length && !lab.length ? noMatch : null;
+      const empty =
+        inScope.length || isNarrowed(query) ? (
+          unmatched
+        ) : (
+          <EmptyState
+            title="尚無分享"
+            info={
+              lab.length
+                ? "需要使用實驗室機器時，可以在下方請求存取。"
+                : "其他成員分享的機器會列在這裡。"
+            }
+          />
+        );
       content = (
         <>
-          {!inScope.length ? (
-            <EmptyState
-              title="還沒有人分享機器給你"
-              info="需要使用實驗室的伺服器時，可以在下方請求存取。"
+          {personal ? (
+            <SharedPorts
+              machines={items}
+              nav={nav}
+              query={query}
+              empty={empty}
+              noMatch={unmatched}
             />
-          ) : !shown.length ? (
-            noMatch
           ) : (
-            rows(shown, "分享給我的機器", sharedDetail)
+            empty
           )}
-          <LabMachines machines={items} nav={nav} onRequest={setRequesting} />
+          {shown.length > 0 && rows(shown, "分享給我的機器", sharedDetail)}
+          <LabMachines machines={lab} nav={nav} onRequest={setRequesting} />
         </>
       );
-    else
+    } else
       content = !inScope.length ? (
         <EmptyState
           title="還沒有加入的機器"
@@ -295,7 +324,7 @@ function LabMachines({
   nav: ConnectNav;
   onRequest: (machine: Machine) => void;
 }) {
-  const lab = machines.filter((machine) => !machine.mine && machineRelation(machine) === "lab");
+  const lab = machines;
   if (!lab.length) return null;
   return (
     <Section caption="實驗室機器" className="mt-7">

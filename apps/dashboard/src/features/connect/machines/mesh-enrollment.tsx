@@ -63,6 +63,8 @@ async function prepare(machine: MachineDetail, isAdmin: boolean, signal: AbortSi
   )
     throw new SigningError("mesh_passkey", "請先到「簽署裝置」啟用 Passkey。");
   const names = new Map<string, string>();
+  for (const signer of machine.policy?.signers ?? [])
+    if (signer.name) names.set("user/" + signer.userId, signer.name);
   for (const g of machine.grants)
     if (g.granteeName) names.set(g.grantee.type + "/" + g.grantee.id, g.granteeName);
   for (const g of groups) names.set("group/" + g.id, g.name);
@@ -79,7 +81,12 @@ export function MeshEnrollment({ machine, isAdmin = false, onSaved }: Props) {
     return null;
   return (
     <>
-      <ActionRow icon={Network} label="Mesh 連入規則" onClick={() => setOpen(true)} />
+      <ActionRow
+        icon={Network}
+        label="管理連接埠分享"
+        detail="指定對象、TCP 或 UDP 連接埠"
+        onClick={() => setOpen(true)}
+      />
       {open && (
         <Editor
           key={machine.id}
@@ -196,7 +203,7 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
       }
       cancel();
       onSaved?.();
-      toast.success(target.online ? "已儲存連入規則" : "已儲存，機器上線後同步");
+      toast.success(target.online ? "已更新連接埠分享" : "已儲存，機器上線後同步");
     } catch (e) {
       if (op.signal.aborted || e instanceof CeremonyCancelled) return;
       if (isConnectError(e) && e.httpStatus === 409) {
@@ -215,10 +222,10 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
   const title = fields
     ? sourceName(fields.grant.grantee, names)
     : adding
-      ? "新增來源"
+      ? "選擇分享對象"
       : review
-        ? "確認連入規則"
-        : "Mesh 連入規則";
+        ? "確認分享變更"
+        : "連接埠分享";
   return (
     <EditSheet
       open
@@ -230,20 +237,21 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
         target.name + " · " + (draft?.policy.address ?? (error ? "無法取得位址" : "讀取中…"))
       }
       busy={busy}
-      disabled={!draft || stale || (!fields && !changed)}
+      disabled={!draft || stale || adding || (!fields && !changed)}
       error={error}
       submitLabel={adding ? undefined : fields ? "完成" : review ? "用 Passkey 確認" : "檢查變更"}
       onSubmit={() => void submit()}
     >
       {(adding || fields || review) && (
         <Section>
-          <ActionRow label="返回編輯" disabled={busy} onClick={back} />
+          <ActionRow label={fields ? "放棄這次編輯" : "返回編輯"} disabled={busy} onClick={back} />
         </Section>
       )}
       {draft &&
         (fields ? (
           <GrantForm
             fields={fields}
+            services={target.services}
             onChange={setFields}
             eligible={fields.grant.grantee.type === "owner-machines" ? choices.owner : []}
             remove={
@@ -266,7 +274,10 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
           />
         ) : (
           <>
-            <Section caption="允許連入" footer="這裡只控制連入這台機器的權限。">
+            <Section
+              caption="誰可以連到這台機器"
+              info="透過 Mesh IP 或內部名稱連線。這裡的分享不會建立對外網址。"
+            >
               {grants
                 .filter((g) => !["web-terminal", "gateway"].includes(g.grantee.type))
                 .map((g) => (
@@ -294,7 +305,12 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
                   }
                 />
               )}
-              <ActionRow icon={Plus} label="成員、角色或群組" onClick={() => setAdding(true)} />
+              <ActionRow
+                icon={Plus}
+                label="新增分享對象"
+                detail="成員、角色或機器群組"
+                onClick={() => setAdding(true)}
+              />
             </Section>
             <IngressFields choices={choices} grants={grants} original={original} set={setGrants} />
           </>

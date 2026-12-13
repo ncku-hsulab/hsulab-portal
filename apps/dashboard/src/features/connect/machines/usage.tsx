@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Cpu, HardDrive, MemoryStick } from "lucide-react";
 import { ActionRow, Section, sectionSurface } from "@ncku-hsulab/ui/list";
+import { text as typography } from "@ncku-hsulab/ui/tokens";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { StatusText, type StatusTone } from "@ncku-hsulab/ui/status-text";
@@ -239,11 +240,7 @@ function useNow(stepMs: number) {
   return now;
 }
 
-/**
- * The 即時 / 24 小時 control. It sits in the content right above the charts it controls (full
- * width on phones, like iOS Health), never in the title bar; the page owns the range and stream.
- */
-export function UsageRange({
+function UsageRange({
   range,
   onChange,
   live,
@@ -255,10 +252,8 @@ export function UsageRange({
   const streaming = range === "live" && live.status.kind === "live";
   return (
     <Segmented
-      label="時間範圍"
+      label="資源用量時間範圍"
       size="sm"
-      stretch
-      className="w-full sm:w-64"
       value={range}
       onChange={onChange}
       options={[
@@ -278,22 +273,17 @@ export function UsageRange({
   );
 }
 
-export function UsagePanel({
-  machine,
-  range,
-  live,
-}: {
-  machine: MachineDetail;
-  range: Range;
-  live: LiveState;
-}) {
-  const now = useNow(range === "live" ? LIVE_STEP_SECONDS * 1000 : 60_000);
+// Mounted only for viewers with usage access. A different machine gets a fresh stream and samples.
+export function UsagePanel({ machine }: { machine: MachineDetail }) {
+  const [range, setRange] = useState<Range>("live");
+  const showLive = range === "live" && machine.online;
+  const live = useLiveSamples(machine.id, showLive);
+  const now = useNow(showLive ? LIVE_STEP_SECONDS * 1000 : 60_000);
   const [day, retryDay] = useConnect(
     ["metrics", machine.id, "24h"],
     (signal) => getMetrics(machine.id, "24h", signal),
-    { enabled: range === "24h" || !machine.online, refreshMs: 60_000 },
+    { enabled: !showLive, refreshMs: 60_000 },
   );
-  const showLive = range === "live" && machine.online;
   const samples = showLive ? live.samples : day.status === "ready" ? day.value : [];
   const slots = showLive ? LIVE_SLOTS : DAY_SLOTS;
   const step = showLive ? LIVE_STEP_SECONDS : DAY_STEP;
@@ -316,7 +306,7 @@ export function UsagePanel({
 
   const status = showLive ? (
     line && <LiveStatusLine line={line} onRetry={live.retry} />
-  ) : !machine.online ? (
+  ) : !machine.online && day.status !== "error" ? (
     <StatusText
       label="離線"
       tone="quiet"
@@ -337,14 +327,16 @@ export function UsagePanel({
   // With nothing drawn yet, the state takes the chart's place instead of a line above it.
   const emptyStatus = samples.length === 0 && (showLive || day.status === "error");
   const empty = showLive ? (
-    status
+    (status ?? <PendingIndicator pending label="正在接收即時用量" />)
   ) : day.status === "loading" ? (
     // A small spinner in the chart's place, only past 300 ms (DESIGN.md §6.1).
     <PendingIndicator pending label="正在讀取用量" />
   ) : day.status === "error" ? (
     status
+  ) : machine.online ? (
+    "正在等待機器回報用量"
   ) : (
-    "機器上線後一分鐘內會有資料"
+    "最近 24 小時沒有用量資料"
   );
 
   const frame = { end, step, startLabel };
@@ -432,7 +424,15 @@ export function UsagePanel({
         .map((link) => `${link.name} ${speedText(link.speedMbps)}`);
 
   return (
-    <section aria-label="使用狀況" className="mb-6">
+    <section aria-label="資源用量" className="mb-6">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className={typography.headline}>資源用量</h2>
+        {machine.online ? (
+          <UsageRange range={range} onChange={setRange} live={live} />
+        ) : (
+          <span className="text-[13px] text-muted-foreground">最近 24 小時</span>
+        )}
+      </div>
       {!emptyStatus && status && (
         <div className="mb-3 flex min-h-7 min-w-0 items-center px-4" aria-live="polite">
           {status}
@@ -488,7 +488,11 @@ export function UsagePanel({
             </Section>
           )}
           {hasNetwork && (
-            <Section caption="網路" footer={links.length ? links.join(" · ") : undefined}>
+            <Section
+              caption="主機網路流量"
+              info="顯示主機網路介面的收發量。要看個別機器之間的 Mesh 流量，請開啟網路地圖。"
+              footer={links.length ? links.join(" · ") : undefined}
+            >
               <li className="px-4 py-4">
                 <NetworkTile
                   receive={receive}

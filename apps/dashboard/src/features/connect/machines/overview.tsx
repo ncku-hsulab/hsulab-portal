@@ -9,9 +9,7 @@ import { MachineHeader, type MachineProps } from "./machine-screen";
 import { effectivePolicy, reductionLabel } from "./reductions";
 import { MeshInfo } from "./mesh-info";
 import { AddressRow } from "./addresses";
-import { Columns } from "../lib/ui";
-import { UsagePanel, UsageRange, type Range } from "./usage";
-import { useLiveSamples } from "../api/live";
+import { UsagePanel } from "./usage";
 import { SpecSection } from "./hardware";
 
 /**
@@ -20,11 +18,6 @@ import { SpecSection } from "./hardware";
  */
 export function OverviewPage({ machine, access, viewer, reload, nav }: MachineProps) {
   const [requesting, setRequesting] = useState(false);
-  // The range and the live stream belong to the page: the control sits above the panel, the panel
-  // draws. Gated like the panel itself, so a viewer with no access opens no stream.
-  const [range, setRange] = useState<Range>(machine.online ? "live" : "24h");
-  const canSee = access.can("reduce") || access.grantee;
-  const live = useLiveSamples(machine.id, canSee && range === "live" && machine.online);
   // The old 硬體 address (…/hardware) is 規格 on this page: show that address, and scroll to it.
   useEffect(() => {
     if (!/\/hardware\/?$/.test(window.location.pathname)) return;
@@ -70,34 +63,33 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
           {`已送出、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
         </Notice>
       )}
-      <MeshInfo key={machine.id} machineId={machine.id} nav={nav} />
-      {machine.online && (
-        <div className="mb-5">
-          <UsageRange range={range} onChange={setRange} live={live} />
-        </div>
-      )}
-      <UsagePanel machine={machine} range={range} live={live} />
-      <CliLeftovers machine={machine} viewerId={viewer.id} />
-      {/* Owners, signers and administrators see the details (rev. 4); grantees see usage. */}
-      {access.can("reduce") && (
-        <>
-          <Columns>
-            {(machine.addresses.length > 0 || machine.hostname) && (
-              <Section caption="主機">
+      <div className="@container mb-6">
+        <div className="grid items-start gap-6 @2xl:grid-cols-2 [&>section]:mb-0">
+          <MeshInfo key={machine.id} machineId={machine.id} nav={nav} />
+          <Section caption="主機資訊">
+            <ValueRow label="類型" value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"} />
+            {machine.kind !== "LAB" && !machine.mine && (
+              <ValueRow
+                label="分享者"
+                value={machine.ownerUsername ?? machine.ownerName ?? "其他成員"}
+              />
+            )}
+            {access.can("reduce") && (
+              <>
                 {machine.hostname && <ValueRow label="主機名稱" value={machine.hostname} mono />}
+                {system && <ValueRow label="系統" value={system} />}
                 {machine.addresses.length > 0 && <AddressRow addresses={machine.addresses} />}
-              </Section>
+              </>
             )}
-            {system && (
-              <Section caption="軟體">
-                <ValueRow label="系統" value={system} />
-              </Section>
-            )}
-          </Columns>
-          <div id="specs">
-            <SpecSection machine={machine} />
-          </div>
-        </>
+          </Section>
+        </div>
+      </div>
+      <UsagePanel key={machine.id} machine={machine} />
+      <CliLeftovers machine={machine} viewerId={viewer.id} />
+      {access.can("reduce") && (
+        <div id="specs">
+          <SpecSection machine={machine} />
+        </div>
       )}
     </>
   );

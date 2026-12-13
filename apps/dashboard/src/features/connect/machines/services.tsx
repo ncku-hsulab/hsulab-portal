@@ -126,7 +126,7 @@ export function ServicePage({
   const address = `${meshAddress(machine.name)}:${service.port}`;
   return (
     <>
-      <Section label="位址" footer="需在 Mesh 設定中允許來源機器和這個連接埠。">
+      <Section label="位址" footer="在「分享」開放這個連接埠後，對方可用內部位址連線。">
         <CopyRow icon={Boxes} label="內部位址" value={address} />
         <ValueRow label="協定" value={service.protocol} />
       </Section>

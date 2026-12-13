@@ -2,9 +2,17 @@ import { History, Share2, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
-import { NavIconButton } from "@ncku-hsulab/ui/nav-actions";
+import { MeshInfo } from "./mesh-info";
+import { MeshEnrollment } from "./mesh-enrollment";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
-import { NavigationRow, ProfileRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import {
+  ActionRow,
+  NavigationRow,
+  ProfileRow,
+  RowButton,
+  Section,
+  ValueRow,
+} from "@ncku-hsulab/ui/list";
 import { errorMessage } from "@/lib/errors";
 import { listRequests, revokeGrant } from "../api/client";
 import type { Grant } from "../api/types";
@@ -18,7 +26,7 @@ import { ShareSheet } from "./share-sheet";
 import { DocLink } from "@/features/docs/doc-link";
 
 /** 分享 (proposal §2.4): who can do what here, until when, and who can sign. */
-export function AccessPage({ machine, access, nav }: MachineProps) {
+export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
   const [sharing, setSharing] = useState(false);
   const [ending, setEnding] = useState<Grant | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,19 +62,7 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
   const adminsView = { name: "machine", machine: machine.name, page: "admins" } as const;
   return (
     <>
-      <MachineHeader
-        title="分享"
-        actions={
-          access.can("sign") ? (
-            <NavIconButton
-              icon={Share2}
-              label="分享給…"
-              tour="machine-share"
-              onClick={() => setSharing(true)}
-            />
-          ) : undefined
-        }
-      />
+      <MachineHeader title="分享" />
       {pending.length > 0 && (
         <Section caption="待核准">
           {pending.map((request) => {
@@ -90,9 +86,25 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
         </Section>
       )}
 
-      <Section caption="分享對象">
+      <MeshInfo key={machine.id} machineId={machine.id} nav={nav} hideAddress>
+        {access.can("sign") && (
+          <MeshEnrollment machine={machine} isAdmin={viewer.isAdmin} onSaved={refresh} />
+        )}
+      </MeshInfo>
+      <Section
+        caption="服務與 SSH"
+        info="這裡可分享所有已設定的服務、SSH 或機器狀態。若只想開放部分連接埠，請使用上方的連接埠分享。"
+      >
+        {access.can("sign") && (
+          <ActionRow
+            icon={Share2}
+            label="分享服務或 SSH"
+            tour="machine-share"
+            onClick={() => setSharing(true)}
+          />
+        )}
         {grants.length === 0 ? (
-          <ValueRow label={access.can("sign") ? "還沒有分享給任何人" : "沒有分享"} disabled />
+          <ValueRow label="尚無這類授權" disabled />
         ) : (
           grants.map((grant) => {
             const name = grant.granteeName ?? personName(machine, grant.grantee);
@@ -133,7 +145,7 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
         {machine.policy && (
           <Section
             caption="Portal 管理員"
-            info="管理員一律看得到這台設備的狀態；這裡決定他們能否 SSH 登入、以 root 登入或連到服務。不限期，直到關閉。"
+            info="管理員可以查看機器狀態。SSH、root 和服務存取可分別設定，直到關閉為止。"
           >
             <NavigationRow
               icon={ShieldCheck}
@@ -152,8 +164,7 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
             caption="簽署者"
             info={
               <>
-                這台機器只接受簽署者用 Passkey 簽署的變更，入口和 HsuLab Connect
-                都無法自行擴大存取。縮小存取不需簽署。{" "}
+                分享服務或 SSH 時，增加權限需要簽署。變更 Mesh 連接埠也需要簽署。{" "}
                 <DocLink topic="connect-signing" section="mechanism" variant="info" />
               </>
             }
@@ -214,7 +225,12 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
             ? `停止與 ${ending.granteeName ?? personName(machine, ending.grantee)} 分享 ${machine.name}？`
             : ""
         }
-        description={ending ? stopShareImpact(ending.permissions) : ""}
+        description={
+          ending
+            ? stopShareImpact(ending.permissions) +
+              "從這筆分享移轉的連接埠權限也會撤回。其他獨立授權和對外網址不受影響。"
+            : ""
+        }
         confirmLabel="停止分享"
         onConfirm={() => void end()}
       />

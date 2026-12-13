@@ -58,14 +58,16 @@ export function machineNetwork(snapshot: NetworkSnapshot, machineId: string) {
 
 const PREVIEW_RULES = 3;
 
-/** One source of truth for the overview and the editable settings group. */
+/** One source of truth for the overview and the sharing page. */
 export function MeshInfo({
   machineId,
   nav,
+  hideAddress = false,
   children,
 }: {
   machineId: string;
   nav: ConnectNav;
+  hideAddress?: boolean;
   children?: ReactNode;
 }) {
   const [network, retry] = useNetwork();
@@ -78,14 +80,15 @@ export function MeshInfo({
   const [expanded, setExpanded] = useState(false);
   return (
     <Section
-      caption="Mesh 連入"
-      info="這裡顯示允許連入的來源與連接埠。SSH 另需帳號授權，對外網址的訪客權限由閘道管理。"
+      caption={hideAddress ? "連接埠分享" : "Mesh 網路"}
+      info="清單只顯示已有對應機器的授權。SSH 另需帳號授權，對外網址的訪客權限由閘道管理。"
       action={
         <GroupAction icon={Network} onClick={() => nav.go({ name: "network" })}>
           網路地圖
         </GroupAction>
       }
     >
+      {children}
       {network.status === "error" ? (
         <ActionRow label="重新載入網路資料" detail={network.message} onClick={retry} />
       ) : network.status === "loading" ? (
@@ -94,31 +97,37 @@ export function MeshInfo({
         <ValueRow label="Mesh IP" value="尚無已確認的位址" />
       ) : (
         <>
-          <CopyRow label="Mesh IP" value={summary.address} stack={false} />
-          <CopyRow label="內部名稱" value={summary.name} info="可從已獲授權的 Connect 機器使用。" />
-          {!summary.rules.length && <ValueRow label="連入規則" value="目前沒有可顯示的規則" />}
+          {!hideAddress && (
+            <>
+              <CopyRow label="Mesh IP" value={summary.address} stack={false} />
+              <CopyRow
+                label="內部名稱"
+                value={summary.name}
+                info="可從已獲授權的 Connect 機器使用。"
+              />
+            </>
+          )}
+          {!summary.rules.length && <ValueRow label="連接埠" value="目前沒有符合的來源機器" />}
           {summary.rules.slice(0, expanded ? undefined : PREVIEW_RULES).map((rule, index) => (
             <ValueRow
               key={index}
               label={rule.label}
-              value={rule.ports}
-              detail={rule.ssh}
-              stack={rule.wildcard ? true : "auto"}
+              badges={
+                <span className="basis-full text-[13px] font-normal leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+                  {rule.ports}
+                  {rule.ssh && ` · ${rule.ssh}`}
+                </span>
+              }
             />
           ))}
           {summary.rules.length > PREVIEW_RULES && (
             <ActionRow
-              label={
-                expanded
-                  ? "收合連入規則"
-                  : `顯示其他 ${summary.rules.length - PREVIEW_RULES} 條規則`
-              }
+              label={expanded ? "收合清單" : `顯示其他 ${summary.rules.length - PREVIEW_RULES} 項`}
               onClick={() => setExpanded((previous) => !previous)}
             />
           )}
         </>
       )}
-      {children}
     </Section>
   );
 }
