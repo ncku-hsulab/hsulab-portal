@@ -30,7 +30,7 @@ jobs:
           not-docs: '^docs/GATEWAY-IDENTITY\.md$|^apps/|^testdata/|^packages/'
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         if: steps.gate.outputs.mode == 'test'
-        with: {"repository": "ncku-hsulab/hsulab-connect-protocol", "ref": "1dcac1366fbc8363d8b4cf059eaed53cc6e33dec", "path": "hsulab-connect-protocol", "persist-credentials": false}
+        with: {"repository": "ncku-hsulab/hsulab-connect-protocol", "ref": "f6572bb79df54c40cab4cb99e6cf79d9d8423d99", "path": "hsulab-connect-protocol", "persist-credentials": false}
       - uses: "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
         if: steps.gate.outputs.mode == 'test'
         with: {"node-version": "24.20.0"}

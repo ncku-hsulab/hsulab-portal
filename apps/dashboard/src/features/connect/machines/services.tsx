@@ -1,7 +1,6 @@
-import { Boxes, Laptop, Route, Trash2 } from "lucide-react";
+import { Boxes, Route, Trash2 } from "lucide-react";
 import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { useState } from "react";
-import { toast } from "sonner";
 import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
 import {
   ActionRow,
@@ -18,10 +17,10 @@ import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { Button } from "@ncku-hsulab/ui/button";
 import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { Input } from "@ncku-hsulab/ui/input";
-import { errorMessage } from "@/lib/errors";
-import { setServiceMount, uploadPolicy } from "../api/client";
-import type { ServiceView } from "../api/types";
-import { isDnsLabel, serviceAddress } from "../lib/format";
+import { uploadPolicy } from "../api/client";
+import { useNetwork } from "../network/model";
+import { cliCommands, ownerNetworkGrant } from "../lib/cli-commands";
+import { isDnsLabel, meshAddress } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { Terminal } from "../lib/ui";
 import { announceApplied } from "../signing/review";
@@ -36,6 +35,14 @@ import { ValueText } from "@ncku-hsulab/ui/value-text";
 export function ServicesPage({ machine, access, nav }: MachineProps) {
   const [adding, setAdding] = useState(false);
   const services = effectivePolicy(machine).services;
+  const [network] = useNetwork();
+  const dial = cliCommands.dial.replace("<machine>", machine.name);
+  const wildcard =
+    machine.mine &&
+    machine.online &&
+    isDnsLabel(machine.name) &&
+    network.status === "ready" &&
+    ownerNetworkGrant(network.value, machine.id)?.ports === "all";
   const open = (name: string) =>
     ({ name: "machine", machine: machine.name, page: "service", service: name }) as const;
   return (
@@ -50,11 +57,7 @@ export function ServicesPage({ machine, access, nav }: MachineProps) {
       />
       <Section
         caption="已設定的服務"
-        info={
-          access.grantee
-            ? `開著「掛載到我的電腦」時，用 名稱.${machine.name}.hsulab.internal 就能連到，連線經 HsuLab Connect 加密轉送。`
-            : "有存取權的人可以透過 Connect 連線。若要提供網址，請在「自架服務」設定網址與存取方式。"
-        }
+        info="在 Mesh 內使用機器名稱和連接埠。新增服務不會開放連接埠或建立對外網址。"
       >
         {services.length === 0 ? (
           <ValueRow label="尚未設定服務" disabled />
@@ -78,12 +81,12 @@ export function ServicesPage({ machine, access, nav }: MachineProps) {
           ))
         )}
       </Section>
-      {machine.mine && machine.policy?.ownerAnyPort && (
-        <Section caption="擁有者連線" footer="將 5432 換成要連線的連接埠，不必先新增服務。">
-          <Terminal
-            lines={[`hsulab connect port ${machine.name} 5432`]}
-            copy={`hsulab connect port ${machine.name} 5432`}
-          />
+      {wildcard && (
+        <Section
+          caption="從我的其他機器連線"
+          footer="用已加入 Mesh 的電腦執行。請將 5432 換成服務的 TCP 連接埠。"
+        >
+          <Terminal lines={[dial]} copy={dial} />
         </Section>
       )}
       <PublishSheet
@@ -96,7 +99,7 @@ export function ServicesPage({ machine, access, nav }: MachineProps) {
   );
 }
 
-/** One service (…/services/<name>): its address, who may route to it, mount, remove. */
+/** One service (…/services/<name>): its address, who may route to it, remove. */
 export function ServicePage({
   machine,
   access,
@@ -106,7 +109,6 @@ export function ServicePage({
   const [removing, setRemoving] = useState(false);
   const signer = usePolicySigner(machine);
   const reducer = useReductions(machine);
-  const refresh = useConnectRefresh();
   const service = effectivePolicy(machine).services.find((item) => item.name === name);
   const list = { name: "machine", machine: machine.name, page: "services" } as const;
   if (!service)
@@ -121,11 +123,11 @@ export function ServicePage({
         }
       />
     );
-  const address = `${serviceAddress(service.name, machine.name)}:${service.port}`;
+  const address = `${meshAddress(machine.name)}:${service.port}`;
   return (
     <>
-      <Section label="位址">
-        <CopyRow icon={Boxes} label="位址" value={address} />
+      <Section label="位址" footer="需在 Mesh 設定中允許來源機器和這個連接埠。">
+        <CopyRow icon={Boxes} label="內部位址" value={address} />
         <ValueRow label="協定" value={service.protocol} />
       </Section>
       {/* Public addresses are a manager's detail: a member sees the service, not where it is routed. */}
@@ -134,7 +136,7 @@ export function ServicePage({
           caption="自架服務"
           info={
             access.can("reduce") && service.protocol === "HTTP"
-              ? "開啟需簽署。關閉後，已設定的對外網址會停止轉送，Connect 內部連線不受影響。"
+              ? "開啟需簽署，並在 Mesh 設定允許網址閘道連入此埠。關閉會停止對外轉送，內部連線不受影響。"
               : undefined
           }
         >
@@ -183,14 +185,6 @@ export function ServicePage({
             ))}
         </Section>
       )}
-      {access.grantee && (
-        <Section
-          caption="我的電腦"
-          info="套用到你所有已登入的電腦；hsulab connect service unmount 可以單獨關閉一台。"
-        >
-          <MountSwitch machineId={machine.id} service={service} onChanged={() => void refresh()} />
-        </Section>
-      )}
       {access.can("reduce") && (
         <Section label="移除">
           <ActionRow icon={Trash2} label="移除服務" destructive onClick={() => setRemoving(true)} />
@@ -225,35 +219,6 @@ export function ServicePage({
   );
 }
 
-function MountSwitch({
-  machineId,
-  service,
-  onChanged,
-}: {
-  machineId: string;
-  service: ServiceView;
-  onChanged: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <ToggleRow
-      icon={Laptop}
-      label="掛載到我的電腦"
-      detail={(service.mounted ?? true) ? "你的電腦可以用名稱直接連" : "不會出現在你的電腦上"}
-      checked={service.mounted ?? true}
-      busy={busy}
-      onChange={(value) => {
-        setBusy(true);
-        setServiceMount(machineId, service.name, value)
-          .then(onChanged, (failure: unknown) =>
-            toast.error(errorMessage(failure, "暫時無法變更。")),
-          )
-          .finally(() => setBusy(false));
-      }}
-    />
-  );
-}
-
 /**
  * 新增服務: a new port on the machine, signed. From a 自架服務's 連線 step (`forRoute`) it is
  * HTTP and open to routes from the start, and the caller learns its name to select it.
@@ -285,12 +250,8 @@ export function PublishSheet({
       : taken.includes(name)
         ? "已有同名的服務。"
         : "";
-  const valid =
-    isDnsLabel(name) &&
-    !taken.includes(name) &&
-    Number.isInteger(portNumber) &&
-    portNumber >= 1 &&
-    portNumber <= 65535;
+  const validPort = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535;
+  const valid = isDnsLabel(name) && !taken.includes(name) && validPort;
   return (
     <SigningSheet
       open={open}
@@ -305,7 +266,9 @@ export function PublishSheet({
             label="服務"
             footer={
               nameProblem ||
-              (name ? serviceAddress(name, machine.name) : `名稱.${machine.name}.hsulab.internal`)
+              (validPort
+                ? `${meshAddress(machine.name)}:${portNumber}`
+                : "連接埠須介於 1 到 65535。")
             }
           >
             <FieldRow id="service-name" label="名稱">
@@ -345,7 +308,10 @@ export function PublishSheet({
             )}
           </Section>
           {protocol === "HTTP" && !forRoute && (
-            <Section caption="自架服務" info="開啟後可在「自架服務」設定網址與存取方式。">
+            <Section
+              caption="自架服務"
+              info="請先在 Mesh 設定允許網址閘道連入此埠，再到「自架服務」設定網址與訪客權限。"
+            >
               <ToggleRow label="允許使用對外網址" checked={publicRoute} onChange={setPublicRoute} />
             </Section>
           )}

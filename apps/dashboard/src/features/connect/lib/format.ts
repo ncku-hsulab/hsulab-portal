@@ -118,9 +118,8 @@ export const isDnsLabel = (value: string) => /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])
 /** POSIX account name. */
 export const isAccountName = (value: string) => /^[a-z_][a-z0-9_-]{0,31}$/.test(value);
 
-export const serviceAddress = (service: string, machine: string) =>
-  `${service}.${machine}.hsulab.internal`;
-export const sshAddress = (machine: string) => `${machine}.ssh.hsulab.internal`;
+/** Connect 2 uses one host name for all authorized services, including SSH. */
+export const meshAddress = (machineName: string) => `${machineName}.hsulab.internal`;
 
 /** 「12月1日 14:30」: an absolute local time, for ends the approver may want to note. */
 export const when = (value: string) =>

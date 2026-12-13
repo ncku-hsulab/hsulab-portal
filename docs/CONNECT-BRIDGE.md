@@ -637,3 +637,11 @@ The append-only history is separate from the P1 directory snapshot.
 ### Terminal re-verification
 
 Before reusing a cached browser signing key, the terminal checks the live session keys returned by Connect for the current sign-in. If the cached key was revoked or belongs to another session, a successful Passkey re-check binds a fresh browser key without changing the previous key. The current sign-in can open other authorized terminals during the same ten-minute window. Each terminal still needs its own key, grant and SSH certificate. One-off signatures remain available when a browser cannot store a delegation. The terminal prepares its signed document at signing time and refreshes old Portal challenges before verification. The server still enforces the original freshness windows.
+
+### 網路地圖
+
+所有登入成員可開啟「HsuLab Connect → 網路」，查看個人與實驗室機器的名稱、歸屬、Mesh 位址、連入來源和開放範圍。箭頭指向接受連線的機器。只讀授權不產生連線箭頭。接收端會再檢查實際權限和閒置期限。查看地圖不會取得 SSH 帳號、簽署權或機器管理權。
+
+兩台機器可以各自決定連入規則。個人機器擁有者和有簽署權的實驗室管理員可從機器的「設定 → Mesh 連入規則」檢查整份變更並用 Passkey 確認。所有 TCP、UDP 連接埠及 ping 不會取代 SSH 登入授權。網址閘道、網頁終端機與機器間的直接存取分開設定。
+
+網路頁可見時才訂閱即時資料。每個端點回報最近一次成功送出封包的路徑、每秒傳輸量及目前鏈路的累計加密位元組，含 WireGuard 交握。兩個方向的路徑可能不同。沒有回報時不推測路徑。離線或沒有觀看者時不保留即時串流，也不把這些資料加入使用量歷史。

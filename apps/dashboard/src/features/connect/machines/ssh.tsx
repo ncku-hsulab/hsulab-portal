@@ -10,7 +10,9 @@ import {
 import { Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import type { MachineDetail } from "../api/types";
-import { left, sshAddress } from "../lib/format";
+import { useNetwork } from "../network/model";
+import { ownerNetworkGrant, sshExample } from "../lib/cli-commands";
+import { left, meshAddress } from "../lib/format";
 import { Terminal } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
 import { terminalBlockedReason, openTerminal, terminalHref } from "@/features/terminal/launch";
@@ -32,15 +34,38 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
   const reducer = useReductions(machine);
   const effective = effectivePolicy(machine);
   const on = effective.sshEnabled;
-  const host = sshAddress(machine.name);
+  const host = meshAddress(machine.name);
+  const [network] = useNetwork();
   const ssh = machine.policy?.ssh;
-  const mine = machine.grants.find(
-    (grant) => !grant.revokedAt && grant.permissions.includes("SSH"),
-  );
+  const loginGrant = machine.sshLogins.find((login) => login.source === "grant");
+  const mine = machine.grants.find((grant) => grant.id === loginGrant?.grantId && !grant.revokedAt);
   // The remote machine's OpenSSH decides certificate logins; this browser's computer decides
   // the VS Code setting, since Remote-SSH runs here.
   const remoteWindows = (machine.os ?? "").toLowerCase().includes("windows");
   const localWindows = browserOnWindows();
+  const grant =
+    machine.mine && network.status === "ready"
+      ? ownerNetworkGrant(network.value, machine.id)
+      : null;
+  const commands =
+    on &&
+    machine.online &&
+    !remoteWindows &&
+    machine.portalCertSupported !== false &&
+    effective.portalCert &&
+    grant?.ssh
+      ? sshExample(
+          machine.name,
+          machine.sshLogins
+            .find((login) => login.source === "owner")
+            ?.accounts.filter(
+              (account) =>
+                !machine.sshd?.accounts.some(
+                  (entry) => entry.username === account && !entry.exists,
+                ),
+            ) ?? [],
+        )
+      : undefined;
   const people = sshPeople(machine, effective);
   const noAccount = people.filter((person) => person.accounts.length === 0).length;
   const notFound = people.filter((person) => person.presence === "missing").length;
@@ -63,8 +88,8 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
             label="SSH 登入"
             info={
               <>
-                SSH 經 HsuLab Connect 中繼加密轉送，機器不需公開 IP，也不開放連入的連接埠。開啟要用
-                Passkey 簽署；關閉不需簽署，設備收到後中斷進行中的連線。{" "}
+                透過 Connect 加密連線，機器不需公開 IP。開啟需要
+                Passkey，關閉後機器收到通知就會中斷連線。{" "}
                 <DocLink topic="connect-signing" section="mechanism" variant="info" />
               </>
             }
@@ -110,7 +135,7 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
         <div id="local-accounts">
           <Section
             caption="登入帳號"
-            info="每個人用 hsulab connect ssh 登入時，以右邊的本機帳號進入這台機器。找不到：機器上沒有這個帳號；未回報：機器還沒回報（離線或 hsulabd 較舊）。新增或更換要簽署，移除不需簽署。"
+            info="請指定每位成員可登入的本機帳號。新增或更換需要簽署，移除不需要。"
           >
             <PortalCertRow
               machine={machine}
@@ -163,7 +188,7 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
         (machine.sshLogins.length > 1 || machine.sshLogins.some((s) => s.source === "admin")) && (
           <Section
             caption="你的登入方式"
-            info="ssh 帳號@機器 會用第一個允許該帳號的方式：擁有者、分享，最後是 Portal 管理員。管理員登入要用 Passkey，並記在「活動」。"
+            info="憑證依擁有者、分享、管理員的順序核對帳號。使用管理員權限登入會記在「活動」。"
           >
             {machine.sshLogins.map((login) => (
               <ValueRow
@@ -178,10 +203,10 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
           </Section>
         )}
 
-      {/* 4. How to connect, last. */}
-      {on && (
+      {/* Local SSH also requires a signed owner-machines login. */}
+      {commands && (
         <Section
-          caption="連線方式"
+          caption="從我的其他機器登入"
           info={
             <>
               hsulab connect ssh setup 把連線設定寫進 ~/.ssh/config，重複執行不會改變。VS Code 用
@@ -189,12 +214,9 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
               {localWindows ? "，並把這台 Windows 的 remote.SSH.useLocalServer 設為 false。" : "。"}
             </>
           }
-          footer="每台電腦設定一次，之後直接 ssh。"
+          footer="兩台電腦都要加入 Mesh，登入帳號也要在這台機器的 Mesh 授權內。"
         >
-          <Terminal
-            lines={["hsulab connect ssh setup", `ssh ${host}`]}
-            copy={`hsulab connect ssh setup\nssh ${host}`}
-          />
+          <Terminal lines={commands} copy={commands.join("\n")} />
         </Section>
       )}
       {signer.sheet}
@@ -256,13 +278,13 @@ function PortalCertRow({
     <ToggleRow
       icon={BadgeCheck}
       label="用 HsuLab 帳號登入"
-      info="hsulab connect ssh 向入口取得 1 小時有效的 SSH 憑證並自動更新；這台機器信任入口簽發的憑證，所以不用密碼或金鑰。你自己的金鑰和密碼照常可用。開啟要簽署，關閉不需簽署。"
+      info="透過 Connect 登入需要 SSH 憑證和指定的本機帳號。憑證最長有效 1 小時。區網原有的 SSH 登入方式不受影響。"
       detail={
         !effective.portalCert && !access.can("sign")
           ? "只有擁有者或簽署者可以開啟"
           : effective.portalCert
-            ? "有權限的人用 hsulab connect ssh 免密碼登入"
-            : "只能用各自的金鑰或密碼登入"
+            ? "使用 HsuLab 簽發的 SSH 憑證"
+            : "未開放 Connect 憑證登入"
       }
       checked={effective.portalCert}
       busy={reducer.busy("disable_portal_cert")}

@@ -132,6 +132,7 @@ const workspaceTree: NavGroup[] = [
         children: [
           { href: "/connect", label: "機器" },
           { href: "/connect/shared", label: "分享給我" },
+          { href: "/connect/network", label: "網路" },
           { href: "/connect/requests", label: "存取請求" },
         ],
       },

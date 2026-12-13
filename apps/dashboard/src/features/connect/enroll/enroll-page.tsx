@@ -696,20 +696,20 @@ function Settings({
       <Section caption="一開始的設定">
         <ToggleRow
           label="SSH"
-          info="經 HsuLab Connect 中繼加密轉送，機器不需公開 IP。"
+          info="透過 Connect 加密連線，機器不需公開 IP。"
           checked={defaults.ssh}
           onChange={(value) => set({ ssh: value })}
         />
         <ToggleRow
           label="用 HsuLab 帳號登入"
-          info="有權限的人用 hsulab connect ssh 免密碼登入，憑證 1 小時自動更新。"
+          info="使用 HsuLab 簽發的 SSH 憑證登入，需另行授權本機帳號。"
           checked={defaults.ssh && defaults.portalCert}
           disabled={!defaults.ssh}
           onChange={(value) => set({ portalCert: value })}
         />
         <ToggleRow
           label="允許管理員連線"
-          info="管理員一律看得到狀態；開啟後能連到已發布的服務。SSH 與 root 在加入後設定。"
+          info="管理員可查看機器狀態。服務的 Mesh 連接埠與 SSH 登入權限需另外設定。"
           checked={defaults.admins}
           onChange={(value) => set({ admins: value })}
         />

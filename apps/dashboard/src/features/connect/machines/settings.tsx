@@ -1,7 +1,5 @@
-import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import {
-  Cloud,
   Cpu,
   Download,
   Loader,
@@ -12,10 +10,8 @@ import {
   Server,
   Tag,
   Trash2,
-  UserRound,
 } from "lucide-react";
 import { useState } from "react";
-import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
@@ -35,11 +31,12 @@ import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { cancelCommand, renameMachine, sendCommand, setAutoUpdate } from "../api/client";
 import { isConnectError } from "../api/request";
-import type { CommandKind, Transport } from "../api/types";
-import { hasUpdate, isDnsLabel } from "../lib/format";
+import type { CommandKind } from "../api/types";
+import { hasUpdate, isDnsLabel, meshAddress } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { RemoveMachine } from "../deletion/remove-machine";
 import { Columns } from "../lib/ui";
+import { MeshInfo } from "./mesh-info";
 import { MeshEnrollment } from "./mesh-enrollment";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { DocLink } from "@/features/docs/doc-link";
@@ -51,7 +48,7 @@ const commandWords: Record<CommandKind, string> = {
 };
 
 /** 設定 (proposal §2.8): update, restart, auto-update, name, remove. */
-export function SettingsPage({ machine, access, nav }: MachineProps) {
+export function SettingsPage({ machine, access, nav, viewer }: MachineProps) {
   const refresh = useConnectRefresh();
   const [confirm, setConfirm] = useState<CommandKind | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,6 +88,11 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
     <>
       <MachineHeader title="設定" />
       <Columns>
+        <MeshInfo key={machine.id} machineId={machine.id} nav={nav}>
+          {access.can("sign") && (machine.kind === "LAB" ? viewer.isAdmin : machine.mine) && (
+            <MeshEnrollment machine={machine} isAdmin={viewer.isAdmin} onSaved={refresh} />
+          )}
+        </MeshInfo>
         <Section
           caption="hsulabd"
           info="自動更新在沒有連線 10 分鐘後安裝，最晚 24 小時；每次都驗證發行簽章。重新啟動時連線會中斷幾秒。"
@@ -155,48 +157,29 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
               onClick={() => !busy && setConfirm("restart")}
             />
           )}
-        </Section>
-
-        <Section caption="連線">
-          {import.meta.env.VITE_CONNECT2 === "1" &&
-            machine.kind === "PERSONAL" &&
-            machine.mine &&
-            access.can("sign") && <MeshEnrollment key={machine.id} machine={machine} />}
           <ValueRow
             icon={Radio}
-            label={machine.online ? "已連線" : "離線"}
+            label="控制連線"
             detail={
               machine.online
                 ? machine.connectedAt && `${formatShortDate(machine.connectedAt)} 連上`
                 : machine.lastOnlineAt && `最後上線 ${formatShortDate(machine.lastOnlineAt)}`
             }
-            value={machine.online ? transportText(machine.transport) : undefined}
+            value={machine.online ? (transportText(machine.transport) ?? "已連線") : "離線"}
             info={
               machine.online && machine.transport ? (
                 <>
-                  機器經 HsuLab Connect 中繼並全程加密，優先用 QUIC（UDP
-                  443），換網路也不斷線。所在網路擋 UDP 時改用 TCP
-                  443，功能相同、可能稍慢，並會定期再試 QUIC。{" "}
+                  這是機器與中繼伺服器的連線。請到網路地圖查看機器之間的實際路徑。{" "}
                   <DocLink topic="connect-paths" section="transports" variant="info" />
                 </>
               ) : undefined
             }
             tone={machine.online ? "default" : "muted"}
           />
-          <li className="px-4 py-4">
-            <ConnectPath
-              online={machine.online}
-              transport={machine.transport}
-              lastOnlineAt={machine.lastOnlineAt}
-            />
-          </li>
         </Section>
       </Columns>
 
-      <Section
-        caption="一般"
-        info="改名後，每個人的 hosts 與 SSH 設定約 1 秒內跟著更新；舊網址 30 天內會自動導向。"
-      >
+      <Section caption="一般" info="機器名稱也是 Mesh 內部名稱的一部分。">
         <Row
           icon={Tag}
           label="名稱"
@@ -305,7 +288,7 @@ function RenameSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="改名"
-      info="每個人的 hosts 與 SSH 設定會在約 1 秒內跟著更新；舊網址 30 天內會自動導向。"
+      info="變更後，請確認新的 Mesh 內部名稱。"
       submitLabel="改名"
       busy={busy}
       disabled={!valid}
@@ -328,7 +311,7 @@ function RenameSheet({
         footer={
           name && !isDnsLabel(name)
             ? "只能用小寫英文字母、數字與 -，最多 40 個字。"
-            : `${name || current}.ssh.hsulab.internal`
+            : meshAddress(name || current)
         }
       >
         <FieldRow id="machine-name" label="名稱">
@@ -352,71 +335,4 @@ function transportText(transport: string | null | undefined) {
   if (transport === "ws") return "WebSocket（備用）";
   if (transport === "ws-tunnel") return "WebSocket（經代理）";
   return undefined;
-}
-
-/**
- * The route at a glance: this machine, the HsuLab relay, you. The link carries the transport in
- * use; offline, it breaks and shows when the machine was last seen. Ink icons, no animation.
- */
-function ConnectPath({
-  online,
-  transport,
-  lastOnlineAt,
-}: {
-  online: boolean;
-  transport: Transport | null;
-  lastOnlineAt: string | null;
-}) {
-  const label = transportText(transport) ?? "—";
-  const fallback = online && transport !== null && transport !== "quic";
-  return (
-    <div className="grid gap-2">
-      <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-x-2 text-[13px]">
-        <PathNode icon={Server} label="這台機器" />
-        <PathLink online={online} label={online ? label : "中斷"} />
-        <PathNode icon={Cloud} label="HsuLab 中繼" />
-        <PathLink online={online} />
-        <PathNode icon={UserRound} label="你" />
-      </div>
-      {online && fallback && (
-        <p className="text-[13px] text-muted-foreground">
-          {transport === "ws-tunnel"
-            ? "所在網路的代理會檢查加密連線，改走經代理的通道。"
-            : "目前不是 QUIC，所在網路可能擋住了 UDP，改用備用路徑。"}
-        </p>
-      )}
-      {!online && lastOnlineAt && (
-        <p className="text-[13px] text-muted-foreground">
-          最後上線 {formatShortDate(lastOnlineAt)}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function PathNode({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
-  return (
-    <div className="flex min-w-0 flex-col items-center gap-1 text-center">
-      <Icon aria-hidden strokeWidth={2} className="size-5 text-muted-foreground" />
-      <span className="truncate text-muted-foreground">{label}</span>
-    </div>
-  );
-}
-
-/** The link between two nodes: solid while connected, dashed (broken) while offline. */
-function PathLink({ online, label }: { online: boolean; label?: string }) {
-  return (
-    <div className="flex min-w-8 flex-col items-center gap-1" aria-hidden>
-      <span
-        className={cn(
-          "h-px w-full border-t border-border",
-          !online && "border-dashed",
-          online && "border-foreground/40",
-        )}
-      />
-      {label && (
-        <span className="whitespace-nowrap text-[12px] text-muted-foreground">{label}</span>
-      )}
-    </div>
-  );
 }

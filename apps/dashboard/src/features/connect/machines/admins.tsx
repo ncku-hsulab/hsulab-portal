@@ -173,10 +173,7 @@ export function AdminsPage({ machine, access }: MachineProps) {
         )}
       </Section>
 
-      <Section
-        caption="服務"
-        info="管理員用 hsulab connect service forward <服務>.<設備> --as-admin 連到已發布的服務。連到服務不給 SSH，SSH 也不給服務。"
-      >
+      <Section caption="服務" info="透過 Mesh 存取服務仍須開放對應連接埠。SSH 登入帳號需另外授權。">
         {canSign ? (
           <ToggleRow
             icon={Boxes}

@@ -153,6 +153,8 @@ export const routeEntries: RouteEntry[] = [
   ...tokenPages("/admin/tokens"),
   ...catalogPages("/services/apps"),
   ...catalogPages("/admin/apps"),
+  { path: "/connect/network", title: "網路" },
+  { path: "/admin/connect/network", title: "網路" },
   { path: "/connect/shared", title: "分享給我" },
   { path: "/connect/add", title: "加入機器" },
   { path: "/connect/enroll", title: "加入機器" },

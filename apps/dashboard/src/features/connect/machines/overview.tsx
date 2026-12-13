@@ -7,6 +7,7 @@ import { HandoverStatus } from "../handover/handover-status";
 import { RequestSheet } from "../requests/request-sheet";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { effectivePolicy, reductionLabel } from "./reductions";
+import { MeshInfo } from "./mesh-info";
 import { AddressRow } from "./addresses";
 import { Columns } from "../lib/ui";
 import { UsagePanel, UsageRange, type Range } from "./usage";
@@ -17,7 +18,7 @@ import { SpecSection } from "./hardware";
  * 概覽 (proposal §2.2): how the machine is doing and what it is. The sub-pages' states are in the
  * split view's list (wide) or the 管理 group under this page (phones), never repeated here.
  */
-export function OverviewPage({ machine, access, viewer, reload }: MachineProps) {
+export function OverviewPage({ machine, access, viewer, reload, nav }: MachineProps) {
   const [requesting, setRequesting] = useState(false);
   // The range and the live stream belong to the page: the control sits above the panel, the panel
   // draws. Gated like the panel itself, so a viewer with no access opens no stream.
@@ -69,6 +70,7 @@ export function OverviewPage({ machine, access, viewer, reload }: MachineProps) 
           {`已送出、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
         </Notice>
       )}
+      <MeshInfo key={machine.id} machineId={machine.id} nav={nav} />
       {machine.online && (
         <div className="mb-5">
           <UsageRange range={range} onChange={setRange} live={live} />

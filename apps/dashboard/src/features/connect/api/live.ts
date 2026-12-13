@@ -140,6 +140,22 @@ export function openLiveStream(
   handlers: { onSample: (sample: MetricsSample) => void; onStatus: (status: LiveStatus) => void },
   deps: LiveDeps = defaultDeps,
 ): () => void {
+  return openConnectStream(
+    "/machines/" + encodeURIComponent(machineId) + "/live",
+    "sample",
+    parseSample,
+    handlers,
+    deps,
+  );
+}
+
+export function openConnectStream<T>(
+  path: string,
+  eventName: string,
+  parseValue: (input: unknown) => T,
+  handlers: { onSample: (sample: T) => void; onStatus: (status: LiveStatus) => void },
+  deps: LiveDeps = defaultDeps,
+): () => void {
   let closed = false;
   let lastId: string | undefined;
   /** Failed attempts in a row (backoff); reset by a good sample. */
@@ -193,7 +209,7 @@ export function openLiveStream(
       };
       armStall();
       if (status?.kind !== "stalled" && status?.kind !== "failed") report({ kind: "connecting" });
-      const url = `${CONNECT_ORIGIN}/api/v1/machines/${encodeURIComponent(machineId)}/live`;
+      const url = `${CONNECT_ORIGIN}/api/v1${path}`;
       let opened: ((code: number | null) => void) | undefined;
       try {
         const token = await untilAborted(deps.token(), controller.signal);
@@ -237,15 +253,15 @@ export function openLiveStream(
           for (const event of parse(value)) {
             if (event.id) lastId = event.id;
             armStall();
-            if (event.event !== "message" && event.event !== "sample") continue;
-            let sample: MetricsSample;
+            if (event.event !== "message" && event.event !== eventName) continue;
+            let sample: T;
             try {
-              sample = parseSample(JSON.parse(event.data));
+              sample = parseValue(JSON.parse(event.data));
             } catch (error) {
               deps.report("HsuLab Connect: a live sample could not be read", {
-                machineId,
+                path,
                 error,
-                data: event.data.slice(0, 500),
+                ...(eventName === "sample" ? { data: event.data.slice(0, 500) } : {}),
               });
               badRun++;
               // Before any good sample, one is enough: reconnecting would read the same data.
