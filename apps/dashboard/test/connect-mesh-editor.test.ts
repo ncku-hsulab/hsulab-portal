@@ -196,3 +196,16 @@ test("gateway and terminal choices require matching published services or explic
       .accounts,
   ).toEqual([]);
 });
+
+import { portInputs, readPortInputs } from "../src/features/connect/machines/mesh-rules";
+
+test("separate protocol fields preserve signed order, reject blank or mixed syntax, and replace wildcard explicitly", () => {
+  const original = parseRanges("UDP 53, TCP 80, UDP 9000-9010");
+  expect(readPortInputs(portInputs(original), original)).toEqual(original);
+  expect(readPortInputs({ TCP: "443，8000-8010", UDP: "53" }, "all")).toEqual(
+    parseRanges("TCP 443,TCP 8000-8010,UDP 53"),
+  );
+  for (const TCP of ["", "80, UDP 53", "0", "65536", "80-70", "443,"]) {
+    expect(() => readPortInputs({ TCP, UDP: "" }, [])).toThrow();
+  }
+});

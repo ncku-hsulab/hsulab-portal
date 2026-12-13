@@ -146,3 +146,34 @@ export function ingressChoices(machine: MachineDetail) {
   }
   return { gateway, accounts: [...accounts], owner: [...owner] };
 }
+
+// Keep the protocols separate in the form. A blank field never grants access.
+export type PortInputs = Record<"TCP" | "UDP", string>;
+export function portInputs(ports: MeshPorts): PortInputs {
+  const fields: PortInputs = { TCP: "", UDP: "" };
+  if (ports !== "all")
+    for (const { proto, from, to } of ports) {
+      fields[proto] += (fields[proto] ? ", " : "") + from + (from === to ? "" : "-" + to);
+    }
+  return fields;
+}
+
+export function readPortInputs(input: PortInputs, original: MeshPorts): MeshRange[] {
+  const previous = portInputs(original);
+  if (
+    original !== "all" &&
+    original.length &&
+    previous.TCP === input.TCP &&
+    previous.UDP === input.UDP
+  )
+    return original;
+  const ranges = (["TCP", "UDP"] as const).flatMap((proto) => {
+    if (!input[proto].trim()) return [];
+    const parts = input[proto].split(/[,，、\n]/);
+    if (parts.some((p) => !/^\s*\d+(?:\s*-\s*\d+)?\s*$/.test(p)))
+      throw new SigningError("mesh_port", proto + " 請填數字或範圍，例如 443, 8000-8010。");
+    return parseRanges(parts.map((p) => proto + " " + p.trim()).join(","));
+  });
+  if (!ranges.length) throw new SigningError("mesh_port", "請至少填一個 TCP 或 UDP 連接埠。");
+  return ranges;
+}

@@ -8,6 +8,7 @@ import {
   RefreshCcw,
   RotateCw,
   Server,
+  Share2,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import {
   FieldRow,
   Row,
   RowButton,
+  NavigationRow,
   Section,
   ToggleRow,
   ValueRow,
@@ -35,9 +37,7 @@ import type { CommandKind } from "../api/types";
 import { hasUpdate, isDnsLabel, meshAddress } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { RemoveMachine } from "../deletion/remove-machine";
-import { Columns } from "../lib/ui";
-import { MeshInfo } from "./mesh-info";
-import { MeshEnrollment } from "./mesh-enrollment";
+import { allowed } from "./capabilities";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { DocLink } from "@/features/docs/doc-link";
 
@@ -48,7 +48,7 @@ const commandWords: Record<CommandKind, string> = {
 };
 
 /** 設定 (proposal §2.8): update, restart, auto-update, name, remove. */
-export function SettingsPage({ machine, access, nav, viewer }: MachineProps) {
+export function SettingsPage({ machine, access, nav }: MachineProps) {
   const refresh = useConnectRefresh();
   const [confirm, setConfirm] = useState<CommandKind | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,6 +58,10 @@ export function SettingsPage({ machine, access, nav, viewer }: MachineProps) {
   const [removing, setRemoving] = useState(false);
   const pending = machine.pendingCommand;
   const update = hasUpdate(machine);
+  // The relay records lastOnlineAt on both transitions. Older responses lack connectedAt.
+  const changedAt = machine.online
+    ? (machine.connectedAt ?? machine.lastOnlineAt)
+    : machine.lastOnlineAt;
 
   async function run(kind: CommandKind) {
     if (busy) return;
@@ -87,143 +91,144 @@ export function SettingsPage({ machine, access, nav, viewer }: MachineProps) {
   return (
     <>
       <MachineHeader title="設定" />
-      <Columns>
-        <MeshInfo key={machine.id} machineId={machine.id} nav={nav}>
-          {access.can("sign") && (machine.kind === "LAB" ? viewer.isAdmin : machine.mine) && (
-            <MeshEnrollment machine={machine} isAdmin={viewer.isAdmin} onSaved={refresh} />
-          )}
-        </MeshInfo>
-        <Section
-          caption="hsulabd"
-          info="自動更新在沒有連線 10 分鐘後安裝，最晚 24 小時；每次都驗證發行簽章。重新啟動時連線會中斷幾秒。"
-        >
-          <ValueRow
-            icon={Cpu}
-            label="版本"
-            value={update ? `有新版 ${machine.latestVersion}` : (machine.daemonVersion ?? "未知")}
-            tone={update ? "warn" : "default"}
-          />
-          {pending && (
+      <div className="@container mb-6">
+        <div className="grid items-start gap-6 @2xl:grid-cols-2 [&>section]:mb-0">
+          <Section caption="機器" info="機器名稱也是 Mesh 內部名稱的一部分。">
+            <Row
+              icon={Tag}
+              label="名稱"
+              value={machine.name}
+              mono
+              onClick={access.can("reduce") ? () => setRenaming(true) : undefined}
+              chevron={access.can("reduce")}
+            />
             <ValueRow
-              icon={Loader}
-              label={commandWords[pending.kind]}
-              value={machine.online ? "執行中" : "上線後執行"}
-              trailing={
-                access.can("reduce") ? (
-                  <RowButton
-                    onClick={() =>
-                      void cancelCommand(machine.id, pending.id).then(
-                        () => void refresh(),
-                        (failure: unknown) => toast.error(errorMessage(failure, "暫時無法取消。")),
-                      )
-                    }
-                  >
-                    取消
-                  </RowButton>
-                ) : undefined
+              icon={Server}
+              label="類型"
+              value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"}
+            />
+            <CopyRow label="機器 ID" value={machine.id} />
+            {allowed("access", access) && (
+              <NavigationRow
+                icon={Share2}
+                title="分享與連接埠"
+                href={nav.href({ name: "machine", machine: machine.name, page: "access" })}
+                onNavigate={() =>
+                  nav.go({ name: "machine", machine: machine.name, page: "access" })
+                }
+              />
+            )}
+          </Section>
+
+          <Section
+            caption="Connect 服務"
+            info="hsulabd 會驗證版本簽章。開啟自動更新後，閒置 10 分鐘就會安裝，最晚 24 小時後更新。"
+          >
+            <ValueRow
+              icon={Cpu}
+              label="版本"
+              value={machine.daemonVersion ?? "尚未回報"}
+              detail={update ? `可更新至 ${machine.latestVersion}` : undefined}
+              tone={update ? "warn" : "default"}
+            />
+            {pending && (
+              <ValueRow
+                icon={Loader}
+                label={commandWords[pending.kind]}
+                value={machine.online ? "執行中" : "上線後執行"}
+                trailing={
+                  access.can("reduce") ? (
+                    <RowButton
+                      onClick={() =>
+                        void cancelCommand(machine.id, pending.id).then(
+                          () => void refresh(),
+                          (failure: unknown) =>
+                            toast.error(errorMessage(failure, "暫時無法取消。")),
+                        )
+                      }
+                    >
+                      取消
+                    </RowButton>
+                  ) : undefined
+                }
+              />
+            )}
+            {update && access.can("reduce") && (
+              <ActionRow
+                icon={Download}
+                label="立即更新"
+                disabled={slow || Boolean(pending)}
+                onClick={() => !busy && setConfirm("update")}
+              />
+            )}
+            {access.can("reduce") && (
+              <ToggleRow
+                icon={RefreshCcw}
+                label="自動更新"
+                checked={machine.autoUpdate ?? true}
+                busy={busy}
+                onChange={(value) => {
+                  setBusy(true);
+                  setAutoUpdate(machine.id, value)
+                    .then(
+                      () => void refresh(),
+                      (failure: unknown) => toast.error(errorMessage(failure, "暫時無法變更。")),
+                    )
+                    .finally(() => setBusy(false));
+                }}
+              />
+            )}
+            {access.can("reduce") && (
+              <ActionRow
+                icon={RotateCw}
+                label="重新啟動 Connect"
+                disabled={slow || Boolean(pending)}
+                onClick={() => !busy && setConfirm("restart")}
+              />
+            )}
+            <ValueRow
+              icon={Radio}
+              label="控制連線"
+              detailLines={2}
+              detail={
+                changedAt
+                  ? `${formatShortDate(changedAt)} ${machine.online ? "上線" : "離線"}`
+                  : "尚無連線時間"
               }
-            />
-          )}
-          {update && access.can("reduce") && (
-            <ActionRow
-              icon={Download}
-              label="更新 hsulabd"
-              disabled={slow || Boolean(pending)}
-              onClick={() => !busy && setConfirm("update")}
-            />
-          )}
-          {access.can("reduce") && (
-            <ToggleRow
-              icon={RefreshCcw}
-              label="自動更新"
-              checked={machine.autoUpdate ?? true}
-              busy={busy}
-              onChange={(value) => {
-                setBusy(true);
-                setAutoUpdate(machine.id, value)
-                  .then(
-                    () => void refresh(),
-                    (failure: unknown) => toast.error(errorMessage(failure, "暫時無法變更。")),
-                  )
-                  .finally(() => setBusy(false));
-              }}
-            />
-          )}
-          {access.can("reduce") && (
-            <ActionRow
-              icon={RotateCw}
-              label="重新啟動 hsulabd"
-              disabled={slow || Boolean(pending)}
-              onClick={() => !busy && setConfirm("restart")}
-            />
-          )}
-          <ValueRow
-            icon={Radio}
-            label="控制連線"
-            detail={
-              machine.online
-                ? machine.connectedAt && `${formatShortDate(machine.connectedAt)} 連上`
-                : machine.lastOnlineAt && `最後上線 ${formatShortDate(machine.lastOnlineAt)}`
-            }
-            value={machine.online ? (transportText(machine.transport) ?? "已連線") : "離線"}
-            info={
-              machine.online && machine.transport ? (
+              value={machine.online ? (transportText(machine.transport) ?? "已連線") : "離線"}
+              info={
                 <>
-                  這是機器與中繼伺服器的連線。請到網路地圖查看機器之間的實際路徑。{" "}
+                  機器透過中繼伺服器接收設定。機器之間也能直連，實際路徑請看網路地圖。{" "}
                   <DocLink topic="connect-paths" section="transports" variant="info" />
                 </>
-              ) : undefined
-            }
-            tone={machine.online ? "default" : "muted"}
-          />
-        </Section>
-      </Columns>
-
-      <Section caption="一般" info="機器名稱也是 Mesh 內部名稱的一部分。">
-        <Row
-          icon={Tag}
-          label="名稱"
-          value={machine.name}
-          mono
-          onClick={access.can("reduce") ? () => setRenaming(true) : undefined}
-          chevron={access.can("reduce")}
-        />
-        <ValueRow
-          icon={Server}
-          label="類型"
-          value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"}
-        />
-      </Section>
-
-      {access.can("handover") && (
-        <Section caption="移交" footer="移交後由新的擁有者管理這台機器，目前的擁有者失去管理權。">
+              }
+              tone={machine.online ? "default" : "muted"}
+            />
+          </Section>
+        </div>
+      </div>
+      <Section caption="管理">
+        {access.can("handover") && (
           <Row
             icon={ArrowRightLeft}
-            label="移交這台機器"
+            label="移交擁有權"
+            detail="原擁有者將失去管理權"
             chevron
             href={nav.href({ name: "machine", machine: machine.name, page: "handover" })}
             onNavigate={() => nav.go({ name: "machine", machine: machine.name, page: "handover" })}
           />
-        </Section>
-      )}
-
-      <Section caption="資訊">
-        <CopyRow label="機器 ID" value={machine.id} />
-      </Section>
-
-      {access.can("reduce") && (
-        <Section
-          caption="移除機器"
-          info="hsulabd 會停止並解除安裝，分享出去的存取與自架服務一起結束。"
-        >
+        )}
+        {access.can("reduce") && (
           <ActionRow
             icon={Trash2}
-            label={`移除 ${machine.name}`}
+            label="移除機器"
+            detail="停用分享與對外網址，解除安裝 Connect"
+            detailLines={2}
             destructive
             onClick={() => setRemoving(true)}
           />
-        </Section>
-      )}
+        )}
+      </Section>
 
       <ConfirmDialog
         open={confirm !== null}
@@ -231,8 +236,8 @@ export function SettingsPage({ machine, access, nav, viewer }: MachineProps) {
         busy={busy}
         title={
           confirm === "update"
-            ? `更新 ${machine.name} 的 hsulabd？`
-            : `重新啟動 ${machine.name} 的 hsulabd？`
+            ? `更新 ${machine.name} 的 Connect 服務？`
+            : `重新啟動 ${machine.name} 的 Connect 服務？`
         }
         description={
           confirm === "update"

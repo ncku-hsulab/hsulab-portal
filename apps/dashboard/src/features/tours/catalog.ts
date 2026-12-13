@@ -138,12 +138,12 @@ export const tours: readonly TourDef<TourId>[] = [
       },
       {
         anchor: "tab-access",
-        title: "打開「存取」",
+        title: "打開「分享」",
         until: { kind: "path", match: /^\/connect\/m\/[^/]+\/access$/ },
       },
       {
         anchor: "machine-share",
-        title: "按「分享」",
+        title: "按「分享服務或 SSH」",
         until: { kind: "visible", anchor: "share-sheet" },
       },
       {

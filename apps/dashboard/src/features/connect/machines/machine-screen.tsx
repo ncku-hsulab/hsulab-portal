@@ -194,13 +194,6 @@ export function MachineScreen({
   const access = accessOf(machine, viewer, nav.scope);
   const props: MachineProps = { machine, access, viewer, nav, reload };
   const state = presence(machine);
-  // 「個人機器」 or 「實驗室機器」; 「<username> 分享」 when someone else's machine is shared with you.
-  const subtitle =
-    machine.kind === "LAB"
-      ? "實驗室機器"
-      : machine.mine
-        ? "個人機器"
-        : `${machine.ownerUsername ?? machine.ownerName ?? "其他成員"} 分享`;
   const tabs = visibleTabs(access);
   let content;
   switch (page) {
@@ -257,7 +250,6 @@ export function MachineScreen({
       title={machine.name}
       refreshing={detail.status === "ready" && detail.refreshing}
       status={<StatusText label={state.label} tone={state.tone} />}
-      subtitle={page === "overview" ? subtitle : undefined}
       actions={
         <>
           {access.grantee && !tabs.includes("ssh") && page !== "ssh" && (
