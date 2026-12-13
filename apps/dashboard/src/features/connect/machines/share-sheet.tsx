@@ -15,7 +15,14 @@ import {
 import { Input } from "@ncku-hsulab/ui/input";
 import { searchPeople, uploadPolicy, revokeGrant } from "../api/client";
 import type { Grantee, MachineDetail, Permission } from "../api/types";
-import { durations, durationSeconds, isAccountName, type DurationValue } from "../lib/format";
+import {
+  durations,
+  durationSeconds,
+  isAccountName,
+  permanentShareHint,
+  permissionLabel,
+  type DurationValue,
+} from "../lib/format";
 import { NoSigningDevice } from "../lib/no-signing-device";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { policyTime } from "../signing/document";
@@ -166,8 +173,16 @@ export function ShareSheet({
       <Section caption="可以做什麼" info="查看機器狀態一律包含。">
         <CheckRows
           options={[
-            { key: "forward", label: "使用服務", hint: "連到你公開的服務" },
-            { key: "ssh", label: "SSH", hint: "用 ssh 登入這台機器" },
+            {
+              key: "forward",
+              label: permissionLabel.FORWARD,
+              hint: "連到這台機器在 Connect 設定的所有服務",
+            },
+            {
+              key: "ssh",
+              label: "SSH 登入",
+              hint: portalCert ? "使用指定帳號登入這台機器" : "使用主機接受的金鑰或密碼登入",
+            },
           ]}
           value={[...(forward ? ["forward"] : []), ...(ssh ? ["ssh"] : [])]}
           onChange={(next) => {
@@ -220,7 +235,7 @@ export function ShareSheet({
           </Section>
         ) : (
           <Footnote className="-mt-4 mb-6 px-4">
-            對方用自己的金鑰或密碼登入。要用 HsuLab 帳號登入，先到 SSH 開啟。
+            如需使用 HsuLab 帳號，請先到「SSH 與終端機」開啟。
           </Footnote>
         ))}
 
@@ -228,7 +243,7 @@ export function ShareSheet({
         caption="期限"
         footer={
           duration === "forever" ? (
-            <span className="text-warning">永久有效，不會自動結束，需要你手動撤銷。</span>
+            <span className="text-warning">{permanentShareHint}</span>
           ) : undefined
         }
       >

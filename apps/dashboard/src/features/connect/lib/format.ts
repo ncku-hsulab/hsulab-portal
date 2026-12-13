@@ -12,6 +12,20 @@ export const permissionLabel: Record<Permission, string> = {
   SSH: "SSH",
 };
 
+export const permanentShareHint = "永久分享不會到期，需手動停止分享。";
+
+export function stopShareImpact(permissions: Permission[]): string {
+  const ssh = permissions.includes("SSH");
+  const forward = permissions.includes("FORWARD");
+  if (!ssh && !forward) return "對方將無法透過這筆分享查看機器狀態。";
+  const connections = ssh
+    ? forward
+      ? "服務與 SSH 連線（含 VS Code）"
+      : "SSH 連線（含 VS Code）"
+    : "服務連線";
+  return `機器收到變更後，透過這筆分享建立的${connections}會中斷。`;
+}
+
 /** 「3 小時前」, 「2 天前」, 「剛剛」. */
 export function ago(value: string, now: number = Date.now()): string {
   const seconds = Math.max(0, (now - Date.parse(value)) / 1000);

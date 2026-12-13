@@ -415,6 +415,21 @@ describe("Connect drafts", () => {
     expect(review.from).toBe(13);
   });
 
+  test("service sharing describes the machine's configured services, not a Gateway route", () => {
+    const next = applyChange(base, {
+      kind: "add-grant",
+      grant: {
+        id: "g-service",
+        grantee: { type: "user", id: "u1", chainRootKeyId: `sha256:${"0".repeat(64)}` },
+        permissions: ["VIEW", "FORWARD"],
+        sshAccounts: [],
+      },
+    });
+    const review = describeChange(base, next, names);
+    expect(review.sentence[0]?.text).toContain("使用 Connect 已設定的所有服務");
+    expect(review.risks.join("")).toContain("停止分享");
+  });
+
   test("permanent root grants carry both warnings and bold words", () => {
     const next = applyChange(base, {
       kind: "add-grant",

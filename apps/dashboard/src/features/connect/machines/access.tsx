@@ -8,7 +8,7 @@ import { NavigationRow, ProfileRow, RowButton, Section, ValueRow } from "@ncku-h
 import { errorMessage } from "@/lib/errors";
 import { listRequests, revokeGrant } from "../api/client";
 import type { Grant } from "../api/types";
-import { grantWords, grantWordsFor, inTime, left } from "../lib/format";
+import { grantWords, grantWordsFor, inTime, left, stopShareImpact } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { Columns } from "../lib/ui";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
@@ -40,11 +40,11 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
     setBusy(true);
     try {
       await revokeGrant(machine.id, ending.id);
-      toast.success("已送出 · 結束存取");
+      toast.success("已送出停止分享的要求");
       void refresh();
       setEnding(null);
     } catch (failure) {
-      toast.error(errorMessage(failure, "暫時無法結束這項存取。"));
+      toast.error(errorMessage(failure, "暫時無法停止分享。"));
     } finally {
       setBusy(false);
     }
@@ -116,10 +116,10 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
                   access.can("reduce") ? (
                     <RowButton
                       destructive
-                      label={`結束 ${name} 的存取`}
+                      label={`停止與 ${name} 分享 ${machine.name}`}
                       onClick={() => setEnding(grant)}
                     >
-                      結束
+                      停止分享
                     </RowButton>
                   ) : undefined
                 }
@@ -210,10 +210,12 @@ export function AccessPage({ machine, access, nav }: MachineProps) {
         destructive
         busy={busy}
         title={
-          ending ? `結束 ${ending.granteeName ?? personName(machine, ending.grantee)} 的存取？` : ""
+          ending
+            ? `停止與 ${ending.granteeName ?? personName(machine, ending.grantee)} 分享 ${machine.name}？`
+            : ""
         }
-        description={`在 ${machine.name} 開著的連線（包括 SSH 與 VS Code）會立即中斷。`}
-        confirmLabel="結束存取"
+        description={ending ? stopShareImpact(ending.permissions) : ""}
+        confirmLabel="停止分享"
         onConfirm={() => void end()}
       />
     </>

@@ -24,7 +24,7 @@ import {
   rootCandidate,
   signingPasskeys,
 } from "../src/features/connect/signing-devices/chain-bootstrap";
-import { grantEnd, left, presence } from "../src/features/connect/lib/format";
+import { grantEnd, left, presence, stopShareImpact } from "../src/features/connect/lib/format";
 import { outcome } from "../src/features/connect/requests/request-page";
 import {
   DeviceCompare,
@@ -32,7 +32,6 @@ import {
   requestSentence,
   untilLabel,
 } from "../src/features/connect/requests/approve-ceremony";
-import { deviceMismatchMessage } from "../src/features/connect/signing/requester-device";
 import {
   accountOperations,
   confirmationState,
@@ -65,6 +64,13 @@ import { extraRows, resultTitle, signVerb } from "../src/features/connect/signin
 import { appliedToastTitle } from "../src/features/connect/signing/review";
 import { passkeyWaiting } from "@ncku-hsulab/ui/full-screen";
 
+test("stop sharing describes only the connections granted by this share", () => {
+  expect(stopShareImpact(["VIEW"])).not.toContain("連線");
+  expect(stopShareImpact(["VIEW", "FORWARD"])).not.toContain("SSH");
+  expect(stopShareImpact(["VIEW", "SSH"])).not.toContain("服務");
+  expect(stopShareImpact(["VIEW", "SSH", "FORWARD"])).toContain("服務與 SSH");
+});
+
 describe("signing step", () => {
   const review = {
     sentence: [
@@ -85,7 +91,11 @@ describe("signing step", () => {
 
   test("an end time the sentence already names is not repeated", () => {
     const shared = {
-      sentence: [{ text: "讓 李老師 在 gpu1 上使用公開的服務，到 12 月 7 日（週一）18:08 為止。" }],
+      sentence: [
+        {
+          text: "讓 李老師 在 gpu1 上使用 Connect 已設定的所有服務，到 12 月 7 日（週一）18:08 為止。",
+        },
+      ],
       rows: [{ label: "有效期間", value: "7 天，到 12 月 7 日（週一）18:08 自動結束" }],
     };
     expect(extraRows(shared)).toEqual([]);
