@@ -28,6 +28,7 @@ COPY . .
 COPY --from=webterm /src/apps/dashboard/public/webterm ./apps/dashboard/public/webterm
 ARG VITE_OIDC_ISSUER_ORIGIN=https://portal.hsulab.net
 ARG VITE_SAML_ISSUER_ORIGIN=https://portal.hsulab.net
+ENV VITE_CONNECT2=1
 # The release tag, shown in the dashboard's account menu (empty for local builds).
 ARG PORTAL_VERSION
 ENV VITE_PORTAL_VERSION=$PORTAL_VERSION
