@@ -172,7 +172,7 @@ export function MachineScreen({
   if (resolved.status === "error" && resolved.httpStatus === 404)
     return (
       <>
-        <PageHeader phoneTitle="bar" title={name} />
+        <PageHeader backOnly size="medium" phoneTitle="bar" title={name} />
         <EmptyState title="找不到這台機器" info="它可能已被移除，或沒有分享給你。" />
       </>
     );
@@ -181,7 +181,7 @@ export function MachineScreen({
       resolved.status === "error" ? resolved : detail.status === "error" ? detail : null;
     return (
       <>
-        <PageHeader phoneTitle="bar" title={current} />
+        <PageHeader backOnly size="medium" phoneTitle="bar" title={current} />
         <PageState
           status={failed ? "error" : "loading"}
           message={failed?.message}
@@ -252,15 +252,15 @@ export function MachineScreen({
   const header = (
     <PageHeader
       phoneTitle="bar"
-      // The whole trail, down to a page below a tab; its back link leads out of the machine.
-
+      backOnly
+      size="medium"
       title={machine.name}
       refreshing={detail.status === "ready" && detail.refreshing}
       status={<StatusText label={state.label} tone={state.tone} />}
-      subtitle={subtitle}
+      subtitle={page === "overview" ? subtitle : undefined}
       actions={
         <>
-          {access.grantee && page !== "ssh" && (
+          {access.grantee && !tabs.includes("ssh") && page !== "ssh" && (
             <NavButton strong={false} onClick={() => nav.go(at("ssh"))}>
               連線方式
             </NavButton>

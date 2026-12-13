@@ -98,15 +98,13 @@ const what = (event: ActivityEvent) =>
 /** Where it fits, the log reads as a table: these columns, one grid for the header and rows. */
 const columns = [
   { key: "time", label: "時間", width: "3.5rem", muted: true },
-  { key: "who", label: "誰", width: "minmax(4.5rem,0.8fr)" },
-  { key: "what", label: "連線", width: "minmax(7rem,2fr)" },
-  { key: "device", label: "裝置", width: "minmax(5.5rem,1fr)", muted: true },
+  { key: "who", label: "成員", width: "minmax(8.5rem,1.3fr)", wrap: true },
+  { key: "what", label: "連線", width: "minmax(6rem,1.4fr)" },
+  { key: "device", label: "裝置", width: "minmax(4.5rem,1fr)", muted: true },
   { key: "duration", label: "時長", width: "5.5rem", align: "end" as const },
   { key: "traffic", label: "流量", width: "5.5rem", align: "end" as const, muted: true },
 ];
 
-/** The kind switch's sticky bar: its padding and the segmented control (tokens toolbarPad, md). */
-const TOOLBAR_HEIGHT = "52px";
 /** Repeats closer than this (same person, kind, service and device) read as one row. */
 const BURST_GAP_MS = 5 * 60 * 1000;
 
@@ -184,7 +182,9 @@ export function ActivityPage({ machine }: MachineProps) {
   const days = new Map<string, ActivityEntry[]>();
   for (const entry of collapseBursts(list.items)) {
     const day = dayFormat.format(new Date(entry.event.at));
-    days.set(day, [...(days.get(day) ?? []), entry]);
+    const entries = days.get(day);
+    if (entries) entries.push(entry);
+    else days.set(day, [entry]);
   }
   return (
     <>
@@ -205,7 +205,7 @@ export function ActivityPage({ machine }: MachineProps) {
             <DataTable
               label="最近連線"
               columns={columns}
-              stickyTop={`calc(var(--sticky-top) + ${TOOLBAR_HEIGHT})`}
+              stickyTop="calc(var(--sticky-top) + var(--section-tabs-height, 0px))"
               busy={list.refreshing}
             >
               {[...days].map(([day, entries]) => (

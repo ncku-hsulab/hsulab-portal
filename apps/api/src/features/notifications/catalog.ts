@@ -2,7 +2,6 @@ import { z } from "zod";
 import { systemAlert } from "../alerts/topic.ts";
 import { announcementPosted } from "../announcements/topic.ts";
 import {
-  categories,
   defineTopic,
   type ChannelOverride,
   type Rendered,
@@ -410,12 +409,38 @@ export const nasSyncError = defineTopic({
   key: "system.nas_sync_error",
   label: "NAS 同步錯誤",
   category: "system",
-  data: z.object({ username: label, errorCode: code }),
+  data: z.union([
+    z.object({
+      errorCode: z.literal("nas_timeout"),
+      status: z.literal("firing"),
+      pending: z.array(z.uuid()).min(1),
+      peak: z.number().int().positive(),
+    }),
+    z.object({ status: z.literal("resolved"), peak: z.number().int().positive() }),
+    z.object({ username: label, errorCode: code }),
+  ]),
   url: () => "/admin/nas",
-  render: (data) => ({
-    title: "NAS 同步錯誤",
-    body: `NAS 帳號 ${data.username} 連續同步失敗（${data.errorCode}），系統會繼續重試。`,
-  }),
+  tag: (subject, data) =>
+    "status" in data || data.errorCode === "nas_timeout"
+      ? "nas_sync_timeout"
+      : `system.nas_sync_error:${subject.id}`,
+  channels: (data) =>
+    "status" in data && data.status === "resolved" ? { push: "off", email: "off" } : {},
+  render: (data) => {
+    if ("status" in data)
+      return data.status === "resolved"
+        ? { title: "NAS 回應已恢復", body: `帳號已同步，期間最多有 ${data.peak} 個帳號受影響。` }
+        : {
+            title: "NAS 回應逾時",
+            body: `${data.pending.length} 個帳號尚未完成同步，系統會自動重試。`,
+          };
+    if (data.errorCode === "nas_timeout")
+      return { title: "NAS 回應逾時", body: "當時未能完成帳號同步，系統已安排重試。" };
+    return {
+      title: "NAS 同步錯誤",
+      body: `NAS 帳號 ${data.username} 連續同步失敗（${data.errorCode}），系統會繼續重試。`,
+    };
+  },
 });
 
 export const nasDeletionError = defineTopic({
