@@ -1,4 +1,5 @@
 import { canonicalize, isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
+import { permanentShareHint, permissionLabel } from "../lib/format";
 import type { Grantee, Permission } from "./document";
 
 /**
@@ -31,12 +32,6 @@ export type Names = {
 };
 
 type Item = { sentence: Phrase[]; rows?: ReviewRow[]; risks?: string[] };
-
-const permissionWords: Record<Permission, string> = {
-  VIEW: "查看",
-  FORWARD: "使用服務",
-  SSH: "SSH",
-};
 
 const weekday = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
 
@@ -150,14 +145,14 @@ function grantItem(grant: JsonObject, issuedAt: string, names: Names): Item {
   const does: string[] = [];
   if (permissions.includes("SSH"))
     does.push(accounts.length ? `用 SSH 登入 ${list(accounts)} 帳號` : "用 SSH 連線");
-  if (permissions.includes("FORWARD")) does.push("使用公開的服務");
+  if (permissions.includes("FORWARD")) does.push("使用 Connect 已設定的所有服務");
   if (!does.length) does.push("查看");
   const sentence: Phrase[] = [{ text: `讓 ${who} 在 ${names.machine} 上${does.join("並")}` }];
   if (expiresAt) sentence.push({ text: `，到 ${absoluteTime(expiresAt)} 為止。` });
   else sentence.push({ text: "，" }, { text: "永久", strong: true }, { text: "有效。" });
   const rows: ReviewRow[] = [
     { label: "對象", value: who },
-    { label: "權限", value: list(permissions.map((value) => permissionWords[value] ?? value)) },
+    { label: "權限", value: list(permissions.map((value) => permissionLabel[value] ?? value)) },
   ];
   if (accounts.length)
     rows.push({
@@ -171,11 +166,11 @@ function grantItem(grant: JsonObject, issuedAt: string, names: Names): Item {
       label: "有效期間",
       value: `${spanText(seconds)}，到 ${absoluteTime(expiresAt)} 自動結束`,
     });
-  } else rows.push({ label: "有效期間", value: "永久，直到撤銷", tone: "warn" });
+  } else rows.push({ label: "有效期間", value: "永久，直到停止分享", tone: "warn" });
   if (device)
     rows.push({ label: "限定裝置", value: names.device?.(device) ?? `${device.slice(7, 19)}…` });
   const risks: string[] = [];
-  if (!expiresAt) risks.push("永久有效：不會自動結束，需要你手動撤銷。");
+  if (!expiresAt) risks.push(permanentShareHint);
   if (accounts.includes("root"))
     risks.push(`root：對方可以完全控制 ${names.machine}，包括讀取所有人的檔案。`);
   if (accounts.includes("root")) sentence.splice(0, 1, ...rootPhrases(sentence[0]!.text));
@@ -224,7 +219,7 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
   for (const [id, grant] of before)
     if (!after.has(id))
       items.push({
-        sentence: [{ text: `結束 ${names.person(grantee(grant.grantee))} 在 ${machine} 的存取。` }],
+        sentence: [{ text: `停止與 ${names.person(grantee(grant.grantee))} 分享 ${machine}。` }],
       });
   for (const [id, grant] of after) {
     const old = before.get(id);
@@ -383,7 +378,7 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
           text:
             next.ownerAnyPort === true
               ? `允許擁有者連到 ${machine} 的任何連接埠。`
-              : `擁有者只能連到 ${machine} 公開的服務。`,
+              : `擁有者只能連到 ${machine} 在 Connect 已設定的服務。`,
         },
       ],
     });

@@ -573,3 +573,63 @@ again; Portal's own 確認是你本人 never accepts a key sign-in. P1 carries `
 document it signs (`connect.automation_signed`) and revokes its chain keys when the account
 leaves ACTIVE; `POST /api/v1/admin/automation-accounts/{id}/revoke` does that in one step. Its
 address `<username>@automation.invalid` is reserved and no mail path sends to it.
+
+### Connect 2 preview — signing key proof
+
+Connect API calls `POST /api/v1/connect-bridge/mesh-signer` with the existing
+`roster:write` credential. The request supplies userId, rootKeyId, keyId and
+the chain through that key. Portal checks the registered root, current account
+state, signatures and revocations. Only the signed ten-minute
+`hsulab.mesh-signer/1` key binding goes to another owner. It contains no
+chain links, machine names, SSH accounts or port permissions. Never log
+request bodies. The receiver still verifies the machine card and enforces
+local grants. A missing current Passkey root prevents issuance.
+
+### Connect 2 preview — service identity
+
+Set distinct Ed25519 public keys in `CONNECT_GATEWAY_PUBLIC_KEY` and
+`CONNECT_TERMINAL_PUBLIC_KEY` (raw 32 bytes, unpadded base64url). Keep
+each private key in its own service. The authenticated bridge accepts only
+`{kind:"gateway"}` or `{kind:"web-terminal"}` at
+`POST /api/v1/connect-bridge/mesh-edge`. It uses the same STREAM proof
+envelope and ten-minute lifetime as mesh-signer, with a separate signed
+type `hsulab.mesh-edge/1`, kind and publicKey. An absent key disables that
+service. Reusing a key disables both. Rotation changes the deployment
+configuration, leaving owner grants intact. An existing proof can remain
+valid until expiry. No service identity grants SSH login by itself.
+
+### Connect 2 preview — LAB approvals
+
+`POST /api/v1/connect-bridge/mesh-approval` uses `roster:write`. Connect
+validates the private policy, including machine ID, version and lease, before
+submitting its digest with the signed commitment and signer chain. Portal
+checks current administrator status, Passkey root, revocations and the
+signature, including on retries. The original machine/version record is
+append-only. A conflicting digest returns 409. Save the original signed
+request across retries if the Connect transaction fails after acceptance.
+
+Omit `approval` to request a fresh ten-minute STREAM proof of the recorded
+machine ID, version, policy hash and original signer identity and public key.
+A role change prevents new approvals while preserving existing shares.
+The daemon must check the digest and the signed policy's machine and version
+against this proof. Portal stores the commitment and signature without
+storing the policy, account list, grants or signer chain. This endpoint
+does not change the P1 directory snapshot.
+
+### Connect 2 preview — LAB group approvals
+
+`POST /api/v1/connect-bridge/mesh-group-approval` requires `roster:write`.
+Send `groupId`, `version` and `groupHash` with the same administrator proof
+as a LAB machine approval. The administrator signs the JCS encoding of
+`{type:"hsulab.mesh-group-commitment/1",groupId,version,prevHash?,nameHash,membersRoot}`.
+`groupHash` is its SHA-256 digest encoded as unpadded base64url. Version 1
+omits `prevHash`. Each subsequent version must increase by one and include
+the previous `groupHash`. Portal stores the commitment and signer evidence
+without receiving group names, member lists or salts.
+
+Omit `approval` to renew only the latest recorded version. The ten-minute
+STREAM proof uses `hsulab.mesh-group-approval/1` and includes the group ID,
+version, group hash, original signer identity and public key. The current
+version remains renewable after the signer leaves. Signed retries still
+require an active administrator. Stale versions, gaps and forks return 409.
+The append-only history is separate from the P1 directory snapshot.

@@ -45,7 +45,7 @@ export type Pass = Compiled & { claimed: readonly number[] };
 export async function compilePass(
   db: Db,
   config: Config,
-  options: { actorId?: string | null; resolver?: ServiceResolver } = {},
+  options: { actorId?: string | null; resolver?: ServiceResolver; onlyPending?: boolean } = {},
 ): Promise<Pass | "busy"> {
   return db.$transaction(
     async (tx) => {
@@ -59,6 +59,11 @@ export async function compilePass(
         select: { id: true },
         take: CLAIM_LIMIT,
       });
+      // Another request may have stamped our change before we got the lock.
+      // An empty pass could otherwise sign a concurrent commit with no
+      // receipt for that version. Scheduled sweeps still reconcile settings.
+      if (options.onlyPending && !waiting.length)
+        return { version: null, signed: false, skipped: [], claimed: [] };
       const compiled = await compileInTx(tx, config, {
         actorId: options.actorId ?? null,
         touched: [],
@@ -100,7 +105,7 @@ export async function settleChange(
   for (;;) {
     let pass: Pass | "busy";
     try {
-      pass = await compilePass(db, config, options);
+      pass = await compilePass(db, config, { ...options, onlyPending: true });
     } catch (error) {
       if (!(error instanceof ConfigInvalidError)) throw error;
       pass = "busy";

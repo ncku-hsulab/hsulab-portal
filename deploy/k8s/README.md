@@ -407,7 +407,7 @@ Project `connect` is a release of the Connect repository (`ghcr.io/ncku-hsulab/h
 
 Rendering: `CONNECT_IMAGE=ghcr.io/ncku-hsulab/hsulab-connect@sha256:... CONNECT_ACME_EMAIL=... node deploy/k8s/render.mjs` writes `generated/connect.json` only (no PriorityClass). Checks: `node deploy/k8s/check-connect.mjs`.
 
-Release order (PROTOCOL.md 7.1): **backup, then `hsulab-connect migrate`, then the API and relay update.** `connect-release.sh` follows it. Serving pods never migrate (`CONNECT_MIGRATE=false`).
+Release order (PROTOCOL.md 7.1) is **backup, then `hsulab-connect migrate`, then the serving pods update.** Serving pods never migrate (`CONNECT_MIGRATE=false`). Before the first Connect 2 release, install `connect-release.sh` on the idle receiver as root, mode 0700, in `/opt/hsulab/bin`. It stops and updates the API, relay and each existing `connect-gateway` or `connect-web-terminal` Deployment together. If an edge is absent, create it separately with the released image digest. Any lookup error other than NotFound stops the release before scaling. Flux still only updates the release ConfigMap.
 
 ### Topology and addresses
 
@@ -532,7 +532,7 @@ Run from the workstation unless marked **agent: ssh** (`ssh hsulab-k3s`, then `s
     jq '{apiVersion:"v1",kind:"List",items:[.items[]|select(.kind=="IngressRoute" or .kind=="IngressRouteTCP" or .kind=="Middleware")]}' \
      deploy/k8s/generated/connect.json | ssh hsulab-k3s "sudo -n kubectl apply -f -"
     ```
-15. **User: release** — set `PRODUCTION_DEPLOY_ENABLED=true` in the `production` environment, then dispatch `release.yml` for the tag (manual recovery reuses the built image and publishes the `stable` metadata). The receiver then runs: warm image, `connect-release.sh` (both Deployments stopped, daily backup acknowledged, `hsulab-connect migrate` in a bounded Job, both Deployments rolled to the image, public check on `connect.hsulab.net`, receipt recorded). Flux acknowledges the release.
+15. **User: release** — set `PRODUCTION_DEPLOY_ENABLED=true` in the `production` environment, then dispatch `release.yml` for the tag (manual recovery reuses the built image and publishes the `stable` metadata). The receiver warms the image and runs `connect-release.sh` (serving Deployments stopped, daily backup acknowledged, `hsulab-connect migrate` in a bounded Job, serving Deployments rolled to the image, public check on `connect.hsulab.net`, receipt recorded). Flux acknowledges the release.
 16. **Agent: ssh** — verify (see below). Confirm that `kube-vip-public` advertises `10.70.50.102` for `connect-relay-udp` once the relay pod is ready.
 
 ### First-release notes (2026-11-30)

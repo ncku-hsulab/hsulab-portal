@@ -11,6 +11,10 @@ export type RateWindow = { key: string; windowMs: number; limit: number };
 export type RateResult = { ok: true } | { ok: false; retryAfterSeconds: number };
 
 export const bridgeLimits = {
+  meshEdge: { key: "mesh-edge", windowMs: 60_000, limit: 120 },
+  meshSigner: { key: "mesh-signer", windowMs: 60_000, limit: 120 },
+  meshApproval: { key: "mesh-approval", windowMs: 60_000, limit: 120 },
+  meshGroupApproval: { key: "mesh-group-approval", windowMs: 60_000, limit: 120 },
   /** P3: one request per 10 s. */
   notifyRequests: { key: "notify:requests", windowMs: 10_000, limit: 1 },
   /** P3: 2,000 events per hour. */

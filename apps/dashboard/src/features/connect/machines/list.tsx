@@ -1,3 +1,4 @@
+import { MeshGroups } from "./mesh-groups";
 import { Plus } from "lucide-react";
 import { TourLink } from "@/features/tours";
 import { useState } from "react";
@@ -218,6 +219,7 @@ export function MachinesPage({
           </Notice>
         )}
         {toolbar}
+        {all && import.meta.env.VITE_CONNECT2 === "1" && <MeshGroups machines={items} />}
         {content}
         {requesting && (
           <RequestSheet

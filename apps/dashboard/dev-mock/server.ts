@@ -2779,6 +2779,29 @@ createServer(async (req, res) => {
     }
     if (rest === "policy/draft") {
       if (!relation(m).canSign) return problem(res, 403, "not_a_signer");
+      if (url.searchParams.get("format") === "mesh") {
+        const proposal = {
+          type: "hsulab.machine-policy/2",
+          machine: m.id,
+          version: 1,
+          enrollment: {
+            name: m.name,
+            kind: m.kind,
+            keyId: keyIdOf(b64(sha(`${m.name} machine`))),
+            owner: m.owner.id,
+            address: "10.77.1.20",
+          },
+          grants: [
+            {
+              id: randomUUID(),
+              grantee: { type: "owner-machines" },
+              ports: "all",
+              startsAt: new Date().toISOString(),
+            },
+          ],
+        };
+        return send(res, 200, { machineId: m.id, version: 1, prevHash: "", ...signable(proposal) });
+      }
       const doc = policyDocument(m);
       return send(res, 200, {
         machineId: m.id,

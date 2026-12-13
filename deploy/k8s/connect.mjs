@@ -138,6 +138,7 @@ export function connectResources({ ns, image, acmeEmail }) {
           env("CONNECT_INTERNAL_TLS_CERT", "/tls/internal/tls.crt"),
           env("CONNECT_INTERNAL_TLS_KEY", "/tls/internal/tls.key"),
           env("CONNECT_INTERNAL_CLIENT_CA", "/tls/ca/ca.crt"),
+          env("CONNECT_EDGE_CLIENT_CA", "/tls/edge-ca/tls.crt"),
           env("CONNECT_RELAY_INTERNAL_URL", "https://connect-relay-internal:8443"),
           env("CONNECT_RELAY_CLIENT_CERT", "/tls/relay/tls.crt"),
           env("CONNECT_RELAY_CLIENT_KEY", "/tls/relay/tls.key"),
@@ -183,6 +184,7 @@ export function connectResources({ ns, image, acmeEmail }) {
           tlsMount("internal-tls", "/tls/internal"),
           tlsMount("relay-client", "/tls/relay"),
           tlsMount("internal-ca", "/tls/ca"),
+          tlsMount("edge-ca", "/tls/edge-ca"),
         ],
       },
     ],
@@ -190,6 +192,7 @@ export function connectResources({ ns, image, acmeEmail }) {
       tlsVolume("internal-tls", "connect-internal-tls"),
       tlsVolume("relay-client", "connect-relay-client"),
       tlsVolume("internal-ca", "connect-internal-ca"),
+      { name: "edge-ca", secret: { secretName: "connect-edge-ca", defaultMode: 0o440, items: [{ key: "tls.crt", path: "tls.crt" }] } },
     ],
   });
   service("connect-api", {
@@ -220,12 +223,6 @@ export function connectResources({ ns, image, acmeEmail }) {
             env("HSULAB_RELAY_PROXY_TRUSTED_CIDRS", "10.42.0.0/16"),
             env("HSULAB_RELAY_QUIC_ADDR", ":443"),
             env("HSULAB_RELAY_TLS_ADDR", ":443"),
-            // Plain HTTP for gateway routes (X-HsuLab-Route); reached only via connect-relay-traefik.
-            env("HSULAB_RELAY_TRAEFIK_ADDR", ":8080"),
-            // Web terminal (PROTOCOL.md 12.8): plain WebSocket behind apps-wan Traefik, which ends TLS for
-            // connect.hsulab.net. Only Portal's terminal page may open it.
-            env("HSULAB_RELAY_BROWSER_ADDR", ":8090"),
-            env("HSULAB_RELAY_BROWSER_ORIGINS", "https://portal.hsulab.net"),
             // WebSocket tunnel (PROTOCOL.md 8.1a): plain WebSocket behind apps-wan Traefik; the inner certificate is
             // signed by the offline tunnel CA that clients pin (Secret connect-relay-tunnel-tls, runbook).
             env("HSULAB_RELAY_TUNNEL_ADDR", ":8091"),
@@ -247,8 +244,6 @@ export function connectResources({ ns, image, acmeEmail }) {
             { name: "quic", containerPort: 443, protocol: "UDP" },
             { name: "tls", containerPort: 443, protocol: "TCP" },
             { name: "internal", containerPort: 8443, protocol: "TCP" },
-            { name: "traefik", containerPort: 8080, protocol: "TCP" },
-            { name: "browser", containerPort: 8090, protocol: "TCP" },
             { name: "tunnel", containerPort: 8091, protocol: "TCP" },
             // Metrics listener (HSULAB_RELAY_METRICS_ADDR) also serves GET /healthz for the probes below.
             { name: "metrics", containerPort: 9100, protocol: "TCP" },
@@ -313,7 +308,7 @@ export function connectResources({ ns, image, acmeEmail }) {
   items.at(-1).metadata.annotations = { "kube-vip.io/loadbalancerIPs": vip };
   // Gateway routes: ClusterIP only, reached by the kube-system Traefik (see NetworkPolicy).
   service("connect-relay-traefik", {
-    app: "connect-relay",
+    app: "connect-gateway",
     body: {
       type: "ClusterIP",
       ports: [{ name: "traefik", port: 8080, targetPort: 8080, protocol: "TCP" }],
@@ -322,7 +317,7 @@ export function connectResources({ ns, image, acmeEmail }) {
 
   // Web terminal WebSocket: ClusterIP, reached only by apps-wan Traefik (see NetworkPolicy).
   service("connect-relay-browser", {
-    app: "connect-relay",
+    app: "connect-web-terminal",
     body: {
       type: "ClusterIP",
       ports: [{ name: "browser", port: 8090, targetPort: 8090, protocol: "TCP" }],
@@ -501,8 +496,6 @@ export function connectResources({ ns, image, acmeEmail }) {
         from: [traefikSource],
         ports: [
           { protocol: "TCP", port: 443 },
-          { protocol: "TCP", port: 8080 },
-          { protocol: "TCP", port: 8090 },
           { protocol: "TCP", port: 8091 },
         ],
       },

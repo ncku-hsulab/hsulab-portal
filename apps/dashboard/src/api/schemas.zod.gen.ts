@@ -104,6 +104,11 @@ const ConnectMachineChange = z.looseObject({ "machineId": z.string(), "kinds": z
 const ConnectMachineChanges = z.looseObject({ "changes": z.array(ConnectMachineChange) });
 const ConnectMachineEvent = z.union([z.looseObject({ "type": z.enum(["machine.addresses_changed"]), "machineId": z.string(), "services": z.array(z.looseObject({ "service": z.string(), "directCandidate": z.nullable(z.string()) })) }), z.looseObject({ "type": z.enum(["machine.removed"]), "machineId": z.string() }), z.looseObject({ "type": z.enum(["machine.services_changed"]), "machineId": z.string(), "policyVersion": z.int(), "ownerUserId": z.optional(z.string()), "services": z.array(z.looseObject({ "name": z.string(), "publicRoute": z.boolean() })) }), z.looseObject({ "type": z.enum(["service.removed"]), "machineId": z.string(), "service": z.string() })]);
 const ConnectMachineEventProblem = z.looseObject({ "error": z.string(), "code": z.string(), "service": z.optional(z.string()) });
+const ConnectMeshApprovalRequest = z.looseObject({ "machineId": z.string(), "version": z.int(), "policyHash": z.string(), "approval": z.optional(z.looseObject({ "userId": z.string(), "rootKeyId": z.string(), "keyId": z.string(), "links": z.array(z.unknown()), "commitment": z.looseObject({ "type": z.enum(["hsulab.mesh-commitment/1"]), "cardHash": z.string(), "policyHash": z.string() }), "signature": z.union([z.looseObject({ "type": z.enum(["ed25519"]), "keyId": z.string(), "signature": z.string() }), z.looseObject({ "type": z.enum(["webauthn"]), "keyId": z.string(), "signature": z.string(), "authenticatorData": z.string(), "clientDataJSON": z.string() })]) })) });
+const ConnectMeshEdgeRequest = z.looseObject({ "kind": z.enum(["gateway", "web-terminal"]) });
+const ConnectMeshGroupApprovalRequest = z.looseObject({ "groupId": z.string(), "version": z.int(), "groupHash": z.string(), "approval": z.optional(z.looseObject({ "userId": z.string(), "rootKeyId": z.string(), "keyId": z.string(), "links": z.array(z.unknown()), "commitment": z.looseObject({ "type": z.enum(["hsulab.mesh-group-commitment/1"]), "groupId": z.string(), "version": z.int(), "prevHash": z.optional(z.string()), "nameHash": z.string(), "membersRoot": z.string() }), "signature": z.union([z.looseObject({ "type": z.enum(["ed25519"]), "keyId": z.string(), "signature": z.string() }), z.looseObject({ "type": z.enum(["webauthn"]), "keyId": z.string(), "signature": z.string(), "authenticatorData": z.string(), "clientDataJSON": z.string() })]) })) });
+const ConnectMeshSignerProof = z.looseObject({ "kid": z.string(), "body": z.string(), "signature": z.string() });
+const ConnectMeshSignerRequest = z.looseObject({ "userId": z.string(), "rootKeyId": z.string(), "keyId": z.string(), "links": z.array(z.unknown()) });
 const ConnectNotifyEvent = z.looseObject({ "id": z.string(), "topic": z.string(), "recipient": z.string(), "data": z.record(z.string(), z.unknown()), "actions": z.optional(z.array(z.looseObject({ "id": z.string(), "method": z.string(), "url": z.string(), "token": z.string() }))) });
 const ConnectNotifyBatch = z.looseObject({ "events": z.array(ConnectNotifyEvent) });
 const ConnectNotifyResult = z.looseObject({ "accepted": z.array(z.string()), "duplicates": z.array(z.string()), "dropped": z.array(z.looseObject({ "id": z.string(), "reason": z.enum(["invalid_event", "unknown_topic", "unknown_recipient", "inactive_recipient", "muted"]) })), "ignoredActions": z.array(z.string()) });
@@ -382,6 +387,11 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   ConnectMachineChanges,
   ConnectMachineEvent,
   ConnectMachineEventProblem,
+  ConnectMeshApprovalRequest,
+  ConnectMeshEdgeRequest,
+  ConnectMeshGroupApprovalRequest,
+  ConnectMeshSignerProof,
+  ConnectMeshSignerRequest,
   ConnectNotifyBatch,
   ConnectNotifyEvent,
   ConnectNotifyResult,
