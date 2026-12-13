@@ -1,5 +1,6 @@
 import {
   getBoundReauthOptions,
+  getNewKeyReauthOptions,
   reverifyWithPasskey,
   type IssuedChallenge,
 } from "@/features/auth/lib/passkeys";
@@ -45,7 +46,7 @@ import {
 import { genesisOwner, trustAnchorsOf } from "./genesis";
 import { signInPasskeyToEnable } from "@/features/connect/session/sign-in-passkey";
 import { browserKeyUnavailable, isNotSigner, reasonOfDetail, reasonOfFailure } from "./reasons";
-import { needsDirectSignature, needsNewChallenge } from "./freshness";
+import { terminalBinding, needsNewChallenge } from "./freshness";
 import { loadWebterm, type WebtermHandle } from "./webterm-loader";
 
 /*
@@ -94,6 +95,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
   let prepared: Prepared | null = null;
   let reauth: Promise<IssuedChallenge> | null = null;
   let requestedAt = 0;
+  let requestOptions = getBoundReauthOptions;
   let mode: "reauth" | "passkey" = "reauth";
   /** Set once this sign-in's Passkey turned out not to sign: the screen that offers the fix. */
   let notSigner: NotSigner | null = null;
@@ -187,17 +189,18 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       if (ended()) return;
       if (prepared.machine.online === false) return end("offline");
       const cached = await readSession();
-      const direct = needsDirectSignature(cached, prepared.chain.sessionKeys);
-      const record = direct ? null : await freshSession();
+      const binding = terminalBinding(cached, prepared.chain.sessionKeys);
+      const record = binding === "reuse" ? await freshSession() : null;
       if (record) return await connect(await sessionSigned(record));
       // A re-check would bind this sign-in's Passkey again; when it does not sign, ask a signer.
       if (!(await signInSigns(prepared.chain))) return await askSigner();
       if (ended()) return;
       // The ceremony needs the click's user activation: fetch everything it needs first.
-      mode = !direct && sessionKeysSupported() ? "reauth" : "passkey";
+      mode = sessionKeysSupported() ? "reauth" : "passkey";
+      requestOptions = binding === "new" ? getNewKeyReauthOptions : getBoundReauthOptions;
       if (mode === "reauth") {
         requestedAt = Date.now();
-        reauth = getBoundReauthOptions();
+        reauth = requestOptions();
         void reauth.catch(() => undefined);
       }
       set({ kind: "verifying", busy: false });
@@ -255,7 +258,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     if (state.kind !== "verifying" || state.busy || !prepared) return;
     set({ kind: "verifying", busy: true, ...(notSigner ? { notSigner } : {}) });
     try {
-      if (mode === "passkey" || otherDevice) {
+      if (mode === "passkey") {
         // Every signer Passkey is offered (the browser's sheet picks), or a phone's by QR.
         const { payload, challenge } = await issue(prepared);
         if (ended()) return;
@@ -269,11 +272,9 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
           delegation: null,
         });
       }
-      const ready = await (needsNewChallenge(requestedAt, Date.now())
-        ? getBoundReauthOptions()
-        : reauth!);
+      const ready = await (needsNewChallenge(requestedAt, Date.now()) ? requestOptions() : reauth!);
       if (ended()) return;
-      await reverifyWithPasskey(ready);
+      await reverifyWithPasskey(ready, { otherDevice });
       if (ended()) return;
       await registerSessionKey();
       const record = await freshSession();

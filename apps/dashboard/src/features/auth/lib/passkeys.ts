@@ -44,6 +44,9 @@ export const getBoundLoginOptions = () => getPasskeyLoginOptions().then((o) => b
 export const getBoundReauthOptions = () =>
   getReauthPasskeyOptions().then((o) => bindOptions(o, true));
 
+/** Same re-check as above, but never submit a retired browser key again. */
+export const getNewKeyReauthOptions = () => getReauthPasskeyOptions().then((o) => bindOptions(o));
+
 function requestOptions(issued: IssuedChallenge): PublicKeyCredentialRequestOptions {
   return PublicKeyCredential.parseRequestOptionsFromJSON(
     issued.options as PublicKeyCredentialRequestOptionsJSON,
@@ -133,16 +136,19 @@ export async function registerPasskey(): Promise<Passkey> {
  */
 export async function reverifyWithPasskey(
   ready: IssuedChallenge | null = null,
+  { otherDevice = false }: { otherDevice?: boolean } = {},
 ): Promise<ReauthResult> {
   ensureWebAuthn();
   const issued = ready ?? (await getBoundReauthOptions());
   const credential = credentialJSON(
-    await navigator.credentials.get({ publicKey: requestOptions(issued) }),
+    await navigator.credentials.get({
+      publicKey: { ...requestOptions(issued), ...(otherDevice ? { hints: ["hybrid"] } : {}) },
+    }),
   );
   const result = await verifyReauthPasskey(issued.challengeId, credential, issued.sessionKey);
   // The re-bind is optional: when Portal skipped it, this browser keeps its current key.
   if (result.sessionKeyBound === false) await forgetBinding().catch(() => undefined);
-  else await rememberBinding(issued, credential).catch(() => undefined);
+  else await rememberBinding(issued, credential, false).catch(() => undefined);
   return result;
 }
 

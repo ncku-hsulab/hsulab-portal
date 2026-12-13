@@ -62,14 +62,20 @@ export async function bindOptions(issued: IssuedOptions, rebind = false): Promis
 export const forgetBinding = () => deleteSession("pending");
 
 /** After a verified sign-in or re-check: the pending key becomes this browser's, with its assertion. */
-export async function rememberBinding(bound: BoundOptions, credential: PublicKeyCredentialJSON) {
+export async function rememberBinding(
+  bound: BoundOptions,
+  credential: PublicKeyCredentialJSON,
+  retirePrevious = true,
+) {
   if (!bound.sessionKey) return;
   const pending = await readSession("pending");
   if (!pending || pending.payload !== bound.sessionKey) return;
   // A new sign-in made a new key: this browser's previous one is retired once the new one is in.
   const previous = await readSession();
   const retire =
-    previous?.registeredId && previous.keyId !== pending.keyId ? previous.registeredId : null;
+    retirePrevious && previous?.registeredId && previous.keyId !== pending.keyId
+      ? previous.registeredId
+      : null;
   const response = credential.response as {
     authenticatorData: string;
     clientDataJSON: string;
@@ -86,13 +92,15 @@ export async function rememberBinding(bound: BoundOptions, credential: PublicKey
     },
   });
   await deleteSession("pending");
-  void registerSessionKey().then((record) => {
-    if (retire && record?.registeredId)
-      void connectRequest(`/session-keys/${encodeURIComponent(retire)}/revoke`, {
-        method: "POST",
-        body: {},
-      }).catch(() => undefined);
-  });
+  void registerSessionKey()
+    .catch(() => undefined)
+    .then((record) => {
+      if (retire && record?.registeredId)
+        void connectRequest(`/session-keys/${encodeURIComponent(retire)}/revoke`, {
+          method: "POST",
+          body: {},
+        }).catch(() => undefined);
+    });
 }
 
 let registering: Promise<SessionRecord | undefined> | null = null;
