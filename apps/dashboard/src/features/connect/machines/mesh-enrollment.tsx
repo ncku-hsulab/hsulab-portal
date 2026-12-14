@@ -68,7 +68,7 @@ async function prepare(machine: MachineDetail, isAdmin: boolean, signal: AbortSi
   for (const g of machine.grants)
     if (g.granteeName) names.set(g.grantee.type + "/" + g.grantee.id, g.granteeName);
   for (const g of groups) names.set("group/" + g.id, g.name);
-  return { policy, passkeys, chains, groups, names };
+  return { policy, passkeys, chains, groups, names, moved: draft.enrollmentChanged };
 }
 
 type Props = { machine: MachineDetail; isAdmin?: boolean; onSaved?: () => void };
@@ -130,7 +130,9 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
   const changed = useMemo(
     () =>
       !!draft &&
-      (draft.policy.version === 1 || canonicalize(draft.policy.grants) !== canonicalize(grants)),
+      (draft.policy.version === 1 ||
+        draft.moved ||
+        canonicalize(draft.policy.grants) !== canonicalize(grants)),
     [draft, grants],
   );
   const editing = fields && grants.some((g) => g.id === fields.grant.id);
@@ -245,6 +247,11 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
       {(adding || fields || review) && (
         <Section>
           <ActionRow label={fields ? "放棄這次編輯" : "返回編輯"} disabled={busy} onClick={back} />
+        </Section>
+      )}
+      {draft?.moved && !fields && !adding && (
+        <Section footer="用 Passkey 確認後，其他機器才會改用新位址。">
+          <ValueRow label="新的 Mesh 位址" value={draft.policy.address} />
         </Section>
       )}
       {draft &&
