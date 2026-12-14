@@ -140,12 +140,12 @@ export function NetworkMap({ nodes, links, traffic, linksFor, onMachine }: Netwo
             />
             <div className="flex min-h-12 flex-wrap items-center gap-x-3 px-3 pb-1 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-5 border-t-2 border-dashed border-current" />
-                已設定
+                <span className="w-5 border-t border-current opacity-60" />
+                可連線
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-5 border-t-2 border-current" />
-                有回報
+                <span className="w-5 border-t-[3px] border-dotted border-primary" />
+                有流量
               </span>
               <div className="ml-auto flex items-center">
                 {pages > 1 && (

@@ -2711,6 +2711,79 @@ createServer(async (req, res) => {
       ),
     });
   if (path === "/machines") return send(res, 200, { items: machines.map(machineJson) });
+  // The member network: a few rule shapes, so the map shows fans, same-bank links and live flow.
+  if (path === "/mesh-network") {
+    const mine = machines.filter((m) => m.kind === "PERSONAL" && m.owner.id === me.id);
+    const lab = machines.filter((m) => m.kind === "LAB");
+    return send(res, 200, {
+      nodes: machines.map((m, i) => ({
+        id: m.id,
+        name: m.name,
+        kind: m.kind,
+        owner: m.kind === "LAB" ? "" : m.owner.name,
+        address: i === machines.length - 1 ? null : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
+        online: m.online,
+        canOpen: true,
+      })),
+      selectors: [
+        { id: "mine", type: "owner-machines", label: "我的機器", members: mine.map((m) => m.id) },
+        { id: "gpu", type: "group", label: "GPU 叢集", members: lab.slice(0, 3).map((m) => m.id) },
+        { id: "terminal", type: "web-terminal", label: "網頁終端機", members: ["web-terminal"] },
+        { id: "gateway", type: "gateway", label: "網址閘道", members: ["gateway"] },
+      ],
+      grants: [
+        ...mine.map((m) => ({ to: m.id, selector: "mine", ports: "all", ssh: false })),
+        ...lab.slice(0, 3).map((m) => ({ to: m.id, selector: "gpu", ports: "all", ssh: false })),
+        ...lab.map((m) => ({
+          to: m.id,
+          selector: "terminal",
+          ports: [{ proto: "TCP", from: 22, to: 22 }],
+          ssh: true,
+        })),
+        ...lab.slice(0, 1).map((m) => ({
+          to: m.id,
+          selector: "mine",
+          ports: [{ proto: "TCP", from: 8888, to: 8888 }],
+          ssh: false,
+        })),
+        ...lab.slice(0, 2).map((m) => ({
+          to: m.id,
+          selector: "gateway",
+          ports: [{ proto: "TCP", from: 8888, to: 8888 }],
+          ssh: false,
+        })),
+      ],
+    });
+  }
+  if (path === "/mesh-network/live") {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    res.flushHeaders();
+    const lab = machines.filter((m) => m.kind === "LAB" && m.online);
+    let id = 0;
+    const write = () => {
+      const at = new Date().toISOString();
+      const items =
+        lab.length > 1
+          ? [
+              {
+                from: lab[0].id,
+                to: lab[1].id,
+                path: "lan",
+                txBytes: 48_000_000_000 + id * 9_000_000,
+                rxBytes: 1_200_000_000,
+                txBps: 36_000_000 + (id % 5) * 2_000_000,
+                rxBps: 900_000,
+                at,
+              },
+            ]
+          : [];
+      res.write(`id: ${++id}\nevent: traffic\ndata: ${JSON.stringify({ items })}\n\n`);
+    };
+    write();
+    const timer = setInterval(write, 2000);
+    req.on("close", () => clearInterval(timer));
+    return;
+  }
   if (path === "/machines/by-name") {
     const asked = url.searchParams.get("name") ?? "";
     const current = aliases[asked] ?? asked;

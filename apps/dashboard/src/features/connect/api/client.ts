@@ -75,6 +75,8 @@ export type DraftResponse = Signable & {
   prevHash: string;
   /** The caller's chain proof the envelope travels with; kept exactly as sent. */
   chains?: unknown[];
+  /** The signed version names an address or name that is no longer the machine's. */
+  enrollmentChanged: boolean;
 };
 
 export async function getPolicyDraft(
@@ -94,6 +96,7 @@ export async function getPolicyDraft(
     payload: str(data.payload),
     challenge: str(data.challenge),
     chains: Array.isArray(data.chains) ? data.chains : undefined,
+    enrollmentChanged: data.enrollmentChanged === true,
   };
 }
 
