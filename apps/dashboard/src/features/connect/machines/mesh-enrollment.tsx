@@ -72,21 +72,23 @@ async function prepare(machine: MachineDetail, isAdmin: boolean, signal: AbortSi
 }
 
 type Props = { machine: MachineDetail; isAdmin?: boolean; onSaved?: () => void };
+type RowProps = Props & { label?: string; detail?: string };
 type Draft = Awaited<ReturnType<typeof prepare>>;
 type Review = Awaited<ReturnType<MeshPolicy["prepare"]>>;
 
-export function MeshEnrollment({ machine, isAdmin = false, onSaved }: Props) {
+export function MeshEnrollment({
+  machine,
+  isAdmin = false,
+  onSaved,
+  label = "管理連接埠分享",
+  detail = "指定對象、TCP 或 UDP 連接埠",
+}: RowProps) {
   const [open, setOpen] = useState(false);
   if (!machine.capabilities.includes("sign") || (machine.kind === "LAB" ? !isAdmin : !machine.mine))
     return null;
   return (
     <>
-      <ActionRow
-        icon={Network}
-        label="管理連接埠分享"
-        detail="指定對象、TCP 或 UDP 連接埠"
-        onClick={() => setOpen(true)}
-      />
+      <ActionRow icon={Network} label={label} detail={detail} onClick={() => setOpen(true)} />
       {open && (
         <Editor
           key={machine.id}

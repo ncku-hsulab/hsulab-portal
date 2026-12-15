@@ -3,10 +3,12 @@ import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { Button } from "@ncku-hsulab/ui/button";
 import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
 import { CliLeftovers } from "../handover/cli-leftovers";
+import { useConnectRefresh } from "../lib/query";
 import { HandoverStatus } from "../handover/handover-status";
 import { RequestSheet } from "../requests/request-sheet";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { effectivePolicy, reductionLabel } from "./reductions";
+import { MeshEnrollment } from "./mesh-enrollment";
 import { MeshInfo } from "./mesh-info";
 import { AddressRow } from "./addresses";
 import { UsagePanel } from "./usage";
@@ -18,6 +20,7 @@ import { SpecSection } from "./hardware";
  */
 export function OverviewPage({ machine, access, viewer, reload, nav }: MachineProps) {
   const [requesting, setRequesting] = useState(false);
+  const refresh = useConnectRefresh();
   // The old 硬體 address (…/hardware) is 規格 on this page: show that address, and scroll to it.
   useEffect(() => {
     if (!/\/hardware\/?$/.test(window.location.pathname)) return;
@@ -65,7 +68,22 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
       )}
       <div className="@container mb-6">
         <div className="grid items-start gap-6 @2xl:grid-cols-2 [&>section]:mb-0">
-          <MeshInfo key={machine.id} machineId={machine.id} nav={nav} />
+          <MeshInfo
+            key={machine.id}
+            machineId={machine.id}
+            nav={nav}
+            confirm={
+              access.can("sign") && (
+                <MeshEnrollment
+                  machine={machine}
+                  isAdmin={viewer.isAdmin}
+                  onSaved={() => void refresh()}
+                  label="確認 Mesh 位址"
+                  detail="用 Passkey 確認後即可連線"
+                />
+              )
+            }
+          />
           <Section caption="主機資訊">
             <ValueRow label="類型" value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"} />
             {machine.kind !== "LAB" && !machine.mine && (
