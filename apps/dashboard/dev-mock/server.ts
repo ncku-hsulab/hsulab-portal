@@ -2721,7 +2721,7 @@ createServer(async (req, res) => {
         name: m.name,
         kind: m.kind,
         owner: m.kind === "LAB" ? "" : m.owner.name,
-        address: i === machines.length - 1 ? null : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
+        address: i === machines.length - 1 || m.name === "lin-mbp" ? null : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
         online: m.online,
         canOpen: true,
       })),
@@ -2869,7 +2869,8 @@ createServer(async (req, res) => {
               id: randomUUID(),
               grantee: { type: "owner-machines" },
               ports: "all",
-              startsAt: new Date().toISOString(),
+              // Policies carry whole seconds; the review refuses milliseconds.
+              startsAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
             },
           ],
         };

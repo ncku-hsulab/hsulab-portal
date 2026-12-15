@@ -63,11 +63,14 @@ export function MeshInfo({
   machineId,
   nav,
   hideAddress = false,
+  confirm,
   children,
 }: {
   machineId: string;
   nav: ConnectNav;
   hideAddress?: boolean;
+  /** Offered while no signed policy names the machine's current address. */
+  confirm?: ReactNode;
   children?: ReactNode;
 }) {
   const [network, retry] = useNetwork();
@@ -94,7 +97,10 @@ export function MeshInfo({
       ) : network.status === "loading" ? (
         slow && <ValueRow label="網路資料" value="讀取中…" />
       ) : !summary ? (
-        <ValueRow label="Mesh IP" value="尚無已確認的位址" />
+        <>
+          <ValueRow label="Mesh IP" value={confirm || children ? "待確認" : "待擁有者確認"} />
+          {confirm}
+        </>
       ) : (
         <>
           {!hideAddress && (
