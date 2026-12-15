@@ -15,7 +15,6 @@ const machine = {
 const enrollment = {
   name: "laptop",
   keyId: "key",
-  address: "10.77.1.20",
   kind: "PERSONAL",
   owner: "alice",
 };
@@ -36,7 +35,7 @@ async function draft(changes: JsonObject = {}) {
   };
   return { machineId: "a", version: 1, prevHash: "", ...(await signingInput(doc)) };
 }
-test("personal enrollment opts out without changing the lease", async () => {
+test("personal enrollment opts out without changing the enrollment", async () => {
   const original = await draft();
   const review = await prepareMeshJoin(machine, original);
   const card = await signingInput({ type: "hsulab.mesh-card/1", machine: "a", enrollment });
@@ -58,13 +57,13 @@ test("personal enrollment opts out without changing the lease", async () => {
     expect(entry.challengeBytes).toEqual(signed.challengeBytes);
   }
 });
-test("never confirm an unreviewed account, extra grant, other owner or reserved address", async () => {
+test("never confirm an unreviewed account, extra grant, other owner or any address", async () => {
   for (const bad of [
     { salt: "supplied-by-server" },
     { grants: [{ ...owner, sshAccounts: ["root"] }] },
     { grants: [owner, owner] },
     { enrollment: { ...enrollment, owner: "bob" } },
-    { enrollment: { ...enrollment, address: "10.77.0.53" } },
+    { enrollment: { ...enrollment, address: "10.77.1.20" } },
   ]) {
     await expect(prepareMeshJoin(machine, await draft(bad))).rejects.toThrow();
   }

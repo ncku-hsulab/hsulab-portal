@@ -78,7 +78,7 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
                   machine={machine}
                   isAdmin={viewer.isAdmin}
                   onSaved={() => void refresh()}
-                  label="確認 Mesh 位址"
+                  label="加入 Mesh 網路"
                   detail="用 Passkey 確認後即可連線"
                 />
               )

@@ -141,21 +141,11 @@ export async function openMeshPolicy(
     e.name !== machine.name ||
     e.keyId !== machine.machineKeyId ||
     e.kind !== machine.kind ||
-    typeof e.address !== "string" ||
-    !only(e, ["owner", "name", "keyId", "kind", "address"]) ||
+    // The machine signs its own address, so the owner is never asked to.
+    !only(e, ["owner", "name", "keyId", "kind"]) ||
     !only(d, ["type", "machine", "version", "prevHash", "enrollment", "grants"])
   )
     throw new SigningError("mesh_identity", "機器資料或設定版本不符，請重新開啟設定。");
-  const octets = e.address.split(".");
-  if (
-    octets.length !== 4 ||
-    octets[0] !== "10" ||
-    octets[1] !== "77" ||
-    octets[2] === "0" ||
-    e.address === "10.77.255.255" ||
-    octets.some((x) => !/^([1-9][0-9]{0,2}|0)$/.test(x) || Number(x) > 255)
-  )
-    throw new SigningError("mesh_address", "機器位址有誤，請重新取得設定。");
   checkGrants(d.grants, personal);
   const card = await signingInput({
     type: "hsulab.mesh-card/1",
@@ -163,7 +153,6 @@ export async function openMeshPolicy(
     enrollment: e,
   });
   return {
-    address: e.address,
     version: draft.version,
     grants: structuredClone(d.grants),
     async prepare(grants: MeshGrant[]) {
@@ -204,5 +193,5 @@ export async function prepareMeshJoin(machine: MachineIdentity, draft: PolicyDra
   )
     throw new SigningError("mesh_review", "請逐項檢視現有授權。");
   const [allow, deny] = await Promise.all([policy.prepare([g]), policy.prepare([])]);
-  return { address: policy.address, allow, deny };
+  return { allow, deny };
 }

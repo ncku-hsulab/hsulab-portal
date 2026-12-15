@@ -68,7 +68,15 @@ async function prepare(machine: MachineDetail, isAdmin: boolean, signal: AbortSi
   for (const g of machine.grants)
     if (g.granteeName) names.set(g.grantee.type + "/" + g.grantee.id, g.granteeName);
   for (const g of groups) names.set("group/" + g.id, g.name);
-  return { policy, passkeys, chains, groups, names, moved: draft.enrollmentChanged };
+  return {
+    policy,
+    passkeys,
+    chains,
+    groups,
+    names,
+    address: draft.address,
+    renewed: draft.enrollmentChanged,
+  };
 }
 
 type Props = { machine: MachineDetail; isAdmin?: boolean; onSaved?: () => void };
@@ -133,7 +141,7 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
     () =>
       !!draft &&
       (draft.policy.version === 1 ||
-        draft.moved ||
+        draft.renewed ||
         canonicalize(draft.policy.grants) !== canonicalize(grants)),
     [draft, grants],
   );
@@ -237,9 +245,7 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
         if (!open) cancel();
       }}
       title={title}
-      description={
-        target.name + " · " + (draft?.policy.address ?? (error ? "無法取得位址" : "讀取中…"))
-      }
+      description={target.name + " · " + (draft?.address ?? (error ? "無法取得位址" : "讀取中…"))}
       busy={busy}
       disabled={!draft || stale || adding || (!fields && !changed)}
       error={error}
@@ -251,9 +257,9 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
           <ActionRow label={fields ? "放棄這次編輯" : "返回編輯"} disabled={busy} onClick={back} />
         </Section>
       )}
-      {draft?.moved && !fields && !adding && (
-        <Section footer="用 Passkey 確認後，其他機器才會改用新位址。">
-          <ValueRow label="新的 Mesh 位址" value={draft.policy.address} />
+      {draft?.renewed && !fields && !adding && (
+        <Section footer="機器資料有更新，用 Passkey 確認後才會生效。">
+          <ValueRow label="機器" value={target.name} />
         </Section>
       )}
       {draft &&

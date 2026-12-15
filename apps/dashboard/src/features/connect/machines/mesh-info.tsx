@@ -69,7 +69,7 @@ export function MeshInfo({
   machineId: string;
   nav: ConnectNav;
   hideAddress?: boolean;
-  /** Offered while no signed policy names the machine's current address. */
+  /** Offered until the owner has signed who may reach the machine. */
   confirm?: ReactNode;
   children?: ReactNode;
 }) {
@@ -98,7 +98,7 @@ export function MeshInfo({
         slow && <ValueRow label="網路資料" value="讀取中…" />
       ) : !summary ? (
         <>
-          <ValueRow label="Mesh IP" value={confirm || children ? "待確認" : "待擁有者確認"} />
+          <ValueRow label="Mesh IP" value="尚未加入" />
           {confirm}
         </>
       ) : (
