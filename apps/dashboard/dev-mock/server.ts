@@ -2862,7 +2862,6 @@ createServer(async (req, res) => {
             kind: m.kind,
             keyId: keyIdOf(b64(sha(`${m.name} machine`))),
             owner: m.owner.id,
-            address: "10.77.1.20",
           },
           grants: [
             {
@@ -2874,7 +2873,13 @@ createServer(async (req, res) => {
             },
           ],
         };
-        return send(res, 200, { machineId: m.id, version: 1, prevHash: "", ...signable(proposal) });
+        return send(res, 200, {
+          machineId: m.id,
+          version: 1,
+          prevHash: "",
+          address: "10.77.63.20",
+          ...signable(proposal),
+        });
       }
       const doc = policyDocument(m);
       return send(res, 200, {

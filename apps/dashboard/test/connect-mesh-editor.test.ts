@@ -22,7 +22,7 @@ const lab = {
   ownerUserId: owner,
   machineKeyId: root,
 } as const;
-const enrollment = { owner, kind: lab.kind, name: lab.name, keyId: root, address: "10.77.1.0" };
+const enrollment = { owner, kind: lab.kind, name: lab.name, keyId: root };
 const prevHash = "A".repeat(43);
 async function draft(grants: Json, changes: Record<string, Json> = {}) {
   const doc = {
