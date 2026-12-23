@@ -7,7 +7,8 @@ import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { ConnectNav, Viewer } from "../connect-page";
-import { install, useThisPlatform, type Platform } from "@/features/cli/session";
+import { InstallSection } from "@/features/cli/install-section";
+import { useThisPlatform, type Platform } from "@/features/cli/session";
 import { cliCommands, copyable } from "../lib/cli-commands";
 import { Terminal } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
@@ -35,51 +36,8 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
   );
 }
 
-const platforms = (["unix", "windows"] as const).map((value) => ({
-  value,
-  label: install[value].label,
-}));
 /** Windows cannot ask for the rights by itself. */
 const elevated = "用系統管理員身分開啟 PowerShell 執行";
-
-/** Every way needs it first: the command that installs hsulab, for the system chosen. */
-function InstallSection({
-  step,
-  where = "",
-  platform,
-  onPlatform,
-}: {
-  step: number;
-  /** Which computer it is for, when the way's name does not say so. */
-  where?: string;
-  platform: Platform;
-  onPlatform: (platform: Platform) => void;
-}) {
-  return (
-    <Section
-      caption={`${step} · 安裝 hsulab`}
-      action={
-        <Segmented
-          size="sm"
-          label="系統"
-          value={platform}
-          options={platforms}
-          onChange={onPlatform}
-        />
-      }
-      info={
-        <>
-          hsulab 是指令工具，之後的指令會用它在機器上裝好 Connect。找不到 hsulab
-          指令時，照安裝程式的提示設定 PATH，或重新開啟終端機。{" "}
-          <DocLink topic="cli" variant="info" />
-        </>
-      }
-      footer={`${where}已經安裝就跳過。`}
-    >
-      <Terminal lines={[install[platform].command]} copy={install[platform].command} />
-    </Section>
-  );
-}
 
 /**
  * The ways to add a machine and the code field, without a page around it: the Connect page

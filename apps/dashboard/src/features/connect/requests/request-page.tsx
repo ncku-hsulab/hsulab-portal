@@ -8,6 +8,8 @@ import type { ConnectNav } from "../connect-page";
 import { ago, durationLabel, grantEnd, inTime } from "../lib/format";
 import { STREAM_DOWN_REFRESH_MS, useConnect, useConnectRefresh } from "../lib/query";
 import { checkRequesterDevice, type CheckedDevice } from "../signing/requester-device";
+import { repeatDraft } from "./draft";
+import { useRequestSheet } from "./request-sheet";
 import { ApproveCeremony, DeviceCompare, linkLabel, requestSentence } from "./approve-ceremony";
 import { Ceremony, CeremonyRoute } from "@ncku-hsulab/ui/full-screen";
 import { FlowHero } from "@/features/connect/lib/ceremony-hero";
@@ -30,8 +32,11 @@ function RequestFlow({ id, nav }: { id: string; nav: ConnectNav }) {
   const [found, reload] = useConnect(["request", id], (signal) => getRequest(id, signal), {
     fallbackMs: STREAM_DOWN_REFRESH_MS,
   });
-  // Back where the person came from (the inbox, a machine); from a push or an email, /connect.
-  const back = () => nav.back({ name: "machines", scope: "mine" });
+  // Back where the person came from (the inbox, a machine); from a push or an email, to the list
+  // it belongs to.
+  const sent = found.status === "ready" && found.value !== null && !found.value.incoming;
+  const back = () =>
+    nav.back(sent ? { name: "requests", box: "outgoing" } : { name: "machines", scope: "mine" });
   if (found.status !== "ready")
     return (
       <Ceremony
@@ -69,17 +74,24 @@ function RequestFlow({ id, nav }: { id: string; nav: ConnectNav }) {
       />
     );
   return (
-    <RequestView request={found.value.request} incoming={found.value.incoming} onBack={back} />
+    <RequestView
+      request={found.value.request}
+      incoming={found.value.incoming}
+      nav={nav}
+      onBack={back}
+    />
   );
 }
 
 function RequestView({
   request,
   incoming,
+  nav,
   onBack,
 }: {
   request: AccessRequest;
   incoming: boolean;
+  nav: ConnectNav;
   onBack: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -118,6 +130,7 @@ function RequestView({
       open={open}
       device={device}
       now={now}
+      nav={nav}
       onBack={onBack}
     />
   );
@@ -130,6 +143,7 @@ function RequestOutcome({
   open,
   device,
   now,
+  nav,
   onBack,
 }: {
   request: AccessRequest;
@@ -137,9 +151,11 @@ function RequestOutcome({
   open: boolean;
   device: CheckedDevice | null;
   now: number;
+  nav: ConnectNav;
   onBack: () => void;
 }) {
   const refresh = useConnectRefresh();
+  const again = useRequestSheet((sent) => nav.replace({ name: "request", id: sent.id }));
   const [busy, setBusy] = useState(false);
   const who = request.requesterName ?? "成員";
   const machineName = request.machineName ?? "機器";
@@ -201,15 +217,50 @@ function RequestOutcome({
     );
 
   const ending = outcome(request, { incoming, who, machineName, decider, now });
+  const next = nextStep(request, incoming, now);
+  const quiet =
+    next === "open"
+      ? [
+          {
+            label: `前往 ${machineName}`,
+            onClick: () => nav.replace({ name: "machine", machine: machineName, page: "overview" }),
+          },
+        ]
+      : next === "again"
+        ? [
+            {
+              label: "重新請求",
+              onClick: () =>
+                again.ask({ id: request.machineId, name: machineName }, repeatDraft(request)),
+            },
+          ]
+        : [];
   return (
-    <Ceremony
-      phase="done"
-      eyebrow={incoming ? "存取請求" : "你的存取請求"}
-      title={ending.title}
-      lead={`「${request.reason}」`}
-      done={{ ...ending, onDone: onBack }}
-    />
+    <>
+      <Ceremony
+        phase="done"
+        eyebrow={incoming ? "存取請求" : "你的存取請求"}
+        title={ending.title}
+        lead={`「${request.reason}」`}
+        done={{ ...ending, quiet, onDone: onBack }}
+      />
+      {again.sheet}
+    </>
   );
+}
+
+/**
+ * Where the requester goes from an answered request: to the machine while the access lasts, else
+ * to asking again. Null for the approver, and when the machine is gone. Pure, for tests.
+ */
+export function nextStep(
+  request: Pick<AccessRequest, "status" | "grantEndsAt" | "machineName">,
+  incoming: boolean,
+  now = Date.now(),
+): "open" | "again" | null {
+  if (incoming || !request.machineName) return null;
+  if (request.status !== "APPROVED") return "again";
+  return request.grantEndsAt === null || Date.parse(request.grantEndsAt) > now ? "open" : "again";
 }
 
 /** The ending of a request that is no longer open, in one title and one line. Pure, for tests. */
@@ -237,7 +288,7 @@ export function outcome(
         title: incoming ? `已拒絕 ${who} 的請求` : "這個請求沒有被核准",
         line: incoming
           ? `由 ${decider} 拒絕${when}。`
-          : `${decider} 沒有核准${when}。可以和對方確認後重新請求。`,
+          : `${decider} 沒有核准${when}。可以先和對方確認，再重新請求。`,
       };
     case "CANCELLED":
       return {

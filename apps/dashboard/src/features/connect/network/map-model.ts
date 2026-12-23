@@ -10,7 +10,15 @@ export type MapNode = {
   canOpen?: boolean;
 };
 
-export type MapLink = { from: string; to: string; via: string; ports: string; ssh: boolean };
+export type MapLink = {
+  from: string;
+  to: string;
+  /** Who the rule names (a role, a group); "" when the row already says it. */
+  via: string;
+  ports: string;
+  /** Whether the rule lets its sources log in with SSH; null when it does not reach port 22. */
+  ssh: "open" | "closed" | null;
+};
 
 export type MapTraffic = {
   from: string;

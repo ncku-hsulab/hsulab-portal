@@ -1,5 +1,6 @@
 import { Inbox } from "lucide-react";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { Button } from "@ncku-hsulab/ui/button";
 import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { EmptyState } from "@ncku-hsulab/ui/page-layout";
@@ -88,7 +89,17 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
               info={
                 incoming
                   ? "有人請求使用你的機器時，會出現在這裡，也會通知你。"
-                  : "在「分享給我」的實驗室機器上可以請求存取。"
+                  : "請求使用一台機器後，會列在這裡。"
+              }
+              action={
+                !incoming && (
+                  <Button
+                    className="rounded-full"
+                    onClick={() => nav.go({ name: "machines", scope: "shared" })}
+                  >
+                    查看實驗室機器
+                  </Button>
+                )
               }
             />
           ) : (

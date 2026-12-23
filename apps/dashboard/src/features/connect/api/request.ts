@@ -43,6 +43,8 @@ const messages: Record<string, string> = {
   admin_required: "只有管理員可以這麼做。",
   request_not_pending: "這個請求已經處理過了。",
   request_expired: "這個請求已過期。",
+  request_pending: "這台機器已有一個等待核准的請求，可在「存取請求」查看或取消。",
+  already_granted: "你已經有這些存取了。",
   undo_expired: "已經無法復原。對方可以重新請求。",
   request_not_denied: "這個請求沒有被拒絕，或已經復原了。",
   not_the_decider: "只有拒絕的人可以復原。",

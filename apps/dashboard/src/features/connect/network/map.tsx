@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
-import { ArrowLeftRight, ArrowLeft, ArrowRight, X } from "lucide-react";
+import { ArrowLeftRight, ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
 import { Button } from "@ncku-hsulab/ui/button";
 import { Footnote, sectionSurface } from "@ncku-hsulab/ui/list";
 import { Bleed } from "@ncku-hsulab/ui/bleed";
@@ -31,9 +31,21 @@ type NetworkMapProps = {
   onMachine?: (id: string) => void;
   /** For dense networks, derive grants only for the selected machine. */
   linksFor?: (id: string) => MapLink[];
+  /** Asks for access where there is no way through; undefined where there is nothing to ask. */
+  requestFor?: (from: MapNode, to: MapNode) => (() => void) | undefined;
+  /** 加入機器, for a network with nothing in it. */
+  onAdd?: () => void;
 };
 
-export function NetworkMap({ nodes, links, traffic, linksFor, onMachine }: NetworkMapProps) {
+export function NetworkMap({
+  nodes,
+  links,
+  traffic,
+  linksFor,
+  onMachine,
+  requestFor,
+  onAdd,
+}: NetworkMapProps) {
   const inspector = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [selection, setSelection] = useState<Partial<Pair>>({});
@@ -65,7 +77,20 @@ export function NetworkMap({ nodes, links, traffic, linksFor, onMachine }: Netwo
     [visible, grants, traffic, linksFor, from],
   );
 
-  if (!nodes.length) return <EmptyState title="還沒有機器" />;
+  if (!nodes.length)
+    return (
+      <EmptyState
+        title="還沒有機器"
+        action={
+          onAdd && (
+            <Button className="rounded-full" onClick={onAdd}>
+              <Plus aria-hidden />
+              加入機器
+            </Button>
+          )
+        }
+      />
+    );
 
   function choose({ from, to }: Partial<Pair>) {
     setHover(undefined);
@@ -198,6 +223,7 @@ export function NetworkMap({ nodes, links, traffic, linksFor, onMachine }: Netwo
               to={origin ? target : undefined}
               connection={current}
               onMachine={onMachine}
+              requestFor={requestFor}
             />
           ) : (
             <MapSummary nodes={nodes} />

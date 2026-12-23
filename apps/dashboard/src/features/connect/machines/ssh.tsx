@@ -1,24 +1,24 @@
 import {
   BadgeCheck,
-  Clock,
+  KeyRound,
   ShieldCheck,
   SquareTerminal,
   TriangleAlert,
   UserRound,
   UsersRound,
 } from "lucide-react";
-import { Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
+import { ActionRow, Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import type { MachineDetail } from "../api/types";
-import { useNetwork } from "../network/model";
-import { ownerNetworkGrant, sshExample } from "../lib/cli-commands";
-import { left, meshAddress } from "../lib/format";
-import { Terminal } from "../lib/ui";
+import { sshDraft } from "../requests/draft";
+import { useRequestSheet } from "../requests/request-sheet";
 import { DocLink } from "@/features/docs/doc-link";
 import { terminalBlockedReason, openTerminal, terminalHref } from "@/features/terminal/launch";
 import { AutoCreateRow } from "./accounts";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { HowTheyLogIn, personState } from "./ssh-accounts";
+import { ShareEnd } from "./my-access";
+import { SshConnect } from "./ssh-connect";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
 import { sshdProblems, sshPeople } from "./ssh-people";
@@ -26,46 +26,21 @@ import { sshdProblems, sshPeople } from "./ssh-people";
 /**
  * SSH 與終端機, top to bottom (2026-12-09 redesign): the master switch; the terminal; 登入帳號 (the
  * auto-create switch, then who logs in as which account, and a row to the accounts hsulabd made
- * for people who no longer have access); and how to connect. Everything that depends on SSH is
+ * for people who no longer have access); and how to connect from a computer. Everything that depends on SSH is
  * greyed out with the reason while it is off.
  */
-export function SshPage({ machine, access, nav, viewer }: MachineProps) {
+export function SshPage(props: MachineProps) {
+  const { machine, access, nav, viewer } = props;
+  const request = useRequestSheet((sent) => nav.go({ name: "request", id: sent.id }));
   const signer = usePolicySigner(machine);
   const reducer = useReductions(machine);
   const effective = effectivePolicy(machine);
   const on = effective.sshEnabled;
-  const host = meshAddress(machine.name);
-  const [network] = useNetwork();
   const ssh = machine.policy?.ssh;
   const loginGrant = machine.sshLogins.find((login) => login.source === "grant");
   const mine = machine.grants.find((grant) => grant.id === loginGrant?.grantId && !grant.revokedAt);
-  // The remote machine's OpenSSH decides certificate logins; this browser's computer decides
-  // the VS Code setting, since Remote-SSH runs here.
+  // The remote machine's OpenSSH decides certificate logins.
   const remoteWindows = (machine.os ?? "").toLowerCase().includes("windows");
-  const localWindows = browserOnWindows();
-  const grant =
-    machine.mine && network.status === "ready"
-      ? ownerNetworkGrant(network.value, machine.id)
-      : null;
-  const commands =
-    on &&
-    machine.online &&
-    !remoteWindows &&
-    machine.portalCertSupported !== false &&
-    effective.portalCert &&
-    grant?.ssh
-      ? sshExample(
-          machine.name,
-          machine.sshLogins
-            .find((login) => login.source === "owner")
-            ?.accounts.filter(
-              (account) =>
-                !machine.sshd?.accounts.some(
-                  (entry) => entry.username === account && !entry.exists,
-                ),
-            ) ?? [],
-        )
-      : undefined;
   const people = sshPeople(machine, effective);
   const noAccount = people.filter((person) => person.accounts.length === 0).length;
   const notFound = people.filter((person) => person.presence === "missing").length;
@@ -128,11 +103,22 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
       )}
 
       {/* 2. 終端機: greyed out, with the reason, while SSH cannot be used. */}
-      <OpenTerminal machine={machine} back={back} blocked={blocked} />
+      <OpenTerminal
+        machine={machine}
+        back={back}
+        blocked={blocked}
+        // A member who may not log in yet asks for it here. Already allowed but without an
+        // account is the owner's to fix: Connect would refuse the request.
+        onRequest={
+          on && !access.can("reduce") && !machine.permissions.includes("SSH")
+            ? () => request.ask(machine, sshDraft())
+            : undefined
+        }
+      />
 
       {/* 3. 登入帳號: one section. */}
       {access.can("reduce") && ssh && on && (
-        <div id="local-accounts">
+        <div id="local-accounts" className="mb-6">
           <Section
             caption="登入帳號"
             info="請指定每位成員可登入的本機帳號。新增或更換需要簽署，移除不需要。"
@@ -178,7 +164,9 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
           footer={`要更改請找擁有者（${machine.ownerName ?? "擁有者"}）。`}
         >
           <MyLogin machine={machine} viewer={viewer} />
-          {mine?.expiresAt && <ValueRow icon={Clock} label="到期" value={left(mine.expiresAt)} />}
+          {mine?.expiresAt && (
+            <ShareEnd machine={machine} grant={mine} label="到期" ask={request.ask} />
+          )}
         </Section>
       )}
 
@@ -203,22 +191,8 @@ export function SshPage({ machine, access, nav, viewer }: MachineProps) {
           </Section>
         )}
 
-      {/* Local SSH also requires a signed owner-machines login. */}
-      {commands && (
-        <Section
-          caption="從我的其他機器登入"
-          info={
-            <>
-              hsulab connect ssh setup 把連線設定寫進 ~/.ssh/config，重複執行不會改變。VS Code 用
-              Remote-SSH 連到 {host}
-              {localWindows ? "，並把這台 Windows 的 remote.SSH.useLocalServer 設為 false。" : "。"}
-            </>
-          }
-          footer="兩台電腦都要加入 Mesh，登入帳號也要在這台機器的 Mesh 授權內。"
-        >
-          <Terminal lines={commands} copy={commands.join("\n")} />
-        </Section>
-      )}
+      {on && <SshConnect {...props} signer={signer} />}
+      {request.sheet}
       {signer.sheet}
     </>
   );
@@ -234,10 +208,12 @@ function OpenTerminal({
   machine,
   back,
   blocked,
+  onRequest,
 }: {
   machine: MachineDetail;
   back: string;
   blocked: string | null;
+  onRequest?: () => void;
 }) {
   const href = terminalHref(machine.name, back);
   return (
@@ -252,6 +228,7 @@ function OpenTerminal({
         // A desktop opens its own window (one per machine); a phone or the app stays here.
         onNavigate={blocked ? undefined : () => openTerminal(machine.name, back)}
       />
+      {onRequest && <ActionRow icon={KeyRound} label="請求 SSH" onClick={onRequest} />}
     </Section>
   );
 }
@@ -324,12 +301,4 @@ function MyLogin({ machine, viewer }: Pick<MachineProps, "machine" | "viewer">) 
       trailing={state.pill ? <StatusBadge label={state.pill} tone={state.tone} /> : undefined}
     />
   );
-}
-
-/** Whether this browser runs on Windows (where VS Code Remote-SSH needs useLocalServer off). */
-function browserOnWindows(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const hinted = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData
-    ?.platform;
-  return /windows|win32|win64/i.test(hinted || navigator.platform || navigator.userAgent);
 }
