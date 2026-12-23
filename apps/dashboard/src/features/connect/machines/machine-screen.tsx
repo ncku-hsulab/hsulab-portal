@@ -230,23 +230,16 @@ export function MachineScreen({
       refreshing={detail.status === "ready" && detail.refreshing}
       status={<StatusText label={state.label} tone={state.tone} />}
       actions={
-        <>
-          {access.grantee && !tabs.includes("ssh") && page !== "ssh" && (
-            <NavButton strong={false} onClick={() => nav.go(at("ssh"))}>
-              連線方式
-            </NavButton>
-          )}
-          <NavButton
-            icon={SquareTerminal}
-            collapse
-            disabled={terminalBlock !== null}
-            title={terminalBlock ?? undefined}
-            // Back from the terminal returns to the page the person is on (its path, validated there).
-            onClick={() => openTerminal(machine.name, window.location.pathname)}
-          >
-            終端機
-          </NavButton>
-        </>
+        <NavButton
+          icon={SquareTerminal}
+          collapse
+          disabled={terminalBlock !== null}
+          title={terminalBlock ?? undefined}
+          // Back from the terminal returns to the page the person is on (its path, validated there).
+          onClick={() => openTerminal(machine.name, window.location.pathname)}
+        >
+          終端機
+        </NavButton>
       }
     />
   );

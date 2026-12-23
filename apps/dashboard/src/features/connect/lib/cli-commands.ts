@@ -7,6 +7,8 @@ import { isAccountName, isDnsLabel, meshAddress } from "./format";
  * flag the CLI does not have. Placeholders in angle brackets stand for one argument.
  */
 export const cliCommands = {
+  /** Signs this computer in; the browser goes on to authorize it (its key can then ask for access). */
+  signIn: "hsulab auth login",
   setupSsh: "hsulab connect ssh setup <machine>",
   dial: "hsulab connect dial <machine>.hsulab.internal 5432",
   /** Shows a code to type here; without --code the command is guided and may ask to sign in. */
@@ -34,9 +36,9 @@ export function ownerNetworkGrant(network: NetworkSnapshot, machineId: string) {
   return network.grants.find((grant) => grant.to === machineId && sources.has(grant.selector));
 }
 
-export function sshExample(machine: string, accounts: string[]) {
-  const account = accounts.find(isAccountName);
-  if (!account || !isDnsLabel(machine)) return;
+/** The two commands that connect a computer: set SSH up (it checks access and fixes what it can), then log in. */
+export function sshExample(machine: string, account: string | undefined) {
+  if (!account || !isAccountName(account) || !isDnsLabel(machine)) return;
   return [
     cliCommands.setupSsh.replace("<machine>", machine),
     `ssh ${account}@${meshAddress(machine)}`,

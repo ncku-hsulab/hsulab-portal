@@ -17,7 +17,7 @@ function node(id: string, online = true): MapNode {
 }
 const a = node("a"),
   b = node("b");
-const grant: MapLink = { from: "a", to: "b", via: "測試成員", ports: "TCP 8000", ssh: false };
+const grant: MapLink = { from: "a", to: "b", via: "測試成員", ports: "TCP 8000", ssh: null };
 const sample: MapTraffic = {
   from: "a",
   to: "b",
@@ -49,14 +49,14 @@ test("each direction uses its own report without adding mirrored bytes", () => {
   };
   const pairs = visibleConnections(
     [a, b],
-    [grant, { ...grant, from: "b", to: "a", ssh: true }],
+    [grant, { ...grant, from: "b", to: "a", ssh: "open" }],
     [reverse, sample, { ...sample, at: "2026-12-14T00:00:00Z", txBytes: 1 }],
   );
   expect(pairs.size).toBe(1);
   const link = pairs.get(pairKey("a", "b"));
   expect(direction(link, "a")).toMatchObject({ path: "lan", bytes: 300, bps: 50 });
   expect(direction(link, "b")).toMatchObject({ path: "relay", bytes: 72, bps: 10 });
-  expect(direction(link, "b").grants[0].ssh).toBe(true);
+  expect(direction(link, "b").grants[0].ssh).toBe("open");
 });
 
 test("a sample never implies a grant and disappearing endpoints clear traffic", () => {

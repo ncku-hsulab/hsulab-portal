@@ -1,8 +1,15 @@
 import { floatingSurface } from "@ncku-hsulab/ui/surface";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
-import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, KeyRound } from "lucide-react";
 import { formatTime } from "@ncku-hsulab/ui/lib/format";
-import { CopyRow, Footnote, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import {
+  ActionRow,
+  CopyRow,
+  Footnote,
+  NavigationRow,
+  Section,
+  ValueRow,
+} from "@ncku-hsulab/ui/list";
 import { bytesText, rateText } from "@/features/operations/status/model";
 import {
   direction,
@@ -12,11 +19,13 @@ import {
   type MapNode,
   type MapLink,
 } from "./map-model";
+import { sshRuleWords } from "./model";
 
-const paths = { lan: "區網直連", direct: "直連", relay: "中繼", unknown: "路徑未知" };
+/** How the traffic travels; an unknown path is not worth a word. */
+const paths = { lan: "區網直連", direct: "直連", relay: "經由 HsuLab 轉送", unknown: null };
 
 function rights(grant: MapLink) {
-  return [grant.via, grant.ports, grant.ssh && "SSH 另有授權"].filter(Boolean).join(" · ");
+  return [grant.ports, grant.via, grant.ssh && sshRuleWords[grant.ssh]].filter(Boolean).join(" · ");
 }
 
 function Route({
@@ -24,29 +33,38 @@ function Route({
   to,
   connection,
   reverse,
+  onRequest,
 }: {
   from: MapNode;
   to: MapNode;
   connection?: Connection;
   reverse?: boolean;
+  /** 請求存取, when the viewer may ask for the way that is closed. */
+  onRequest?: () => void;
 }) {
   const data = direction(connection, from.id);
   return (
     <>
       <ValueRow
         icon={reverse ? ArrowDownLeft : ArrowUpRight}
-        label={from.name + " → " + to.name}
+        label={`${from.name} ${data.grants.length ? "可以" : "不能"}連到 ${to.name}`}
+        tone={data.grants.length ? "default" : "muted"}
         badges={
-          <span className="grid min-w-0 basis-full gap-1 text-[13px] font-normal leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-            {data.grants.length
-              ? data.grants.map((grant, index) => <span key={index}>{rights(grant)}</span>)
-              : "沒有對應的連入規則"}
-          </span>
+          data.grants.length > 0 && (
+            <span className="grid min-w-0 basis-full gap-1 text-[13px] font-normal leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+              {data.grants.map((grant, index) => (
+                <span key={index}>{rights(grant)}</span>
+              ))}
+            </span>
+          )
         }
       />
+      {!data.grants.length && onRequest && (
+        <ActionRow icon={KeyRound} label="請求存取" onClick={onRequest} />
+      )}
       {data.bps !== undefined && data.bytes !== undefined && (
         <ValueRow
-          label={paths[data.path]}
+          label={paths[data.path] ?? "流量"}
           detail={"累計 " + bytesText(data.bytes)}
           value={rateText(data.bps)}
         />
@@ -60,28 +78,43 @@ export function MapInspector({
   to,
   connection,
   onMachine,
+  requestFor,
 }: {
   from: MapNode;
   to?: MapNode;
   connection?: Connection;
   onMachine?: (id: string) => void;
+  /** Asks for access to `to` from `from`; undefined where the viewer has nothing to ask. */
+  requestFor?: (from: MapNode, to: MapNode) => (() => void) | undefined;
 }) {
   const at = connection?.sent?.at ?? connection?.received?.at;
-  const offline = !from.online || (to && !to.online);
+  const offline = [from, ...(to ? [to] : [])].filter((n) => !n.online).map((n) => n.name);
   const machines = [from, ...(to ? [to] : [])].filter((n) => !entrance(n));
   return (
     <>
       {to && (
         <Section
-          caption="雙向權限"
-          info="箭頭表示哪一端可發起連線。機器仍會驗證每次請求。速率與累計量來自端點回報，回程流量不代表可反向發起連線。"
-          footer={offline ? "端點離線" : at ? "流量更新於 " + formatTime(at) : "尚無流量回報"}
+          caption="連線"
+          info="每一列是一個方向：前面的機器能不能主動連到後面的。機器仍會驗證每次連線。流量由兩端回報；有回程流量不代表能反向連線。"
+          footer={
+            offline.length
+              ? `${offline.join("、")} 離線`
+              : at
+                ? "流量更新於 " + formatTime(at)
+                : "尚無流量回報"
+          }
         >
-          <Route from={from} to={to} connection={connection} />
-          <Route from={to} to={from} connection={connection} reverse />
+          <Route from={from} to={to} connection={connection} onRequest={requestFor?.(from, to)} />
+          <Route
+            from={to}
+            to={from}
+            connection={connection}
+            onRequest={requestFor?.(to, from)}
+            reverse
+          />
         </Section>
       )}
-      {!to && entrance(from) && <Footnote>選擇目的地，查看入口能連到哪些連接埠。</Footnote>}
+      {!to && entrance(from) && <Footnote>再選一台機器，看能不能連線。</Footnote>}
       {machines.length > 0 && (
         <Section caption="機器">
           {machines.map((node) => {
@@ -120,7 +153,7 @@ export function MapSummary({ nodes }: { nodes: MapNode[] }) {
   const count = (group: MapNode[]) =>
     group.filter((n) => n.online).length + " / " + group.length + " 線上";
   return (
-    <Section caption="網路概況" footer="選取連線，查看雙向權限與流量。">
+    <Section caption="網路概況" footer="選兩台機器，看能不能連線。">
       <ValueRow label="實驗室機器" value={count(lab)} />
       <ValueRow label="個人機器" value={count(personal)} />
     </Section>
@@ -146,15 +179,15 @@ export function PairPreview({ from, to, pair }: { from: MapNode; to: MapNode; pa
         return (
           <div key={source.id}>
             <p className="truncate font-medium">
-              {source.name} → {target.name}
+              {source.name} {data.grants.length ? "可以" : "不能"}連到 {target.name}
             </p>
             <div className="flex gap-2 text-muted-foreground">
               <span className="min-w-0 flex-1 truncate">
-                {data.grants.map((g) => g.ports).join("、") || "未設定"}
+                {data.grants.map((g) => g.ports).join("、")}
               </span>
               {data.bps !== undefined && (
                 <span className="shrink-0 tabular-nums">
-                  {paths[data.path]} · {rateText(data.bps)}
+                  {[paths[data.path], rateText(data.bps)].filter(Boolean).join(" · ")}
                 </span>
               )}
             </div>

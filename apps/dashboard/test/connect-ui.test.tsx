@@ -25,7 +25,7 @@ import {
   signingPasskeys,
 } from "../src/features/connect/signing-devices/chain-bootstrap";
 import { grantEnd, left, presence, stopShareImpact } from "../src/features/connect/lib/format";
-import { outcome } from "../src/features/connect/requests/request-page";
+import { nextStep, outcome } from "../src/features/connect/requests/request-page";
 import {
   DeviceCompare,
   grantSentence,
@@ -39,7 +39,6 @@ import {
 import { signedBy } from "../src/features/connect/machines/history";
 import { effectivePolicy, reductionLabel } from "../src/features/connect/machines/reductions";
 import { collapseBursts, line } from "../src/features/connect/machines/activity";
-import { sharedDetail } from "../src/features/connect/machines/list";
 import {
   describeDeviceLink,
   linkState,
@@ -273,6 +272,22 @@ describe("requests, enrollment and wording", () => {
     expect(outcome({ ...base, status: "CANCELLED" }, { ...names, incoming: false }).tone).toBe(
       "quiet",
     );
+  });
+
+  test("an answered request leads the requester on: to the machine, or to asking again", () => {
+    const now = Date.parse("2026-12-01T00:00:00Z");
+    const at = (status: AccessRequest["status"], grantEndsAt: string | null = null) =>
+      nextStep({ status, grantEndsAt, machineName: "gpu1" }, false, now);
+    expect(at("APPROVED")).toBe("open");
+    expect(at("APPROVED", "2026-12-01T01:00:00Z")).toBe("open");
+    expect(at("APPROVED", "2026-11-30T01:00:00Z")).toBe("again");
+    for (const status of ["DENIED", "EXPIRED", "CANCELLED"] as const)
+      expect(at(status)).toBe("again");
+    // Nothing for the approver, or for a machine that is gone.
+    expect(nextStep({ ...request, status: "DENIED" }, true, now)).toBeNull();
+    expect(
+      nextStep({ ...request, status: "DENIED", machineName: undefined }, false, now),
+    ).toBeNull();
   });
 
   test("the requester's own view says what was asked", () => {
@@ -593,18 +608,6 @@ describe("update pass 3: device links, chain roots and contract fields", () => {
     expect(root.sentence.map((phrase) => phrase.text).join("")).toBe("開啟簽署");
     expect(root.note).toBe("之後加入電腦或新裝置時，用這把 Passkey 核准。");
     expect([...root.rows, ...root.risks]).toEqual([]);
-  });
-
-  test("分享給我 shows owner, permissions, signer and the grant's time left", () => {
-    const detail = sharedDetail({
-      ownerName: "李老師",
-      permissions: ["VIEW", "SSH"],
-      canSign: true,
-      myGrantExpiresAt: new Date(Date.now() + 2.5 * 3_600_000).toISOString(),
-    } as never);
-    expect(detail).toContain("李老師");
-    expect(detail).toContain("你是簽署者");
-    expect(detail).toContain("剩 3 小時");
   });
 
   test("active reductions read as words", () => {

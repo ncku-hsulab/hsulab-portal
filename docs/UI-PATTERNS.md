@@ -39,6 +39,34 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
   sheet lists them all, and another device by QR: allow lists include `hybrid`), 「用其他裝置核准」 and
   「開啟這把 Passkey 的簽署」. After adding a Passkey, the done step offers 開啟簽署 · 之後再說.
 
+### Waiting, leaving and comparing (Connect, 2026-12-24)
+
+- A ceremony says 「已加入」 or 「已生效」 only once the other side reports it. Signing 加入機器 leads to
+  「回到終端機完成」 with a pending action; it turns to 「gpu1 已加入」 when the machine first comes online. ✕ leaves
+  while waiting, and the machine's 概覽 shows 「等待加入」 with the same words, and no 「連線」 yet, until then. Inside another
+  flow, `onAdded` fires only when the words agree.
+- Two word checks have two names: 「機器的 6 個字」 (is this the machine?) and 「你的 6 個字」 (does the machine know it
+  is you?; 「管理員的 6 個字」 for a lab machine). The reason is behind the name's ⓘ (`enroll/join-words.tsx`).
+- On a compare step ✕ is 「稍後再說」 and only leaves; the code stays valid. Only the quiet action 「不一樣」 opens the
+  warning (`SignStage`'s `quiet`).
+- 開啟簽署 is the one verb for the first signing setup. When another Passkey prompt follows, `ChainBootstrap`'s `next`
+  says so before the first one.
+
+### What is missing is fixed where it is missing (Connect, 2026-12-24)
+
+- 請求存取 opens from `useRequestSheet().ask(machine, draft)` on every page: `newDraft` (what is not held yet),
+  `sshDraft`, `extendDraft` (延長使用時間: only later ends) and `repeatDraft` (重新請求). Without a signed-in computer
+  the sheet starts with the install and sign-in steps and picks the computer up by itself.
+- A share bound to one computer says 「只限 MacBook Pro」: extending a share made for every computer adds one for the
+  chosen computer, and the older share keeps its own row.
+- A list that could not be read is never shown as empty: it shows the retry row only.
+- 從電腦連線 always shows the commands to whoever can log in, and above them at most one missing thing with its action,
+  or who it waits for (`machines/ssh-connect.tsx`).
+- 分享給我 is one row per machine, whatever it was shared through; the address, ports and source are on the machine's
+  page, or in a sheet when the person has no page for it.
+- Network words: 「連線」, 「可以連到／不能連到」, 「還不能連線」, 「對外網址」, 「經由 HsuLab 轉送」. Never Mesh, 規則 or 中繼 on
+  these pages.
+
 ### Ceremony signers (signing UX, 2026-12-03)
 
 A signing ceremony asks for the least that is safe, in this order (hsulab-connect PROTOCOL.md 12.3):

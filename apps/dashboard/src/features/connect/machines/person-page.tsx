@@ -6,7 +6,7 @@ import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import { ActionRow, FieldRow, Row, Section, ValueRow, insetControl } from "@ncku-hsulab/ui/list";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { isAccountName } from "../lib/format";
-import { useLocalAccounts } from "./accounts";
+import { autoCreateOn, isLinux, useLocalAccounts } from "./accounts";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, granteeAccount, useReductions } from "./reductions";
@@ -63,6 +63,8 @@ export function PersonPage({ machine, access, nav, userId }: MachineProps & { us
   const autoCreate = effective.sharedServer;
   const sameMissing = same !== "" && missingNames.has(same);
   const selectedMissing = valid && missingNames.has(account);
+  // hsulabd creates accounts on Linux only, and only the one named like the person.
+  const canAutoCreate = isLinux(machine) && !autoCreate && selected === same;
 
   const presence = current ? (person.presence ?? "found") : null;
   const pill = !current
@@ -113,14 +115,12 @@ export function PersonPage({ machine, access, nav, userId }: MachineProps & { us
               tone="warning"
               action={
                 <span className="flex shrink-0 gap-2">
-                  {!autoCreate && selected === same && (
+                  {canAutoCreate && (
                     <Button
                       size="sm"
                       variant="outline"
                       className="h-8 rounded-full px-3 text-[13px]"
-                      onClick={() =>
-                        nav.go({ name: "machine", machine: machine.name, page: "ssh" })
-                      }
+                      onClick={() => signer.sign("開啟自動建立帳號", autoCreateOn(machine))}
                     >
                       開啟自動建立
                     </Button>
@@ -139,6 +139,7 @@ export function PersonPage({ machine, access, nav, userId }: MachineProps & { us
               }
             >
               機器上沒有 <span className="font-mono">{account}</span>，用它登入會失敗。
+              {!canAutoCreate && "請先在機器上建立這個帳號。"}
             </Notice>
           ) : (
             <Notice tone="info">同名帳號 {same} 不在機器上，自動建立已關閉。</Notice>

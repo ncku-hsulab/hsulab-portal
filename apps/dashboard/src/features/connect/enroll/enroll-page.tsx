@@ -3,20 +3,25 @@ import { Check } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
-import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { FieldRow, ProfileRow, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { displayCode } from "@/features/auth/components/otp-code";
-import { approveEnrollment, getDeviceChain, previewEnrollment, setAutoUpdate } from "../api/client";
+import {
+  approveEnrollment,
+  getDeviceChain,
+  getMachine,
+  previewEnrollment,
+  setAutoUpdate,
+} from "../api/client";
 import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { cliCommands } from "../lib/cli-commands";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/query";
+import { dropWords, hasReported, keepWords, NamedWords, OwnerWords } from "./join-words";
 import { SignStage } from "../signing/sign-stage";
 import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
-import { Words } from "../lib/ui";
 import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
 import {
@@ -143,13 +148,25 @@ export function previewState(
   if (preview.httpStatus === 403 && kind === "LAB") return "lab-admin";
   return "failed";
 }
-type Finished = { name: string; machineWords: string; chainWords: string; same: boolean };
+type Finished = {
+  id: string;
+  name: string;
+  kind: MachineKind;
+  words: string[];
+  /** Connect's words are the ones computed here. */
+  same: boolean;
+};
+
+/** How often the last step looks for the machine, also when Connect could not be reached. */
+const JOIN_POLL_MS = 5_000;
+/** After this long without the machine, the last step says how to start over. */
+const JOIN_SLOW_MS = 60_000;
 
 type EnrollProps = {
   code: string;
   viewer: Viewer;
   nav: ConnectNav;
-  /** The machine was approved, by name; the result screen is still to be read. */
+  /** The machine was approved and its words agree, by name; its terminal is still to be answered. */
   onAdded?: (machine: string) => void;
 };
 
@@ -179,6 +196,24 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
     autoUpdate: true,
   });
   const [finished, setFinished] = useState<Finished | null>(null);
+  // Signed is not joined: the machine accepts it only after its terminal is answered, and then
+  // comes online for the first time (reported over the realtime stream).
+  const [machine] = useConnect(
+    ["machine", finished?.id ?? null],
+    (signal) => getMachine(finished!.id, signal),
+    { enabled: finished !== null && step === "done", refreshMs: JOIN_POLL_MS },
+  );
+  const joined = finished !== null && machine.status === "ready" && hasReported(machine.value);
+  const finishedId = finished?.id;
+  useEffect(() => {
+    if (joined && finishedId) dropWords(finishedId);
+  }, [joined, finishedId]);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!finishedId || joined) return;
+    const timer = window.setTimeout(() => setSlow(true), JOIN_SLOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [finishedId, joined]);
   const refresh = useConnectRefresh();
   const client = useQueryClient();
   const reduced = Boolean(useReducedMotion());
@@ -233,12 +268,13 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
   }
 
   const toList = () => nav.back({ name: "machines", scope: "mine" });
-  const lab = ready?.kind === "LAB";
+  const lab = (finished ?? ready)?.kind === "LAB";
   const state = previewState(preview, kind, approved);
   const needsChain = chainMissing || state === "needs-chain";
   // The chain step is shown in the bar only when this person needs (or needed) it.
   const steps = allSteps.filter((name) => name !== "chain" || needsChain || bootstrapped);
-  const shown: Step = step === "confirm" && needsChain ? "chain" : step;
+  const shown: Step =
+    step === "confirm" && needsChain ? "chain" : step === "done" && !joined ? "sign" : step;
   const index = steps.indexOf(shown);
   // Each step mounts its own bar (in the layer's fixed header slot): it fills from where the
   // previous step left it, in step with the slide.
@@ -280,7 +316,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
   );
   const hero = (phase: StagePhase = "idle") => (
     <FlowHero
-      from={{ kind: "machine", label: ready?.name ?? "新機器" }}
+      from={{ kind: "machine", label: (finished ?? ready)?.name ?? "新機器" }}
       to={{ kind: lab ? "account" : "person", label: lab ? "實驗室" : viewer.username }}
       link="加入"
       phase={phase}
@@ -302,17 +338,64 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         }}
       />
     );
-  if (step === "done" && finished)
+  if (step === "done" && finished && !finished.same)
     return (
       <Ceremony
         phase="done"
         stepKey="done"
         enterFrom="right"
         eyebrow={eyebrow}
+        title="指紋對不上，不要加入"
+        done={{
+          tone: "stop",
+          title: "指紋對不上，不要加入",
+          line: "HsuLab Connect 回報的字和這裡算出的不一致。在終端機輸入 n，並通知管理員。",
+          onDone: toList,
+        }}
+      />
+    );
+  if (step === "done" && finished && !joined)
+    return (
+      <Ceremony
+        phase="idle"
+        stepKey="join"
+        enterFrom="right"
+        eyebrow={eyebrow}
+        hero={hero()}
+        title="回到終端機完成"
+        lead="終端機顯示同樣的 6 個字時，輸入 y。"
+        notice={
+          machine.status === "error" && machine.unreachable ? (
+            <p className="text-center text-[14px] text-muted-foreground">
+              HsuLab Connect 暫時無法連線。我們會自動重試。
+            </p>
+          ) : slow ? (
+            <p className="text-center text-[14px] text-muted-foreground">
+              還沒收到回報。終端機已關閉的話，到 {finished.name} 的設定移除，再重新加入。
+            </p>
+          ) : undefined
+        }
+        action={{
+          label: `等待 ${finished.name}`,
+          pending: true,
+          onClick: () => undefined,
+        }}
+        exit={toList}
+        closeLabel="稍後再說"
+      >
+        <OwnerWords kind={finished.kind} words={finished.words} />
+      </Ceremony>
+    );
+  if (step === "done" && finished)
+    return (
+      <Ceremony
+        phase="done"
+        stepKey="done"
+        eyebrow={eyebrow}
         title={`${finished.name} 已加入`}
         done={{
           title: `${finished.name} 已加入`,
-          line: "六個字相同時，在終端機輸入 y 並按 Enter。",
+          line: "機器已上線。",
           quiet: [
             {
               label: `前往 ${finished.name}`,
@@ -321,7 +404,6 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
             },
           ],
           onDone: toList,
-          children: <Done finished={finished} />,
         }}
       />
     );
@@ -334,7 +416,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         eyebrow={eyebrow}
         hero={hero()}
         title="輸入機器上的代碼"
-        lead={`在要加入的機器上執行 ${cliCommands.addHere}，終端機會顯示 10 個字的代碼。`}
+        lead={`在要加入的機器上執行 ${cliCommands.addHere}，終端機會顯示 10 個英數字的代碼。`}
         action={{
           label: "繼續",
           disabled: typed.length !== CODE_LENGTH,
@@ -388,6 +470,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         enterFrom="right"
         eyebrow={eyebrow}
         purpose="核准新機器加入"
+        next="等一下加入機器時會再確認一次。"
         onReady={() => {
           setBootstrapped(true);
           retry();
@@ -436,14 +519,13 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         if (!defaults.autoUpdate)
           await setAutoUpdate(approval.machineId, false).catch(() => undefined);
         const local = (await signerChainWords(ready.signers)).join(" ");
-        setFinished({
-          name: ready.name,
-          machineWords: approval.machineWords,
-          chainWords: local,
-          same:
-            local === approval.signerChainWords && approval.machineWords === machineWords.join(" "),
-        });
-        onAdded?.(ready.name);
+        const same =
+          local === approval.signerChainWords && approval.machineWords === machineWords.join(" ");
+        const words = local.split(" ");
+        if (same) keepWords(approval.machineId, words);
+        setFinished({ id: approval.machineId, name: ready.name, kind: ready.kind, words, same });
+        // Words that differ mean 不要加入: the host must not go on with this machine.
+        if (same) onAdded?.(ready.name);
       }}
       onFinish={() => {
         // The code is used up: its preview would now answer 404.
@@ -543,8 +625,10 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
                 onClick: () => setStep("settings"),
               }
         }
-        quiet={draftBroken ? [] : [{ label: "不一樣，取消", onClick: () => setMismatch(true) }]}
-        exit={draftBroken ? toList : () => setMismatch(true)}
+        quiet={draftBroken ? [] : [{ label: "不一樣", onClick: () => setMismatch(true) }]}
+        // Leaving is not a mismatch: the code stays valid for later.
+        exit={draftBroken ? toList : back}
+        closeLabel={draftBroken ? "關閉" : "稍後再說"}
       >
         <Confirm preview={preview.value} words={machineWords} broken={draftBroken} />
       </Ceremony>
@@ -608,11 +692,13 @@ function Confirm({
     <>
       {!broken &&
         (words ? (
-          <div className="justify-self-center">
-            <Words words={words} label="機器金鑰指紋" />
-          </div>
+          <NamedWords
+            name="機器的 6 個字"
+            info="由機器的金鑰算出。一樣就代表要加入的是你眼前這台機器。"
+            words={words}
+          />
         ) : (
-          <PendingIndicator pending label="正在計算指紋" className="justify-self-center" />
+          <PendingIndicator pending label="正在計算 6 個字" className="justify-self-center" />
         ))}
       <div className="mx-auto w-full max-w-sm text-left">
         <Section label="要求加入的機器">
@@ -682,7 +768,7 @@ function Settings({
             caption="簽署者"
             info={
               <>
-                這台機器只接受簽署者的 Passkey 簽署的變更。加入後終端機會顯示同樣的 6
+                這台機器只接受簽署者的 Passkey 簽署的變更。簽署後終端機會顯示同樣的 6
                 個字，用來確認。{" "}
                 <DocLink topic="connect-signing" section="signers" variant="info" />
               </>
@@ -697,8 +783,8 @@ function Settings({
             ))}
           </Section>
           {chainWords.length > 0 && (
-            <div className="mb-6 px-4">
-              <Words words={chainWords} label="簽署者指紋" />
+            <div className="mb-6 grid px-4">
+              <OwnerWords kind="LAB" words={chainWords} />
             </div>
           )}
         </>
@@ -731,21 +817,5 @@ function Settings({
         />
       </Section>
     </div>
-  );
-}
-
-function Done({ finished }: { finished: Finished }) {
-  return (
-    <>
-      {!finished.same && (
-        <Notice tone="error">
-          HsuLab Connect 回報的指紋和這裡算出的不一致。在終端機輸入 n 並按 Enter
-          取消加入，並通知管理員。
-        </Notice>
-      )}
-      <div className="justify-self-center">
-        <Words words={finished.chainWords.split(" ")} label="簽署者指紋" />
-      </div>
-    </>
   );
 }

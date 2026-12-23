@@ -46,6 +46,14 @@ export function orphanAccounts(
   );
 }
 
+/** The signed change that turns 自動建立帳號 on, keeping the groups already chosen. */
+export const autoCreateOn = (machine: MachineDetail) =>
+  ({
+    kind: "set-shared-server",
+    enabled: true,
+    groups: machine.policy?.ssh.sharedServer.groups ?? [],
+  }) as const;
+
 /**
  * 自動建立帳號 (the switch of 登入帳號). Describes what happens, not the mode's name: hsulabd
  * creates an account only after the person confirms it in their browser (PROTOCOL 12.1a), in a
@@ -93,11 +101,7 @@ export function AutoCreateRow({
       disabled={!on && !access.can("sign")}
       onChange={(value) =>
         value
-          ? signer.sign("開啟自動建立帳號", {
-              kind: "set-shared-server",
-              enabled: true,
-              groups,
-            })
+          ? signer.sign("開啟自動建立帳號", autoCreateOn(machine))
           : void reducer.reduce("disable_shared_server", "關閉自動建立帳號")
       }
     />

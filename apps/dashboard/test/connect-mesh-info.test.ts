@@ -51,7 +51,7 @@ test("machine details use a signed Mesh address and the machine DNS name, never 
 test("show incoming sources and separate SSH login from a network wildcard", () => {
   const rules = machineNetwork(graph, "gpu")!.rules;
   expect(rules).toHaveLength(5);
-  expect(rules[0]).toMatchObject({ wildcard: true, ssh: "未授權 SSH 登入" });
+  expect(rules[0]).toMatchObject({ wildcard: true, ssh: "SSH 需要另外開放" });
   expect(rules[0]?.ports).toContain("TCP");
   expect(rules[0]?.ports).toContain("UDP");
   expect(rules[0]?.ports).toContain("ping");
@@ -60,5 +60,6 @@ test("show incoming sources and separate SSH login from a network wildcard", () 
   expect(rules[1]?.ssh).toBeUndefined();
   expect(rules[2]?.ports).toContain("狀態");
   expect(rules[3]?.ports).toContain("8080");
-  expect(rules[4]).toMatchObject({ label: "網頁終端機", ssh: "SSH 限已授權帳號" });
+  expect(rules[3]?.label).toBe("對外網址");
+  expect(rules[4]).toMatchObject({ label: "網頁終端機", ssh: "可用 SSH" });
 });

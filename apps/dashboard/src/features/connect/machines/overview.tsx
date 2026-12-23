@@ -1,15 +1,19 @@
-import { useEffect, useState } from "react";
-import { Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { KeyRound } from "lucide-react";
+import { useEffect } from "react";
+import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { Button } from "@ncku-hsulab/ui/button";
 import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
 import { CliLeftovers } from "../handover/cli-leftovers";
 import { useConnectRefresh } from "../lib/query";
 import { HandoverStatus } from "../handover/handover-status";
-import { RequestSheet } from "../requests/request-sheet";
+import { newDraft } from "../requests/draft";
+import { useRequestSheet } from "../requests/request-sheet";
+import { hasReported, JoinPending } from "../enroll/join-words";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { effectivePolicy, reductionLabel } from "./reductions";
 import { MeshEnrollment } from "./mesh-enrollment";
 import { MeshInfo } from "./mesh-info";
+import { MemberAccess, PortRules, useMyPorts } from "./my-access";
 import { AddressRow } from "./addresses";
 import { UsagePanel } from "./usage";
 import { SpecSection } from "./hardware";
@@ -19,7 +23,8 @@ import { SpecSection } from "./hardware";
  * split view's list (wide) or the 管理 group under this page (phones), never repeated here.
  */
 export function OverviewPage({ machine, access, viewer, reload, nav }: MachineProps) {
-  const [requesting, setRequesting] = useState(false);
+  const request = useRequestSheet((sent) => nav.go({ name: "request", id: sent.id }));
+  const ports = useMyPorts(machine.id);
   const refresh = useConnectRefresh();
   // The old 硬體 address (…/hardware) is 規格 on this page: show that address, and scroll to it.
   useEffect(() => {
@@ -32,20 +37,34 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
     document.getElementById("specs")?.scrollIntoView({ block: "start" });
   }, []);
 
-  // D3: a lab machine the viewer has no access to shows only its name and 請求存取.
-  if (!access.can("reduce") && !access.grantee)
+  // D3: a lab machine the viewer cannot open shows its name, the ports shared with them, and
+  // 請求存取.
+  if (!access.can("reduce") && !access.can("view_all"))
     return (
       <>
-        <EmptyState
-          title="你還沒有這台機器的存取權"
-          info="核准後，存取到你選的時間自動結束。"
-          action={
-            <Button className="h-10 rounded-full" onClick={() => setRequesting(true)}>
-              請求存取
-            </Button>
-          }
-        />
-        <RequestSheet machine={machine} open={requesting} onOpenChange={setRequesting} />
+        {ports ? (
+          <>
+            <PortRules share={ports} address />
+            <Section label="存取">
+              <ActionRow
+                icon={KeyRound}
+                label="請求更多存取"
+                onClick={() => request.ask(machine, newDraft(machine.permissions))}
+              />
+            </Section>
+          </>
+        ) : (
+          <EmptyState
+            title="你還沒有這台機器的存取權"
+            info="核准後，存取到你選的時間自動結束。"
+            action={
+              <Button className="h-10 rounded-full" onClick={() => request.ask(machine)}>
+                請求存取
+              </Button>
+            }
+          />
+        )}
+        {request.sheet}
       </>
     );
 
@@ -66,24 +85,34 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
           {`已送出、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
         </Notice>
       )}
+      {access.can("sign") && <JoinPending machine={machine} nav={nav} />}
+      {!access.can("reduce") && (
+        <>
+          <MemberAccess machine={machine} viewer={viewer} ask={request.ask} />
+          {ports && <PortRules share={ports} />}
+        </>
+      )}
       <div className="@container mb-6">
         <div className="grid items-start gap-6 @2xl:grid-cols-2 [&>section]:mb-0">
-          <MeshInfo
-            key={machine.id}
-            machineId={machine.id}
-            nav={nav}
-            confirm={
-              access.can("sign") && (
-                <MeshEnrollment
-                  machine={machine}
-                  isAdmin={viewer.isAdmin}
-                  onSaved={() => void refresh()}
-                  label="加入 Mesh 網路"
-                  detail="用 Passkey 確認後即可連線"
-                />
-              )
-            }
-          />
+          {/* A machine that has not joined yet has one thing to do: 等待加入 above. */}
+          {hasReported(machine) && (
+            <MeshInfo
+              key={machine.id}
+              machineId={machine.id}
+              nav={nav}
+              confirm={
+                access.can("sign") && (
+                  <MeshEnrollment
+                    machine={machine}
+                    isAdmin={viewer.isAdmin}
+                    onSaved={() => void refresh()}
+                    label="開啟連線"
+                    detail="用 Passkey 確認後即可連線"
+                  />
+                )
+              }
+            />
+          )}
           <Section caption="主機資訊">
             <ValueRow label="類型" value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"} />
             {machine.kind !== "LAB" && !machine.mine && (
@@ -109,6 +138,7 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
           <SpecSection machine={machine} />
         </div>
       )}
+      {request.sheet}
     </>
   );
 }
