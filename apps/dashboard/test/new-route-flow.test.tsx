@@ -1,0 +1,183 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { AppRoutesOverview } from "../src/features/app-routes/client";
+import { NewRouteView } from "../src/features/app-routes/components/new-route-view";
+import { TargetFields, type Draft } from "../src/features/app-routes/components/route-fields";
+import {
+  routeSteps,
+  stepOfRefusal,
+  targetTouched,
+} from "../src/features/app-routes/lib/new-route-steps";
+import { CODE_LENGTH, AddMachineBody } from "../src/features/connect/enroll/add-page";
+import { install } from "../src/features/cli/session";
+
+const hadWindow = "window" in globalThis;
+beforeAll(() => {
+  if (!hadWindow)
+    Object.assign(globalThis, { window: { location: { search: "", pathname: "/" } } });
+});
+afterAll(() => {
+  if (!hadWindow) Reflect.deleteProperty(globalThis, "window");
+});
+
+const data: AppRoutesOverview = {
+  configured: true,
+  wanConfigured: true,
+  wanAddress: null,
+  allowAnyUpstream: true,
+  suffix: "apps.hsulab.test",
+  internalSuffix: null,
+  infraSuffix: null,
+  namespace: "alice",
+  zonesAllowed: false,
+  labDomains: [],
+  labDomainsAllowed: false,
+  roles: [],
+  networks: [],
+  routes: [],
+  gateways: [],
+  sync: {
+    cursor: "c",
+    configVersion: null,
+    configAt: null,
+    generation: 0,
+    agents: [],
+    notServed: [],
+    warnings: [],
+  },
+};
+const flow = (via: "address" | "machine" | null, overview: Partial<AppRoutesOverview> = {}) =>
+  renderToStaticMarkup(
+    <NewRouteView
+      data={{ ...data, ...overview }}
+      categories={[]}
+      machineScope="mine"
+      back={() => {}}
+      onCreated={() => {}}
+      reload={() => {}}
+      via={via}
+    />,
+  );
+const kindChoice = 'name="route-target-kind"';
+const reachLine = "直接連線連得到網段裡任何連接埠";
+
+describe("新增自架服務", () => {
+  test("the connection comes first, for both ways", () => {
+    for (const machine of [true, false])
+      expect(routeSteps(machine).map((step) => step.key)).toEqual([
+        "connect",
+        "basics",
+        "access",
+        "directory",
+        "confirm",
+      ]);
+    expect(routeSteps(true)[0]).toMatchObject({ label: "連線", title: "選機器與服務" });
+    expect(routeSteps(false)[0]).toMatchObject({ label: "連線", title: "服務位址" });
+  });
+
+  test("a refusal lands on the step with its field", () => {
+    const stepFor = (code: string) => routeSteps(true)[stepOfRefusal(code) ?? -1]?.key;
+    for (const code of ["hostname_exists", "invalid_hostname", "reserved_hostname", "slug_exists"])
+      expect(stepFor(code)).toBe("basics");
+    for (const code of ["not_ip", "blocked_target", "service_not_public", "machine_owner_required"])
+      expect(stepFor(code)).toBe("connect");
+    for (const code of ["roles_required", "unknown_role"]) expect(stepFor(code)).toBe("access");
+    expect(stepOfRefusal("route_revision_conflict")).toBeUndefined();
+    expect(stepOfRefusal("toString")).toBeUndefined();
+    expect(stepOfRefusal(undefined)).toBeUndefined();
+  });
+
+  test("the first page asks for the machine or the address, not for a name", () => {
+    const machine = flow("machine");
+    expect(machine).toContain("選機器與服務");
+    expect(machine).not.toContain('id="route-name"');
+    expect(machine).not.toContain(kindChoice);
+    expect(machine).not.toContain(reachLine);
+    // Nothing picked yet: 下一步 waits.
+    expect(machine).toMatch(/<button[^>]*disabled=""[^>]*>/);
+    const address = flow("address");
+    expect(address).toContain("服務位址");
+    expect(address).toContain('id="route-ip"');
+    expect(address).not.toContain('id="route-name"');
+    expect(address).not.toContain(kindChoice);
+    expect(address).toContain(reachLine);
+  });
+
+  test("連線方式 is asked when nothing was picked, or the pick cannot be used", () => {
+    expect(flow(null)).toContain(kindChoice);
+    const noNetworks = flow("address", { allowAnyUpstream: false });
+    expect(noNetworks).toContain(kindChoice);
+    expect(noNetworks).toContain("選機器與服務");
+  });
+
+  test("an existing route's settings keep 連線方式", () => {
+    const draft: Draft = {
+      name: "Example",
+      hostnameLabel: "example",
+      ingress: "INTERNAL",
+      upstream: { scheme: "http", host: "10.70.50.20", port: 80, insecure: false },
+      enabled: true,
+      access: "SSO",
+      accessRoles: [],
+      directoryRoles: [],
+      listed: false,
+      allowlistText: "",
+    };
+    const settings = renderToStaticMarkup(
+      <TargetFields
+        draft={draft}
+        set={() => {}}
+        suffixes={{ wan: "apps.hsulab.test", internal: "apps.hsulab.test" }}
+        roles={[]}
+        networks={[]}
+        allowAnyUpstream
+      />,
+    );
+    expect(settings).toContain(kindChoice);
+    expect(settings).toContain(reachLine);
+  });
+
+  test("a picked machine or a typed address counts as input", () => {
+    const machine = { machineId: "", service: "", mode: "AUTO" as const };
+    const upstream = { scheme: "http" as const, host: "", port: 0, insecure: false };
+    expect(targetTouched({ machine, upstream: null })).toBe(false);
+    expect(targetTouched({ machine: { ...machine, machineId: "m" }, upstream: null })).toBe(true);
+    expect(targetTouched({ machine: null, upstream })).toBe(false);
+    expect(targetTouched({ machine: null, upstream: { ...upstream, host: "10.0.0.1" } })).toBe(
+      true,
+    );
+    expect(targetTouched({ machine: null, upstream: { ...upstream, port: 80 } })).toBe(true);
+  });
+});
+
+describe("加入機器", () => {
+  const body = (isAdmin: boolean) =>
+    renderToStaticMarkup(<AddMachineBody isAdmin={isAdmin} onCode={() => {}} />);
+
+  test("在機器上 comes first and starts with the install command", () => {
+    const html = body(true);
+    const order = ["在機器上", "從電腦", "批次"].map((label) => html.indexOf(label));
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+    expect(body(false)).not.toContain("批次");
+    expect(html).not.toContain("建議");
+    const steps = ["1 · 安裝 hsulab", "2 · 加入這台機器", "3 · 輸入代碼"].map((step) =>
+      html.indexOf(step),
+    );
+    expect(steps).toEqual(steps.toSorted((a, b) => a - b));
+    expect(steps[0]).toBeGreaterThan(-1);
+    expect(html).toContain(install.unix.command);
+    expect(html).not.toContain(install.windows.command);
+    expect(html).toContain("已經安裝就跳過。");
+    expect(html).toContain("hsulab connect machine add --code");
+  });
+
+  test("the sample code looks like a real one", () => {
+    const html = body(false);
+    const sample = /裝置代碼: ([A-Z0-9-]+)/.exec(html)?.[1];
+    expect(sample).toMatch(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/);
+    expect(sample!.replace("-", "")).toHaveLength(CODE_LENGTH);
+    expect(html).toContain(`${CODE_LENGTH} 個英數字的加入代碼`);
+    expect(html).not.toContain("8 個英數字");
+  });
+});

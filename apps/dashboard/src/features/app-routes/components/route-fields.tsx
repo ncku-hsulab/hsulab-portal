@@ -27,6 +27,7 @@ import {
   ActionRow,
   CopyRow,
   FieldRow,
+  Footnote,
   insetControl,
   Section,
   ToggleRow,
@@ -100,6 +101,8 @@ type Props = {
 
   /** The create flow's person: machines and services are added without leaving it. */
   viewer?: Viewer;
+  /** 連線方式 as already picked in 新增應用: it is not asked again. */
+  via?: "address" | "machine" | null;
 };
 
 const mono = "font-mono";
@@ -416,9 +419,15 @@ type Machine = NonNullable<Draft["machine"]>;
 const emptyAddress: Address = { scheme: "http", host: "", port: 0, insecure: false };
 const emptyMachine: Machine = { machineId: "", service: "", mode: "AUTO" };
 
-/** The route's target: an IP address, or a service on a HsuLab Connect machine. */
+/** What 直接連線 can reach, the security point (說明 › 開放的範圍 says the same). */
 const reach = help.find((section) => section.id === "reach")!;
+const reachInfo = (
+  <>
+    {reach.info} <DocLink variant="info" topic={reach.doc.topic} section={reach.doc.section} />
+  </>
+);
 
+/** The route's target: an IP address, or a service on a HsuLab Connect machine. */
 export function TargetFields(props: Props) {
   const { draft, set } = props;
   // 直接連線 only reaches approved networks; with none, HsuLab Connect is the way in.
@@ -429,47 +438,45 @@ export function TargetFields(props: Props) {
   const kind = draft.machine ? "machine" : "address";
   return (
     <>
-      {/* What 直接連線 can reach, the security point (說明 › 開放的範圍 says the same). */}
-      <Section
-        caption="連線方式"
-        info={
-          <>
-            {reach.info}{" "}
-            <DocLink variant="info" topic={reach.doc.topic} section={reach.doc.section} />
-          </>
-        }
-        footer={reach.line}
-      >
-        <ChoiceRows
-          name="route-target-kind"
-          value={kind}
-          onChange={(next) => {
-            if (next === kind) return;
-            if (next === "machine") {
-              if (draft.upstream) setLastAddress(draft.upstream);
-              set({ upstream: null, machine: lastMachine });
-            } else {
-              if (draft.machine) setLastMachine(draft.machine);
-              set({ machine: null, upstream: lastAddress });
-            }
-          }}
-          options={[
-            {
-              value: "address",
-              label: connections.address.name,
-              hint: directAllowed ? connections.address.line : "管理員設定網段後才能使用。",
-              icon: Server,
-              disabled: !directAllowed && kind !== "address",
-            },
-            {
-              value: "machine",
-              label: connections.machine.name,
-              hint: connections.machine.line,
-              icon: Laptop,
-            },
-          ]}
-        />
-      </Section>
+      {props.via ? (
+        kind === "address" && (
+          <Footnote className="mt-0 mb-5" infoLabel={reach.title} info={reachInfo}>
+            {reach.line}
+          </Footnote>
+        )
+      ) : (
+        <Section caption="連線方式" info={reachInfo} footer={reach.line}>
+          <ChoiceRows
+            name="route-target-kind"
+            value={kind}
+            onChange={(next) => {
+              if (next === kind) return;
+              if (next === "machine") {
+                if (draft.upstream) setLastAddress(draft.upstream);
+                set({ upstream: null, machine: lastMachine });
+              } else {
+                if (draft.machine) setLastMachine(draft.machine);
+                set({ machine: null, upstream: lastAddress });
+              }
+            }}
+            options={[
+              {
+                value: "address",
+                label: connections.address.name,
+                hint: directAllowed ? connections.address.line : "管理員設定網段後才能使用。",
+                icon: Server,
+                disabled: !directAllowed && kind !== "address",
+              },
+              {
+                value: "machine",
+                label: connections.machine.name,
+                hint: connections.machine.line,
+                icon: Laptop,
+              },
+            ]}
+          />
+        </Section>
+      )}
       {draft.upstream && <AddressFields {...props} upstream={draft.upstream} />}
       {draft.machine && (
         <MachineFields

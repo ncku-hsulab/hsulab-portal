@@ -11,6 +11,7 @@ import { displayCode } from "@/features/auth/components/otp-code";
 import { approveEnrollment, getDeviceChain, previewEnrollment, setAutoUpdate } from "../api/client";
 import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
+import { cliCommands } from "../lib/cli-commands";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/query";
 import { SignStage } from "../signing/sign-stage";
@@ -325,7 +326,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         eyebrow={eyebrow}
         hero={hero()}
         title="輸入機器上的代碼"
-        lead="在要加入的機器上執行 hsulab connect machine add，終端機會顯示 8 個字的代碼。"
+        lead={`在要加入的機器上執行 ${cliCommands.addHere}，終端機會顯示 10 個字的代碼。`}
         action={{
           label: "繼續",
           disabled: typed.length !== CODE_LENGTH,
@@ -474,7 +475,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         }
         lead={
           notFound
-            ? "代碼可能打錯或已過期。請在機器上重新執行 hsulab connect machine add。"
+            ? `代碼可能打錯或已過期。請在機器上重新執行 ${cliCommands.addHere}。`
             : state === "rate-limited"
               ? "嘗試太頻繁，請等一分鐘後再試。"
               : state === "no-admin-signers"

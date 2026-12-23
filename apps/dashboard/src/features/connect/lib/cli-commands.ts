@@ -9,7 +9,8 @@ import { isAccountName, isDnsLabel, meshAddress } from "./format";
 export const cliCommands = {
   setupSsh: "hsulab connect ssh setup <machine>",
   dial: "hsulab connect dial <machine>.hsulab.internal 5432",
-  addHere: "hsulab connect machine add",
+  /** Shows a code to type here; without --code the command is guided and may ask to sign in. */
+  addHere: "hsulab connect machine add --code",
   addOverSsh: "hsulab connect machine add --ssh user@host --name gpu1",
   joinToken: "hsulab connect machine join-token --count 10 --expires 1h",
   joinWithToken: "hsulab connect machine add --kind LAB --join-secret <token>",

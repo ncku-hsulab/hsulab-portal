@@ -79,7 +79,7 @@ export const tours: readonly TourDef<TourId>[] = [
         anchor: "app-form-submit",
         title: "照步驟填寫",
         form: true,
-        body: "在「連線」選機器與服務；沒有機器也能在那裡加入。",
+        body: "先選機器與服務；沒有機器也能當場加入。",
         until: { kind: "path", match: entryPage },
       },
       {
@@ -99,19 +99,19 @@ export const tours: readonly TourDef<TourId>[] = [
     steps: [
       {
         anchor: "connect-add",
-        title: "按「加入」",
+        title: "按「加入機器」",
         until: { kind: "path", match: "/connect/add" },
       },
       {
         anchor: "enroll-ways",
         title: "選加入方式",
-        body: "「從電腦」最快；也能在機器上執行指令。",
+        body: "通常選「在機器上」；有 SSH 也能從電腦加入。",
         until: { kind: "next" },
       },
       {
         anchor: "enroll-panel",
         title: "照著做",
-        body: "從電腦：執行指令就完成。在機器上：輸入代碼。",
+        body: "在機器上：安裝、執行指令、輸入代碼。從電腦：執行指令就完成。",
         until: { kind: "next" },
       },
       {

@@ -77,7 +77,7 @@ export function MachinePicker({
   const [machines, reloadMachines] = useConnect(
     ["machines", scope],
     (signal) => listMachines(scope, signal),
-    // While 加入機器 is open (the SSH way finishes on the laptop), the list follows it.
+    // While 加入機器 is open (從電腦 and 批次 finish in a terminal), the list follows it.
     { refreshMs: adding === "add" || joined ? 3000 : undefined },
   );
   const [detail, reloadDetail] = useConnect(
@@ -167,9 +167,7 @@ export function MachinePicker({
           form={false}
           onCode={(code) => setAdding({ code })}
         />
-        <p className="mb-6 px-4 text-[13px] text-muted-foreground">
-          用 SSH 加入時，機器上線後會自動選好。
-        </p>
+        <p className="mb-6 px-4 text-[13px] text-muted-foreground">加入後會自動選好這台機器。</p>
       </div>
     );
 
@@ -178,8 +176,11 @@ export function MachinePicker({
     return (
       <EmptyState
         icon={<Laptop />}
-        title="還沒有機器"
-        info="在機器上裝 hsulabd 並加入，就能把它的服務開放成自架服務。"
+        title={
+          viewer
+            ? "機器要先安裝 Connect，在這裡就能加入。"
+            : "還沒有機器；要先安裝 Connect 並加入。"
+        }
         action={
           viewer ? (
             <Button type="button" className="rounded-full" onClick={startAdding}>
