@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ConnectError } from "../src/features/connect/api/request";
 import type { DeviceKey } from "../src/features/connect/api/types";
 import { hasReported, ownerWordsName } from "../src/features/connect/enroll/join-words";
-import { sshAccount, sshStep } from "../src/features/connect/machines/ssh-connect";
+import { ShareEnd } from "../src/features/connect/machines/my-access";
+import { SshConnect, sshAccount, sshStep } from "../src/features/connect/machines/ssh-connect";
 import type { NetworkSnapshot } from "../src/features/connect/network/model";
 import {
   durationChoices,
@@ -72,6 +73,20 @@ describe("what a request starts with", () => {
     expect(requestFailure(held, true)).toContain("到期後重新請求");
     expect(requestFailure(held, false)).toBe("你已經有這些存取了。");
   });
+});
+
+test("a share bound to one computer says which", () => {
+  const render = (more: object) =>
+    renderToStaticMarkup(
+      <ShareEnd
+        machine={{ id: "m", name: "gpu" }}
+        grant={{ expiresAt: null, deviceKeyId: null, deviceLabel: null, ...more } as never}
+        label="SSH"
+        ask={() => undefined}
+      />,
+    );
+  expect(render({})).not.toContain("只限");
+  expect(render({ deviceKeyId: "k", deviceLabel: "MacBook Pro" })).toContain("只限 MacBook Pro");
 });
 
 describe("the computer a request is for", () => {
@@ -160,6 +175,45 @@ describe("connecting a computer with SSH: the one missing thing", () => {
   test("an unread network or list is never blamed", () => {
     expect(sshStep(target, { ...ready, network: null })).toBeNull();
     expect(sshStep(target, { ...ready, machines: null, network: null })).toBeNull();
+  });
+
+  test("an administrator who is not on the people list is sent to 管理員 SSH, not to a missing person", () => {
+    const render = (signers: object[]) =>
+      renderToStaticMarkup(
+        <QueryClientProvider client={new QueryClient()}>
+          <SshConnect
+            {...({
+              machine: {
+                ...target,
+                name: "gpu",
+                kind: "LAB",
+                ownerUserId: "x",
+                grants: [],
+                services: [],
+                sshLogins: [],
+                sshd: null,
+                reductions: [],
+                capabilities: ["sign"],
+                policy: {
+                  signers,
+                  ssh: {
+                    enabled: true,
+                    portalCert: true,
+                    accountMap: [],
+                    sharedServer: { enabled: false, groups: [] },
+                  },
+                  adminsAllowed: { tunnel: false, sshAccounts: [] },
+                },
+              },
+              access: { can: () => true },
+              viewer: { id: "me", username: "lin", isAdmin: true },
+              nav: {},
+            } as never as Parameters<typeof SshConnect>[0])}
+          />
+        </QueryClientProvider>,
+      );
+    expect(render([])).toContain("允許管理員 SSH");
+    expect(render([{ userId: "me", username: "lin" }])).toContain("指定你的本機帳號");
   });
 
   test("an account the machine has comes before one it does not", () => {

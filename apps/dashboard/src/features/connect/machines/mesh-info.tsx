@@ -83,6 +83,7 @@ export function MeshInfo({
     () => snapshot && machineNetwork(snapshot, machineId),
     [snapshot, machineId],
   );
+  const lab = snapshot?.nodes.find((node) => node.id === machineId)?.kind === "LAB";
   return (
     <Section
       caption={hideAddress ? "連接埠分享" : "連線"}
@@ -106,7 +107,7 @@ export function MeshInfo({
         <>
           <ValueRow
             label="還不能連線"
-            detail={confirm || hideAddress ? undefined : "等擁有者確認"}
+            detail={confirm || hideAddress ? undefined : `等${lab ? "管理員" : "擁有者"}確認`}
           />
           {confirm}
         </>

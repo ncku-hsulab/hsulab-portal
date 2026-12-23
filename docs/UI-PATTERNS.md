@@ -43,7 +43,8 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 
 - A ceremony says 「已加入」 or 「已生效」 only once the other side reports it. Signing 加入機器 leads to
   「回到終端機完成」 with a pending action; it turns to 「gpu1 已加入」 when the machine first comes online. ✕ leaves
-  while waiting, and the machine's 概覽 shows 「等待加入」 with the same words until then.
+  while waiting, and the machine's 概覽 shows 「等待加入」 with the same words, and no 「連線」 yet, until then. Inside another
+  flow, `onAdded` fires only when the words agree.
 - Two word checks have two names: 「機器的 6 個字」 (is this the machine?) and 「你的 6 個字」 (does the machine know it
   is you?; 「管理員的 6 個字」 for a lab machine). The reason is behind the name's ⓘ (`enroll/join-words.tsx`).
 - On a compare step ✕ is 「稍後再說」 and only leaves; the code stays valid. Only the quiet action 「不一樣」 opens the
@@ -56,6 +57,9 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 - 請求存取 opens from `useRequestSheet().ask(machine, draft)` on every page: `newDraft` (what is not held yet),
   `sshDraft`, `extendDraft` (延長使用時間: only later ends) and `repeatDraft` (重新請求). Without a signed-in computer
   the sheet starts with the install and sign-in steps and picks the computer up by itself.
+- A share bound to one computer says 「只限 MacBook Pro」: extending a share made for every computer adds one for the
+  chosen computer, and the older share keeps its own row.
+- A list that could not be read is never shown as empty: it shows the retry row only.
 - 從電腦連線 always shows the commands to whoever can log in, and above them at most one missing thing with its action,
   or who it waits for (`machines/ssh-connect.tsx`).
 - 分享給我 is one row per machine, whatever it was shared through; the address, ports and source are on the machine's

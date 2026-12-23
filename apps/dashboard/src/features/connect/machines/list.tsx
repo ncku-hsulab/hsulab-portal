@@ -215,19 +215,20 @@ export function MachinesPage({
               />
             </Section>
           )}
-          {nothing && isNarrowed(query) ? (
-            noMatch
-          ) : !sharedWithMe.length ? (
-            <EmptyState title="還沒有分享給你的機器" info="其他成員分享的機器會列在這裡。" />
-          ) : (
-            sharedRows.length > 0 && (
-              <Section label="分享給我的機器">
-                {sharedRows.map((row) => (
-                  <SharedRow key={row.id} row={row} nav={nav} onPorts={setPorts} />
-                ))}
-              </Section>
-            )
-          )}
+          {nothing && isNarrowed(query)
+            ? noMatch
+            : !sharedWithMe.length
+              ? // Unread ports are not 「沒有」: the row above says so.
+                network.status !== "error" && (
+                  <EmptyState title="還沒有分享給你的機器" info="其他成員分享的機器會列在這裡。" />
+                )
+              : sharedRows.length > 0 && (
+                  <Section label="分享給我的機器">
+                    {sharedRows.map((row) => (
+                      <SharedRow key={row.id} row={row} nav={nav} onPorts={setPorts} />
+                    ))}
+                  </Section>
+                )}
           {!ownComputers(items).length && !isNarrowed(query) && (
             <Section label="你的電腦">
               <ActionRow

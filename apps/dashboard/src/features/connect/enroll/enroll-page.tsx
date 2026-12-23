@@ -157,7 +157,7 @@ type Finished = {
   same: boolean;
 };
 
-/** While the realtime stream is down, how often the last step looks for the machine. */
+/** How often the last step looks for the machine, also when Connect could not be reached. */
 const JOIN_POLL_MS = 5_000;
 /** After this long without the machine, the last step says how to start over. */
 const JOIN_SLOW_MS = 60_000;
@@ -166,7 +166,7 @@ type EnrollProps = {
   code: string;
   viewer: Viewer;
   nav: ConnectNav;
-  /** The machine was approved, by name; the result screen is still to be read. */
+  /** The machine was approved and its words agree, by name; its terminal is still to be answered. */
   onAdded?: (machine: string) => void;
 };
 
@@ -201,7 +201,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
   const [machine] = useConnect(
     ["machine", finished?.id ?? null],
     (signal) => getMachine(finished!.id, signal),
-    { enabled: finished !== null, fallbackMs: JOIN_POLL_MS },
+    { enabled: finished !== null && step === "done", refreshMs: JOIN_POLL_MS },
   );
   const joined = finished !== null && machine.status === "ready" && hasReported(machine.value);
   const finishedId = finished?.id;
@@ -365,7 +365,11 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         title="回到終端機完成"
         lead="終端機顯示同樣的 6 個字時，輸入 y。"
         notice={
-          slow ? (
+          machine.status === "error" && machine.unreachable ? (
+            <p className="text-center text-[14px] text-muted-foreground">
+              HsuLab Connect 暫時無法連線。我們會自動重試。
+            </p>
+          ) : slow ? (
             <p className="text-center text-[14px] text-muted-foreground">
               還沒收到回報。終端機已關閉的話，到 {finished.name} 的設定移除，再重新加入。
             </p>
@@ -520,7 +524,8 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         const words = local.split(" ");
         if (same) keepWords(approval.machineId, words);
         setFinished({ id: approval.machineId, name: ready.name, kind: ready.kind, words, same });
-        onAdded?.(ready.name);
+        // Words that differ mean 不要加入: the host must not go on with this machine.
+        if (same) onAdded?.(ready.name);
       }}
       onFinish={() => {
         // The code is used up: its preview would now answer 404.

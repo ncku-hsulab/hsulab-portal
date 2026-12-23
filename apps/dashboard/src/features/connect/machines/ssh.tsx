@@ -17,7 +17,7 @@ import { terminalBlockedReason, openTerminal, terminalHref } from "@/features/te
 import { AutoCreateRow } from "./accounts";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { HowTheyLogIn, personState } from "./ssh-accounts";
-import { ShareEnd } from "./my-access";
+import { myGrants, ShareEnd } from "./my-access";
 import { SshConnect } from "./ssh-connect";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
@@ -37,8 +37,10 @@ export function SshPage(props: MachineProps) {
   const effective = effectivePolicy(machine);
   const on = effective.sshEnabled;
   const ssh = machine.policy?.ssh;
-  const loginGrant = machine.sshLogins.find((login) => login.source === "grant");
-  const mine = machine.grants.find((grant) => grant.id === loginGrant?.grantId && !grant.revokedAt);
+  // Each share that lets the viewer log in, an extension for one computer included.
+  const ending = myGrants(machine, viewer).filter(
+    (grant) => grant.expiresAt && grant.permissions.includes("SSH"),
+  );
   // The remote machine's OpenSSH decides certificate logins.
   const remoteWindows = (machine.os ?? "").toLowerCase().includes("windows");
   const people = sshPeople(machine, effective);
@@ -164,9 +166,15 @@ export function SshPage(props: MachineProps) {
           footer={`要更改請找擁有者（${machine.ownerName ?? "擁有者"}）。`}
         >
           <MyLogin machine={machine} viewer={viewer} />
-          {mine?.expiresAt && (
-            <ShareEnd machine={machine} grant={mine} label="到期" ask={request.ask} />
-          )}
+          {ending.map((grant) => (
+            <ShareEnd
+              key={grant.id}
+              machine={machine}
+              grant={grant}
+              label="到期"
+              ask={request.ask}
+            />
+          ))}
         </Section>
       )}
 

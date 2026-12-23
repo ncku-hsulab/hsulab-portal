@@ -12,6 +12,7 @@ import { loadMachines, machinesKey } from "./machines-query";
 import { MeshEnrollment } from "./mesh-enrollment";
 import type { usePolicySigner } from "./policy-signer";
 import { effectivePolicy } from "./reductions";
+import { sshPeople } from "./ssh-people";
 import { ownComputers } from "./shared-access";
 
 /** The one thing still missing before a computer can log in with SSH, in the order to fix it. */
@@ -82,8 +83,11 @@ export function SshConnect({
   const account = sshAccount(machine);
   const canSign = access.can("sign");
   if (!account && !canSign) return null;
+  const effective = effectivePolicy(machine);
+  // An administrator who is not on the people list logs in through 管理員 SSH instead.
+  const listed = sshPeople(machine, effective).some((person) => person.userId === viewer.id);
   const step = sshStep(machine, {
-    portalCert: effectivePolicy(machine).portalCert,
+    portalCert: effective.portalCert,
     account,
     machines: machines.status === "ready" ? machines.value.items : null,
     network: network.status === "ready" ? network.value : null,
@@ -117,10 +121,14 @@ export function SshConnect({
     account: (
       <ActionRow
         icon={UserRound}
-        label="指定你的本機帳號"
+        label={listed ? "指定你的本機帳號" : "允許管理員 SSH"}
         detail="這台機器還沒有你能登入的帳號"
         onClick={() =>
-          nav.go({ name: "machine", machine: machine.name, page: "person", cid: viewer.id })
+          nav.go(
+            listed
+              ? { name: "machine", machine: machine.name, page: "person", cid: viewer.id }
+              : { name: "machine", machine: machine.name, page: "admins" },
+          )
         }
       />
     ),

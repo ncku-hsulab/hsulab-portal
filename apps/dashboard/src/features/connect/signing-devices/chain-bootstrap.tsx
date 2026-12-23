@@ -221,7 +221,7 @@ export function ChainBootstrap({
   // available), so nothing flashes or moves when the Passkeys arrive. Only a real failure says so.
   const lead = "機器只接受你確認過的變更。只需開啟一次。";
   const actionLabel = "用 Passkey 開啟";
-  const announced = next && <p className="text-[15px] text-foreground/80">{next}</p>;
+  const announced = next && <NextPrompt text={next} />;
   const mechanism = (
     <p>
       開啟後，這把 Passkey 是你簽署的起點；HsuLab 不能代你簽署。{" "}
@@ -288,7 +288,7 @@ export function ChainBootstrap({
         eyebrow={eyebrow}
         passkey={root}
         purpose={purpose}
-        next={announced}
+        next={next}
         cancelLabel={cancelLabel}
         onDone={onReady}
         onCancel={onCancel}
@@ -361,6 +361,11 @@ export function ChainBootstrap({
   );
 }
 
+/** The line that announces the Passkey prompt after this one. */
+const NextPrompt = ({ text }: { text: string }) => (
+  <p className="text-[15px] text-foreground/80">{text}</p>
+);
+
 /**
  * Every signer was removed (an ended chain): one Passkey signs a new root, which Connect takes as a
  * reset, the same request and the same connect.chain_reset notice as 重設. Machines that trusted the
@@ -387,7 +392,7 @@ export function RestartSigningStep({
   /** What it is for here: 「核准 henrys-macbook」. */
   purpose: string;
   /** A Passkey prompt that follows, said before it comes. */
-  next?: ReactNode;
+  next?: string;
   /** No signer was ever added (an empty chain): 開啟, not 重新開啟, and no machine to re-lock. */
   first?: boolean;
   cancelLabel?: string;
@@ -453,7 +458,7 @@ export function RestartSigningStep({
           .then(onDone);
       }}
     >
-      {next}
+      {next && <NextPrompt text={next} />}
       {!first && owned.length > 0 && (
         <p className="text-[13px] text-pretty text-muted-foreground">
           {owned.length === 1 ? `「${owned[0]!.name}」` : `你的 ${owned.length} 台機器`}

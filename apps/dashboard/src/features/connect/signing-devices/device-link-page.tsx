@@ -289,6 +289,7 @@ function Pending({
         eyebrow={eyebrow}
         passkey={root}
         purpose={`核准「${request.label}」`}
+        next="等一下授權這台電腦時會再確認一次。"
         onDone={onLinked}
         onCancel={onBack}
       />

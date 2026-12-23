@@ -8,7 +8,7 @@ import { useConnectRefresh } from "../lib/query";
 import { HandoverStatus } from "../handover/handover-status";
 import { newDraft } from "../requests/draft";
 import { useRequestSheet } from "../requests/request-sheet";
-import { JoinPending } from "../enroll/join-words";
+import { hasReported, JoinPending } from "../enroll/join-words";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { effectivePolicy, reductionLabel } from "./reductions";
 import { MeshEnrollment } from "./mesh-enrollment";
@@ -94,22 +94,25 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
       )}
       <div className="@container mb-6">
         <div className="grid items-start gap-6 @2xl:grid-cols-2 [&>section]:mb-0">
-          <MeshInfo
-            key={machine.id}
-            machineId={machine.id}
-            nav={nav}
-            confirm={
-              access.can("sign") && (
-                <MeshEnrollment
-                  machine={machine}
-                  isAdmin={viewer.isAdmin}
-                  onSaved={() => void refresh()}
-                  label="開啟連線"
-                  detail="用 Passkey 確認後即可連線"
-                />
-              )
-            }
-          />
+          {/* A machine that has not joined yet has one thing to do: 等待加入 above. */}
+          {hasReported(machine) && (
+            <MeshInfo
+              key={machine.id}
+              machineId={machine.id}
+              nav={nav}
+              confirm={
+                access.can("sign") && (
+                  <MeshEnrollment
+                    machine={machine}
+                    isAdmin={viewer.isAdmin}
+                    onSaved={() => void refresh()}
+                    label="開啟連線"
+                    detail="用 Passkey 確認後即可連線"
+                  />
+                )
+              }
+            />
+          )}
           <Section caption="主機資訊">
             <ValueRow label="類型" value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"} />
             {machine.kind !== "LAB" && !machine.mine && (

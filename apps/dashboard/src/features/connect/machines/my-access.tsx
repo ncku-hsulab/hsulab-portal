@@ -27,8 +27,9 @@ function covers(other: Grant, grant: Grant): boolean {
 }
 
 /**
- * The viewer's own live shares of a machine, without one an extension already replaces. An administrator also receives everyone else's, and
- * a role's share does not say who is in the role, so for them only their personal ones count.
+ * The viewer's own live shares of a machine, without one an extension already replaces. An
+ * administrator also receives everyone else's, and a role's share does not say who is in the role,
+ * so for them only their personal ones count.
  */
 export function myGrants(
   machine: Pick<MachineDetail, "grants" | "grantId">,
@@ -61,7 +62,13 @@ export function ShareEnd({
     <ValueRow
       icon={CalendarPlus}
       label={label}
-      detail={expiresAt ? left(expiresAt) : "永久"}
+      // A share bound to one computer ends there only: the others keep their own row.
+      detail={[
+        expiresAt ? left(expiresAt) : "永久",
+        grant.deviceKeyId && `只限 ${grant.deviceLabel ?? "一台電腦"}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
       trailing={
         expiresAt && (
           <RowButton

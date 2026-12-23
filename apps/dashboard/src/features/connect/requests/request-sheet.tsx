@@ -87,11 +87,9 @@ function RequestSheet({
     .filter(Boolean);
   const accountsValid = accountList.every(isAccountName);
   // Extending a share that only shows the machine's state asks for that alone.
+  const viewOnly = Boolean(extending) && !draft.forward && !draft.ssh;
   const valid =
-    (forward || ssh || Boolean(extending)) &&
-    reason.trim().length > 0 &&
-    Boolean(chosen) &&
-    accountsValid;
+    (forward || ssh || viewOnly) && reason.trim().length > 0 && Boolean(chosen) && accountsValid;
 
   async function submit() {
     setBusy(true);
@@ -249,7 +247,7 @@ export function RequestDevice({
     );
   if (devices.length > 0)
     return (
-      <Section caption={caption}>
+      <Section caption={caption} info="核准的存取只給你選的那台電腦，其他電腦不變。">
         <ChoiceRows
           name="request-device"
           value={chosen}
@@ -264,8 +262,7 @@ export function RequestDevice({
         caption={caption}
         info={
           <>
-            核准的存取只給你選的那台電腦。登入後照瀏覽器的指示授權這台電腦。{" "}
-            <DocLink topic="cli" section="sign-in" variant="info" />
+            核准的存取只給你選的那台電腦。 <DocLink topic="cli" section="sign-in" variant="info" />
           </>
         }
         footer="在要使用的電腦做完下面兩步，它會自動出現在這裡。"
@@ -277,7 +274,7 @@ export function RequestDevice({
         />
       </Section>
       <InstallSection step={1} platform={platform ?? here} onPlatform={setPlatform} />
-      <Section caption="2 · 登入">
+      <Section caption="2 · 登入" footer="登入後，在瀏覽器授權這台電腦。">
         <Terminal lines={[cliCommands.signIn]} copy={cliCommands.signIn} />
       </Section>
     </>
