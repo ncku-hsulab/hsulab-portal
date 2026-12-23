@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { sharedTargets, filterTargets } from "../src/features/connect/machines/shared-ports";
+import { labRows } from "../src/features/connect/machines/list";
+import type { Machine } from "../src/features/connect/api/types";
 import { machineQueryDefaults } from "../src/features/connect/machines/filter";
 import type { NetworkSnapshot } from "../src/features/connect/network/model";
 const mine = {
@@ -64,4 +66,31 @@ test("filter Mesh-only targets by IP, ports, source, kind and presence", () => {
   ).toHaveLength(1);
   expect(filterTargets(targets, { ...machineQueryDefaults, state: "offline" })).toEqual([]);
   expect(filterTargets(targets, { ...machineQueryDefaults, kind: "PERSONAL" })).toEqual([]);
+});
+
+test("a lab machine the Mesh already shares is not offered as a request", () => {
+  const lab = (id: string, extra = {}) =>
+    ({
+      id,
+      name: id,
+      kind: "LAB",
+      permissions: [],
+      canSign: false,
+      ...extra,
+    }) as unknown as Machine;
+  const machines = [
+    lab("nas"),
+    lab("status"),
+    lab("closed"),
+    lab("ssh", { permissions: ["SSH"] }),
+    lab("signer", { canSign: true }),
+  ];
+  const shared = [
+    { id: "nas", connects: true },
+    { id: "status", connects: false },
+    { id: "ssh", connects: true },
+    { id: "signer", connects: true },
+  ];
+  expect(labRows(machines, shared).map((m) => m.id)).toEqual(["status", "closed", "ssh", "signer"]);
+  expect(labRows(machines, [])).toHaveLength(5);
 });
