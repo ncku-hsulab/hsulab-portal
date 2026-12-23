@@ -45,6 +45,17 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
   「回到終端機完成」 with a pending action; it turns to 「gpu1 已加入」 when the machine first comes online. ✕ leaves
   while waiting, and the machine's 概覽 shows 「等待加入」 with the same words, and no 「連線」 yet, until then. Inside another
   flow, `onAdded` fires only when the words agree.
+- 「已加入」 is not the end while nobody can connect: its action is 「決定誰可以連線」 (`machines/first-access.tsx`), the
+  review of what Connect proposes (我的其他機器, removable). A lab machine starts with nobody, so it opens the share form.
+  ✕ leaves, and 概覽 › 連線 has the same row. Inside another flow (`onAdded`) it returns to the flow, whose own last sheet
+  signs what is needed. A machine picked there before its terminal is answered reads 「等待加入」 with the words, not 離線.
+- An enrollment code lasts 10 minutes (`enroll/code-life.ts`). Connect alone decides that it ended: while nothing is
+  signed the page reads the code again every 20 s, and one it no longer finds stops every step with 「代碼已過期」 and the
+  command for a new one. A refused signature (`enrollment_expired`) says the same. The time shown uses Connect's clock at
+  both ends and counts elapsed time only, so this computer's clock never matters; without `expiresAt` no time is shown.
+- Another type is another read of the same code. The last good one stays meanwhile and when the read fails, with one
+  line on that step. Only the machine key whose words were compared is ever signed.
+- A list of people in a signing text is one line with their number, and the names one press away (`SignerNames`).
 - Two word checks have two names: 「機器的 6 個字」 (is this the machine?) and 「你的 6 個字」 (does the machine know it
   is you?; 「管理員的 6 個字」 for a lab machine). The reason is behind the name's ⓘ (`enroll/join-words.tsx`).
 - On a compare step ✕ is 「稍後再說」 and only leaves; the code stays valid. Only the quiet action 「不一樣」 opens the
@@ -55,8 +66,16 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 ### What is missing is fixed where it is missing (Connect, 2026-12-24)
 
 - 請求存取 opens from `useRequestSheet().ask(machine, draft)` on every page: `newDraft` (what is not held yet),
-  `sshDraft`, `extendDraft` (延長使用時間: only later ends) and `repeatDraft` (重新請求). Without a signed-in computer
-  the sheet starts with the install and sign-in steps and picks the computer up by itself.
+  `sshDraft`, `extendDraft` (延長使用時間: only later ends) and `repeatDraft` (重新請求). Services are asked for one computer
+  that joined Connect, by its machine key: a port never opens to a CLI key. Without one the sheet starts with the way to
+  it (加入你的電腦, or deciding who may connect) and picks the computer up by itself. SSH names no computer.
+- Answering a request (`requests/approve-ceremony.tsx`): services are signed like a share, both documents in
+  `AccessSheet`, for that computer and with one end (`approveEdit`). When it asks only for what the person already has, the
+  ports they have come along. SSH opens the share form with what was asked (「用分享開放」): Connect binds an approved
+  grant to a key that no login uses.
+- What an answered request gives is derived (`requests/answer.ts`), never taken from 「已核准」. The approver sees
+  「還差一步」 with 「完成核准」, also on the person's page in 分享; the requester reads 「可以使用」 only when something is open
+  to them, else what is missing and who it waits for.
 - A share bound to one computer says 「只限 MacBook Pro」: extending a share made for every computer adds one for the
   chosen computer, and the older share keeps its own row.
 - A list that could not be read is never shown as empty: it shows the retry row only.
