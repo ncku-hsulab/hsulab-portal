@@ -39,6 +39,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { keyWords, signerChainWords } from "../src/features/connect/signing/fingerprint";
 import { adminMock } from "./admin";
+import { routesOfService } from "./admin-routes";
 import { guestPublicMock } from "./admin-guests";
 import { announcementsMock, announcementsState } from "./announcements";
 import { canonicalize, type JsonObject } from "../src/lib/connect-jcs";
@@ -502,6 +503,9 @@ const machines: MockMachine[] = [
         routes: [{ routeId: randomUUID(), host: "jupyter.hsulab.net" }],
       },
       { name: "tensorboard", protocol: "HTTP", port: 6006, publicRoute: false },
+      // Public, but gpu1's Mesh policy does not let the gateway in: 還差一步.
+      { name: "ollama", protocol: "HTTP", port: 11434, publicRoute: true },
+      { name: "postgres", protocol: "TCP", port: 5432, publicRoute: false },
     ],
     grants: [
       {
@@ -1152,7 +1156,7 @@ function detailJson(m: MockMachine) {
     addresses: m.addresses,
     services: m.services.map((service) => ({
       ...service,
-      routes: service.routes ?? [],
+      routes: attachedRoutes(m, service),
       users: m.grants.filter((g) => !g.revokedAt).length,
       mounted: service.mounted ?? null,
     })),
@@ -1169,6 +1173,84 @@ function detailJson(m: MockMachine) {
     // GAP
     portalCertSupported: !m.os.toLowerCase().includes("windows"),
     connectedAt: m.online ? iso(-2 * HOUR) : null,
+  };
+}
+
+const attachedRoutes = (m: MockMachine, service: MockMachine["services"][number]) => [
+  ...(service.routes ?? []),
+  ...routesOfService(m.id, service.name),
+];
+
+type MeshRule = {
+  id: string;
+  grantee: { type: string };
+  ports: "all" | { proto: string; from: number; to: number }[];
+  startsAt: string;
+  sshAccounts?: string[];
+};
+/**
+ * Each machine's signed Mesh policy; none for lin-mbp and the last machine. The first two lab
+ * machines let the gateway reach 8888.
+ */
+const meshPolicies = new Map<string, { version: number; hash: string; grants: MeshRule[] }>();
+const meshRule = (type: string, ports: MeshRule["ports"], more = {}): MeshRule => ({
+  id: randomUUID(),
+  grantee: { type },
+  ports,
+  // Policies carry whole seconds; the review refuses milliseconds.
+  startsAt: policyTime(new Date()),
+  ...more,
+});
+const tcp = (...ports: number[]) => ports.map((port) => ({ proto: "TCP", from: port, to: port }));
+const labs = machines.filter((m) => m.kind === "LAB");
+for (const m of machines.slice(0, -1))
+  if (m.name !== "lin-mbp")
+    meshPolicies.set(m.id, {
+      version: 1,
+      hash: b64(sha(`mesh ${m.name}`)),
+      grants:
+        m.kind === "LAB"
+          ? [
+              ...(labs.indexOf(m) < 2 ? [meshRule("gateway", tcp(8888))] : []),
+              meshRule("web-terminal", tcp(22), { sshAccounts: ["lab"] }),
+            ]
+          : [meshRule("owner-machines", "all")],
+    });
+/** The ports of services a URL may use now (reductions folded in), as Connect limits the gateway. */
+const publicPorts = (m: MockMachine) =>
+  (policyDocument(m).services as unknown as MockMachine["services"])
+    .filter((s) => s.publicRoute && s.protocol === "HTTP")
+    .map((s) => s.port);
+const gatewayPortsOf = (m: MockMachine) => {
+  const ports = meshPolicies.get(m.id)?.grants.find((g) => g.grantee.type === "gateway")?.ports;
+  return Array.isArray(ports) ? ports.map((range) => range.from) : [];
+};
+/** The next Mesh version: the signed rules, or a first proposal with the ports already public. */
+function meshDraft(m: MockMachine) {
+  const head = meshPolicies.get(m.id);
+  const open = publicPorts(m);
+  const grants = head
+    ? head.grants.flatMap((g) => {
+        if (g.grantee.type !== "gateway" || g.ports === "all") return [g];
+        const ports = g.ports.filter((range) => open.includes(range.from));
+        return ports.length ? [{ ...g, ports }] : [];
+      })
+    : [
+        ...(m.kind === "PERSONAL" ? [meshRule("owner-machines", "all")] : []),
+        ...(open.length ? [meshRule("gateway", tcp(...open))] : []),
+      ];
+  return {
+    type: "hsulab.machine-policy/2",
+    machine: m.id,
+    version: (head?.version ?? 0) + 1,
+    ...(head && { prevHash: head.hash }),
+    enrollment: {
+      name: m.name,
+      kind: m.kind,
+      keyId: keyIdOf(b64(sha(`${m.name} machine`))),
+      owner: m.owner.id,
+    },
+    grants,
   };
 }
 
@@ -2721,7 +2803,7 @@ createServer(async (req, res) => {
         name: m.name,
         kind: m.kind,
         owner: m.kind === "LAB" ? "" : m.owner.name,
-        address: i === machines.length - 1 || m.name === "lin-mbp" ? null : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
+        address: !meshPolicies.has(m.id) ? null : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
         online: m.online,
         canOpen: true,
       })),
@@ -2746,12 +2828,16 @@ createServer(async (req, res) => {
           ports: [{ proto: "TCP", from: 8888, to: 8888 }],
           ssh: false,
         })),
-        ...lab.slice(0, 2).map((m) => ({
-          to: m.id,
-          selector: "gateway",
-          ports: [{ proto: "TCP", from: 8888, to: 8888 }],
-          ssh: false,
-        })),
+        // As Connect: a gateway port is listed only while a route uses its public service.
+        ...machines.flatMap((m) => {
+          const used = m.services.filter((s) => attachedRoutes(m, s).length).map((s) => s.port);
+          const ports = gatewayPortsOf(m).filter(
+            (port) => used.includes(port) && publicPorts(m).includes(port),
+          );
+          return ports.length
+            ? [{ to: m.id, selector: "gateway", ports: tcp(...ports), ssh: false }]
+            : [];
+        }),
       ],
     });
   }
@@ -2853,32 +2939,13 @@ createServer(async (req, res) => {
     if (rest === "policy/draft") {
       if (!relation(m).canSign) return problem(res, 403, "not_a_signer");
       if (url.searchParams.get("format") === "mesh") {
-        const proposal = {
-          type: "hsulab.machine-policy/2",
-          machine: m.id,
-          version: 1,
-          enrollment: {
-            name: m.name,
-            kind: m.kind,
-            keyId: keyIdOf(b64(sha(`${m.name} machine`))),
-            owner: m.owner.id,
-          },
-          grants: [
-            {
-              id: randomUUID(),
-              grantee: { type: "owner-machines" },
-              ports: "all",
-              // Policies carry whole seconds; the review refuses milliseconds.
-              startsAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
-            },
-          ],
-        };
+        const proposal = meshDraft(m);
         return send(res, 200, {
           machineId: m.id,
-          version: 1,
-          prevHash: "",
+          version: proposal.version,
+          prevHash: proposal.prevHash ?? "",
           address: "10.77.63.20",
-          ...signable(proposal),
+          ...signable(proposal as unknown as JsonObject),
         });
       }
       const doc = policyDocument(m);
@@ -2893,6 +2960,22 @@ createServer(async (req, res) => {
     }
     if (rest === "policy" && post) {
       const envelope = await body(req);
+      const mesh = JSON.parse(
+        Buffer.from(String(envelope.payload), "base64url").toString("utf8"),
+      ) as ReturnType<typeof meshDraft>;
+      if (mesh.type === "hsulab.machine-policy/2") {
+        if (mesh.version !== (meshPolicies.get(m.id)?.version ?? 0) + 1)
+          return problem(res, 409, "mesh_head_changed");
+        const open = publicPorts(m);
+        const asked = mesh.grants.find((g) => g.grantee.type === "gateway")?.ports ?? [];
+        // The gateway only ever reaches a service that is public already.
+        if (asked === "all" || asked.some((range) => !open.includes(range.from)))
+          return problem(res, 422, "mesh_policy_invalid");
+        const hash = b64(sha(Buffer.from(String(envelope.payload), "base64url")));
+        meshPolicies.set(m.id, { version: mesh.version, hash, grants: mesh.grants });
+        machineChanged(m.id, ["access"]);
+        return send(res, 201, { machineId: m.id, version: mesh.version, headHash: hash });
+      }
       if (!acceptPolicy(m, String(envelope.payload)))
         return problem(res, 409, "policy_version_conflict", {
           currentVersion: m.policyVersion,
