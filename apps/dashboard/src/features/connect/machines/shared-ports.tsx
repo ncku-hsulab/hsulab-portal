@@ -7,7 +7,12 @@ import { portLabel, useNetwork, type NetworkSnapshot } from "../network/model";
 import type { MachineQuery } from "./filter";
 
 type SourceMachine = Pick<Machine, "id" | "kind" | "mine" | "name" | "lastOnlineAt">;
-type Target = NetworkSnapshot["nodes"][number] & { rules: string[]; lastSeen: number };
+type Target = NetworkSnapshot["nodes"][number] & {
+  rules: string[];
+  lastSeen: number;
+  /** At least one rule opens a port, not just the status. */
+  connects: boolean;
+};
 
 // Membership is a list of machine IDs. Never match by an account label, which may be stale or shared.
 export function sharedTargets(network: NetworkSnapshot, machines: readonly SourceMachine[]) {
@@ -36,9 +41,10 @@ export function sharedTargets(network: NetworkSnapshot, machines: readonly Sourc
     if (!node || !source || own.has(node.id)) continue;
     let target = targets.get(node.id);
     if (!target) {
-      target = { ...node, rules: [], lastSeen: seen.get(node.id) ?? 0 };
+      target = { ...node, rules: [], lastSeen: seen.get(node.id) ?? 0, connects: false };
       targets.set(node.id, target);
     }
+    target.connects ||= grant.ports === "all" || grant.ports.length > 0;
     const ssh =
       grant.ports === "all" ||
       grant.ports.some((p) => p.proto === "TCP" && p.from <= 22 && p.to >= 22);

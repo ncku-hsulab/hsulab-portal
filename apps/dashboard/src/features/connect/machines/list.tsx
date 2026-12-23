@@ -1,8 +1,9 @@
-import { SharedPorts } from "./shared-ports";
+import { useNetwork } from "../network/model";
+import { SharedPorts, sharedTargets } from "./shared-ports";
 import { MeshGroups } from "./mesh-groups";
 import { Plus } from "lucide-react";
 import { TourLink } from "@/features/tours";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { NavigationRow, Section, RowButton, ValueRow } from "@ncku-hsulab/ui/list";
 import { EmptyState, Notice, PageState } from "@ncku-hsulab/ui/page-layout";
@@ -211,7 +212,7 @@ export function MachinesPage({
             empty
           )}
           {shown.length > 0 && rows(shown, "分享給我的機器", sharedDetail)}
-          <LabMachines machines={lab} nav={nav} onRequest={setRequesting} />
+          <LabMachines machines={lab} all={items} nav={nav} onRequest={setRequesting} />
         </>
       );
     } else
@@ -305,30 +306,48 @@ export const sharedDetail = (machine: Machine) =>
     .filter(Boolean)
     .join(" · ");
 
+/** Leaves out the machines the viewer already reaches through the Mesh and has nothing else to do on. */
+export function labRows(machines: Machine[], shared: readonly { id: string; connects: boolean }[]) {
+  const reached = new Set(shared.filter((node) => node.connects).map((node) => node.id));
+  return machines.filter((m) => m.permissions.length > 0 || m.canSign || !reached.has(m.id));
+}
+
 /**
  * D3: lab machines are listed to every member. Without access a row is only the name and 請求存取;
- * with access (an administrator's SSH, or a grant) it opens the machine and shows what it allows.
+ * with access (an administrator's SSH, a grant, or the right to sign for it) it opens the machine.
+ * A machine whose ports are already shared with the viewer's machines is in Mesh 分享 above, so it
+ * asks for nothing here.
  */
 function LabMachines({
   machines,
+  all,
   nav,
   onRequest,
 }: {
   machines: Machine[];
+  /** Every listed machine: the viewer's own ones decide what the Mesh shares with them. */
+  all: Machine[];
   nav: ConnectNav;
   onRequest: (machine: Machine) => void;
 }) {
-  const lab = machines;
+  const [network] = useNetwork();
+  const snapshot = network.status === "ready" ? network.value : null;
+  const lab = useMemo(
+    () => labRows(machines, snapshot ? sharedTargets(snapshot, all) : []),
+    [machines, all, snapshot],
+  );
   if (!lab.length) return null;
   return (
     <Section caption="實驗室機器" className="mt-7">
       {lab.map((machine) =>
-        machine.permissions.length ? (
+        machine.permissions.length || machine.canSign ? (
           <MachineRow
             key={machine.id}
             machine={machine}
             nav={nav}
-            detail={`可${grantWordsFor(machine.permissions)}`}
+            detail={
+              machine.permissions.length ? `可${grantWordsFor(machine.permissions)}` : "可管理"
+            }
           />
         ) : (
           <ValueRow
