@@ -3621,8 +3621,7 @@ createServer(async (req, res) => {
       return send(res, 200, { ...requestJson(request), undoUntil: null });
     }
     if (request.status !== "PENDING") return problem(res, 409, "request_not_pending");
-    if (Date.parse(request.expiresAt) <= Date.now())
-      return problem(res, 409, "request_expired");
+    if (Date.parse(request.expiresAt) <= Date.now()) return problem(res, 409, "request_expired");
     if (parts[2] === "approve") {
       const policy = (await body(req)).policy as { payload: string };
       const m = byId(request.machineId)!;
@@ -4077,14 +4076,11 @@ createServer(async (req, res) => {
         genesis,
         machineLink,
       } as unknown as JsonObject),
-      // GAP: Connect does not say these at the top level yet; MOCK_CODE_END=unsaid answers as it does.
+      // GAP: Connect does not say the end yet; MOCK_CODE_END=unsaid answers as it does.
       ...(process.env.MOCK_CODE_END !== "unsaid" && {
         expiresAt: new Date(enrollment.endsAt).toISOString(),
       }),
-      hostname: "gpu3.lab",
-      os: "Ubuntu 24.04",
-      requestIp: "10.70.20.9",
-      createdAt: iso(-60_000),
+      requester: { hostname: "gpu3.lab", os: "Ubuntu 24.04", ip: "10.70.20.9" },
     });
   }
   if (parts[0] === "enrollments" && parts[2] === "approve" && post) {

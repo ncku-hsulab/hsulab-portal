@@ -443,12 +443,12 @@ export type EnrollmentPreview = {
   signerChainWords: string;
   /** The unsigned `hsulab.enrollment-approval/1` bundle (genesis and MACHINE link), T-B5. */
   approvalDraft: { payload: string; challenge: string };
-  /** GAP: when the code stops working, and where the machine asked from. */
+  /** GAP: when the code stops working. */
   expiresAt?: string;
+  /** The machine's own words (not verified), and the address Connect saw. */
   hostname?: string;
   os?: string;
   requestIp?: string;
-  createdAt?: string;
 };
 
 /** `EnrollmentApproval`: the machine detail plus the words to compare on the terminal. */

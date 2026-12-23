@@ -917,14 +917,6 @@ function Confirm({
     ...(preview.hostname ? [{ label: "主機名稱", value: preview.hostname }] : []),
     ...(preview.os ? [{ label: "系統", value: preview.os }] : []),
     ...(preview.requestIp ? [{ label: "來源位址", value: preview.requestIp }] : []),
-    ...(preview.createdAt
-      ? [
-          {
-            label: "時間",
-            value: new Date(preview.createdAt).toLocaleString("zh-TW", { hour12: false }),
-          },
-        ]
-      : []),
   ];
   return (
     <>
