@@ -36,7 +36,8 @@ export function MeshReview({
       )}
       {rows.map(({ grant: g, status }) => {
         const who = g.grantee;
-        const old = previous.get(g.id)?.ports;
+        const prior = previous.get(g.id);
+        const old = prior?.ports;
         // In a changed rule, the ports it did not have before.
         const added = (range: { proto: string; from: number; to: number }) =>
           status === "修改" &&
@@ -60,16 +61,23 @@ export function MeshReview({
               ))
             )}
             {g.sshAccounts?.map((a) => (
-              <ValueRow key={a} label="SSH 帳號" value={a} />
+              <ValueRow
+                key={a}
+                label={
+                  "SSH 帳號" +
+                  (status === "修改" && !prior?.sshAccounts?.includes(a) ? " · 新增" : "")
+                }
+                value={a}
+              />
             ))}
             {!g.sshAccounts?.length && g.ports === "all" && (
               <ValueRow label="SSH 登入" value="未開放" />
             )}
             <ValueRow label="生效時間" value={new Date(g.startsAt).toLocaleString("zh-TW")} stack />
-            {g.expiresAt && (
+            {"id" in who && (
               <ValueRow
                 label="到期時間"
-                value={new Date(g.expiresAt).toLocaleString("zh-TW")}
+                value={g.expiresAt ? new Date(g.expiresAt).toLocaleString("zh-TW") : "不限期"}
                 stack
               />
             )}

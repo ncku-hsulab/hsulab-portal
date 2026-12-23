@@ -108,6 +108,11 @@ ports), until when. What it needs on the machine, such as SSH turned on, is a sw
 
 - A share is one grant with one ID and one end in both documents, so 「停止分享」 ends all of it without a signature.
   Only a port rule from before that has no such grant asks for a Passkey, and the confirmation says so.
+  After the stops the rules are read again; whatever is left is signed away or named, never passed over. Access of
+  another kind (a role, a group, being a signer) is named in the confirmation.
+- The form opens only once everything the share gives is known. Edited from half of it, a share would lose its ports or
+  outlast its end.
+- A login turned off without a signature (停用 SSH 登入) stays off: later versions are signed without it.
 - A row's page (`…/access/<id>`) is the person's only page, opened from 分享 and from 可登入的人: what they may use, how
   they log in, until when, 停止分享.
 - 「尚未完成」 is derived from the two documents, never stored. 「完成」 signs only what is missing, and opens the form

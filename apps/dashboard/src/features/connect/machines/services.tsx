@@ -26,6 +26,7 @@ import { Terminal } from "../lib/ui";
 import { announceApplied } from "../signing/review";
 import { SigningSheet } from "../signing/signing-sheet";
 import { policyPreparer } from "../signing/use-signing";
+import { opens, whoName } from "./access-model";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { namesFor } from "./names";
 import { effectivePolicy, useReductions } from "./reductions";
@@ -124,7 +125,8 @@ export function ServicePage({
   service: name,
 }: MachineProps & { service: string }) {
   const [removing, setRemoving] = useState(false);
-  const sharing = useSharing(machine, useAccessRows(machine));
+  const shares = useAccessRows(machine);
+  const sharing = useSharing(machine, shares);
   const reducer = useReductions(machine);
   const service = effectivePolicy(machine).services.find((item) => item.name === name);
   const list = { name: "machine", machine: machine.name, page: "services" } as const;
@@ -141,6 +143,8 @@ export function ServicePage({
       />
     );
   const address = `${meshAddress(machine.name)}:${service.port}`;
+  // Removing a service does not close its port for the people it was shared with.
+  const open = shares.rows.filter((row) => opens(row, service));
   return (
     <>
       <Section label="位址">
@@ -179,7 +183,12 @@ export function ServicePage({
             `服務 ${service.name}（${service.protocol} ${service.port}）`,
             ...service.routes.map((route) => `對外網址 ${route.host}，停止轉送`),
           ]}
-          kept={[`${machine.name} 上的程式本身，與其他服務`]}
+          kept={[
+            `${machine.name} 上的程式本身，與其他服務`,
+            ...(open.length
+              ? [`分享給 ${open.map(whoName).join("、")} 的連接埠，到「分享」停止`]
+              : []),
+          ]}
           hold={false}
           confirmLabel="移除"
           onDelete={async () => {

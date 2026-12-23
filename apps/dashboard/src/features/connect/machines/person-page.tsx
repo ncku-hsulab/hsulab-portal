@@ -10,6 +10,7 @@ import { RowAvatar } from "./access";
 import {
   endWords,
   IDLE_DAYS,
+  isShared,
   mayHaveLapsed,
   missingWords,
   whoName,
@@ -136,7 +137,7 @@ function ShareDetails({
   onRenew?: () => void;
 }) {
   const services = effectivePolicy(machine).services;
-  const shared = row.grants.length > 0 || row.mesh.some((rule) => !rule.deviceKey);
+  const shared = isShared(row);
   const nothing = !row.services.length && !row.ssh && !row.extra.length;
   return (
     <>

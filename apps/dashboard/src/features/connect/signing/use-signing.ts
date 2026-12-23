@@ -18,6 +18,7 @@ import {
   signingInput,
   SigningError,
   withoutEnded,
+  withoutRemovedLogins,
   type PolicyChange,
   type SigningInput,
 } from "./document";
@@ -102,9 +103,28 @@ type SignReady = Extract<SignState, { phase: "ready" }>;
 
 type Changes = PolicyChange | readonly PolicyChange[];
 
-/** The grants stopped without a signature, which the signed policy still names. */
-export const revokedIds = (machine: Pick<MachineDetail, "grants">) =>
-  new Set(machine.grants.filter((grant) => grant.revokedAt).map((grant) => grant.id));
+/**
+ * The grants stopped without a signature, which the signed policy still names. Connect forgets a
+ * stopped grant after a while: one the current version names but Connect no longer lists is over.
+ */
+export function revokedIds(
+  machine: Pick<MachineDetail, "grants" | "policyVersion">,
+  signed: JsonObject,
+) {
+  const ended = new Set(machine.grants.filter((grant) => grant.revokedAt).map((grant) => grant.id));
+  if (signed.version !== machine.policyVersion + 1) return ended;
+  const listed = new Set(machine.grants.map((grant) => grant.id));
+  for (const id of grantIds(signed)) if (!listed.has(id)) ended.add(id);
+  return ended;
+}
+
+/** Who lost an SSH login without a signature since the last version. */
+const removedLogins = (machine: Pick<MachineDetail, "reductions">) =>
+  new Set(
+    (machine.reductions ?? [])
+      .filter((item) => item.kind === "remove_grantee_account")
+      .map((item) => item.target.split(":")[0]!),
+  );
 
 /** Prepares a machine-policy change: the server's draft, our changes in one version, the review. */
 export function policyPreparer(
@@ -119,13 +139,15 @@ export function policyPreparer(
       getMachine(machineId),
     ]);
     const signed = await openPolicyDraft(draft);
-    const revoked = revokedIds(machine);
+    const revoked = revokedIds(machine, signed);
     const base = withoutEnded(signed, revoked);
     const asked = typeof change === "function" ? change(base) : change;
     const changes = Array.isArray(asked)
       ? (asked as readonly PolicyChange[])
       : [asked as PolicyChange];
-    const next = changes.reduce(applyChange, base);
+    // After the change: it may give the person an account again.
+    const removed = removedLogins(machine);
+    const next = withoutRemovedLogins(changes.reduce(applyChange, base), removed);
     const known = new Set(grantIds(base));
     const added = changes.flatMap((item) =>
       (item.kind === "add-grant" || item.kind === "set-grant") && !known.has(item.grant.id)
@@ -148,7 +170,7 @@ export function policyPreparer(
       documentKind: "machine-policy",
       machineId,
       base,
-      changed: canonicalize(base) !== canonicalize(next),
+      changed: canonicalize(withoutRemovedLogins(base, removed)) !== canonicalize(next),
     };
   };
 }

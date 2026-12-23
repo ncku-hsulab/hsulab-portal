@@ -172,7 +172,8 @@ export const stopEdit = (key: string, name: string): AccessEdit => ({
 /**
  * The accounts one person logs in as, in both documents: the web terminal takes them, a shared
  * person's rule names them, and the owner's other machines too where they may log in already.
- * A machine that has not joined the Mesh keeps that for its own step.
+ * A machine that has not joined the Mesh keeps that for its own step, and an account the terminal
+ * cannot take (HsuLab logins are off, a lab machine's other signer) is still the person's login.
  */
 export const loginEdit = (
   userId: string,
@@ -180,7 +181,7 @@ export const loginEdit = (
   { join = false }: { join?: boolean } = {},
 ): AccessEdit => ({
   policy: () => [{ kind: "set-ssh-account", userId, accounts }],
-  mesh({ machine, mesh, joined }) {
+  mesh({ machine, mesh, joined, eligible }) {
     if (!joined && !join) return null;
     const next = mesh.map((grant) => {
       const { grantee, sshAccounts, deviceKey } = grant;
@@ -189,7 +190,10 @@ export const loginEdit = (
         (grantee.type === "owner-machines" && machine.ownerUserId === userId);
       return theirs && sshAccounts?.length ? { ...grant, sshAccounts: accounts } : grant;
     });
-    return allowAccounts(next, accounts);
+    return allowAccounts(
+      next,
+      accounts.filter((account) => eligible.includes(account)),
+    );
   },
 });
 
@@ -206,7 +210,7 @@ export const myTerminalEdit = (
   const login = loginEdit(userId, accounts, { join: true });
   return {
     policy: (docs) => [...sshOn(docs.policy), ...(given ? [] : login.policy!(docs))],
-    mesh: given ? ({ mesh }) => allowAccounts(mesh, accounts) : login.mesh,
+    mesh: (docs) => allowAccounts(given ? docs.mesh : login.mesh!(docs)!, accounts),
   };
 };
 

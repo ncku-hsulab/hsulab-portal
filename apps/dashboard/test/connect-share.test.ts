@@ -2,13 +2,20 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import { parseStrict, type JsonObject } from "../src/lib/connect-jcs";
 import * as api from "../src/features/connect/api/client";
 import { ConnectError } from "../src/features/connect/api/request";
-import type { Grant, Grantee, MachineDetail, Service } from "../src/features/connect/api/types";
+import type {
+  Grant,
+  Grantee,
+  MachineDetail,
+  Reduction,
+  Service,
+} from "../src/features/connect/api/types";
 import {
   accessWords,
   endWords,
   mayHaveLapsed,
   mergeAccess,
   needsForm,
+  rowWords,
   type AccessRow,
   type MeshView,
 } from "../src/features/connect/machines/access-model";
@@ -42,7 +49,11 @@ import {
   type Share,
 } from "../src/features/connect/machines/share";
 import { terminalAllowed } from "../src/features/connect/machines/terminal-access";
-import { revocable, stopNeedsSignature } from "../src/features/connect/machines/use-sharing";
+import {
+  revocable,
+  rulesLeft,
+  stopNeedsSignature,
+} from "../src/features/connect/machines/use-sharing";
 import type { NetworkSnapshot } from "../src/features/connect/network/model";
 import * as signer from "../src/features/connect/session/signer";
 import { fromBase64Url } from "../src/features/connect/signing/bytes";
@@ -91,6 +102,8 @@ const ownerRule = newGrant({ type: "owner-machines" });
 let policy: Policy;
 let mesh: MeshGrant[] | null;
 let revoked: PolicyGrant[];
+/** 停用 SSH 登入 and the like, not signed in yet. */
+let reductions: Reduction[];
 /** Mesh grant IDs that were signed once and are gone: they never return. */
 let retired: Set<string>;
 let calls: string[];
@@ -150,7 +163,7 @@ const detail = (more: Partial<MachineDetail> = {}): MachineDetail =>
       adminsAllowed: policy.adminsAllowed,
       signers: [{ userId: owner, name: "林小華", username: "lin", chainRootKeyId: key }],
     },
-    reductions: [],
+    reductions,
     ...more,
   }) as unknown as MachineDetail;
 const policyDocument = () => ({
@@ -274,6 +287,7 @@ beforeEach(() => {
   };
   mesh = [ownerRule];
   revoked = [];
+  reductions = [];
   retired = new Set();
   calls = [];
   versions = { policy: 4, mesh: 1 };
@@ -396,6 +410,12 @@ describe("one row per person, whichever document gives it", () => {
     const bound = row([])!;
     expect(bound.bound).toHaveLength(1);
     expect(bound).toMatchObject({ grants: [], accounts: [], ssh: false, missing: [] });
+    expect(rowWords(bound)).toBe("SSH · alice（只限 MacBook Air）");
+    // Beside a share it is still said, with its own end: 停止分享 ends both.
+    policy.grants[0]!.expiresAt = later(1);
+    expect(rowWords(row([rule({ ports: tcp(8888) })])!)).toMatch(
+      /^jupyter、SSH · alice（只限 MacBook Air，剩 .+）$/,
+    );
   });
 
   test("a role is one row and never has SSH; groups and entrances are not people", () => {
@@ -616,6 +636,26 @@ describe("both signatures", () => {
     expect(mine().missing).toEqual([]);
   });
 
+  test("a stop Connect no longer lists stays a stop", async () => {
+    const old = grant({ permissions: ["VIEW", "FORWARD"] });
+    const listed = detail();
+    policy.grants = [old];
+    spyOn(api, "getMachine").mockResolvedValue(listed);
+    const next = await plan(
+      shareEdit(share({ who: { type: "role", id: role }, services: ["jupyter"] })),
+    );
+    expect(JSON.stringify(next.policy!.prepared.input.document)).not.toContain(old.id);
+    expect(lines(next)).toContain("清除已結束的分享");
+  });
+
+  test("a share moved to someone's new signing chain says so", async () => {
+    await sign(shareEdit(share({ services: ["jupyter"] })));
+    const moved = await plan(
+      shareEdit({ ...shareOf(mine()), who: { ...who, chainRootKeyId: newRoot } }),
+    );
+    expect(lines(moved)).toContain("簽署身分：對方重新開啟過，改用新的");
+  });
+
   test("an ID that was removed once is replaced in both documents", async () => {
     const old = grant();
     policy.grants = [old];
@@ -741,6 +781,68 @@ describe("停止分享", () => {
     expect(rest!.policy).toBeNull();
     expect(mesh).toEqual([ownerRule, stranger]);
   });
+
+  test("what is left is read again after the stops, not taken from the page", async () => {
+    policy.grants = [grant()];
+    mesh = [ownerRule, rule({ id: policy.grants[0]!.id }), rule({ ports: tcp(9000) })];
+    // The page had not read the rules: it knew of no signature.
+    expect(stopNeedsSignature(detail(), rows("unknown")[0]!)).toBe(false);
+    const row = mine();
+    revoked = policy.grants;
+    policy.grants = [];
+    expect(await rulesLeft(detail(), row.key)).toMatchObject([{ ports: tcp(9000) }]);
+    // Asked twice, a rule whose grant is already stopped needs no signature.
+    expect(stopNeedsSignature(detail(), { ...row, mesh: [row.mesh[0]!] })).toBe(false);
+    spyOn(api, "getPolicyDraft").mockRejectedValue(new ConnectError("", 503, "unavailable"));
+    await expect(rulesLeft(detail(), row.key)).rejects.toMatchObject({ httpStatus: 503 });
+    spyOn(api, "getPolicyDraft").mockRejectedValue(
+      new ConnectError("", 409, "mesh_review_required"),
+    );
+    expect(await rulesLeft(detail(), row.key)).toEqual([]);
+  });
+});
+
+describe("a login that was turned off without a signature", () => {
+  /** As Connect's draft folds it in: SSH stays allowed, for no account. */
+  const turnOff = () => {
+    reductions = [
+      { id: "r1", kind: "remove_grantee_account", target: `${friend}:alice` } as Reduction,
+    ];
+    const listed = detail();
+    policy.grants[0]!.sshAccounts = [];
+    policy.ssh.accountMap = policy.ssh.accountMap.map((item) => ({ ...item, accounts: [] }));
+    spyOn(api, "getMachine").mockResolvedValue(listed);
+    return listed;
+  };
+
+  test("is no longer said, and editing the share does not bring it back", async () => {
+    await sign(shareEdit(share({ services: ["jupyter"], accounts: ["alice"] })));
+    const [row] = mergeAccess(turnOff(), mesh!);
+    expect(accessWords(row!)).toBe("jupyter");
+    expect(row!.missing).toEqual([]);
+    const next = await plan(shareEdit({ ...shareOf(row!), expiresAt: later(1) }));
+    const [stored] = next.policy!.prepared.input.document.grants as PolicyGrant[];
+    expect(stored).toMatchObject({ permissions: ["VIEW"], sshAccounts: [] });
+  });
+
+  test("stays off when something else is signed, and can be given again", async () => {
+    await sign(shareEdit(share({ accounts: ["alice"] })));
+    turnOff();
+    const other = await plan({
+      policy: () => [{ kind: "set-public-route", name: "jupyter", value: true }],
+    });
+    const grantsOf = (next: AccessPlan) =>
+      next.policy!.prepared.input.document.grants as PolicyGrant[];
+    expect(grantsOf(other)[0]).toMatchObject({ permissions: ["VIEW"], sshAccounts: [] });
+    expect(lines(other)).toContain("改為讓 王小明 在 gpu1 上查看");
+    // Alone it is no reason to ask for a signature.
+    expect((await plan({ policy: () => [] })).policy).toBeNull();
+    const again = await plan(loginEdit(friend, ["bob"]));
+    expect(grantsOf(again)[0]).toMatchObject({
+      permissions: ["VIEW", "SSH"],
+      sshAccounts: ["bob"],
+    });
+  });
 });
 
 describe("the web terminal", () => {
@@ -819,6 +921,25 @@ describe("the web terminal", () => {
     expect(mesh).toBeNull();
     await sign(loginEdit(owner, ["lin"], { join: true }));
     expect(terminalAccounts(mesh!)).toEqual(["lin"]);
+  });
+
+  test("a login the terminal cannot take is still changed", async () => {
+    await sign(shareEdit(share({ accounts: ["alice"] })));
+    // HsuLab logins off: nobody's account can be in the terminal.
+    policy.ssh.portalCert = false;
+    await sign(loginEdit(friend, ["bob"]));
+    expect(policy.grants[0]!.sshAccounts).toEqual(["bob"]);
+    expect(terminalAccounts(mesh!)).toEqual([]);
+    policy.ssh.portalCert = true;
+    expect(mine().missing).toEqual(["terminal"]);
+  });
+
+  test("a changed login says so when the machine cannot join yet, and asks for one signature", async () => {
+    policy.grants = [grant({ permissions: ["VIEW", "SSH"] })];
+    mesh = null;
+    versions.mesh = 0;
+    expect((await plan(loginEdit(friend, ["alice"]))).later).toBe(false);
+    expect((await plan(shareEdit(share({ accounts: ["alice"] })))).later).toBe(true);
   });
 
   test("an account nobody was given is refused with a reason", async () => {

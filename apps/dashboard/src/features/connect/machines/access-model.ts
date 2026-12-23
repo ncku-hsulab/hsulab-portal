@@ -1,8 +1,8 @@
 import type { Grant, Grantee, MachineDetail, Service } from "../api/types";
-import { isLiveGrant, left } from "../lib/format";
+import { grantWords, isLiveGrant, left } from "../lib/format";
 import type { MeshGrant, MeshPorts, MeshRange } from "../signing/mesh";
 import { portText, terminalAccounts } from "./mesh-rules";
-import { effectivePolicy } from "./reductions";
+import { effectivePolicy, granteeAccount } from "./reductions";
 
 /*
  * 「誰可以使用」: one row per person or role, whichever signed document gives them something. The
@@ -72,6 +72,10 @@ export function portsOf(grants: readonly Pick<MeshGrant, "ports">[]): MeshPorts 
   return all;
 }
 
+/** Whether a row's rules reach this service's port. */
+export const opens = (row: Pick<AccessRow, "mesh">, service: Pick<Service, "protocol" | "port">) =>
+  within(rangesOf(service), portsOf(row.mesh));
+
 const time = (end: string | null) => (end ? Date.parse(end) : Infinity);
 
 export function mergeAccess(
@@ -83,6 +87,12 @@ export function mergeAccess(
   const effective = effectivePolicy(machine);
   const { services } = effective;
   const revoked = new Set(machine.grants.filter((g) => g.revokedAt).map((g) => g.id));
+  // 停用 SSH 登入 takes the login at once, though the signed share still names the account.
+  const stopped = new Set(
+    effective.reductions
+      .filter((item) => item.kind === "remove_grantee_account")
+      .map((item) => item.target),
+  );
   const rows = new Map<string, { who: Grantee; grants: Grant[]; mesh: MeshGrant[] }>();
   const rowOf = (who: Grantee) => {
     const key = `${who.type}/${who.id}`;
@@ -112,17 +122,15 @@ export function mergeAccess(
     const open = row.mesh.filter((grant) => !grant.deviceKey);
     const every = grants.some((grant) => grant.permissions.includes("FORWARD"));
     // A login is per person: a role never gets one, whatever an old share says.
-    const person = row.who.type === "user";
-    const accounts = person
-      ? [
-          ...new Set([
-            ...grants.flatMap((grant) => grant.sshAccounts),
-            ...open.flatMap((grant) => grant.sshAccounts ?? []),
-          ]),
-        ]
-      : [];
-    const ssh =
-      person && (accounts.length > 0 || grants.some((grant) => grant.permissions.includes("SSH")));
+    // The machine policy alone gives one: an account only the Mesh rule still names opens nothing.
+    const logins =
+      row.who.type === "user" ? grants.filter((grant) => grant.permissions.includes("SSH")) : [];
+    const accounts = [
+      ...new Set(
+        logins.length ? [...logins, ...open].flatMap((grant) => grant.sshAccounts ?? []) : [],
+      ),
+    ].filter((account) => !stopped.has(granteeAccount(row.who.id, account)));
+    const ssh = accounts.length > 0 || logins.some((grant) => !grant.sshAccounts.length);
     const ports = portsOf(open);
     const named = shareable(services).filter((service) =>
       ports === "all" ? false : ports.some((range) => sameRange(range, rangesOf(service))),
@@ -199,6 +207,24 @@ export function accessWords(
     ...(row.ssh ? [row.accounts.length ? `SSH（${row.accounts.join("、")}）` : "SSH"] : []),
   ];
   return parts.length ? parts.join("、") : "只看狀態";
+}
+
+/** Whether the row has more than what a request gave one computer. */
+export const isShared = (row: Pick<AccessRow, "grants" | "mesh">) =>
+  row.grants.length > 0 || row.mesh.some((rule) => !rule.deviceKey);
+
+/**
+ * All a row gives, with what a request gave one computer: 「jupyter、SSH（只限 MacBook Air）」. Next
+ * to a share, that part also says its own end: `endWords` says the share's.
+ */
+export function rowWords(row: AccessRow, now = Date.now()): string {
+  const shared = isShared(row);
+  const bound = row.bound.map((grant) => {
+    const only = `只限 ${grant.deviceLabel ?? "一台電腦"}`;
+    const end = shared && grant.expiresAt ? `，${left(grant.expiresAt, now)}` : "";
+    return `${grantWords(grant)}（${only}${end}）`;
+  });
+  return [...(shared ? [accessWords(row)] : []), ...bound].join("、") || "只看狀態";
 }
 
 /** 「剩 6 天」, 「不限期」, or the earliest of several ends. */

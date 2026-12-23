@@ -11,11 +11,11 @@ import {
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import { listRequests } from "../api/client";
 import type { MachineDetail } from "../api/types";
-import { grantWords, grantWordsFor, inTime } from "../lib/format";
+import { grantWordsFor, inTime } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { Columns } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
-import { accessWords, endWords, whoName, type AccessRow } from "./access-model";
+import { endWords, rowWords, whoName, type AccessRow } from "./access-model";
 import { adminState, adminSummary } from "./admins";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { NetworkRules } from "./mesh-info";
@@ -225,17 +225,12 @@ export function RowAvatar({ row, large = false }: { row: AccessRow; large?: bool
 
 /** 「jupyter、SSH（alice） · 剩 6 天」, and whether the machine has taken it yet. */
 function rowLine(machine: MachineDetail, row: AccessRow): string {
-  const shared = row.grants.length > 0 || row.mesh.some((rule) => !rule.deviceKey);
   const applied = machine.appliedPolicyVersion;
   const waiting =
     applied !== null &&
     [...row.grants, ...row.bound].some((grant) => grant.policyVersion > applied);
   return [
-    shared
-      ? accessWords(row)
-      : row.bound
-          .map((grant) => `${grantWords(grant)}（只限 ${grant.deviceLabel ?? "一台電腦"}）`)
-          .join("、"),
+    rowWords(row),
     endWords(row.ends),
     waiting && (machine.online ? "等待機器確認" : "等待機器上線"),
   ]

@@ -149,7 +149,7 @@ async function prepareApproval(request: SigningRequest) {
       base,
       document,
       { machine: request.machineName ?? "這台機器", person: (grantee) => grantee.id.slice(0, 8) },
-      revokedIds(machine),
+      revokedIds(machine, base),
     );
   }
   return {

@@ -142,8 +142,12 @@ function adminItem(base: JsonObject, next: JsonObject, machine: string): Item {
   return { sentence, rows, risks };
 }
 
-/** One grant in full: who, what, as which accounts, until when. `changed`: it existed before. */
-function grantItem(grant: JsonObject, issuedAt: string, names: Names, changed = false): Item {
+const rootOf = (grant: JsonObject | undefined) =>
+  isObject(grant?.grantee) ? str(grant.grantee.chainRootKeyId) : "";
+
+/** One grant in full: who, what, as which accounts, until when. `old`: as it was before. */
+function grantItem(grant: JsonObject, issuedAt: string, names: Names, old?: JsonObject): Item {
+  const changed = old !== undefined;
   const who = names.person(grantee(grant.grantee));
   const permissions = strs(grant.permissions) as Permission[];
   const accounts = strs(grant.sshAccounts);
@@ -176,6 +180,9 @@ function grantItem(grant: JsonObject, issuedAt: string, names: Names, changed = 
       value: `${spanText(seconds)}，到 ${absoluteTime(expiresAt)} 自動結束`,
     });
   } else rows.push({ label: "有效期間", value: "不限期，直到停止分享", tone: "warn" });
+  // Whoever holds the new keys gets the share: never changed without saying so.
+  const renewed = changed && rootOf(old) !== rootOf(grant);
+  if (renewed) rows.push({ label: "簽署身分", value: "對方重新開啟過，改用新的", tone: "warn" });
   if (device)
     rows.push({ label: "限定裝置", value: names.device?.(device) ?? `${device.slice(7, 19)}…` });
   const risks: string[] = [];
@@ -185,7 +192,10 @@ function grantItem(grant: JsonObject, issuedAt: string, names: Names, changed = 
   if (accounts.includes("root")) sentence.splice(0, 1, ...rootPhrases(sentence[0]!.text));
   const bound = rows.find((row) => row.label === "限定裝置");
   const text = sentence.map((phrase) => phrase.text).join("");
-  return { sentence, rows, risks, line: bound && `${text}只限 ${bound.value}。` };
+  const more = [bound && `只限 ${bound.value}。`, renewed && "改用對方新的簽署身分。"].filter(
+    Boolean,
+  );
+  return { sentence, rows, risks, line: more.length ? text + more.join("") : undefined };
 }
 
 /** Bolds 「root」 inside the first phrase. */
@@ -257,7 +267,7 @@ export function describeChange(
     const old = before.get(id);
     if (old && !same(old, grant)) written.set(id, grant);
   }
-  for (const [id, grant] of written) items.push(grantItem(grant, issuedAt, names, before.has(id)));
+  for (const [id, grant] of written) items.push(grantItem(grant, issuedAt, names, before.get(id)));
   const now = Date.parse(issuedAt);
   const ended: string[] = [];
   for (const [id, grant] of before) {

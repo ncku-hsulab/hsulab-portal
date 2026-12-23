@@ -43,8 +43,11 @@ type AccessDocs = {
 export type AccessEdit = {
   /** Changes to the machine policy, decided on the draft that is signed. */
   policy?: (docs: AccessDocs) => PolicyChange[];
-  /** Every Mesh rule afterwards; null leaves the Mesh policy alone. */
-  mesh?: (docs: AccessDocs) => MeshGrant[] | null;
+  /**
+   * Every Mesh rule afterwards; null leaves the Mesh policy alone. `eligible`: the accounts the web
+   * terminal may take once the machine policy is in.
+   */
+  mesh?: (docs: AccessDocs & { eligible: readonly string[] }) => MeshGrant[] | null;
   /** The ID a new grant of this edit gets, to stop it again. */
   grantId?: string;
   /** Names of people, roles and groups the machine does not know yet, by `sourceKey`. */
@@ -171,7 +174,7 @@ export async function planAccess(
         ? { prepared: changed, prepare, session: usable ? record : null, at: Date.now() }
         : null,
     mesh: mesh && (await meshStep(mesh, edit, docsWith(prepared?.base ?? {}), prepared)),
-    later: !mesh,
+    later: !mesh && Boolean(edit.mesh?.({ ...docsWith(prepared?.base ?? {}), eligible: [] })),
     signers,
     names: labels,
   };
@@ -183,12 +186,12 @@ async function meshStep(
   docs: AccessDocs,
   prepared: Prepared | undefined,
 ): Promise<AccessPlan["mesh"]> {
-  const wanted = edit.mesh?.(docs);
-  if (!wanted) return null;
   // What the two entrances may have is decided by the machine policy as it will be.
   const scope = prepared
     ? edgeScope(prepared.input.document as never)
     : ingressChoices(docs.machine);
+  const wanted = edit.mesh?.({ ...docs, eligible: scope.accounts });
+  if (!wanted) return null;
   const known = terminalAccounts(before);
   const refused = terminalAccounts(wanted).find(
     (account) => !known.includes(account) && !scope.accounts.includes(account),

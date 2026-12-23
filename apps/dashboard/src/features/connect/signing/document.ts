@@ -305,6 +305,24 @@ export const isEndedGrant = (grant: JsonObject, revoked: ReadonlySet<string>, no
   revoked.has(str(grant.id)) ||
   (typeof grant.expiresAt === "string" && Date.parse(grant.expiresAt) <= now);
 
+/**
+ * The document without SSH in a person's shares whose accounts were all removed (停用 SSH 登入,
+ * unsigned). Connect's draft leaves such a share allowing SSH and naming no account, which the
+ * machine reads as the person's own-name account: signing it as it is would bring the login back.
+ */
+export function withoutRemovedLogins(draft: JsonObject, removed: ReadonlySet<string>): JsonObject {
+  const next = structuredClone(draft);
+  for (const grant of array(next, "grants"))
+    if (
+      isObject(grant) &&
+      isObject(grant.grantee) &&
+      removed.has(str(grant.grantee.id)) &&
+      !strs(grant.sshAccounts).length
+    )
+      grant.permissions = strs(grant.permissions).filter((item) => item !== "SSH");
+  return next;
+}
+
 /** An administrator login needs SSH and HsuLab certificates on: they are turned on in the same version. */
 function turnOnCertificateLogins(next: JsonObject) {
   const ssh = object(next, "ssh");
