@@ -33,18 +33,21 @@ export function useUrlFacts(machineIds: readonly string[]): UrlFacts | null {
   return facts.status === "ready" ? facts.value : null;
 }
 
+type Ready = (allowed: boolean) => void;
+
 /**
  * 允許使用對外網址, wherever it is asked for: a new or moved URL, a service's switch, 還差一步.
  * `allow` reads what is missing, opens the one sheet when something is, and calls `onReady` once
  * nothing is (at once when nothing was). Leaving the sheet never calls it. It rejects when the
- * check itself fails. Someone who may not sign goes on: there is nothing for them to finish here.
+ * check itself fails. Someone who may not sign goes on too (`allowed` is then false): there is
+ * nothing for them to finish here.
  */
 export function useUrlAccess() {
-  const [request, setRequest] = useState<{ target: UrlTarget; onReady: () => void } | null>(null);
-  const allow = useCallback(async (target: UrlTarget, onReady: () => void) => {
+  const [request, setRequest] = useState<{ target: UrlTarget; onReady: Ready } | null>(null);
+  const allow = useCallback(async (target: UrlTarget, onReady: Ready) => {
     const { missing, canSign } = await checkUrlAccess(target);
     if (canSign && missing.length) setRequest({ target, onReady });
-    else onReady();
+    else onReady(canSign);
   }, []);
   const close = () => setRequest(null);
   return {
@@ -56,7 +59,7 @@ export function useUrlAccess() {
           onClose={close}
           onDone={() => {
             close();
-            request.onReady();
+            request.onReady(true);
           }}
         />
       </Suspense>
@@ -72,7 +75,8 @@ export function useAllowUrl() {
     if (busy) return;
     setBusy(true);
     try {
-      await allow(target, () => {
+      await allow(target, (allowed) => {
+        if (!allowed) return void toast.error("只有能簽署這台機器的人可以允許。");
         toast.success(`已允許 ${target.service} 使用對外網址`);
         done?.();
       });

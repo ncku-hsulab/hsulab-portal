@@ -171,8 +171,21 @@ describe("a URL that exists", () => {
     const fresh = machine([service("web", 8080, { publicRoute: true })]);
     expect(urlState(route(), fresh, network("10.77.0.9", []))).toBe("unknown");
     expect(urlState(route(), null, network(null, []))).toBe("unknown");
-    expect(urlState(route(), machine([]), network(null, []))).toBe("unknown");
+    const partial = machine([], { capabilities: [] });
+    expect(urlState(route(), partial, network(null, []))).toBe("unknown");
     expect(gatewayOfNetwork({ ...network(null, []), nodes: [] }, id, true)).toBeNull();
+  });
+
+  test("a service the machine no longer has cannot open, whatever its path", () => {
+    const direct = { directCandidate: "10.70.0.9:8080" };
+    expect(urlState(route(), machine([]), network("10.77.0.9", []))).toBe("no-service");
+    expect(urlState(route(direct), machine([]), network("10.77.0.9", []))).toBe("no-service");
+    const removed = machine([service("web", 8080, { publicRoute: true })], {
+      reductions: [
+        { id: "r", kind: "remove_service", target: "web" },
+      ] as MachineDetail["reductions"],
+    });
+    expect(urlState(route(), removed, network("10.77.0.9", [8080]))).toBe("no-service");
   });
 
   test("a stopped service cannot open, whatever the Mesh policy says", () => {
@@ -219,6 +232,16 @@ let state: {
 };
 let calls: string[];
 
+/** Connect leaves out of the next draft the gateway ports whose service is not public now. */
+const narrowed = (services: { port: number; publicRoute: boolean }[]) =>
+  state.mesh?.flatMap((grant) => {
+    if (grant.grantee.type !== "gateway" || grant.ports === "all") return [grant];
+    const ports = grant.ports.filter((range) =>
+      services.some((item) => item.publicRoute && item.port === range.from),
+    );
+    return ports.length ? [{ ...grant, ports }] : [];
+  });
+
 async function draftOf(format?: string) {
   const mesh = format === "mesh";
   const services = state.services.map(({ name, protocol, port, publicRoute }) => ({
@@ -236,7 +259,7 @@ async function draftOf(format?: string) {
         version,
         ...(first ? {} : { prevHash }),
         enrollment: { owner, kind: "PERSONAL", name: "gpu1", keyId: key },
-        grants: state.mesh ?? [
+        grants: narrowed(services) ?? [
           ownerGrant,
           // What Connect proposes: the ports that are public already.
           ...setIngress(
@@ -362,7 +385,11 @@ describe("finishing it", () => {
     const terminal = setIngress([], [], "web-terminal", ["alice"])[0]!;
     const gateway = setIngress([], [], "gateway", ["3000", "9000"])[0]!;
     state = {
-      services: [service("web-8888", 8888, { publicRoute: true })],
+      services: [
+        service("web-8888", 8888, { publicRoute: true }),
+        service("a", 3000, { publicRoute: true }),
+        service("b", 9000, { publicRoute: true }),
+      ],
       reductions: [],
       mesh: [group, gateway, terminal],
     };
@@ -384,10 +411,10 @@ describe("finishing it", () => {
       mesh: setIngress([], [], "gateway", ["8888"]),
     };
     const next = await plan();
-    expect(next.missing).toEqual(["publicRoute"]);
-    expect(next.mesh).toBeNull();
-    expect(await signUrlAccess(next, {}, io())).toBe("done");
-    expect(calls).toEqual(["passkey", "policy"]);
+    // Connect's draft drops the stopped port, so the gateway's rule is reviewed again too.
+    expect(next.missing).toEqual(["publicRoute", "gateway"]);
+    expect(await signUrlAccess(bySession(next), {}, io())).toBe("done");
+    expect(calls).toEqual(["passkey", "browser", "policy", "mesh"]);
     expect((await checkUrlAccess(target)).missing).toEqual([]);
   });
 
@@ -409,7 +436,7 @@ describe("finishing it", () => {
     const signed: Signed = {};
     const steps = io([2]);
     expect(await signUrlAccess(both, signed, steps)).toBe("more");
-    expect(signUrlAccess(both, signed, steps)).rejects.toBeInstanceOf(CeremonyCancelled);
+    await expect(signUrlAccess(both, signed, steps)).rejects.toBeInstanceOf(CeremonyCancelled);
     expect(calls).toEqual(["passkey", "passkey"]);
     expect(state).toEqual({ services: [], reductions: [], mesh: null });
     expect(await signUrlAccess(both, signed, steps)).toBe("done");
@@ -417,11 +444,16 @@ describe("finishing it", () => {
   });
 
   test("a conflict on the second document leaves only that one to review", async () => {
-    state = { services: [], reductions: [], mesh: setIngress([], [], "gateway", ["3000"]) };
+    state = {
+      services: [service("app", 3000, { publicRoute: true })],
+      reductions: [],
+      mesh: setIngress([], [], "gateway", ["3000"]),
+    };
     const both = bySession(await plan());
     expect(both.missing).toEqual(["service", "gateway"]);
-    expect(signUrlAccess(both, {}, io([], "mesh"))).rejects.toMatchObject({ httpStatus: 409 });
-    await Bun.sleep(0);
+    await expect(signUrlAccess(both, {}, io([], "mesh"))).rejects.toMatchObject({
+      httpStatus: 409,
+    });
     const rest = await plan();
     expect(rest.missing).toEqual(["gateway"]);
     expect(rest.policy).toBeNull();
@@ -431,13 +463,13 @@ describe("finishing it", () => {
   test("a refused machine policy never sends the Mesh one", async () => {
     state = { services: [], reductions: [], mesh: null };
     const both = bySession(await plan());
-    expect(signUrlAccess(both, {}, io([], "policy"))).rejects.toMatchObject({ httpStatus: 409 });
-    await Bun.sleep(0);
+    await expect(signUrlAccess(both, {}, io([], "policy"))).rejects.toMatchObject({
+      httpStatus: 409,
+    });
     expect(calls).toEqual(["passkey", "browser", "policy"]);
     const refused = { ...io(), browser: () => Promise.reject(new BrowserRefused()) };
     calls = [];
-    expect(signUrlAccess(both, {}, refused)).rejects.toBeInstanceOf(BrowserRefused);
-    await Bun.sleep(0);
+    await expect(signUrlAccess(both, {}, refused)).rejects.toBeInstanceOf(BrowserRefused);
     expect(calls).toEqual(["passkey"]);
   });
 
@@ -447,7 +479,17 @@ describe("finishing it", () => {
       reductions: [],
       mesh: null,
     };
-    expect(plan()).rejects.toMatchObject({ code: "service_changed" });
+    await expect(plan()).rejects.toMatchObject({ code: "service_changed" });
+  });
+
+  test("a typed port whose name went to another port meanwhile opens neither", async () => {
+    state = {
+      services: [service("web-8888", 9000, { publicRoute: true })],
+      reductions: [],
+      mesh: setIngress([], [], "gateway", ["9000"]),
+    };
+    await expect(checkUrlAccess(target)).rejects.toMatchObject({ code: "service_changed" });
+    await expect(plan()).rejects.toMatchObject({ code: "service_changed" });
   });
 });
 

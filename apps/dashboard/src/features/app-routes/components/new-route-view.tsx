@@ -151,7 +151,14 @@ export function NewRouteView({
   const dirty =
     step > 0 ||
     typing ||
-    targetTouched(draft) ||
+    // What a machine's 開放成網址 picked is not typed input.
+    (targetTouched(draft) &&
+      !(
+        machine &&
+        draft.machinePort === undefined &&
+        draft.machine?.machineId === machine.machineId &&
+        draft.machine.service === machine.service
+      )) ||
     draft.name.trim() !== "" ||
     draft.hostnameLabel.trim() !== "";
   useEffect(() => {

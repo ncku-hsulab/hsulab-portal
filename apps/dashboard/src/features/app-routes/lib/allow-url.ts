@@ -6,8 +6,8 @@ import type { Draft } from "../components/route-fields";
 /**
  * The last step before a route is saved: when it goes to a machine that has yet to allow it, the
  * one sheet that finishes that, then `save`. Leaving the sheet saves nothing. `failed` gets a
- * check that did not work; without Connect the route is saved as typed, and its page says what is
- * missing once Connect answers.
+ * check that did not work. Without Connect a service named by hand is saved as typed, and its page
+ * says what is missing once Connect answers; a typed port is not, for its service may not exist.
  */
 export function useAllowThenSave() {
   const { allow, sheet } = useUrlAccess();
@@ -28,11 +28,16 @@ export function useAllowThenSave() {
           service,
           ...(draft.machinePort !== undefined && { port: draft.machinePort }),
         },
-        save,
+        () => save(),
       );
     } catch (failure) {
       // 404: Portal's own answer about this machine says more.
-      if (isConnectError(failure) && (failure.unreachable || failure.httpStatus === 404)) save();
+      if (
+        draft.machinePort === undefined &&
+        isConnectError(failure) &&
+        (failure.unreachable || failure.httpStatus === 404)
+      )
+        save();
       else failed(failure);
     } finally {
       setChecking(false);

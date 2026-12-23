@@ -64,6 +64,8 @@ const messages: Record<string, string> = {
   kind_mismatch: "類型和簽署內容不一致，請重新簽署。",
   no_admin_signers: "目前沒有可以簽署的管理員，無法加入實驗室機器。",
   genesis_signers: "實驗室的簽署者剛有變動，請重新載入後再簽署。",
+  mesh_authority_changed: "這台機器換過擁有者或金鑰，要重新加入才能繼續。",
+  mesh_review_required: "有一筆舊的分享無法沿用，請停止後重新分享。",
   machine_link_required: "缺少機器連結，請重新載入後再簽署。",
   machine_link_mismatch: "機器金鑰和終端機上的不一致，已停止。",
   recent_verification_required: "需要先確認是你本人。",

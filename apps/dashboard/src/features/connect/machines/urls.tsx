@@ -12,7 +12,7 @@ import { useResource } from "@/hooks/use-resource";
 import type { MachineDetail } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { effectivePolicy } from "./reductions";
-import { urlState } from "./url-access";
+import { cannotOpen, urlState } from "./url-access";
 import { useUrlFacts } from "./use-url-access";
 
 /** One URL of a machine: Portal's route when the person may see it, else what Connect lists. */
@@ -109,12 +109,14 @@ export function useMachineUrls(machine: MachineDetail, viewer: Viewer, nav: Conn
       route &&
       facts &&
       overview &&
-      urlState(
-        route,
-        facts.machines.get(machine.id),
-        facts.network,
-        directRefused(overview.sync, route.id),
-      ) === "unfinished";
+      cannotOpen(
+        urlState(
+          route,
+          facts.machines.get(machine.id),
+          facts.network,
+          directRefused(overview.sync, route.id),
+        ),
+      );
     const site = `https://${host}`;
     const title = (
       <ValueText truncate="middle" mono reveal={false}>

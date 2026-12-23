@@ -1,4 +1,5 @@
 import type { Tone } from "@ncku-hsulab/ui/status-badge";
+import type { UrlState } from "@/features/connect/machines/url-access";
 import type { ChangeReceipt, GatewaySync } from "../client";
 
 /**
@@ -80,15 +81,20 @@ export function waitingStatus(reason: string | null): SyncStatus {
 /**
  * The gateways hold the route, but its machine has yet to allow the URL and nothing else leads
  * there: it cannot open until someone signs, so it never reads 已生效. Any other problem is said
- * first.
+ * first. Served by its direct address alone, it says so: whether that one answers is not known.
  */
-export function withUrlState(base: SyncStatus, unfinished: boolean): SyncStatus {
+export function withUrlState(base: SyncStatus, url: UrlState): SyncStatus {
   const settled =
     base.state === "applied" ||
     (base.state === "waiting" && base.hint === waitingHints.service_not_public);
-  return unfinished && settled
-    ? status("unfinished", "還差一步", "機器還沒允許這個網址，所以打不開。", "warn")
-    : base;
+  if (!settled) return base;
+  if (url === "unfinished")
+    return status("unfinished", "還差一步", "機器還沒允許這個網址，所以打不開。", "warn");
+  if (url === "no-service")
+    return status("unfinished", "還差一步", "機器上沒有這個服務，所以打不開。", "warn");
+  if (url === "direct-only" && base.state === "applied")
+    return status("applied", "已生效 · 只靠直連", "閘道連不到機器時，網址會打不開。", "neutral");
+  return base;
 }
 
 const unservedCodes: Record<string, string> = {

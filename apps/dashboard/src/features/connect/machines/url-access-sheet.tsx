@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import { Footnote, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { PageState } from "@ncku-hsulab/ui/loading";
@@ -71,6 +72,7 @@ function Review({ target, onClose, onDone }: Props) {
   const signed = useRef<Signed>({});
   const round = useRef(0);
   const refresh = useConnectRefresh();
+  const client = useQueryClient();
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
@@ -112,7 +114,11 @@ function Review({ target, onClose, onDone }: Props) {
     void pending
       .then(
         (step) => {
-          if (step === "done") void refresh();
+          if (step === "done") {
+            void refresh();
+            // The page that opens next must not start from what was read before the signature.
+            client.removeQueries({ queryKey: ["connect", "url-facts"], type: "inactive" });
+          }
           if (mine !== round.current) return;
           if (step === "more") setSecond(true);
           else done.current();
@@ -197,6 +203,11 @@ function Review({ target, onClose, onDone }: Props) {
                 ) : (
                   <ValueRow label="機器" value={plan.machine.name} />
                 )}
+              </Section>
+            )}
+            {plan.mesh && plan.renewed && (
+              <Section footer="機器資料有更新，下面的連線都要重新確認才會生效。">
+                <ValueRow label="機器" value={plan.machine.name} />
               </Section>
             )}
             {plan.mesh && (

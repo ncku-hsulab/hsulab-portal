@@ -1,3 +1,5 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { afterEach, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { GatewaySync } from "../src/features/app-routes/client";
@@ -228,22 +230,31 @@ afterEach(() => {
   Date.now = realNow;
   forgetSave(routeId);
 });
-const route = { id: routeId, hostname: "notebook.apps.hsulab.test" };
+const route = {
+  id: routeId,
+  hostname: "notebook.apps.hsulab.test",
+  enabled: true,
+  machine: null,
+};
+const rendered = (node: ReactNode) =>
+  renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>,
+  );
 
 test("save feedback: 已生效 with a ten-second 復原, then it goes", () => {
   Date.now = () => now;
   recordEdit(routeId, receipt, 2);
-  const fresh = renderToStaticMarkup(<SaveFeedback route={route} sync={sync()} />);
+  const fresh = rendered(<SaveFeedback route={route} sync={sync()} />);
   expect(fresh).toContain("已儲存 · 已生效");
   expect(fresh).toContain("復原 (10)");
   Date.now = () => now + 7_200;
   // The ticker starts from the render time; the countdown follows Date.now on render.
-  const later = renderToStaticMarkup(<SaveFeedback route={route} sync={sync()} />);
+  const later = rendered(<SaveFeedback route={route} sync={sync()} />);
   expect(later).toContain("復原 (3)");
   Date.now = () => now + 10_500;
-  expect(renderToStaticMarkup(<SaveFeedback route={route} sync={sync()} />)).toBe("");
+  expect(rendered(<SaveFeedback route={route} sync={sync()} />)).toBe("");
   // A lagging gateway keeps the line (without 復原) until it catches up.
-  const lagging = renderToStaticMarkup(
+  const lagging = rendered(
     <SaveFeedback route={route} sync={sync({ agents: [agent({ appliedVersion: 6 })] })} />,
   );
   expect(lagging).toContain("閘道尚未同步");
@@ -253,24 +264,31 @@ test("save feedback: 已生效 with a ten-second 復原, then it goes", () => {
 test("save feedback: nothing to undo when nothing changed, and an undo offers no undo", () => {
   Date.now = () => now;
   recordEdit(routeId, { ...receipt, revision: 2 }, 2);
-  expect(renderToStaticMarkup(<SaveFeedback route={route} sync={sync()} />)).not.toContain("復原");
+  expect(rendered(<SaveFeedback route={route} sync={sync()} />)).not.toContain("復原");
   recordSave({ routeId, receipt, label: "已復原", undo: null });
-  const undone = renderToStaticMarkup(<SaveFeedback route={route} sync={sync()} />);
+  const undone = rendered(<SaveFeedback route={route} sync={sync()} />);
   expect(undone).toContain("已復原 · 已生效");
   expect(undone).not.toContain("復原 (");
 });
 
 test("a URL its machine has yet to allow never reads 已生效, and a real problem is said first", () => {
   const applied = syncStatus(sync(), receiptTarget(receipt, now), routeId, now);
-  expect(withUrlState(applied, false)).toBe(applied);
-  expect(withUrlState(applied, true)).toMatchObject({
+  expect(withUrlState(applied, "ready")).toBe(applied);
+  expect(withUrlState(applied, "unfinished")).toMatchObject({
     state: "unfinished",
     label: "還差一步",
     tone: "warn",
   });
-  expect(withUrlState(waitingStatus("service_not_public"), true).state).toBe("unfinished");
+  expect(withUrlState(waitingStatus("service_not_public"), "no-service").state).toBe("unfinished");
+  // The gateway has only the direct address: applied, and it says there is nothing behind it.
+  expect(withUrlState(applied, "direct-only")).toMatchObject({
+    state: "applied",
+    label: "已生效 · 只靠直連",
+    tone: "neutral",
+  });
+  expect(withUrlState(applied, "unknown")).toBe(applied);
   const notOwner = waitingStatus("machine_owner_required");
-  expect(withUrlState(notOwner, true)).toBe(notOwner);
+  expect(withUrlState(notOwner, "unfinished")).toBe(notOwner);
   const offline = syncStatus(sync({ agents: [] }), receiptTarget(receipt, now), routeId, now);
-  expect(withUrlState(offline, true)).toBe(offline);
+  expect(withUrlState(offline, "unfinished")).toBe(offline);
 });

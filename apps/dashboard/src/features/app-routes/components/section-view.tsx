@@ -117,9 +117,16 @@ export function SectionSheet({
     }
   }
 
+  // 只用直連 for the same service never needs the relay's permission, so it is not asked for.
+  const needsAccess =
+    changed.includes("machine") &&
+    input.machine != null &&
+    (input.machine.mode !== "DIRECT" ||
+      input.machine.machineId !== original.machine?.machineId ||
+      input.machine.service !== original.machine?.service);
   /** A route moved to a machine is allowed there first; leaving that step saves nothing. */
   const allowThenSave = () =>
-    changed.includes("machine")
+    needsAccess
       ? void access.run(
           draft,
           () => void save(),

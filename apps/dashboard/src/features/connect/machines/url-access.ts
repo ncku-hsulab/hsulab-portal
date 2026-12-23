@@ -2,6 +2,7 @@ import { getMachine, getPolicyDraft } from "../api/client";
 import { isConnectError } from "../api/request";
 import type { MachineDetail } from "../api/types";
 import type { NetworkSnapshot } from "../network/model";
+import { SigningError } from "../signing/document";
 import { openMeshPolicy, type MeshGrant, type MeshPolicy } from "../signing/mesh";
 import { effectivePolicy } from "./reductions";
 
@@ -52,6 +53,16 @@ export function serviceForPort(machine: Services, port: number): { name: string;
   let name = `web-${port}`;
   for (let next = 2; taken.has(name); next++) name = `web-${port}-${next}`;
   return { name, exists: false };
+}
+
+/**
+ * A typed port keeps meaning that port: if its service's name has since been given to another one,
+ * the person picks again rather than opening a port they never chose.
+ */
+export function assertSamePort(machine: Services, target: Omit<UrlTarget, "machineId">) {
+  const service = urlServices(machine).find((item) => item.name === target.service);
+  if (service && target.port !== undefined && service.port !== target.port)
+    throw new SigningError("service_changed", "這個服務剛被改過，請重新選一次。");
 }
 
 /** What is still missing before a URL to this service works through the relay. Pure. */
@@ -128,7 +139,11 @@ export async function readMesh(machine: MachineDetail, signal?: AbortSignal) {
     const draft = await getPolicyDraft(machine.id, "mesh", signal);
     // Connect hands out a lab machine's draft only to a current administrator.
     const policy = await openMeshPolicy(machine, draft, machine.kind === "LAB");
-    return { policy, gateway: gatewayOfDraft(policy, draft.enrollmentChanged) };
+    return {
+      policy,
+      gateway: gatewayOfDraft(policy, draft.enrollmentChanged),
+      renewed: draft.enrollmentChanged,
+    };
   } catch (failure) {
     if (isConnectError(failure) && failure.httpStatus === 403) return null;
     throw failure;
@@ -138,6 +153,7 @@ export async function readMesh(machine: MachineDetail, signal?: AbortSignal) {
 /** Whether anything is missing. Someone who may not sign is told only what the policy says. */
 export async function checkUrlAccess(target: UrlTarget, signal?: AbortSignal): Promise<UrlCheck> {
   const machine = await getMachine(target.machineId, signal);
+  assertSamePort(machine, target);
   const mesh = await readMesh(machine, signal);
   if (mesh) return { machine, canSign: true, missing: urlMissing(machine, target, mesh.gateway) };
   const steps = urlMissing(machine, target, { joined: true, ports: new Set() });
@@ -149,11 +165,15 @@ export async function checkUrlAccess(target: UrlTarget, signal?: AbortSignal): P
 /**
  * - `ready`: allowed, or the relay is never used.
  * - `unfinished`: the relay is its only way and is not allowed: it cannot open.
+ * - `no-service`: the machine no longer has the HTTP service it points at: it cannot open.
  * - `direct-only`: the relay is not allowed, but the gateway also has a direct address. Whether
  *   that one answers is not known here, so the URL may well work.
  * - `unknown`: Connect has not said (the machine cannot be read, or it has yet to hear of the route).
  */
-export type UrlState = "ready" | "unfinished" | "direct-only" | "unknown";
+export type UrlState = "ready" | "unfinished" | "no-service" | "direct-only" | "unknown";
+
+/** The URL certainly does not open: it reads 還差一步. */
+export const cannotOpen = (state: UrlState) => state === "unfinished" || state === "no-service";
 
 export type UrlRoute = {
   id: string;
@@ -177,9 +197,10 @@ export function urlState(
   directRefused = false,
 ): UrlState {
   if (!route.machine || !route.enabled) return "ready";
-  const service =
-    machine && urlServices(machine).find((item) => item.name === route.machine!.service);
-  if (!machine || !service) return "unknown";
+  if (!machine) return "unknown";
+  const service = urlServices(machine).find((item) => item.name === route.machine!.service);
+  // Only a full view lists every service.
+  if (!service) return machine.capabilities.includes("view_all") ? "no-service" : "unknown";
   if (!service.publicRoute) return "unfinished";
   const onlyRelay = relayOnly(route.machine, directRefused);
   if (route.machine.mode === "DIRECT" && !onlyRelay) return "ready";

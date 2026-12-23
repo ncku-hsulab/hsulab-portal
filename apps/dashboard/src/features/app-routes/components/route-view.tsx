@@ -82,16 +82,36 @@ export function useRouteStatus(data: AppRoutesOverview, route: AppRoute): SyncSt
             now,
           )
         : syncStatus(sync, { configVersion: null, generation: null, since: now }, route.id, now);
-  return withUrlState(base, url.state === "unfinished");
+  return withUrlState(base, url.state);
 }
 
 /**
  * What is left before the URL opens, with the action that finishes it (or who can). A URL that also
  * has a direct way may already work, so it only offers the relay, quietly.
  */
-function UrlPermission({ route, sync }: { route: AppRoute; sync: GatewaySync }) {
+function UrlPermission({
+  route,
+  sync,
+  pickService,
+}: {
+  route: AppRoute;
+  sync: GatewaySync;
+  /** Opens 目的服務. */
+  pickService: () => void;
+}) {
   const { state, machine } = useRouteUrl(route, sync);
   const allowing = useAllowUrl();
+  if (route.machine && state === "no-service")
+    return (
+      <Section caption="還差一步">
+        <ActionRow
+          icon={Server}
+          label="選擇服務"
+          detail={`機器上沒有 ${route.machine.service} 這個服務`}
+          onClick={pickService}
+        />
+      </Section>
+    );
   if (!route.machine || !machine || (state !== "unfinished" && state !== "direct-only"))
     return allowing.sheet || null;
   const { service } = route.machine;
@@ -222,14 +242,8 @@ export function RouteOverview({
   const ingressText = `${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未啟用" : ""}`;
   return (
     <>
-      <SaveFeedback
-        route={route}
-        sync={sync}
-        onDeleted={onDeleted}
-        unfinished={status.state === "unfinished"}
-        className="-mt-2 mb-3"
-      />
-      <UrlPermission route={route} sync={sync} />
+      <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
+      <UrlPermission route={route} sync={sync} pickService={() => sheets.open("target")} />
       <Section
         caption="連線"
         info="儲存後立即生效，10 秒內可以復原；較早的版本在「活動」還原。"
@@ -403,13 +417,7 @@ export function RouteSync({
         : CircleAlert;
   return (
     <>
-      <SaveFeedback
-        route={route}
-        sync={sync}
-        onDeleted={onDeleted}
-        unfinished={status.state === "unfinished"}
-        className="-mt-2 mb-3"
-      />
+      <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
       <Section
         caption="同步狀態"
         info={

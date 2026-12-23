@@ -13,6 +13,7 @@ import { meshSigners, uploadMeshPolicy, type MeshSigners } from "../signing/mesh
 import { policyPreparer, reviewLines, type Prepared } from "../signing/use-signing";
 import { setIngress } from "./mesh-rules";
 import {
+  assertSamePort,
   gatewayPorts,
   isUrlPort,
   readMesh,
@@ -34,6 +35,8 @@ export type UrlPlan = {
   service: string;
   port: number;
   missing: UrlStep[];
+  /** The Mesh policy was signed for an earlier identity of the machine: all of it is signed again. */
+  renewed: boolean;
   policy: {
     prepared: Prepared;
     session: SessionRecord | null;
@@ -79,6 +82,7 @@ export async function planUrlAccess(
   { session = true, signal }: { session?: boolean; signal?: AbortSignal } = {},
 ): Promise<UrlPlan> {
   const machine = await getMachine(target.machineId, signal);
+  assertSamePort(machine, target);
   const mesh = await readMesh(machine, signal);
   if (!mesh)
     throw new SigningError(
@@ -90,7 +94,14 @@ export async function planUrlAccess(
   const chosen = port ?? target.port;
   if (chosen === undefined || !isUrlPort(chosen) || !isDnsLabel(target.service))
     throw new SigningError("service_missing", "找不到這個服務，請重新選一次。");
-  const base = { target, machine, service: target.service, port: chosen, missing };
+  const base = {
+    target,
+    machine,
+    service: target.service,
+    port: chosen,
+    missing,
+    renewed: mesh.renewed,
+  };
   const signers = await meshSigners(signal);
   if (machine.kind === "PERSONAL" && signers.userId !== machine.ownerUserId)
     throw new SigningError("not_a_signer", "只有機器的擁有者可以允許。");

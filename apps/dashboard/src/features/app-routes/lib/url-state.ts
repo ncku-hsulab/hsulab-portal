@@ -1,5 +1,10 @@
 import type { AppRoute, GatewaySync } from "../client";
-import { relayOnly, urlState, type UrlState } from "@/features/connect/machines/url-access";
+import {
+  cannotOpen,
+  relayOnly,
+  urlState,
+  type UrlState,
+} from "@/features/connect/machines/url-access";
 import { useUrlFacts } from "@/features/connect/machines/use-url-access";
 
 /** Whether an online gateway dropped the route's direct address (it then uses the relay). */
@@ -13,7 +18,10 @@ export const directRefused = (sync: GatewaySync, routeId: string) =>
   );
 
 /** Whether the machine behind a route lets the gateway in, read from Connect (never stored). */
-export function useRouteUrl(route: AppRoute, sync: GatewaySync) {
+export function useRouteUrl(
+  route: Pick<AppRoute, "id" | "enabled" | "machine">,
+  sync: GatewaySync,
+) {
   const machineId = route.enabled ? route.machine?.machineId : undefined;
   const facts = useUrlFacts(machineId ? [machineId] : []);
   const machine = (machineId && facts?.machines.get(machineId)) || null;
@@ -43,14 +51,15 @@ export function useUnfinishedEntries(
   return new Set(
     facts && sync
       ? candidates
-          .filter(
-            (route) =>
+          .filter((route) =>
+            cannotOpen(
               urlState(
                 route,
                 facts.machines.get(route.machine!.machineId),
                 facts.network,
                 directRefused(sync, route.id),
-              ) === "unfinished",
+              ),
+            ),
           )
           .map((route) => route.applicationId)
       : [],

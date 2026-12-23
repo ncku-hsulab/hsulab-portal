@@ -71,8 +71,9 @@ place that finishes it, for a new or moved URL, a service's switch and 還差一
   reads both again and shows only what is left.
 
 **還差一步** is derived (`urlState`), never stored: Connect's machine and network, and the route's own path. It shows
-only when the relay is the only way in and is not allowed. A route that also has a direct address may work, so its
-page offers 「允許經中繼連線」 quietly; what Connect has not said yet shows nothing.
+only when the URL cannot open: the relay is the only way in and is not allowed (the action opens the sheet), or the
+machine no longer has the service (the action opens 目的服務). A route that also has a direct address may work, so it
+reads 「已生效 · 只靠直連」 and its page offers 「允許經中繼連線」 quietly; what Connect has not said yet shows nothing.
 
 Never stack a re-check in front of a Passkey prompt that is itself the proof (NAS password, chain reset). A CLI sign-in
 that adds the computer continues in the same tab (`/security/signing/link?key=…`); never send the person to a second page.
