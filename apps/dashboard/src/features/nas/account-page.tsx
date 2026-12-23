@@ -1,36 +1,49 @@
 import { AppLaunchRow } from "@/components/app-launch-link";
-import { ArrowUpRight, FolderOpen, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
-import { useState } from "react";
-import { CopyRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
+import { ArrowUpRight, HardDrive, RefreshCcw } from "lucide-react";
+import { useState, type ComponentProps, type ReactNode } from "react";
+import { CopyRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
-import { DocLink } from "@/features/docs/doc-link";
 import { getMyNas, nasStatus, type NasAccount } from "./client";
 import { PasswordView } from "./password-view";
-import { SavedPassword } from "./saved-password";
-import { parseSmbPath, smbAddress, visitorDesktopOs } from "./smb";
+import { FolderList, FolderPage, PasswordRows } from "./folders";
+import { parseSmbPath, visitorDesktopOs } from "./smb";
 
 const BASE = "/account/nas";
-type View = { name: "overview" } | { name: "password" };
-const parseView = (pathname: string): View =>
-  pathname.slice(BASE.length).split("/").filter(Boolean)[0] === "password"
-    ? { name: "password" }
-    : { name: "overview" };
-const viewPath = (view: View) => (view.name === "password" ? `${BASE}/password` : BASE);
+type View = { name: "overview" } | { name: "password" } | { name: "folder"; share: string };
+export function parseView(pathname: string): View {
+  const [page, name] = pathname.slice(BASE.length).split("/").filter(Boolean);
+  if (page === "password") return { name: "password" };
+  if (page === "folders" && name)
+    try {
+      return { name: "folder", share: decodeURIComponent(name) };
+    } catch {
+      // A mistyped address: the account's own page.
+    }
+  return { name: "overview" };
+}
+export const viewPath = (view: View) =>
+  view.name === "password"
+    ? `${BASE}/password`
+    : view.name === "folder"
+      ? `${BASE}/folders/${encodeURIComponent(view.share)}`
+      : BASE;
 
 /**
  * 個人資料 › NAS 帳號 (a tab of the account section, whose header names it). The account and the
- * normal way in (single sign-on) first; then what mounting folders (SMB) needs: the address and
- * the separate password, which has its own page because it signs in on its own. How to mount is
- * in 說明 › 掛載 NAS 資料夾, behind the ⓘ, not written out here.
+ * normal way in (single sign-on) first; then the folders this person can open, each with its own
+ * page (its address and the steps); then the separate SMB password, which has its own page too
+ * because it signs in on its own.
  */
 export function NasAccountPage() {
   const [resource, reload] = useResource(getMyNas, ["nas", "me"], false, true);
   const { view, go, back } = useNestedPages(parseView, viewPath);
+  // Kept here, so the next folder opens on the system chosen for the last one.
+  const [os, setOs] = useState(visitorDesktopOs);
   const skeleton = (
     <>
       <ListSkeleton variant="value" rows={3} />
@@ -49,6 +62,11 @@ export function NasAccountPage() {
     );
   const data = resource.value;
   const account = data.account;
+  const home = data.smbPath ? parseSmbPath(data.smbPath) : null;
+  const password = {
+    href: () => viewPath({ name: "password" }),
+    open: () => go({ name: "password" }),
+  };
   return (
     <PageState status="ready" skeleton={skeleton}>
       <ViewTransition viewKey={viewPath(view)} depth={view.name === "overview" ? 0 : 1}>
@@ -60,6 +78,23 @@ export function NasAccountPage() {
               back({ name: "overview" });
             }}
             onUnknown={reload}
+          />
+        ) : view.name === "folder" && home && account && account.status !== "ACTIVE" ? (
+          <>
+            <PageHeader phoneTitle="bar" title={view.share} />
+            <EmptyState
+              icon={<HardDrive />}
+              title={`帳號${nasStatus[account.status]}，暫時不能開啟資料夾`}
+            />
+          </>
+        ) : view.name === "folder" && home && account ? (
+          <FolderPage
+            account={account}
+            home={home}
+            target={{ host: home.host, share: view.share }}
+            os={os}
+            onOs={setOs}
+            password={password}
           />
         ) : (
           <>
@@ -75,8 +110,18 @@ export function NasAccountPage() {
               <Overview
                 account={account}
                 dsmUrl={data.dsmUrl}
-                smbPath={data.smbPath}
-                openPassword={() => go({ name: "password" })}
+                folders={
+                  home && account.status === "ACTIVE" ? (
+                    <FolderList
+                      home={home}
+                      folder={{
+                        href: (share) => viewPath({ name: "folder", share }),
+                        open: (share) => go({ name: "folder", share }),
+                      }}
+                    />
+                  ) : null
+                }
+                password={password}
               />
             )}
           </>
@@ -107,13 +152,14 @@ const sync = {
 function Overview({
   account,
   dsmUrl,
-  smbPath,
-  openPassword,
+  folders,
+  password,
 }: {
   account: NasAccount;
   dsmUrl: string;
-  smbPath: string | null;
-  openPassword: () => void;
+  /** Only for an account that can sign in; the line under the account says why not. */
+  folders: ReactNode;
+  password: ComponentProps<typeof PasswordRows>["password"];
 }) {
   const active = account.status === "ACTIVE";
   const tier = tiers[account.tier];
@@ -144,45 +190,14 @@ function Overview({
         />
       </Section>
 
+      {folders}
+
       <Section
-        caption="在電腦上掛載"
-        info={
-          <>
-            在 Finder 或檔案總管使用 NAS 的資料夾，需要實驗室網路或 VPN。SMB 密碼和 HsuLab
-            登入分開。{" "}
-            <DocLink topic="nas-mount" variant="info">
-              掛載步驟
-            </DocLink>
-          </>
-        }
-        footer={
-          <>
-            存檔前先看哪個資料夾放什麼。<DocLink topic="file-placement">了解更多</DocLink>
-          </>
-        }
+        caption="SMB 密碼"
+        info="在電腦上開啟資料夾時，用 NAS 帳號和這組密碼登入。和 HsuLab 登入分開。"
       >
-        {smbPath && <ServerAddress smbPath={smbPath} />}
-        {account.passwordSetAt && account.status === "ACTIVE" && (
-          <SavedPassword userId={account.userId} setAt={account.passwordSetAt} />
-        )}
-        <NavigationRow
-          icon={KeyRound}
-          title={account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
-          value={account.passwordSetAt ? undefined : "尚未設定"}
-          tone="warn"
-          href={viewPath({ name: "password" })}
-          onNavigate={openPassword}
-          tour="nas-password"
-        />
+        <PasswordRows account={account} password={password} />
       </Section>
     </>
   );
-}
-
-/** The share's address in the form the visitor's system takes (說明 lists both forms). */
-function ServerAddress({ smbPath }: { smbPath: string }) {
-  const [os] = useState(visitorDesktopOs);
-  const target = parseSmbPath(smbPath);
-  const value = target ? smbAddress(os, target) : smbPath;
-  return <CopyRow icon={FolderOpen} label="伺服器位址" value={value} />;
 }

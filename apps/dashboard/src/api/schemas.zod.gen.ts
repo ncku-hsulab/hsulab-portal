@@ -178,6 +178,8 @@ const MfaRequired = z.looseObject({ "mfa": z.enum(["required"]) });
 const MfaStatus = z.looseObject({ "available": z.boolean(), "totpEnabled": z.boolean(), "confirmedAt": z.nullable(z.string()), "recoveryCodesRemaining": z.int() });
 const MfaVerify = z.looseObject({ "code": z.optional(z.string()), "recoveryCode": z.optional(z.string()) });
 const NasAccount = z.looseObject({ "userId": z.string(), "username": z.string(), "tier": z.enum(["MEMBER", "ADMIN"]), "status": z.enum(["APPLYING", "ACTIVE", "DISABLED", "ERROR"]), "version": z.int(), "passwordSetAt": z.nullable(z.string()), "errorCode": z.nullable(z.string()) });
+const NasFolder = z.looseObject({ "name": z.string(), "description": z.string(), "access": z.enum(["READ_WRITE", "READ_ONLY"]) });
+const NasFolders = z.looseObject({ "folders": z.array(NasFolder) });
 const NasOverview = z.looseObject({ "configured": z.boolean(), "automaticSync": z.boolean(), "dsmUrl": z.string(), "smbPath": z.nullable(z.string()), "clientId": z.string(), "app": z.nullable(z.looseObject({ "id": z.string(), "enabled": z.boolean(), "clientId": z.string(), "roles": z.array(z.looseObject({ "key": z.string(), "label": z.string() })) })), "groups": z.array(z.looseObject({ "tier": z.enum(["MEMBER", "ADMIN"]), "groups": z.array(z.string()), "accounts": z.int() })), "connector": z.nullable(z.string()), "items": z.array(z.intersection(NasAccount, z.looseObject({ "displayName": z.string(), "portalUsername": z.string(), "userStatus": z.enum(["PENDING", "ACTIVE", "DISABLED"]) }))) });
 const NasPasswordSealed = z.looseObject({ "ciphertext": z.string(), "iv": z.string(), "prfSalt": z.string(), "wrappedKey": z.string(), "wrapIv": z.string() });
 const NasPasswordChange = z.looseObject({ "version": z.int(), "password": z.string(), "vault": z.optional(z.looseObject({ "challengeId": z.string(), "credential": z.looseObject({ "id": z.string(), "rawId": z.string(), "type": z.enum(["public-key"]), "response": z.looseObject({ "clientDataJSON": z.string(), "attestationObject": z.optional(z.string()), "authenticatorData": z.optional(z.string()), "signature": z.optional(z.string()), "transports": z.optional(z.array(z.string())) }), "clientExtensionResults": z.record(z.string(), z.unknown()) }), "sealed": NasPasswordSealed })) });
@@ -462,6 +464,8 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   MfaStatus,
   MfaVerify,
   NasAccount,
+  NasFolder,
+  NasFolders,
   NasOverview,
   NasPasswordChange,
   NasPasswordSealed,
