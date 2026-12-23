@@ -327,8 +327,9 @@ function Pending({
               : "在一台已能簽署的電腦執行這個指令。"
         }
         action={{ label: "完成", onClick: onBack }}
-        quiet={[{ label: "不一樣，取消", onClick: () => setDifferent(true) }]}
-        exit={() => setDifferent(true)}
+        quiet={[{ label: "不一樣", onClick: () => setDifferent(true) }]}
+        exit={onBack}
+        closeLabel="稍後再說"
       >
         {wordsBlock}
         {draft && (
@@ -359,8 +360,10 @@ function Pending({
       technical={false}
       actionLabel="簽署"
       showResult={false}
-      backLabel="不一樣，取消"
-      onBack={() => setDifferent(true)}
+      // Leaving is not a mismatch: the code stays valid for later.
+      backLabel="稍後再說"
+      onBack={onBack}
+      quiet={[{ label: "不一樣", onClick: () => setDifferent(true) }]}
       prepare={async () => {
         const head = emptyChain ? null : (await ownerChain(chain.userId, chain.links)).head;
         const link = await openDeviceLinkDraft(draft, {

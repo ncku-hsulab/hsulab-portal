@@ -31,6 +31,7 @@ import { portalChainPasskeys } from "../signing/ceremony";
 import { chainRootDocument, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
 import { Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
+import { DocLink } from "@/features/docs/doc-link";
 import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 
 /*
@@ -178,6 +179,7 @@ export { RETIRED_PASSKEY };
 export function ChainBootstrap({
   eyebrow,
   purpose,
+  next,
   stepKey = "chain",
   enterFrom,
   onReady,
@@ -187,6 +189,8 @@ export function ChainBootstrap({
   eyebrow?: ReactNode;
   /** What the chain is for here: 「核准 gpu3 加入」, 「核准 王小明 的請求」. */
   purpose: string;
+  /** A Passkey prompt that follows, said before it comes (「等一下加入機器時會再確認一次。」). */
+  next?: string;
   stepKey?: string;
   enterFrom?: "right" | "left";
   /** The chain exists now; the flow continues. */
@@ -208,15 +212,22 @@ export function ChainBootstrap({
     <FlowHero
       from={{ kind: "passkey", label }}
       to={{ kind: "chain", label: "你的帳號" }}
-      link="建立"
+      link="開啟"
       phase={phase}
     />
   );
 
   // Loading looks exactly like the step it becomes (same sentence, the action not yet
   // available), so nothing flashes or moves when the Passkeys arrive. Only a real failure says so.
-  const lead = `建立後就能${purpose}。`;
-  const actionLabel = "用 Passkey 建立";
+  const lead = "機器只接受你確認過的變更。只需開啟一次。";
+  const actionLabel = "用 Passkey 開啟";
+  const announced = next && <p className="text-[15px] text-foreground/80">{next}</p>;
+  const mechanism = (
+    <p>
+      開啟後，這把 Passkey 是你簽署的起點；HsuLab 不能代你簽署。{" "}
+      <DocLink topic="connect-signing" section="chain" />
+    </p>
+  );
   if (passkeys.status !== "ready" || chain.status === "loading") {
     const failed = passkeys.status === "error";
     return (
@@ -228,6 +239,8 @@ export function ChainBootstrap({
         hero={hero()}
         title="開啟簽署"
         lead={failed ? "讀不到你的 Passkey，請再試一次。" : lead}
+        meta={failed ? undefined : announced}
+        technical={failed ? undefined : mechanism}
         action={
           failed
             ? { label: "再試一次", onClick: reloadPasskeys }
@@ -261,8 +274,9 @@ export function ChainBootstrap({
     );
 
   const label = linkablePasskey(root).label;
-  // One Passkey roots the chain and authorizes this browser (PROTOCOL.md 12.3.4): the action that
-  // follows then signs with no prompt. A browser that cannot keep a key signs the root document, and
+  // One Passkey roots the chain and authorizes this browser (PROTOCOL.md 12.3.4): a change that
+  // follows then signs with no prompt. Adding a machine or a computer still asks for the Passkey
+  // (session/signer.ts), which `next` announces. A browser that cannot keep a key signs the root document, and
   // so does an ended chain: Connect roots only an empty chain from a delegation, so that one resets.
   const ended = chain.status === "ready" && chainEnded(chain.value);
   if (ended)
@@ -274,6 +288,7 @@ export function ChainBootstrap({
         eyebrow={eyebrow}
         passkey={root}
         purpose={purpose}
+        next={announced}
         cancelLabel={cancelLabel}
         onDone={onReady}
         onCancel={onCancel}
@@ -288,6 +303,8 @@ export function ChainBootstrap({
         hero={hero}
         label={label}
         lead={lead}
+        next={announced}
+        technical={mechanism}
         actionLabel={actionLabel}
         cancelLabel={cancelLabel}
         onReady={() => {
@@ -338,7 +355,9 @@ export function ChainBootstrap({
       onFinish={() => {
         void reread().then(onReady);
       }}
-    />
+    >
+      {announced}
+    </SignStage>
   );
 }
 
@@ -355,6 +374,7 @@ export function RestartSigningStep({
   eyebrow,
   passkey,
   purpose,
+  next,
   first = false,
   cancelLabel = "取消",
   onDone,
@@ -366,6 +386,8 @@ export function RestartSigningStep({
   passkey: Passkey;
   /** What it is for here: 「核准 henrys-macbook」. */
   purpose: string;
+  /** A Passkey prompt that follows, said before it comes. */
+  next?: ReactNode;
   /** No signer was ever added (an empty chain): 開啟, not 重新開啟, and no machine to re-lock. */
   first?: boolean;
   cancelLabel?: string;
@@ -431,6 +453,7 @@ export function RestartSigningStep({
           .then(onDone);
       }}
     >
+      {next}
       {!first && owned.length > 0 && (
         <p className="text-[13px] text-pretty text-muted-foreground">
           {owned.length === 1 ? `「${owned[0]!.name}」` : `你的 ${owned.length} 台機器`}
@@ -444,7 +467,7 @@ export function RestartSigningStep({
 }
 
 /**
- * 建立簽名鏈 with this browser's key: one Passkey re-check signs this browser's delegation, and
+ * 開啟簽署 with this browser's key: one Passkey re-check signs this browser's delegation, and
  * Connect roots the empty chain with that Passkey when the delegation is registered. Right after
  * a new Passkey is created this is the second and last prompt (decision 4, 2026-12-03).
  */
@@ -455,6 +478,8 @@ function BindStep({
   hero,
   label,
   lead,
+  next,
+  technical,
   actionLabel,
   cancelLabel,
   onReady,
@@ -467,6 +492,8 @@ function BindStep({
   hero: (phase?: StagePhase, label?: string) => ReactNode;
   label: string;
   lead: string;
+  next: ReactNode;
+  technical: ReactNode;
   actionLabel: string;
   cancelLabel: string;
   onReady: () => void;
@@ -486,6 +513,8 @@ function BindStep({
       hero={hero(phase, label)}
       title="開啟簽署"
       lead={lead}
+      meta={next}
+      technical={technical}
       problem={error || undefined}
       action={{
         label: actionLabel,

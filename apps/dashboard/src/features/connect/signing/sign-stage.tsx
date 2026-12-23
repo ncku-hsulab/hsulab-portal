@@ -9,7 +9,12 @@ import { useLiveApplied } from "./live-applied";
 import { useSigning, type Prepared, type SignState } from "./use-signing";
 import { DocLink } from "@/features/docs/doc-link";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
-import { Ceremony, passkeyWaiting, type StagePhase } from "@ncku-hsulab/ui/full-screen";
+import {
+  Ceremony,
+  passkeyWaiting,
+  type QuietAction,
+  type StagePhase,
+} from "@ncku-hsulab/ui/full-screen";
 import { SignedFingerprint } from "@/features/connect/lib/ceremony-hero";
 import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import { enableSigningHref, useSignInPasskeyToEnable } from "../session/sign-in-passkey";
@@ -93,6 +98,7 @@ export function SignStage({
   showResult = true,
   backLabel = "取消",
   onBack,
+  quiet = [],
   onFinish,
   onBusy,
   exitRef,
@@ -118,6 +124,8 @@ export function SignStage({
   showResult?: boolean;
   backLabel?: string;
   onBack: () => void;
+  /** The host's own answers beside the signature (「不一樣」 on a compare step). */
+  quiet?: QuietAction[];
   onFinish: (applied: Applied | void) => void;
   onBusy?: (busy: boolean) => void;
   /** For an overlay host: what Esc does now (the exit, or 完成 on the result). */
@@ -308,6 +316,7 @@ export function SignStage({
         state.phase === "elsewhere"
           ? [{ label: "取消", onClick: signing.stopElsewhere }]
           : [
+              ...quiet,
               // Without a Passkey here (or without this browser's key), another device signs.
               ...(state.phase === "ready" && state.prepared.documentKind
                 ? [{ label: "用其他裝置核准", onClick: signing.askElsewhere }]
