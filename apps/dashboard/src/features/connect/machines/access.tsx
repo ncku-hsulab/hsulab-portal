@@ -15,7 +15,7 @@ import { grantWords, grantWordsFor, inTime } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { Columns } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
-import { accessWords, endWords, type AccessRow } from "./access-model";
+import { accessWords, endWords, whoName, type AccessRow } from "./access-model";
 import { adminState, adminSummary } from "./admins";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { NetworkRules } from "./mesh-info";
@@ -28,8 +28,9 @@ import { useAccessEdit, useAccessRows, useSharing } from "./use-sharing";
 /** 分享 (proposal §2.4): who can use what here, until when, and who can sign. */
 export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
   const effective = effectivePolicy(machine);
-  const { rows, mesh, loading, error, retry } = useAccessRows(machine);
-  const sharing = useSharing(machine, rows);
+  const shares = useAccessRows(machine);
+  const { rows, mesh, loading, error, retry } = shares;
+  const sharing = useSharing(machine, shares);
   const confirming = useAccessEdit(machine);
   const signs = access.can("sign") && canSignMesh(machine);
   const [requests] = useConnect(["requests", "incoming"], (signal) =>
@@ -106,7 +107,7 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
             <ProfileRow
               key={row.key}
               avatar={<RowAvatar row={row} />}
-              name={row.name}
+              name={whoName(row)}
               subtitle={rowLine(machine, row)}
               trailing={
                 row.missing.length > 0 ? <StatusBadge label="尚未完成" tone="warn" /> : undefined

@@ -29,7 +29,7 @@ import { NoSigningDevice } from "../lib/no-signing-device";
 import { useConnect } from "../lib/query";
 import { policyTime } from "../signing/document";
 import type { MeshPorts } from "../signing/mesh";
-import { shareable, type AccessRow } from "./access-model";
+import { shareable, whoName, type AccessRow } from "./access-model";
 import { portInputs, readPortInputs, type PortInputs } from "./mesh-rules";
 import { PortFields } from "./port-fields";
 import { effectivePolicy } from "./reductions";
@@ -215,7 +215,7 @@ export function ShareForm({
       tour="share-sheet"
       open={open}
       onOpenChange={(next) => !next && onClose()}
-      title={editing ? "編輯分享" : "分享"}
+      title={editing || draft.end !== undefined ? "編輯分享" : "分享"}
       description={machine.name}
       submitLabel="繼續"
       disabled={!valid}
@@ -232,7 +232,7 @@ export function ShareForm({
                 <InitialAvatar name={pick.name} className="size-8 text-[13px]" />
               )
             }
-            name={pick.name}
+            name={whoName(pick)}
             subtitle={pick.username && `@${pick.username}`}
             trailing={
               editing ? undefined : <RowButton onClick={() => setPick(null)}>更換</RowButton>
@@ -346,7 +346,7 @@ export function ShareForm({
                 ]),
             ...durations.map((option) => ({
               value: option.value,
-              label: option.seconds === null ? "不限期" : option.label,
+              label: option.label,
             })),
           ]}
         />
@@ -439,7 +439,7 @@ function PeopleSearch({ onPick }: { onPick: (pick: Pick) => void }) {
               onClick={() =>
                 onPick({
                   who: { type: "role", id: role.id },
-                  name: `角色 ${role.name}`,
+                  name: role.name,
                   username: "",
                 })
               }

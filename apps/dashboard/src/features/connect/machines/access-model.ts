@@ -28,6 +28,7 @@ export type AccessRow = {
   /** `user/<id>` or `role/<id>`. */
   key: string;
   who: Grantee;
+  /** Without 「角色」: `whoName` says that. */
   name: string;
   username: string;
   /** Live grants of the machine policy; `bound`: what a request gave one computer only. */
@@ -165,10 +166,10 @@ export function mergeAccess(
       key,
       who: { ...row.who, ...(roots.size ? { chainRootKeyId: [...roots][0] } : {}) },
       name:
-        summary?.granteeName ??
-        names.get(key) ??
-        signer?.name ??
-        `${row.who.type === "role" ? "角色" : "成員"} ${row.who.id.slice(0, 8)}`,
+        summary?.granteeName ||
+        names.get(key) ||
+        signer?.name ||
+        (row.who.type === "role" ? "" : "成員 ") + row.who.id.slice(0, 8),
       username: summary?.granteeUsername || signer?.username || "",
       grants,
       bound: row.grants.filter((grant) => grant.deviceKeyId),
@@ -183,6 +184,10 @@ export function mergeAccess(
     };
   });
 }
+
+/** 「王小明」, 「角色 助教」. */
+export const whoName = ({ who, name }: { who: Pick<Grantee, "type">; name: string }) =>
+  who.type === "role" ? `角色 ${name}` : name;
 
 /** 「Jupyter、SSH（alice）」: what a row gives, in a few words. */
 export function accessWords(

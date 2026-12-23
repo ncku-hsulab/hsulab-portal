@@ -444,7 +444,7 @@ describe("Connect drafts", () => {
     expect(review.risks).toHaveLength(2);
     expect(review.sentence.filter((phrase) => phrase.strong).map((phrase) => phrase.text)).toEqual([
       "root",
-      "永久",
+      "不限期",
     ]);
   });
 

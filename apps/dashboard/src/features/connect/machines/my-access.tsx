@@ -64,7 +64,7 @@ export function ShareEnd({
       label={label}
       // A share bound to one computer ends there only: the others keep their own row.
       detail={[
-        expiresAt ? left(expiresAt) : "永久",
+        expiresAt ? left(expiresAt) : "不限期",
         grant.deviceKeyId && `只限 ${grant.deviceLabel ?? "一台電腦"}`,
       ]
         .filter(Boolean)

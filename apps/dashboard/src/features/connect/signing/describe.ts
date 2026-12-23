@@ -31,7 +31,13 @@ export type Names = {
   device?: (keyId: string) => string | undefined;
 };
 
-type Item = { sentence: Phrase[]; rows?: ReviewRow[]; risks?: string[] };
+type Item = {
+  sentence: Phrase[];
+  rows?: ReviewRow[];
+  risks?: string[];
+  /** The whole item in one line, when it is not the main change and its sentence alone lacks it. */
+  line?: string;
+};
 
 const weekday = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
 
@@ -152,7 +158,7 @@ function grantItem(grant: JsonObject, issuedAt: string, names: Names, changed = 
     { text: `${changed ? "改為" : ""}讓 ${who} 在 ${names.machine} 上${does.join("並")}` },
   ];
   if (expiresAt) sentence.push({ text: `，到 ${absoluteTime(expiresAt)} 為止。` });
-  else sentence.push({ text: "，" }, { text: "永久", strong: true }, { text: "有效。" });
+  else sentence.push({ text: "，" }, { text: "不限期", strong: true }, { text: "。" });
   const rows: ReviewRow[] = [
     { label: "對象", value: who },
     { label: "權限", value: list(permissions.map((value) => permissionLabel[value] ?? value)) },
@@ -169,7 +175,7 @@ function grantItem(grant: JsonObject, issuedAt: string, names: Names, changed = 
       label: "有效期間",
       value: `${spanText(seconds)}，到 ${absoluteTime(expiresAt)} 自動結束`,
     });
-  } else rows.push({ label: "有效期間", value: "永久，直到停止分享", tone: "warn" });
+  } else rows.push({ label: "有效期間", value: "不限期，直到停止分享", tone: "warn" });
   if (device)
     rows.push({ label: "限定裝置", value: names.device?.(device) ?? `${device.slice(7, 19)}…` });
   const risks: string[] = [];
@@ -177,7 +183,9 @@ function grantItem(grant: JsonObject, issuedAt: string, names: Names, changed = 
   if (accounts.includes("root"))
     risks.push(`root：對方可以完全控制 ${names.machine}，包括讀取所有人的檔案。`);
   if (accounts.includes("root")) sentence.splice(0, 1, ...rootPhrases(sentence[0]!.text));
-  return { sentence, rows, risks };
+  const bound = rows.find((row) => row.label === "限定裝置");
+  const text = sentence.map((phrase) => phrase.text).join("");
+  return { sentence, rows, risks, line: bound && `${text}只限 ${bound.value}。` };
 }
 
 /** Bolds 「root」 inside the first phrase. */
@@ -382,6 +390,7 @@ export function describeChange(
     if (rows.length)
       items.push({
         sentence: [{ text: `設定用 HsuLab 帳號登入 ${machine} 時的本機帳號。` }],
+        line: `用 HsuLab 帳號登入 ${machine} 時的本機帳號：${list(rows.map((row) => `${row.label}（${row.value}）`))}。`,
         rows,
         risks: rows.some((row) => row.tone)
           ? [`root：用 root 登入的人可以完全控制 ${machine}。`]
@@ -431,7 +440,7 @@ export function describeChange(
   return {
     sentence: main?.sentence ?? [{ text: `${machine} 的設定沒有變更。` }],
     rows: main?.rows ?? [],
-    also: rest.map((item) => item.sentence.map((phrase) => phrase.text).join("")),
+    also: rest.map((item) => item.line ?? item.sentence.map((phrase) => phrase.text).join("")),
     risks: items.flatMap((item) => item.risks ?? []),
     from: typeof base.version === "number" ? base.version - 1 : 0,
     to: typeof next.version === "number" ? next.version : 0,

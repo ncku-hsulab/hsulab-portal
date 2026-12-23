@@ -9,7 +9,14 @@ import { useConnectRefresh } from "../lib/query";
 import { announceApplied } from "../signing/review";
 import { AccessSheet, type AccessResult } from "./access-sheet";
 import { planAccess, type AccessEdit } from "./access-sign";
-import { accessWords, mergeAccess, needsForm, type AccessRow, type MeshView } from "./access-model";
+import {
+  accessWords,
+  mergeAccess,
+  needsForm,
+  whoName,
+  type AccessRow,
+  type MeshView,
+} from "./access-model";
 import { useMesh } from "./mesh-read";
 import { meshNames } from "./mesh-rules";
 import { namesFor } from "./names";
@@ -90,7 +97,10 @@ export function useAccessEdit(machine: MachineDetail) {
 }
 
 /** Everything done to a share, wherever it is done: a new one, editing, finishing, stopping. */
-export function useSharing(machine: MachineDetail, rows: readonly AccessRow[]) {
+export function useSharing(
+  machine: MachineDetail,
+  { rows, mesh }: Pick<ReturnType<typeof useAccessRows>, "rows" | "mesh">,
+) {
   const [form, setForm] = useState<{ row?: AccessRow; service?: string } | null>(null);
   const [signing, setSigning] = useState(false);
   const [ending, setEnding] = useState<{ row: AccessRow; onDone?: () => void } | null>(null);
@@ -141,8 +151,8 @@ export function useSharing(machine: MachineDetail, rows: readonly AccessRow[]) {
       setEnding(null);
       if (signedRest)
         access.start({
-          title: `停止與 ${row.name} 分享`,
-          edit: () => stopEdit(row.key),
+          title: `停止與 ${whoName(row)} 分享`,
+          edit: () => stopEdit(row.key, row.name),
           onDone,
         });
       else {
@@ -183,12 +193,14 @@ export function useSharing(machine: MachineDetail, rows: readonly AccessRow[]) {
           onOpenChange={(next) => !next && setEnding(null)}
           destructive
           busy={busy}
-          title={ending ? `停止與 ${ending.row.name} 分享 ${machine.name}？` : ""}
+          title={ending ? `停止與 ${whoName(ending.row)} 分享 ${machine.name}？` : ""}
           description={
             ending
               ? [
-                  `${accessWords(ending.row)}都會停止，進行中的連線會中斷。`,
+                  `「${accessWords(ending.row)}」會停止，進行中的連線會中斷。`,
                   signedRest && "舊的連接埠授權需要 Passkey。",
+                  // Who does not read the Mesh rules cannot see, or stop, what is only there.
+                  !mesh && "只寫在連線規則裡的連接埠，要由擁有者停止。",
                   ending.row.who.type === "user" && others && "透過角色的存取不受影響。",
                 ]
                   .filter(Boolean)

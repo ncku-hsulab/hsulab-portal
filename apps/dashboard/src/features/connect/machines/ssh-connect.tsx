@@ -167,12 +167,16 @@ export function SshConnect({
     <Section
       caption="從電腦連線"
       info={
-        <>
-          第一個指令寫入 ~/.ssh/config，並檢查這台電腦還缺什麼，可以重複執行。VS Code 用 Remote-SSH
-          連到 {meshAddress(machine.name)}
-          {browserOnWindows() ? "，並把 remote.SSH.useLocalServer 設為 false。" : "。"}{" "}
-          <DocLink topic="connect-machines" section="ssh-accounts" variant="info" />
-        </>
+        commands ? (
+          <>
+            第一個指令寫入 ~/.ssh/config，並檢查這台電腦還缺什麼，可以重複執行。VS Code 用
+            Remote-SSH 連到 {meshAddress(machine.name)}
+            {browserOnWindows() ? "，並把 remote.SSH.useLocalServer 設為 false。" : "。"}{" "}
+            <DocLink topic="connect-machines" section="ssh-accounts" variant="info" />
+          </>
+        ) : (
+          "目前只有個人機器的擁有者，能從自己的電腦登入。"
+        )
       }
       footer={commands ? "在你自己的電腦執行。" : undefined}
     >

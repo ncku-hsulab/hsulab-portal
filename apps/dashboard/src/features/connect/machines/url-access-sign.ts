@@ -42,7 +42,7 @@ function openService(draft: JsonObject, name: string, port: number): PolicyChang
 }
 
 /** The Mesh rules with this port added to the gateway's; every other rule and port stays. */
-export const withGatewayPort = (grants: MeshGrant[], port: number) =>
+const withGatewayPort = (grants: MeshGrant[], port: number) =>
   setIngress(grants, grants, "gateway", [
     ...new Set([...gatewayPorts(grants), port].map((value) => String(value))),
   ]);

@@ -31,10 +31,13 @@ describe("what a request starts with", () => {
   });
 
   test("extending offers only later ends and keeps the same access", () => {
-    expect(durationChoices(hours(30), now).map((option) => option.label)).toEqual(["7 天", "永久"]);
+    expect(durationChoices(hours(30), now).map((option) => option.label)).toEqual([
+      "7 天",
+      "不限期",
+    ]);
     expect(durationChoices(undefined, now)).toHaveLength(5);
     // Even a share that outlasts every duration can become permanent.
-    expect(durationChoices(hours(24 * 30), now).map((option) => option.label)).toEqual(["永久"]);
+    expect(durationChoices(hours(24 * 30), now).map((option) => option.label)).toEqual(["不限期"]);
     expect(
       extendDraft(
         {

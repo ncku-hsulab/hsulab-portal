@@ -11,6 +11,7 @@ import { ActionRow, Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/li
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import type { ReactNode } from "react";
 import type { MachineDetail } from "../api/types";
+import { isLiveGrant } from "../lib/format";
 import { sshDraft } from "../requests/draft";
 import { useRequestSheet } from "../requests/request-sheet";
 import { DocLink } from "@/features/docs/doc-link";
@@ -25,7 +26,7 @@ import { effectivePolicy, useReductions } from "./reductions";
 import type { AccessEdit } from "./access-sign";
 import { canSignMesh, useMesh } from "./mesh-read";
 import { ingressChoices, terminalAccounts } from "./mesh-rules";
-import { loginEdit, terminalEdit } from "./share";
+import { myTerminalEdit, terminalEdit } from "./share";
 import { sshdProblems, sshPeople } from "./ssh-people";
 import { useTerminalBlock } from "./terminal-access";
 import { useAccessEdit } from "./use-sharing";
@@ -58,6 +59,7 @@ export function SshPage(props: MachineProps) {
   const { reason: blocked, notAllowed } = useTerminalBlock(machine);
   const editing = useAccessEdit(machine);
   const signs = access.can("sign") && canSignMesh(machine);
+  const allowing = notAllowed && signs ? allowMyTerminal(machine, viewer.id) : null;
 
   return (
     <>
@@ -126,13 +128,14 @@ export function SshPage(props: MachineProps) {
           (signs ? (
             <ActionRow
               icon={KeyRound}
-              label="允許"
-              detail={`以 ${machine.sshLogin?.accounts.join("、")} 開啟終端機`}
+              label={allowing ? "允許" : "允許管理員 SSH"}
+              detail={
+                allowing ? `以 ${machine.sshLogin?.accounts.join("、")} 開啟終端機` : undefined
+              }
               onClick={() =>
-                editing.start({
-                  title: "允許終端機",
-                  edit: () => allowMyTerminal(machine, viewer.id),
-                })
+                allowing
+                  ? editing.start({ title: "允許終端機", edit: () => allowing })
+                  : nav.go({ name: "machine", machine: machine.name, page: "admins" })
               }
             />
           ) : (
@@ -276,16 +279,24 @@ function OpenTerminal({
 }
 
 /**
- * Lets the viewer's own login open the terminal. A same-name default is written as their account
- * first: the terminal only takes accounts someone was given. An administrator's accounts are
- * given already (Portal 管理員).
+ * The way to let the viewer's own login into the terminal. Null when Connect takes none of theirs:
+ * a lab machine's signer who neither owns it nor has a share gets in as an administrator.
  */
-function allowMyTerminal(machine: MachineDetail, viewerId: string): AccessEdit {
+function allowMyTerminal(machine: MachineDetail, viewerId: string): AccessEdit | null {
   const accounts = machine.sshLogin?.accounts ?? [];
-  const { accounts: given } = ingressChoices(machine);
-  return accounts.every((account) => given.includes(account))
-    ? terminalEdit(accounts)
-    : loginEdit(viewerId, accounts, { join: true });
+  const given = accounts.every((account) =>
+    effectivePolicy(machine).adminsAccounts.includes(account),
+  );
+  const theirs =
+    machine.ownerUserId === viewerId ||
+    machine.grants.some(
+      (grant) =>
+        isLiveGrant(grant, Date.now()) &&
+        !grant.deviceKeyId &&
+        grant.grantee.id === viewerId &&
+        grant.permissions.includes("SSH"),
+    );
+  return given || theirs ? myTerminalEdit(viewerId, accounts, { given }) : null;
 }
 
 /** The accounts the web terminal may use, one switch each; turning one on or off is signed. */

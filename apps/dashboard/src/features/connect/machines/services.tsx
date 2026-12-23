@@ -124,7 +124,7 @@ export function ServicePage({
   service: name,
 }: MachineProps & { service: string }) {
   const [removing, setRemoving] = useState(false);
-  const sharing = useSharing(machine, useAccessRows(machine).rows);
+  const sharing = useSharing(machine, useAccessRows(machine));
   const reducer = useReductions(machine);
   const service = effectivePolicy(machine).services.find((item) => item.name === name);
   const list = { name: "machine", machine: machine.name, page: "services" } as const;
@@ -150,7 +150,6 @@ export function ServicePage({
           <ActionRow
             icon={Share2}
             label="分享這個連接埠"
-            info="分享後，對方可以用內部位址連線。"
             onClick={() => sharing.open({ service: service.name })}
           />
         )}

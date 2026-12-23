@@ -14,7 +14,8 @@ export function personName(machine: MachineDetail, grantee: Grantee): string {
   const grant = machine.grants.find(
     (item) => item.grantee.id === grantee.id && item.grantee.type === grantee.type,
   );
-  if (grant?.granteeName) return grant.granteeName;
+  if (grant?.granteeName)
+    return grantee.type === "role" ? `角色 ${grant.granteeName}` : grant.granteeName;
   if (machine.ownerName && machine.ownerUserId === grantee.id) return machine.ownerName;
   const signer = machine.policy?.signers.find((item) => item.userId === grantee.id);
   if (signer?.name) return signer.name;

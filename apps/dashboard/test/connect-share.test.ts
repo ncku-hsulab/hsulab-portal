@@ -33,6 +33,7 @@ import { namesFor } from "../src/features/connect/machines/names";
 import {
   joinEdit,
   loginEdit,
+  myTerminalEdit,
   ownerSshEdit,
   shareEdit,
   shareOf,
@@ -117,6 +118,8 @@ const rule = (more: Partial<MeshGrant> = {}): MeshGrant => ({
 const summary = (item: PolicyGrant, stopped = false): Grant =>
   ({
     ...item,
+    // As Connect lists it: without the chain the share names.
+    grantee: { type: item.grantee.type, id: item.grantee.id },
     expiresAt: item.expiresAt ?? null,
     revokedAt: stopped ? later(-1) : null,
     deviceKeyId: item.deviceKey ?? null,
@@ -379,6 +382,7 @@ describe("one row per person, whichever document gives it", () => {
   test("a person who started a new chain has to be shared with again", () => {
     policy.grants = [grant()];
     const next = row([
+      rule(),
       rule({ grantee: { type: "user", id: friend, chainRootKeyId: newRoot }, ports: tcp(8888) }),
     ])!;
     expect(next.missing).toEqual(["identity"]);
@@ -733,7 +737,7 @@ describe("停止分享", () => {
     policy.grants = [];
     // The signature cancelled: the row says exactly what remains.
     expect(accessWords(mine())).toBe("TCP 9000");
-    const [rest] = await sign(stopEdit(`user/${friend}`));
+    const [rest] = await sign(stopEdit(`user/${friend}`, "王小明"));
     expect(rest!.policy).toBeNull();
     expect(mesh).toEqual([ownerRule, stranger]);
   });
@@ -791,6 +795,20 @@ describe("the web terminal", () => {
     await sign(ownerSshEdit("lin"));
     await sign(loginEdit(owner, ["root"]));
     expect(mesh!.find((item) => item.id === ownerRule.id)).toMatchObject({ sshAccounts: ["root"] });
+  });
+
+  test("允許 also turns on what the login needs; an administrator's account is not made theirs", async () => {
+    policy.ssh.portalCert = false;
+    const [own] = await sign(myTerminalEdit(owner, ["lin"], { given: false }));
+    expect(lines(own!)).toContain("允許用 HsuLab 帳號登入 gpu1");
+    // Which account, also when it is not the version's main change.
+    expect(lines(own!)).toContain("登入 gpu1 時的本機帳號：林小華（lin）");
+    expect(policy.ssh.accountMap.map((entry) => entry.accounts)).toEqual([["lin"]]);
+    expect(terminalAccounts(mesh!)).toEqual(["lin"]);
+    policy.adminsAllowed.sshAccounts = ["root"];
+    await sign(myTerminalEdit(owner, ["root"], { given: true }));
+    expect(policy.ssh.accountMap.map((entry) => entry.accounts)).toEqual([["lin"]]);
+    expect(terminalAccounts(mesh!)).toEqual(["lin", "root"]);
   });
 
   test("a same-name default is written as an account first, and joins only when asked", async () => {

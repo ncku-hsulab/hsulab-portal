@@ -12,7 +12,7 @@ export const permissionLabel: Record<Permission, string> = {
   SSH: "SSH",
 };
 
-export const permanentShareHint = "永久分享不會到期，需手動停止分享。";
+export const permanentShareHint = "不限期的分享不會自己到期，要手動停止分享。";
 
 /** 「3 小時前」, 「2 天前」, 「剛剛」. */
 export function ago(value: string, now: number = Date.now()): string {
@@ -86,20 +86,20 @@ export function grantWords(grant: Grant): string {
   return parts.join("、");
 }
 
-/** 1 小時／4 小時／1 天／7 天／永久, in seconds (null is permanent). */
+/** 1 小時／4 小時／1 天／7 天／不限期, in seconds (null is permanent). */
 export const durations = [
   { value: "3600", seconds: 3600, label: "1 小時" },
   { value: "14400", seconds: 14_400, label: "4 小時" },
   { value: "86400", seconds: 86_400, label: "1 天" },
   { value: "604800", seconds: 604_800, label: "7 天" },
-  { value: "forever", seconds: null, label: "永久" },
+  { value: "forever", seconds: null, label: "不限期" },
 ] as const;
 export type DurationValue = (typeof durations)[number]["value"];
 export const durationSeconds = (value: DurationValue) =>
   durations.find((option) => option.value === value)!.seconds;
 export const durationLabel = (seconds: number | null) =>
   durations.find((option) => option.seconds === seconds)?.label ??
-  (seconds === null ? "永久" : `${Math.round(seconds / 3600)} 小時`);
+  (seconds === null ? "不限期" : `${Math.round(seconds / 3600)} 小時`);
 
 /** DNS label (machine and service names; PROTOCOL.md §2). */
 export const isDnsLabel = (value: string) => /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(value);

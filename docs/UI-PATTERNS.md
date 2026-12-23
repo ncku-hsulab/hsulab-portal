@@ -60,8 +60,9 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 - A share bound to one computer says 「只限 MacBook Pro」: extending a share made for every computer adds one for the
   chosen computer, and the older share keeps its own row.
 - A list that could not be read is never shown as empty: it shows the retry row only.
-- 從電腦連線 always shows the commands to whoever can log in, and above them at most one missing thing with its action,
-  or who it waits for (`machines/ssh-connect.tsx`).
+- 從電腦連線 shows at most one missing thing with its action, or who it waits for (`machines/ssh-connect.tsx`). The
+  commands are there only for the owner of a personal machine: hsulabd takes SSH over the network from nobody else, so
+  everyone else is told that the terminal opens in the browser.
 - 分享給我 is one row per machine, whatever it was shared through; the address, ports and source are on the machine's
   page, or in a sheet when the person has no page for it.
 - Network words: 「連線」, 「可以連到／不能連到」, 「還不能連線」, 「對外網址」, 「經由 HsuLab 轉送」. Never Mesh, 規則 or 中繼 on
@@ -87,9 +88,12 @@ sits behind `PasskeyGate` (`connect/signing/passkey-gate.tsx`): without a chain 
 on; when only computers sign, one action opens the Passkey page in a new tab and the task goes on by itself. No text
 sends the person to a page by name.
 
-**Two documents, one review (2026-12-24).** 「允許使用對外網址」 needs the machine policy (a public HTTP service) and the
-Mesh policy (the port in the URL gateway's rule). `useUrlAccess` (`connect/machines/use-url-access.tsx`) is the only
-place that finishes it, for a new or moved URL, a service's switch and 還差一步:
+**Two documents, one review (2026-12-24).** Who may reach a machine is in two signed documents: the machine policy (who
+sees it and logs in, which services exist) and the Mesh policy (which ports open for whom). A page never asks for them
+one by one. It describes the change as an `AccessEdit` (`connect/machines/share.ts`), `planAccess` prepares what each
+document lacks, and `AccessSheet` is the one sheet that signs them. `useAccessEdit` runs an edit from any page;
+`useUrlAccess` (`connect/machines/use-url-access.tsx`) does so for 「允許使用對外網址」: a new or moved URL, a service's
+switch and 還差一步.
 
 - It opens only when something is missing. Everything both documents allow is on screen before the first signature,
   with every rule already there; a machine's first Mesh version says that it joins and offers 「我的其他機器」.
@@ -97,6 +101,23 @@ place that finishes it, for a new or moved URL, a service's switch and 還差一
   machine policy when it may; otherwise the button counts 1／2 and 2／2.
 - Nothing is sent until every signature is there, the machine policy first. Cancelling changes nothing; a conflict
   reads both again and shows only what is left.
+
+**誰可以使用** (分享, 2026-12-24) is one list: one row per person or role, whichever document gives them something
+(`mergeAccess`). One 「分享」 (`ShareForm`) both makes and edits a share: who, what (services by name, SSH, 進階 for raw
+ports), until when. What it needs on the machine, such as SSH turned on, is a switch in the form and is signed with it.
+
+- A share is one grant with one ID and one end in both documents, so 「停止分享」 ends all of it without a signature.
+  Only a port rule from before that has no such grant asks for a Passkey, and the confirmation says so.
+- A row's page (`…/access/<id>`) is the person's only page, opened from 分享 and from 可登入的人: what they may use, how
+  they log in, until when, 停止分享.
+- 「尚未完成」 is derived from the two documents, never stored. 「完成」 signs only what is missing, and opens the form
+  only when something has to be chosen.
+- 所有服務 is a choice of its own. Picking every service one by one does not include the ones added later.
+- 我的其他機器, machine groups and the URL gateway's ports are under 進階; they are not people.
+- The review names everything the version gives: an edited share in full, and, when SSH is turned back on, everyone who
+  can log in again. Shares that already ended are dropped from the next version, and the review lists them.
+- 「終端機」 opens only as an account the machine allows for it. 終端機帳號 on SSH 與終端機 has those switches; sharing SSH
+  or changing a login adds the account in the same signature. Where it is not known whether the account is allowed, the page claims nothing.
 
 **還差一步** is derived (`urlState`), never stored: Connect's machine and network, and the route's own path. It shows
 only when the URL cannot open: the relay is the only way in and is not allowed (the action opens the sheet), or the
@@ -248,7 +269,7 @@ Primitive: `SectionLayout` (`@ncku-hsulab/ui/section-layout`). Use it for every 
   - `"content+list"`: the root page, then the list under `listCaption`, as with a machine's 概覽 (usage and facts first, then 管理) (2026-12-06).
 - A split view's list may say each sub-page's state: `summary` (one short line, e.g. 已公開 2 個, 1 個請求待核准) and `tone` per page. The root page then does not repeat those rows.
 - Tabs and split-view items are siblings: the new sub-page rises in place. Only depth changes slide. One rule for every stage: DESIGN.md §7 of `@ncku-hsulab/ui` (2026-12-07).
-- **A page below a tab (2026-12-09)** (a machine's SSH 與終端機 › 可登入的人 › one person, 分享 › 簽署紀錄, 對外網址 › one service; an app's 存取 › 訪客名單; 帳號安全 › Passkey › one Passkey, 登入裝置 › 全部登入裝置; a member's 概覽 › 使用者名稱; NAS 帳號 › 設定 › 單一登入) is the section's `below` page, never a `NavLevel` over the whole section:
+- **A page below a tab (2026-12-09)** (a machine's SSH 與終端機 › 可登入的人, 分享 › one person, 分享 › 簽署紀錄, 對外網址 › one service; an app's 存取 › 訪客名單; 帳號安全 › Passkey › one Passkey, 登入裝置 › 全部登入裝置; a member's 概覽 › 使用者名稱; NAS 帳號 › 設定 › 單一登入) is the section's `below` page, never a `NavLevel` over the whole section:
   - pass `below={{ key, depth }}` (or `belowPath(pathname, tab.href)` when the path names the page) and render the page, with its own `PageHeader` whose breadcrumbs end at it, as the children; `value` stays the tab it sits under;
   - phones (< 768 px): its own screen, sliding in over the tab, `‹ tab` in the nav bar;
   - from 768 px: the header and the tabs (or the split view's list) stay, the tab stays selected, and only the pane changes, sliding in. The page's `PageHeader` becomes the pane's heading: `‹ tab` (or the page it was opened from), then its title at `TabIntro` size, its ⓘ (its own or its `TabIntro`'s), status, subtitle and actions. Back pops to the tab where it was scrolled; browser back and forward work the same;

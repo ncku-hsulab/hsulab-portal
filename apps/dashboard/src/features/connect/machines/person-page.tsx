@@ -7,7 +7,14 @@ import { ActionRow, FieldRow, Row, Section, ValueRow, insetControl } from "@ncku
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { grantWords, isAccountName, left } from "../lib/format";
 import { RowAvatar } from "./access";
-import { endWords, IDLE_DAYS, mayHaveLapsed, missingWords, type AccessRow } from "./access-model";
+import {
+  endWords,
+  IDLE_DAYS,
+  mayHaveLapsed,
+  missingWords,
+  whoName,
+  type AccessRow,
+} from "./access-model";
 import { autoCreateOn, isLinux, useLocalAccounts } from "./accounts";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { canSignMesh } from "./mesh-read";
@@ -30,8 +37,9 @@ const ROOT_GROUPS = ["sudo", "wheel", "admin"];
  */
 export function PersonPage(props: MachineProps & { id: string }) {
   const { machine, access, nav, id } = props;
-  const { rows, loading } = useAccessRows(machine);
-  const sharing = useSharing(machine, rows);
+  const shares = useAccessRows(machine);
+  const { rows, loading } = shares;
+  const sharing = useSharing(machine, shares);
   const row = rows.find((item) => item.who.id === id);
   const person = sshPeople(machine, effectivePolicy(machine)).find((item) => item.userId === id);
   const signs = access.can("sign") && canSignMesh(machine);
@@ -46,7 +54,7 @@ export function PersonPage(props: MachineProps & { id: string }) {
     );
   return (
     <>
-      <MachineHeader title={row?.name ?? personName(machine, { type: "user", id })} />
+      <MachineHeader title={row ? whoName(row) : personName(machine, { type: "user", id })} />
       <PersonHeader machine={machine} row={row} person={person} />
       {row && (
         <ShareDetails
@@ -65,7 +73,7 @@ export function PersonPage(props: MachineProps & { id: string }) {
             label="停止分享"
             onClick={() =>
               sharing.stop(row, () =>
-                nav.go({ name: "machine", machine: machine.name, page: "access" }),
+                nav.replace({ name: "machine", machine: machine.name, page: "access" }),
               )
             }
           />
@@ -85,7 +93,7 @@ function PersonHeader({
   row: AccessRow | undefined;
   person: SshPerson | undefined;
 }) {
-  const name = row?.name ?? personName(machine, { type: "user", id: person!.userId });
+  const name = row ? whoName(row) : personName(machine, { type: "user", id: person!.userId });
   const username = person?.username || row?.username;
   const state = person && personState(person.presence, person.accounts[0], false);
   return (
@@ -334,7 +342,7 @@ function LoginSettings({ machine, access, person }: MachineProps & { person: Ssh
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  autoFocus
+                  autoFocus={picked === OTHER}
                 />
               </FieldRow>
             )}
@@ -343,7 +351,7 @@ function LoginSettings({ machine, access, person }: MachineProps & { person: Ssh
       ) : (
         <Section
           caption="SSH 登入"
-          footer={`這是 ${who} 的登入設定。要更改請找擁有者${machine.ownerName ? `（${machine.ownerName}）` : ""}或簽署者。`}
+          footer={`要更改請找擁有者${machine.ownerName ? `（${machine.ownerName}）` : ""}或簽署者。`}
         >
           <ValueRow
             label="本機帳號"

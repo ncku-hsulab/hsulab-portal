@@ -11,6 +11,7 @@ import { preparedIsStale, sameReview } from "../signing/fresh-prepare";
 import type { MeshGrant, MeshPolicy, PreparedMesh } from "../signing/mesh";
 import { meshSigners, uploadMeshPolicy, type MeshSigners } from "../signing/mesh-sign";
 import { policyPreparer, reviewLines, type Prepared } from "../signing/use-signing";
+import { whoName } from "./access-model";
 import { readMesh, type MeshState } from "./mesh-read";
 import {
   edgeScope,
@@ -30,7 +31,7 @@ import {
  */
 
 /** Both documents as they stand, without what already ended. */
-export type AccessDocs = {
+type AccessDocs = {
   machine: MachineDetail;
   /** The machine policy the next version starts from. */
   policy: JsonObject;
@@ -89,7 +90,7 @@ const needsAccount = (failure: unknown) =>
   isConnectError(failure) && failure.code === "mesh_review_required";
 
 /** People whose share allows SSH without saying as which account. */
-export const withoutAccount = (machine: MachineDetail, now = Date.now()) =>
+const withoutAccount = (machine: MachineDetail, now = Date.now()) =>
   machine.grants.filter(
     (grant) =>
       !grant.revokedAt &&
@@ -135,7 +136,10 @@ export async function planAccess(
   const known = names(machine);
   const words: Names = {
     ...known,
-    person: (who) => edit.names?.get(`${who.type}/${who.id}`) ?? known.person(who),
+    person: (who) => {
+      const name = edit.names?.get(`${who.type}/${who.id}`);
+      return name ? whoName({ who, name }) : known.person(who);
+    },
   };
   const prepare =
     edit.policy && policyPreparer(machine.id, (base) => edit.policy!(docsWith(base)), words);
@@ -150,7 +154,7 @@ export async function planAccess(
       "mesh_review_required",
       who
         ? `先在「分享」幫${who.granteeName ?? "對方"}選好 SSH 帳號，再繼續。`
-        : "有一筆舊的分享無法沿用，請停止後重新分享。",
+        : "有一筆舊的 SSH 分享沒有選帳號。到「分享」選好再繼續。",
     );
   }
   const usable =

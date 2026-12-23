@@ -42,7 +42,14 @@ export function shareOf(row: AccessRow): Share {
 const list = (value: Json | undefined) => (Array.isArray(value) ? value.filter(isObject) : []);
 const isFor = (grant: JsonObject, who: Grantee) =>
   isObject(grant.grantee) && grant.grantee.type === who.type && grant.grantee.id === who.id;
-const sshOf = (policy: JsonObject) => (isObject(policy.ssh) ? policy.ssh : {});
+/** What a HsuLab login needs on the machine, where it is still off. */
+function sshOn(policy: JsonObject): PolicyChange[] {
+  const ssh = isObject(policy.ssh) ? policy.ssh : {};
+  return [
+    ...(ssh.enabled === true ? [] : [{ kind: "set-ssh", enabled: true } as const]),
+    ...(ssh.portalCert === true ? [] : [{ kind: "set-portal-cert", enabled: true } as const]),
+  ];
+}
 
 const order = (a: MeshRange, b: MeshRange) =>
   a.proto.localeCompare(b.proto) || a.from - b.from || a.to - b.to;
@@ -57,7 +64,7 @@ function written(ports: MeshPorts, before: MeshPorts | undefined): MeshPorts {
   return a.every((range, index) => order(range, b[index]!) === 0) ? before : unique;
 }
 
-export function sharePorts(share: Share, services: readonly Service[]): MeshPorts {
+function sharePorts(share: Share, services: readonly Service[]): MeshPorts {
   if (share.extra === "all") return "all";
   const chosen = services.filter((service) => share.every || share.services.includes(service.name));
   return [
@@ -88,27 +95,29 @@ export function shareEdit(
     mesh.filter((grant) => sourceKey(grant.grantee) === key && !grant.deviceKey);
   const idOf = (policy: JsonObject, mesh: readonly MeshGrant[]) =>
     renew ? fresh : ((String(mine(policy)[0]?.id ?? "") || ruled(mesh)[0]?.id) ?? fresh);
-  const grantee: Grantee =
-    who.type === "user"
-      ? { type: "user", id: who.id, chainRootKeyId: who.chainRootKeyId }
-      : { type: "role", id: who.id };
+  // Connect's list of shares does not say which chain a person's share names; the documents do.
+  const granteeIn = (policy: JsonObject, mesh: readonly MeshGrant[]): Grantee => {
+    if (who.type === "role") return { type: "role", id: who.id };
+    const named = [...mine(policy), ...ruled(mesh)].map((grant) => grant.grantee as Grantee);
+    return {
+      type: "user",
+      id: who.id,
+      chainRootKeyId:
+        who.chainRootKeyId ?? named.find((item) => item.chainRootKeyId)?.chainRootKeyId,
+    };
+  };
 
   return {
     grantId: fresh,
     names: new Map([[key, share.name]]),
     policy({ policy, mesh }) {
       const id = idOf(policy, mesh);
-      const ssh = sshOf(policy);
-      const changes: PolicyChange[] = [];
-      if (share.accounts.length && turnOn) {
-        if (ssh.enabled !== true) changes.push({ kind: "set-ssh", enabled: true });
-        if (ssh.portalCert !== true) changes.push({ kind: "set-portal-cert", enabled: true });
-      }
+      const changes: PolicyChange[] = share.accounts.length && turnOn ? sshOn(policy) : [];
       changes.push({
         kind: "set-grant",
         grant: {
           id,
-          grantee,
+          grantee: granteeIn(policy, mesh),
           permissions: [
             "VIEW",
             ...(share.every ? (["FORWARD"] as const) : []),
@@ -131,7 +140,7 @@ export function shareEdit(
       const rule: MeshGrant = withAccounts(
         {
           ...(same ?? { id, startsAt, idleExpiry: 30 }),
-          grantee: grantee as MeshGrant["grantee"],
+          grantee: granteeIn(policy, mesh) as MeshGrant["grantee"],
           ports: written(sharePorts(share, services), same?.ports),
         },
         share.accounts,
@@ -155,7 +164,8 @@ const allowAccounts = (grants: MeshGrant[], accounts: readonly string[]) => {
 };
 
 /** Everything the Mesh rules still give one person or role, gone: what an unsigned stop cannot do. */
-export const stopEdit = (key: string): AccessEdit => ({
+export const stopEdit = (key: string, name: string): AccessEdit => ({
+  names: new Map([[key, name]]),
   mesh: ({ mesh }) => mesh.filter((grant) => sourceKey(grant.grantee) !== key),
 });
 
@@ -182,6 +192,23 @@ export const loginEdit = (
     return allowAccounts(next, accounts);
   },
 });
+
+/**
+ * Lets someone open the terminal as the login they have, with whatever that still needs turned on.
+ * `given`: the accounts are an administrator's, set for the machine; otherwise they are written as
+ * the person's own first, since the terminal takes no same-name default.
+ */
+export const myTerminalEdit = (
+  userId: string,
+  accounts: string[],
+  { given }: { given: boolean },
+): AccessEdit => {
+  const login = loginEdit(userId, accounts, { join: true });
+  return {
+    policy: (docs) => [...sshOn(docs.policy), ...(given ? [] : login.policy!(docs))],
+    mesh: given ? ({ mesh }) => allowAccounts(mesh, accounts) : login.mesh,
+  };
+};
 
 /** The web terminal takes these accounts too, or no longer. */
 export const terminalEdit = (accounts: readonly string[], allow = true): AccessEdit => ({
