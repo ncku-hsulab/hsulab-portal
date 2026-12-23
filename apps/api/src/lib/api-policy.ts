@@ -354,6 +354,7 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/me/onboarding": p("帳號", S),
   "PUT /api/v1/me/onboarding": p("帳號", S),
   "GET /api/v1/me/nas": p("帳號", S, { limits: ["nasRequest"] }),
+  "GET /api/v1/me/nas/folders": p("帳號", S, { limits: ["nasRequest"] }),
   "POST /api/v1/me/nas/password-strength": p("帳號", S, { limits: ["nasStrength"] }),
   "PUT /api/v1/me/nas/password": p("帳號", S, { limits: ["nasRequest"] }),
   "POST /api/v1/me/nas/password/vault/options": internal(S, { limits: ["nasRequest"] }),

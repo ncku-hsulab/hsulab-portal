@@ -11,6 +11,28 @@ import { join } from "node:path";
  * model is recorded in `unexpected` and refused, so a test notices a DSM call it did not plan.
  */
 export type FakeUser = { name: string; uid: number; description: string; expired: string };
+/** One row of SYNO.Core.Share.Permission list_by_user, as DSM 7.3.2 answers it. */
+export type FakePermission = {
+  name: string;
+  inherit: string;
+  is_aclmode: boolean;
+  is_custom: boolean;
+  is_deny: boolean;
+  is_mask: boolean;
+  is_readonly: boolean;
+  is_writable: boolean;
+  is_sync_share: boolean;
+  is_unite_permission: boolean;
+  share_path: string;
+};
+export type FakeShare = {
+  name: string;
+  desc: string;
+  hidden: boolean;
+  is_usb_share: boolean;
+  uuid: string;
+  vol_path: string;
+};
 export type FakeCall = { api: string; method: string; params: Record<string, string> };
 
 export async function startFakeDsm() {
@@ -49,6 +71,9 @@ export async function startFakeDsm() {
   /** Every existing folder, as a File Station path. */
   const folders = new Set<string>();
   const tasks = new Map<string, { polls: number; finish: () => void }>();
+  const shares: FakeShare[] = [];
+  /** Each user's right to every shared folder. */
+  const permissions = new Map<string, FakePermission[]>();
   const calls: FakeCall[] = [];
   const unexpected: string[] = [];
   const state = { taskPolls: 1, down: false, nextTask: 1 };
@@ -85,6 +110,17 @@ export async function startFakeDsm() {
               folders.delete(path);
         return reply();
       }
+    }
+    if (api === "SYNO.Core.Share" && method === "list")
+      return reply({ total: shares.length, shares });
+    if (api === "SYNO.Core.Share.Permission" && method === "list_by_user") {
+      const rows = permissions.get(params.name ?? "");
+      if (!rows) return error(3300);
+      const offset = Number(params.offset);
+      return reply({
+        total: rows.length,
+        shares: rows.slice(offset, offset + Number(params.limit)),
+      });
     }
     const task = (finish: () => void) => {
       const taskid = `FileStation_${state.nextTask++}`;
@@ -147,6 +183,8 @@ export async function startFakeDsm() {
   return {
     users,
     folders,
+    shares,
+    permissions,
     calls,
     unexpected,
     state,
@@ -163,7 +201,7 @@ export async function startFakeDsm() {
         .filter(
           (call) =>
             call.api !== "SYNO.API.Auth" &&
-            !["get", "list", "getinfo", "status"].includes(call.method),
+            !["get", "list", "list_by_user", "getinfo", "status"].includes(call.method),
         )
         .map((call) => `${call.api}.${call.method}`),
     async close() {

@@ -36,7 +36,7 @@ const tabOf = (route: RoutePath): AccountTab =>
 /**
  * 個人資料 (/account/**): one header and sub-nav over 個人資料 · 通知設定 · NAS 帳號, kept mounted
  * while only the content changes. The tabs' reads start when the section opens, so switching
- * never waits. Pages below a tab (SMB 密碼) have their own header and breadcrumbs.
+ * never waits. Pages below a tab (SMB 密碼, a NAS folder) have their own header and breadcrumbs.
  */
 export function AccountSection({
   route,
@@ -94,7 +94,7 @@ export function AccountSection({
       phoneRoot="list+content"
       // The phone tab 個人 stands for 帳號安全 too (it is not a tab of its own).
       phoneRows={<Row key="security" icon={Shield} label="帳號安全" href="/security" />}
-      // A page below a tab (NAS 帳號 › 密碼): pushed inside the pane on wide screens.
+      // A page below a tab (NAS 帳號 › 密碼 or a folder): pushed inside the pane on wide screens.
       below={atTab ? null : belowPath(pathname, current.href)}
     >
       {content}

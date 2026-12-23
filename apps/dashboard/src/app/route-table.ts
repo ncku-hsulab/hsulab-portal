@@ -143,6 +143,8 @@ export const routeEntries: RouteEntry[] = [
   { path: "/announcements/a/:id", title: "公告", parent: "/announcements" },
   { path: "/announcements/a/:id/edit", title: "編輯" },
   { path: "/account/nas/password", title: "SMB 密碼" },
+  // The table has decoded the name already; `p` would decode a % in it again.
+  { path: "/account/nas/folders/:name", title: (params) => params.name ?? "" },
   { path: "/account/notifications/history", title: "紀錄" },
   { path: "/security/passkeys/:id", title: "Passkey" },
   { path: "/security/passkeys/:id/name", title: "名稱" },

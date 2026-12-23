@@ -75,15 +75,29 @@ export type SharedMachine = {
   share?: PortShare;
 };
 
+const opensPort = (share?: PortShare) =>
+  !!share?.rules.some((rule) => rule.ports === "all" || rule.ports.length > 0);
+
+/**
+ * Whether a listed machine is already mine to use: a permission, a port, or the right to sign for
+ * it. A lab machine that only shows me its status is not: it stays where 請求存取 is.
+ */
+const usable = (machine: Machine, share?: PortShare) =>
+  machine.permissions.length > 0 ||
+  machine.canSign ||
+  opensPort(share) ||
+  (machine.kind === "PERSONAL" && !!share);
+
 /** Every machine of someone else that I can use in some way, once each. */
 export function sharedMachines(
   machines: readonly Machine[],
   shares: ReadonlyMap<string, PortShare>,
 ): SharedMachine[] {
   const rows = new Map<string, SharedMachine>();
+  const listed = new Set(machines.map((machine) => machine.id));
   for (const machine of machines) {
     const share = shares.get(machine.id);
-    if (machine.mine || (!machine.permissions.length && !share)) continue;
+    if (machine.mine || !usable(machine, share)) continue;
     rows.set(machine.id, {
       id: machine.id,
       name: machine.name,
@@ -98,7 +112,7 @@ export function sharedMachines(
     });
   }
   for (const [id, share] of shares) {
-    if (rows.has(id)) continue;
+    if (listed.has(id)) continue;
     const { node } = share;
     rows.set(id, {
       id,
@@ -135,7 +149,8 @@ export function accessWords({ machine, share }: Pick<SharedMachine, "machine" | 
   }
   const list = [...words].join("、");
   // A space only before a Latin word: 「可用 SSH」, 「可用連接埠 8080」.
-  return list ? `可用${/^[A-Z]/.test(list) ? " " : ""}${list}` : "可查看狀態";
+  if (list) return `可用${/^[A-Z]/.test(list) ? " " : ""}${list}`;
+  return machine?.canSign ? "可管理" : "可查看狀態";
 }
 
 /** 分享給我: whose it is, what you may do, and until when. */

@@ -161,3 +161,19 @@ test("my shares leave out other people's, ended ones and one an extension replac
   // An administrator is sent every role's share, theirs or not.
   expect(ids([role], { ...viewer, isAdmin: true })).toEqual([]);
 });
+
+// Carried over from PR #29: what I can already use is never offered as a request, and the rest is.
+test("a lab machine moves out of 請求存取 only when I can use or manage it", () => {
+  const machines = [
+    machine("nas", { kind: "LAB" }),
+    machine("status", { kind: "LAB" }),
+    machine("closed", { kind: "LAB" }),
+    machine("ssh", { kind: "LAB", permissions: ["SSH"] }),
+    machine("signer", { kind: "LAB", canSign: true }),
+  ];
+  const share = (id: string, ports: ReturnType<typeof tcp>[]) =>
+    [id, { node: node(id), rules: [{ source: "直接分享", ports, ssh: false }] }] as const;
+  const rows = sharedMachines(machines, new Map([share("nas", [tcp(445)]), share("status", [])]));
+  expect(rows.map((row) => row.id)).toEqual(["nas", "ssh", "signer"]);
+  expect(accessWords(rows[2]!)).toBe("可管理");
+});
