@@ -8508,6 +8508,43 @@
           "account"
         ]
       },
+      "NasFolders": {
+        "type": "object",
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NasFolder"
+            }
+          }
+        },
+        "required": [
+          "folders"
+        ]
+      },
+      "NasFolder": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "READ_WRITE",
+              "READ_ONLY"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "access"
+        ]
+      },
       "NasPasswordStrength": {
         "type": "object",
         "properties": {
@@ -27790,6 +27827,139 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NasStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
+      }
+    },
+    "/api/v1/me/nas/folders": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NasFolders"
                 }
               }
             }

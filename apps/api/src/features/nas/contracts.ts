@@ -53,6 +53,22 @@ export const nasOverviewSchema = z
     ),
   })
   .openapi("NasOverview");
+/** GET /me/nas/folders: only what the caller can open, their own `home` first. */
+export const nasFoldersSchema = z
+  .object({
+    folders: z.array(
+      z
+        .object({
+          /** The SMB share name. */
+          name: z.string(),
+          /** The folder's description in DSM; empty when it has none. */
+          description: z.string(),
+          access: z.enum(["READ_WRITE", "READ_ONLY"]),
+        })
+        .openapi("NasFolder"),
+    ),
+  })
+  .openapi("NasFolders");
 export const nasPasswordValue = z
   .string()
   .min(16)

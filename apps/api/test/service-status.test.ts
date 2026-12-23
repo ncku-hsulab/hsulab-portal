@@ -46,7 +46,8 @@ import {
   type Prometheus,
   type Sample,
 } from "../src/features/service-status/prometheus.ts";
-import { registerServiceStatusRoutes, shortCache } from "../src/features/service-status/routes.ts";
+import { registerServiceStatusRoutes } from "../src/features/service-status/routes.ts";
+import { shortCache } from "../src/lib/short-cache.ts";
 import { probeTargets, toHttpSd } from "../src/features/service-status/targets.ts";
 
 const token = "test-only-probe-token".padEnd(40, "x");

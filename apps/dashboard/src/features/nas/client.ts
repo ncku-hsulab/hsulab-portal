@@ -5,10 +5,15 @@ import type { SealedPassword } from "./vault-crypto";
 
 export type NasAccount = components["schemas"]["NasAccount"];
 export type NasOverview = components["schemas"]["NasOverview"];
+export type NasFolder = components["schemas"]["NasFolder"];
 const parseAccount = parseAs(schemas.NasAccount);
 export async function getMyNas(signal?: AbortSignal) {
   const result = parseAs(schemas.NasStatus)(await request("/me/nas", { signal }));
   return { ...result, dsmUrl: webUrl(result.dsmUrl) };
+}
+/** What the caller can open on the NAS now, their own `home` first (the server asks DSM). */
+export async function getMyNasFolders(signal?: AbortSignal): Promise<NasFolder[]> {
+  return parseAs(schemas.NasFolders)(await request("/me/nas/folders", { signal })).folders;
 }
 export async function getNasOverview(signal?: AbortSignal): Promise<NasOverview> {
   const result = parseAs(schemas.NasOverview)(await request("/admin/nas", { signal }));

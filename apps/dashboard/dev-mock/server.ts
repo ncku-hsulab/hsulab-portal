@@ -32,6 +32,9 @@
  * M2CE8-VBAQR (expired). The CLI sign-in hand-off finds K7QM3-XPDAB by its key:
  * /security/devices/link?key=<GET /__mock/handoff-key>. Method A enrollment code: WDJBM-JHTQA.
  *
+ * MOCK_NAS=password|none|disabled|home|down changes 個人資料 › NAS 帳號: the SMB password already set, no
+ * account, a disabled one, no shared folder besides home, or a NAS that does not answer.
+ *
  * All names and machines below are made up for the review; passkey signatures are accepted
  * without verification (the real Connect verifies them, PROTOCOL.md §3.4).
  */
@@ -2041,21 +2044,48 @@ createServer(async (req, res) => {
         use: "sig",
       })),
     });
-  // 個人資料 › NAS 帳號: an active member account with the SMB password not set yet.
+  // 個人資料 › NAS 帳號: an active member account with the SMB password not set yet (see MOCK_NAS).
+  const nas = process.env.MOCK_NAS;
+  if (path === "/me/nas/folders" && req.method === "GET") {
+    if (nas === "none") return send(res, 404, { error: "not_found" });
+    if (nas === "disabled") return send(res, 403, { error: "nas_account_disabled" });
+    if (nas === "down") return send(res, 503, { error: "nas_unavailable" });
+    const folder = (name: string, description: string, access = "READ_WRITE") => ({
+      name,
+      description,
+      access,
+    });
+    return send(res, 200, {
+      folders: [
+        folder("home", ""),
+        ...(nas === "home"
+          ? []
+          : [
+              folder("示範 影片", "拍攝原始檔", "READ_ONLY"),
+              folder("example-assets", "對外發布的資料集與模型"),
+              folder("example-datasets", "資料集與影片，不同步、不建索引", "READ_ONLY"),
+              folder("example-scratch", ""),
+            ]),
+      ],
+    });
+  }
   if (path === "/me/nas" && req.method === "GET")
     return send(res, 200, {
       configured: true,
       dsmUrl: "https://nas.example.test",
       smbPath: "\\\\nas.example.test\\home",
-      account: {
-        userId: me.id,
-        username: "hsu_a_1",
-        tier: "MEMBER",
-        status: "ACTIVE",
-        version: 2,
-        passwordSetAt: null,
-        errorCode: null,
-      },
+      account:
+        nas === "none"
+          ? null
+          : {
+              userId: me.id,
+              username: "hsu_a_1",
+              tier: "MEMBER",
+              status: nas === "disabled" ? "DISABLED" : "ACTIVE",
+              version: 2,
+              passwordSetAt: nas === "password" ? iso(-24 * HOUR) : null,
+              errorCode: null,
+            },
     });
   // Setting the SMB password (no vault): any password of 16+ characters is accepted.
   if (path === "/me/nas/password-strength" && req.method === "POST") {
@@ -2721,7 +2751,10 @@ createServer(async (req, res) => {
         name: m.name,
         kind: m.kind,
         owner: m.kind === "LAB" ? "" : m.owner.name,
-        address: i === machines.length - 1 || m.name === "lin-mbp" ? null : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
+        address:
+          i === machines.length - 1 || m.name === "lin-mbp"
+            ? null
+            : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
         online: m.online,
         canOpen: true,
       })),

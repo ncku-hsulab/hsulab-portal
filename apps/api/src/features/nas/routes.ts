@@ -6,6 +6,7 @@ import { hasAdminRole } from "../../lib/security.ts";
 import { accountView, acceptablePassword, nasTierGroups, setNasPassword } from "./accounts.ts";
 import {
   nasAccountSchema,
+  nasFoldersSchema,
   nasLinksSchema,
   nasOverviewSchema,
   nasPasswordChangeSchema,
@@ -13,8 +14,10 @@ import {
   nasStrengthSchema,
 } from "./contracts.ts";
 import { nasConfigured, NasError, passwordStrength, withDsm } from "./dsm.ts";
+import { listNasFolders, type NasFolder } from "./folders.ts";
 import { clearNasVault, NAS_VAULT_PURPOSE, Stale, vaultAssertionVerifier } from "./vault.ts";
 import { overLimit } from "../../lib/rate-limit.ts";
+import { shortCache, waitAtMost } from "../../lib/short-cache.ts";
 
 const raw = (value: string) => Buffer.from(value, "base64url");
 
@@ -42,6 +45,10 @@ export function registerNasRoutes({
   /** Per-person request budgets across API replicas; strength checks have their own. */
   const requests = LIMITS.nasRequest;
   const strengthChecks = LIMITS.nasStrength;
+  /** Folder lists by binding, so opening the page does not sign in to DSM each time. */
+  const folderLists = shortCache<NasFolder[]>(Date.now, 60_000, 0);
+  /** A folder list is several DSM calls of up to 10 s each; nobody waits for their sum. */
+  const FOLDERS_WAIT_MS = 15_000;
   const budget = async (actorId: string, rule = requests) => !(await overLimit(db, rule, actorId));
   app.openapi(
     createRoute({
@@ -127,6 +134,40 @@ export function registerNasRoutes({
         },
         200,
       );
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/me/nas/folders",
+      responses: { 200: json(nasFoldersSchema), ...errors },
+    }),
+    async (c) => {
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const userId = auth.user.id;
+      // Read on every request, before the cache: a disabled account gets no remembered list.
+      const account = await db.nasAccount.findUnique({ where: { userId } });
+      if (!account) return c.json({ error: "not_found" }, 404);
+      if (account.status !== "ACTIVE" || auth.user.nasTier !== account.tier)
+        return c.json({ error: "nas_account_disabled" }, 403);
+      try {
+        const folders = await waitAtMost(
+          folderLists(`${userId}:${account.username}:${account.version}`, async () => {
+            // Only a read that reaches DSM counts; one answered from memory costs nothing.
+            if (!(await budget(userId))) throw new NasError("rate_limited");
+            return withDsm(config, (sid) => listNasFolders(config, sid, account));
+          }),
+          FOLDERS_WAIT_MS,
+          new NasError("nas_timeout"),
+        );
+        return c.json({ folders }, 200);
+      } catch (error) {
+        if (!(error instanceof NasError || error instanceof z.ZodError)) throw error;
+        const code = error instanceof NasError ? error.message : "nas_invalid_response";
+        if (code === "rate_limited") return c.json({ error: code }, 429);
+        return c.json({ error: code }, code === "nas_account_disabled" ? 403 : 503);
+      }
     },
   );
   app.openapi(
