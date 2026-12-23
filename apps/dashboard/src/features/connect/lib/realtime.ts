@@ -128,11 +128,14 @@ export function bridgeConnectQueries(
       if (!removed && shownInList(machineId)) patched.add(machineId);
     // The lists refetch only for a machine they cannot be patched with (new, removed, not shown).
     if (patched.size > 0 && patched.size === machines.size) pending.delete(JSON.stringify(LIST));
-    if (
-      machines.size &&
-      client.getQueryCache?.().findAll({ queryKey: [ROOT, "mesh-network"] }).length
-    )
-      void client.invalidateQueries({ queryKey: [ROOT, "mesh-network"] });
+    // Reads over many machines: any machine's change may show in them.
+    if (machines.size)
+      for (const queryKey of [
+        [ROOT, "mesh-network"],
+        [ROOT, "url-facts"],
+      ])
+        if (client.getQueryCache?.().findAll({ queryKey }).length)
+          void client.invalidateQueries({ queryKey });
     machines.clear();
     for (const machineId of patched) pending.delete(JSON.stringify([ROOT, "machine", machineId]));
     const keys = [...pending.values()];

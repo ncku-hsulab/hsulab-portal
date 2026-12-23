@@ -9,6 +9,7 @@ import {
   SYNC_GRACE_MS,
   syncStatus,
   waitingStatus,
+  withUrlState,
 } from "../src/features/app-routes/lib/sync-status";
 import { widening } from "../src/features/app-routes/lib/widening";
 import { machinePath, upstreamText } from "../src/features/app-routes/components/shared";
@@ -257,4 +258,19 @@ test("save feedback: nothing to undo when nothing changed, and an undo offers no
   const undone = renderToStaticMarkup(<SaveFeedback route={route} sync={sync()} />);
   expect(undone).toContain("已復原 · 已生效");
   expect(undone).not.toContain("復原 (");
+});
+
+test("a URL its machine has yet to allow never reads 已生效, and a real problem is said first", () => {
+  const applied = syncStatus(sync(), receiptTarget(receipt, now), routeId, now);
+  expect(withUrlState(applied, false)).toBe(applied);
+  expect(withUrlState(applied, true)).toMatchObject({
+    state: "unfinished",
+    label: "還差一步",
+    tone: "warn",
+  });
+  expect(withUrlState(waitingStatus("service_not_public"), true).state).toBe("unfinished");
+  const notOwner = waitingStatus("machine_owner_required");
+  expect(withUrlState(notOwner, true)).toBe(notOwner);
+  const offline = syncStatus(sync({ agents: [] }), receiptTarget(receipt, now), routeId, now);
+  expect(withUrlState(offline, true)).toBe(offline);
 });

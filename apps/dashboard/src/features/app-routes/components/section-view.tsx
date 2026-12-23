@@ -12,6 +12,7 @@ import {
   type AppRoutesOverview,
   type CustomHostCheck,
 } from "../client";
+import { useAllowThenSave } from "../lib/allow-url";
 import { recordEdit } from "../lib/route-saves";
 import type { RouteSection } from "../lib/sub-path";
 import { widening, wideningText, type WideningReason } from "../lib/widening";
@@ -96,6 +97,7 @@ export function SectionSheet({
   const unchanged = { access: route.accessPolicy, rules: route.rules };
   const reasons = widening({ ...original, ...unchanged }, { ...input, ...unchanged });
   const newHost = hostOf(data, input);
+  const access = useAllowThenSave();
 
   async function save() {
     if (busy) return;
@@ -115,6 +117,16 @@ export function SectionSheet({
     }
   }
 
+  /** A route moved to a machine is allowed there first; leaving that step saves nothing. */
+  const allowThenSave = () =>
+    changed.includes("machine")
+      ? void access.run(
+          draft,
+          () => void save(),
+          (failure) => setError(routeErrorMessage(failure, "暫時無法讀取機器的設定。")),
+        )
+      : void save();
+
   async function submit() {
     // Machine services are reached through Connect: there is no address to try from here.
     if (changed.includes("upstream") && input.upstream) {
@@ -130,7 +142,7 @@ export function SectionSheet({
         });
     }
     if (reasons.length) return setPending({ kind: "widening", reasons });
-    void save();
+    allowThenSave();
   }
 
   const { Fields } = meta;
@@ -145,7 +157,7 @@ export function SectionSheet({
         title={meta.title}
         info={meta.info}
         submitLabel={checking ? "測試連線中…" : "儲存"}
-        busy={busy || checking}
+        busy={busy || checking || access.checking}
         disabled={changed.length === 0}
         error={error}
         onSubmit={() => void submit()}
@@ -187,9 +199,10 @@ export function SectionSheet({
           const next = pending;
           setPending(null);
           // The upstream warning came first; what the change opens up is part of its text.
-          if (next) void save();
+          if (next) allowThenSave();
         }}
       />
+      {access.sheet}
     </>
   );
 }

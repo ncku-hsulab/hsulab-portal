@@ -54,11 +54,14 @@ export type AccessPage = (typeof accessPages)[number];
 /** 外部人員's own pages sit one level deeper; a guest one more. */
 const externalsPages: readonly AccessPage[] = ["patterns", "guests", "requests", "sign-in"];
 
+/** 開放成網址 on a machine opens 自架服務 with it picked, and one of its services if it is known. */
+export type NewMachine = { machineId: string; service: string };
+
 export type CatalogView =
   | { name: "list" }
   /** 新增: what to add. */
   | { name: "new" }
-  | { name: "new-kind"; kind: NewKind }
+  | { name: "new-kind"; kind: NewKind; machine?: NewMachine }
   /** An entry's tab. On a route, `sso` is its linked sign-in app's settings (under 存取). */
   | { name: "item"; id: string; tab: EntryTab }
   | { name: "section"; id: string; section: SettingPage }
@@ -70,6 +73,7 @@ export type CatalogView =
   | { name: "access"; id: string; page: AccessPage; key?: string };
 
 const UUID = /^[0-9a-f-]{36}$/;
+const SERVICE = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
 const find = <T extends string>(options: readonly T[], value: string | undefined) =>
   options.find((option) => option === value);
 
@@ -79,11 +83,22 @@ export const entryView = (id: string, tab: EntryTab = "overview"): CatalogView =
   tab,
 });
 
-export function parseCatalogView(base: CatalogBase, pathname: string): CatalogView {
+/** `?machine=<id>&service=<name>`; anything that is not one is left out. */
+function newMachine(search: string): NewMachine | null {
+  const query = new URLSearchParams(search);
+  const machineId = query.get("machine") ?? "";
+  const service = query.get("service") ?? "";
+  if (!UUID.test(machineId)) return null;
+  return { machineId, service: SERVICE.test(service) ? service : "" };
+}
+
+export function parseCatalogView(base: CatalogBase, pathname: string, search = ""): CatalogView {
   const parts = pathname.slice(base.length).split("/").filter(Boolean);
   if (parts[0] === "new") {
     const kind = find(newKinds, parts[1]);
-    return kind ? { name: "new-kind", kind } : { name: "new" };
+    if (!kind) return { name: "new" };
+    const machine = kind === "route" ? newMachine(search) : null;
+    return { name: "new-kind", kind, ...(machine && { machine }) };
   }
   if (parts[0] === "a" && parts[1] && UUID.test(parts[1])) {
     const id = parts[1];
@@ -114,8 +129,13 @@ export function catalogPath(base: CatalogBase, view: CatalogView): string {
       return base;
     case "new":
       return `${base}/new`;
-    case "new-kind":
-      return `${base}/new/${view.kind}`;
+    case "new-kind": {
+      const query = view.machine && {
+        machine: view.machine.machineId,
+        ...(view.machine.service && { service: view.machine.service }),
+      };
+      return `${base}/new/${view.kind}${query ? `?${new URLSearchParams(query)}` : ""}`;
+    }
     case "item":
       return view.tab === "overview" ? `${base}/a/${view.id}` : `${base}/a/${view.id}/${view.tab}`;
     case "section":
@@ -211,7 +231,7 @@ export function viewUnderRoute(view: CatalogView, entryId: string): CatalogView 
 
 const pair = (base: CatalogBase) =>
   [
-    (pathname: string) => parseCatalogView(base, pathname),
+    (pathname: string) => parseCatalogView(base, pathname, window.location.search),
     (view: CatalogView) => catalogPath(base, view),
   ] as const;
 
@@ -237,3 +257,10 @@ export const entryTabLabels: Record<EntryTab, string> = {
   activity: "活動",
   settings: "設定",
 };
+
+/**
+ * 新增應用's dialog counts the history entries between it and the page it was opened from, so
+ * closing it goes back there. Call right after opening one of its URLs.
+ */
+export const markFlow = (depth: number) =>
+  window.history.replaceState({ ...window.history.state, newFlow: depth }, "");

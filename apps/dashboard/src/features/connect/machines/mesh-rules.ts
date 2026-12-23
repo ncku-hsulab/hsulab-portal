@@ -27,6 +27,15 @@ export const sourceName = (source: MeshSource, names: ReadonlyMap<string, string
       );
   }
 };
+/** The names a machine's own detail gives for its rules' sources. */
+export function meshNames(machine: MachineDetail): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const signer of machine.policy?.signers ?? [])
+    if (signer.name) names.set("user/" + signer.userId, signer.name);
+  for (const g of machine.grants)
+    if (g.granteeName) names.set(g.grantee.type + "/" + g.grantee.id, g.granteeName);
+  return names;
+}
 export const portText = (ports: MeshPorts) =>
   ports === "all"
     ? "所有 TCP、UDP 連接埠及 ping"

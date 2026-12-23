@@ -14,6 +14,7 @@ export type SyncState =
   | "offline"
   | "unserved"
   | "waiting"
+  | "unfinished"
   | "outdated";
 export type SyncStatus = { state: SyncState; label: string; hint: string; tone: Tone };
 
@@ -74,6 +75,20 @@ export function waitingStatus(reason: string | null): SyncStatus {
     // Not the owner is a fact about this route, not a warning: quiet, the details behind ⓘ.
     "neutral",
   );
+}
+
+/**
+ * The gateways hold the route, but its machine has yet to allow the URL and nothing else leads
+ * there: it cannot open until someone signs, so it never reads 已生效. Any other problem is said
+ * first.
+ */
+export function withUrlState(base: SyncStatus, unfinished: boolean): SyncStatus {
+  const settled =
+    base.state === "applied" ||
+    (base.state === "waiting" && base.hint === waitingHints.service_not_public);
+  return unfinished && settled
+    ? status("unfinished", "還差一步", "機器還沒允許這個網址，所以打不開。", "warn")
+    : base;
 }
 
 const unservedCodes: Record<string, string> = {

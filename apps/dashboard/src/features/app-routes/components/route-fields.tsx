@@ -63,11 +63,13 @@ export type Draft = Omit<AppRouteInput, "sourceAllowlist" | "access" | "accessPo
   allowlistText: string;
   /** A MEMBER route's username (shown, never sent: the server keeps it). */
   namespace?: string;
+  /** A port typed for `machine.service`, whose service the last step may still have to add (never sent). */
+  machinePort?: number | undefined;
   access: RouteAccess;
 };
 
 export const toInput = (draft: Draft): AppRouteInput => {
-  const { allowlistText, namespace: _namespace, ...rest } = draft;
+  const { allowlistText, namespace: _namespace, machinePort: _port, ...rest } = draft;
   return {
     ...rest,
     sourceAllowlist: allowlistText
@@ -99,7 +101,7 @@ type Props = {
   /** Whose machines a machine service may come from; `mine` when not given. */
   machineScope?: MachineScope;
 
-  /** The create flow's person: machines and services are added without leaving it. */
+  /** The create flow's person: a machine is added without leaving it. */
   viewer?: Viewer;
   /** 連線方式 as already picked in 新增應用: it is not asked again. */
   via?: "address" | "machine" | null;
@@ -483,6 +485,7 @@ export function TargetFields(props: Props) {
       {draft.machine && (
         <MachineFields
           machine={draft.machine}
+          port={draft.machinePort}
           set={set}
           scope={props.machineScope ?? "mine"}
           viewer={props.viewer}
@@ -514,12 +517,14 @@ export function targetReady(draft: Pick<Draft, "machine" | "upstream">): boolean
 
 function MachineFields({
   machine,
+  port,
   set,
   scope,
   viewer,
   onTyping,
 }: {
   machine: Machine;
+  port: number | undefined;
   set: Props["set"];
   scope: MachineScope;
   viewer?: Viewer;
@@ -536,9 +541,11 @@ function MachineFields({
         }
       >
         <MachinePicker
-          target={machine}
+          target={{ machineId: machine.machineId, service: machine.service, port }}
           scope={scope}
-          onChange={update}
+          onChange={({ port: machinePort, ...target }) =>
+            set({ machine: { ...machine, ...target }, machinePort })
+          }
           viewer={viewer}
           onTyping={onTyping}
           fallback={<ManualMachineFields machine={machine} update={update} />}

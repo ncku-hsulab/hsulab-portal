@@ -50,12 +50,10 @@ export function portLabel(ports: NetworkGrant["ports"]) {
     .map((p) => p.proto + " " + (p.from === p.to ? p.from : p.from + "–" + p.to))
     .join("、");
 }
+export const readNetwork = async (signal?: AbortSignal) =>
+  networkSchema.parse(await connectRequest("/mesh-network", { signal }));
 export function useNetwork() {
-  return useConnect(
-    ["mesh-network"],
-    async (signal) => networkSchema.parse(await connectRequest("/mesh-network", { signal })),
-    { fallbackMs: STREAM_DOWN_REFRESH_MS },
-  );
+  return useConnect(["mesh-network"], readNetwork, { fallbackMs: STREAM_DOWN_REFRESH_MS });
 }
 
 // A large group shares one set of sources. Expand only a focused machine's

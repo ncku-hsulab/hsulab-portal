@@ -1,6 +1,6 @@
 import {
   Activity,
-  Boxes,
+  Globe,
   LayoutList,
   Settings2,
   Share2,
@@ -16,11 +16,10 @@ import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { getMachine, getMachineByName } from "../api/client";
-import type { Grantee, MachineDetail } from "../api/types";
+import type { MachineDetail } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { presence } from "../lib/format";
 import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
-import type { Names } from "../signing/describe";
 import { machinePageLabels, type ConnectView, type MachinePage } from "../views";
 import { AccessPage } from "./access";
 import { AdminsPage } from "./admins";
@@ -44,27 +43,7 @@ export { type Access } from "./capabilities";
 import { accessOf, redirectOf, visibleTabs, type Access } from "./capabilities";
 import { useOwnerDisabled } from "./owner-status";
 
-export function namesFor(machine: MachineDetail): Names {
-  return {
-    machine: machine.name,
-    person: (grantee: Grantee) => personName(machine, grantee),
-    device: (keyId) =>
-      machine.grants.find((grant) => grant.deviceKeyId === keyId)?.deviceLabel ?? undefined,
-  };
-}
-
-export function personName(machine: MachineDetail, grantee: Grantee): string {
-  const grant = machine.grants.find(
-    (item) => item.grantee.id === grantee.id && item.grantee.type === grantee.type,
-  );
-  if (grant?.granteeName) return grant.granteeName;
-  if (machine.ownerName && machine.ownerUserId === grantee.id) return machine.ownerName;
-  const signer = machine.policy?.signers.find((item) => item.userId === grantee.id);
-  if (signer?.name) return signer.name;
-  return grantee.type === "role"
-    ? `角色 ${grantee.id.slice(0, 8)}`
-    : `成員 ${grantee.id.slice(0, 8)}`;
-}
+export { namesFor, personName } from "./names";
 
 export type MachineProps = {
   machine: MachineDetail;
@@ -76,7 +55,7 @@ export type MachineProps = {
 
 const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
   overview: LayoutList,
-  services: Boxes,
+  services: Globe,
   access: Share2,
   ssh: SquareTerminal,
   activity: Activity,
@@ -325,7 +304,8 @@ export function MachineScreen({
       onSelect={(value) => nav.replace(at(value))}
       pages={tabs.map((value) => ({
         value,
-        label: machinePageLabels[value],
+        // A member sees the services themselves, never the URLs they are routed at.
+        label: value === "services" && !access.can("reduce") ? "服務" : machinePageLabels[value],
         icon: pageIcons[value] ?? LayoutList,
         href: nav.href(at(value)),
         badge: value === "access" ? <TabCount value={pending} /> : undefined,

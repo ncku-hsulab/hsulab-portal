@@ -157,7 +157,7 @@ export const consolePath = (view: ConnectView) => connectPath(view, CONSOLE);
 /** Each machine page's name: its tab, its header below a tab, and the route table. */
 export const machinePageLabels: Record<MachinePage, string> = {
   overview: "概覽",
-  services: "服務",
+  services: "對外網址",
   service: "服務",
   access: "分享",
   history: "簽署紀錄",

@@ -79,7 +79,7 @@ export const tours: readonly TourDef<TourId>[] = [
         anchor: "app-form-submit",
         title: "照步驟填寫",
         form: true,
-        body: "先選機器與服務；沒有機器也能當場加入。",
+        body: "先選機器與服務，或輸入連接埠。按建立後，照畫面用 Passkey 允許。",
         until: { kind: "path", match: entryPage },
       },
       {

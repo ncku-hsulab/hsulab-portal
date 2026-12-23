@@ -10,6 +10,7 @@ import {
   ScanSearch,
   Server,
   Shield,
+  ShieldCheck,
   Timer,
   Trash2,
 } from "lucide-react";
@@ -43,8 +44,12 @@ import {
   receiptTarget,
   syncStatus,
   waitingStatus,
+  withUrlState,
   type SyncStatus,
 } from "../lib/sync-status";
+import { useRouteUrl } from "../lib/url-state";
+import { canAllowUrl } from "@/features/connect/machines/url-access";
+import { useAllowUrl } from "@/features/connect/machines/use-url-access";
 import { SaveFeedback } from "./save-feedback";
 import { AccessRows } from "./access-pages";
 import { revokeRouteSessions } from "../access-client";
@@ -65,15 +70,72 @@ export function useRouteStatus(data: AppRoutesOverview, route: AppRoute): SyncSt
   const sync = useGatewaySync(data.sync);
   const save = useRouteSave(route.id);
   const now = useNow(1_000);
-  if (route.status === "waiting_machine") return waitingStatus(route.statusReason);
-  return data.configured
-    ? syncStatus(
-        sync,
-        save ? receiptTarget(save.receipt, save.at) : latestTarget(sync, now),
-        route.id,
-        now,
-      )
-    : syncStatus(sync, { configVersion: null, generation: null, since: now }, route.id, now);
+  const url = useRouteUrl(route, sync);
+  const base =
+    route.status === "waiting_machine"
+      ? waitingStatus(route.statusReason)
+      : data.configured
+        ? syncStatus(
+            sync,
+            save ? receiptTarget(save.receipt, save.at) : latestTarget(sync, now),
+            route.id,
+            now,
+          )
+        : syncStatus(sync, { configVersion: null, generation: null, since: now }, route.id, now);
+  return withUrlState(base, url.state === "unfinished");
+}
+
+/**
+ * What is left before the URL opens, with the action that finishes it (or who can). A URL that also
+ * has a direct way may already work, so it only offers the relay, quietly.
+ */
+function UrlPermission({ route, sync }: { route: AppRoute; sync: GatewaySync }) {
+  const { state, machine } = useRouteUrl(route, sync);
+  const allowing = useAllowUrl();
+  if (!route.machine || !machine || (state !== "unfinished" && state !== "direct-only"))
+    return allowing.sheet || null;
+  const { service } = route.machine;
+  const start = () => void allowing.start({ machineId: machine.id, service });
+  const canSign = canAllowUrl(machine);
+  const who = machine.kind === "LAB" ? "管理員" : (machine.ownerName ?? "機器的擁有者");
+  return (
+    <>
+      {state === "unfinished" ? (
+        <Section
+          caption="還差一步"
+          info={`網址要經過閘道連到 ${machine.name}，機器必須先允許這個連接埠。`}
+        >
+          {canSign ? (
+            <ActionRow
+              icon={ShieldCheck}
+              label={`允許連到 ${service}`}
+              detail="允許後網址才能開啟"
+              busy={allowing.busy}
+              onClick={start}
+            />
+          ) : (
+            <ValueRow icon={ShieldCheck} label={`要由${who}允許`} detail="允許後網址才能開啟" />
+          )}
+        </Section>
+      ) : (
+        canSign && (
+          <Section
+            caption="備援"
+            info="閘道會先直接連到機器；連不到時才經由 HsuLab 轉送，機器必須先允許。"
+          >
+            <ActionRow
+              icon={ShieldCheck}
+              label="允許經中繼連線"
+              detail="目前只靠直連"
+              busy={allowing.busy}
+              onClick={start}
+            />
+          </Section>
+        )
+      )}
+      {allowing.sheet}
+    </>
+  );
 }
 
 // Applied is the normal state: quiet, never green (DESIGN.md §6, level 0).
@@ -131,6 +193,8 @@ export function RouteOverview({
   const sync = useGatewaySync(data.sync);
   const save = useRouteSave(route.id);
   const status = useRouteStatus(data, route);
+  // Without the machine's permission there is no relay to fall back to: the path line would lie.
+  const url = useRouteUrl(route, sync).state;
   const now = useNow();
 
   async function toggle(enabled: boolean) {
@@ -158,16 +222,23 @@ export function RouteOverview({
   const ingressText = `${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未啟用" : ""}`;
   return (
     <>
-      <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
+      <SaveFeedback
+        route={route}
+        sync={sync}
+        onDeleted={onDeleted}
+        unfinished={status.state === "unfinished"}
+        className="-mt-2 mb-3"
+      />
+      <UrlPermission route={route} sync={sync} />
       <Section
         caption="連線"
         info="儲存後立即生效，10 秒內可以復原；較早的版本在「活動」還原。"
         footer={
-          !save && status.tone === "warn"
+          !save && status.tone === "warn" && status.state !== "unfinished"
             ? status.hint
             : locked
               ? "網址只有管理員能改。"
-              : route.machine
+              : route.machine && (url === "ready" || url === "unknown")
                 ? `目前${machinePath(route.machine)}`
                 : undefined
         }
@@ -332,7 +403,13 @@ export function RouteSync({
         : CircleAlert;
   return (
     <>
-      <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
+      <SaveFeedback
+        route={route}
+        sync={sync}
+        onDeleted={onDeleted}
+        unfinished={status.state === "unfinished"}
+        className="-mt-2 mb-3"
+      />
       <Section
         caption="同步狀態"
         info={

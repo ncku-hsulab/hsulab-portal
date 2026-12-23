@@ -6,7 +6,7 @@ import { ApiError } from "@/api/client";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { deleteAppRoute, revertAppRoute, type AppRoute, type GatewaySync } from "../client";
 import { forgetSave, recordSave, UNDO_MS, useRouteSave, useTicker } from "../lib/route-saves";
-import { receiptTarget, syncStatus } from "../lib/sync-status";
+import { receiptTarget, syncStatus, withUrlState } from "../lib/sync-status";
 import { routeErrorMessage } from "./shared";
 
 /**
@@ -18,12 +18,15 @@ export function SaveFeedback({
   route,
   sync,
   onDeleted,
+  unfinished = false,
   className,
 }: {
   route: Pick<AppRoute, "id" | "hostname">;
   sync: GatewaySync;
   /** Undoing a new route deletes it; the page then has to leave. */
   onDeleted?: () => void;
+  /** The machine has yet to allow the URL: saved, but it does not open. */
+  unfinished?: boolean;
   className?: string;
 }) {
   const save = useRouteSave(route.id);
@@ -34,10 +37,14 @@ export function SaveFeedback({
   if (!save) return null;
   // The ticker may still hold a time from before this save.
   const now = Math.max(ticked, save.at);
-  const status = syncStatus(sync, receiptTarget(save.receipt, save.at), route.id, now);
+  const status = withUrlState(
+    syncStatus(sync, receiptTarget(save.receipt, save.at), route.id, now),
+    unfinished,
+  );
   const left = Math.ceil((save.at + UNDO_MS - now) / 1000);
   const canUndo = save.undo !== null && left > 0;
-  if (!canUndo && status.state === "applied" && now - save.at > UNDO_MS) return null;
+  if (!canUndo && ["applied", "unfinished"].includes(status.state) && now - save.at > UNDO_MS)
+    return null;
 
   async function undo() {
     if (!save?.undo || busy) return;

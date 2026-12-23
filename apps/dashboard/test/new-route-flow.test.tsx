@@ -2,14 +2,22 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppRoutesOverview } from "../src/features/app-routes/client";
 import { NewRouteView } from "../src/features/app-routes/components/new-route-view";
-import { afterCeremony } from "../src/features/app-routes/components/machine-picker";
-import { TargetFields, type Draft } from "../src/features/app-routes/components/route-fields";
+import {
+  afterCeremony,
+  ServiceChoices,
+} from "../src/features/app-routes/components/machine-picker";
+import {
+  TargetFields,
+  toInput,
+  type Draft,
+} from "../src/features/app-routes/components/route-fields";
 import {
   routeSteps,
   stepOfRefusal,
   targetTouched,
 } from "../src/features/app-routes/lib/new-route-steps";
 import { CODE_LENGTH, AddMachineBody } from "../src/features/connect/enroll/add-page";
+import type { MachineDetail } from "../src/features/connect/api/types";
 import { install } from "../src/features/cli/session";
 
 const hadWindow = "window" in globalThis;
@@ -148,6 +156,88 @@ describe("新增自架服務", () => {
       true,
     );
     expect(targetTouched({ machine: null, upstream: { ...upstream, port: 80 } })).toBe(true);
+  });
+});
+
+describe("the service of a machine", () => {
+  const service = (name: string, port: number, more = {}) => ({
+    name,
+    port,
+    protocol: "HTTP",
+    publicRoute: false,
+    routes: [],
+    users: 0,
+    mounted: null,
+    ...more,
+  });
+  const machine = (sign: boolean, services: unknown[]) =>
+    ({
+      id: "m",
+      name: "gpu1",
+      kind: "PERSONAL",
+      mine: sign,
+      ownerName: "王小明",
+      policyVersion: 1,
+      policy: null,
+      reductions: [],
+      capabilities: sign ? ["reduce", "sign"] : ["reduce"],
+      services,
+    }) as unknown as MachineDetail;
+  const choices = (value: MachineDetail, target = {}) =>
+    renderToStaticMarkup(
+      <ServiceChoices
+        target={{ machineId: "m", service: "", ...target }}
+        onChange={() => {}}
+        machine={value}
+      />,
+    );
+  const all = [
+    service("jupyter", 8888),
+    service("open", 3000, { publicRoute: true }),
+    service("db", 5432, { protocol: "TCP" }),
+    service("ssh", 22),
+  ];
+
+  test("every HTTP service can be picked, or a port typed; nothing asks to sign here", () => {
+    const html = choices(machine(true, all));
+    expect(html).toContain("jupyter");
+    expect(html).toContain("open");
+    expect(html).toContain("其他連接埠");
+    for (const no of ["db", ">ssh<", "允許", "簽署", 'id="route-service-port"'])
+      expect(html).not.toContain(no);
+    // Nothing declared: the port is all there is to ask.
+    expect(choices(machine(true, []))).toContain('id="route-service-port"');
+  });
+
+  test("a port typed before is still there, and says when a service already uses it", () => {
+    const typed = choices(machine(true, all), { service: "web-8080", port: 8080 });
+    expect(typed).toContain('value="8080"');
+    expect(choices(machine(true, []), { port: 22 })).toContain("22 是 SSH，不能開放成網址。");
+  });
+
+  test("who may not sign picks among the open ones and reads who can open more", () => {
+    const html = choices(machine(false, all));
+    expect(html).toContain("open");
+    expect(html).not.toContain("jupyter");
+    expect(html).toContain("其他連接埠要由王小明允許。");
+  });
+
+  test("the typed port is never sent to Portal", () => {
+    const input = toInput({
+      name: "a",
+      hostnameLabel: "a",
+      upstream: null,
+      machine: { machineId: "m", service: "web-8080", mode: "AUTO" },
+      machinePort: 8080,
+      enabled: true,
+      access: "SSO",
+      accessRoles: [],
+      directoryRoles: [],
+      listed: false,
+      allowlistText: "",
+    });
+    expect(input).not.toHaveProperty("machinePort");
+    expect(input.machine).toEqual({ machineId: "m", service: "web-8080", mode: "AUTO" });
   });
 });
 

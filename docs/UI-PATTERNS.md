@@ -54,6 +54,26 @@ A signing ceremony asks for the least that is safe, in this order (hsulab-connec
    opens `/connect/approve/<id>`: the summary comes from the signed bytes themselves, 「核准」 signs with that device's
    own signer, and 「拒絕」 closes the request.
 
+**A Passkey is a prerequisite solved in place.** Anything only a Passkey may sign (a Mesh policy, a machine group)
+sits behind `PasskeyGate` (`connect/signing/passkey-gate.tsx`): without a chain it is set up there and the task goes
+on; when only computers sign, one action opens the Passkey page in a new tab and the task goes on by itself. No text
+sends the person to a page by name.
+
+**Two documents, one review (2026-12-24).** 「允許使用對外網址」 needs the machine policy (a public HTTP service) and the
+Mesh policy (the port in the URL gateway's rule). `useUrlAccess` (`connect/machines/use-url-access.tsx`) is the only
+place that finishes it, for a new or moved URL, a service's switch and 還差一步:
+
+- It opens only when something is missing. Everything both documents allow is on screen before the first signature,
+  with every rule already there; a machine's first Mesh version says that it joins and offers 「我的其他機器」.
+- Each press starts at most one Passkey prompt, before anything is awaited (Safari). This browser's key covers the
+  machine policy when it may; otherwise the button counts 1／2 and 2／2.
+- Nothing is sent until every signature is there, the machine policy first. Cancelling changes nothing; a conflict
+  reads both again and shows only what is left.
+
+**還差一步** is derived (`urlState`), never stored: Connect's machine and network, and the route's own path. It shows
+only when the relay is the only way in and is not allowed. A route that also has a direct address may work, so its
+page offers 「允許經中繼連線」 quietly; what Connect has not said yet shows nothing.
+
 Never stack a re-check in front of a Passkey prompt that is itself the proof (NAS password, chain reset). A CLI sign-in
 that adds the computer continues in the same tab (`/security/signing/link?key=…`); never send the person to a second page.
 
@@ -178,7 +198,7 @@ Dialog, AlertDialog, Popover, DropdownMenu, Select and Sheet share `@ncku-hsulab
 
 **Keyboard avoidance** is a prop of `DialogContent` and `SheetContent`: `avoidKeyboard` (default `true`). On: when a phone's software keyboard opens, the surface moves up and shrinks to the space above it (`lib/keyboard-viewport`), for short sheets whose few fields must stay in view with their buttons (`EditSheet`, confirms, pickers). Off (`avoidKeyboard={false}`): the surface stays where it is and keeps its size; its scroll area pads by the keyboard's height (`--keyboard-inset`) so the focused field scrolls above the keyboard inside it. Use off for full-height task sheets, where moving the whole sheet would jump; today that is only `FlowDialog`.
 
-**FlowDialog** (`@ncku-hsulab/ui/flow-dialog`, 新增應用) is a task of a few steps in one Dialog: centred, one fixed size for every step, from 640 px; a full-height bottom sheet below. Header: title with its ⓘ, optional actions, ✕. The body scrolls; the footer is filled by the current step through `FlowFooter`, or by a form's `SaveBar`, which moves its buttons there by itself. A step change scrolls to the top and moves focus to the dialog; only the new step fades in. Steps report unsaved input with `useFlowDialog().setDirty`; then ✕, Esc, a tap outside and the step's own way out (`leave`) ask 「放棄已填的內容？」 first. Sections inside are inset (`InsetSections`); a step list keeps to one line. What was picked in the first step is not asked again, and the next step starts from it (自架服務 through Connect: the machine and service, then the name). A URL per step only where the page already had one. A full-screen ceremony started inside it (Connect enrolment) is a `CeremonyOverlay`, a layer of the same stack, and returns focus into the step when it closes.
+**FlowDialog** (`@ncku-hsulab/ui/flow-dialog`, 新增應用) is a task of a few steps in one Dialog: centred, one fixed size for every step, from 640 px; a full-height bottom sheet below. Header: title with its ⓘ, optional actions, ✕. The body scrolls; the footer is filled by the current step through `FlowFooter`, or by a form's `SaveBar`, which moves its buttons there by itself. A step change scrolls to the top and moves focus to the dialog; only the new step fades in. Steps report unsaved input with `useFlowDialog().setDirty`; then ✕, Esc, a tap outside and the step's own way out (`leave`) ask 「放棄已填的內容？」 first. Sections inside are inset (`InsetSections`); a step list keeps to one line. What was picked in the first step is not asked again, and the next step starts from it (自架服務 through Connect: the machine and service, then the name; from a machine's 開放成網址 the machine is in the URL, and closing returns there). A URL per step only where the page already had one. A full-screen ceremony started inside it (Connect enrolment) is a `CeremonyOverlay`, a layer of the same stack, and returns focus into the step when it closes.
 
 ## 4. Sections with sub-pages: drill-in, tabs, split view
 
@@ -199,7 +219,7 @@ Primitive: `SectionLayout` (`@ncku-hsulab/ui/section-layout`). Use it for every 
   - `"content+list"`: the root page, then the list under `listCaption`, as with a machine's 概覽 (usage and facts first, then 管理) (2026-12-06).
 - A split view's list may say each sub-page's state: `summary` (one short line, e.g. 已公開 2 個, 1 個請求待核准) and `tone` per page. The root page then does not repeat those rows.
 - Tabs and split-view items are siblings: the new sub-page rises in place. Only depth changes slide. One rule for every stage: DESIGN.md §7 of `@ncku-hsulab/ui` (2026-12-07).
-- **A page below a tab (2026-12-09)** (a machine's SSH 與終端機 › 可登入的人 › one person, 分享 › 簽署紀錄, 服務 › one service; an app's 存取 › 訪客名單; 帳號安全 › Passkey › one Passkey, 登入裝置 › 全部登入裝置; a member's 概覽 › 使用者名稱; NAS 帳號 › 設定 › 單一登入) is the section's `below` page, never a `NavLevel` over the whole section:
+- **A page below a tab (2026-12-09)** (a machine's SSH 與終端機 › 可登入的人 › one person, 分享 › 簽署紀錄, 對外網址 › one service; an app's 存取 › 訪客名單; 帳號安全 › Passkey › one Passkey, 登入裝置 › 全部登入裝置; a member's 概覽 › 使用者名稱; NAS 帳號 › 設定 › 單一登入) is the section's `below` page, never a `NavLevel` over the whole section:
   - pass `below={{ key, depth }}` (or `belowPath(pathname, tab.href)` when the path names the page) and render the page, with its own `PageHeader` whose breadcrumbs end at it, as the children; `value` stays the tab it sits under;
   - phones (< 768 px): its own screen, sliding in over the tab, `‹ tab` in the nav bar;
   - from 768 px: the header and the tabs (or the split view's list) stay, the tab stays selected, and only the pane changes, sliding in. The page's `PageHeader` becomes the pane's heading: `‹ tab` (or the page it was opened from), then its title at `TabIntro` size, its ⓘ (its own or its `TabIntro`'s), status, subtitle and actions. Back pops to the tab where it was scrolled; browser back and forward work the same;

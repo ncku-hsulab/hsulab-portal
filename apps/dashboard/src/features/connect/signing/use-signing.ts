@@ -134,7 +134,8 @@ async function addedGrantWords(document: JsonObject, grantId: string) {
   return isObject(grant) ? grantWords(grant) : undefined;
 }
 
-const lines = (review: Review) => [
+/** Every line a person reads on a review, to compare two of them. */
+export const reviewLines = (review: Review) => [
   review.sentence.map((phrase) => phrase.text).join(""),
   ...review.rows.map((row) => `${row.label}${row.value}`),
   ...review.also,
@@ -172,7 +173,7 @@ export function useSigning(
             : "passkey";
         session.current = signer === "session" ? record : null;
         if (mine !== round.current) return;
-        const before = previous ? new Set(lines(previous)) : null;
+        const before = previous ? new Set(reviewLines(previous)) : null;
         setState({
           phase: "ready",
           prepared,
@@ -180,7 +181,7 @@ export function useSigning(
           note,
           signer,
           fresh: before
-            ? new Set(lines(prepared.review).filter((line) => !before.has(line)))
+            ? new Set(reviewLines(prepared.review).filter((line) => !before.has(line)))
             : undefined,
         });
       } catch (failure) {
@@ -248,7 +249,10 @@ export function useSigning(
         record !== null &&
         sessionMaySign(record, fresh.session) &&
         (await withDelegation(fresh.chains, record));
-      if (!sameReview(lines(current.prepared.review), lines(fresh.review)) || !stillSession) {
+      if (
+        !sameReview(reviewLines(current.prepared.review), reviewLines(fresh.review)) ||
+        !stillSession
+      ) {
         reload("conflict", current.prepared.review);
         return;
       }

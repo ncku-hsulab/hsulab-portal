@@ -1,8 +1,8 @@
 import { canonicalBytes, type JsonObject } from "@/lib/connect-jcs";
-import { getDeviceChain } from "../api/client";
 import { fromBase64Url, toBase64Url } from "./bytes";
-import { chainPasskeys, ownerChainProof, requestSignature } from "./ceremony";
+import { requestSignature } from "./ceremony";
 import { challengeOf, signingInput, SigningError } from "./document";
+import { meshSigners } from "./mesh-sign";
 
 export type MeshGroupDraft = {
   groupId: string;
@@ -38,28 +38,17 @@ async function membersRoot(salts: Record<string, string>) {
   return level[0];
 }
 
-async function signingKeys(signal?: AbortSignal) {
-  const chain = await getDeviceChain(signal);
-  const [keys, chains] = await Promise.all([chainPasskeys(chain.keys), ownerChainProof(chain)]);
-  const passkeys = keys.filter(
-    (key) => key.credentialId && !chain.retiredKeyIds.includes(key.keyId),
-  );
-  if (!passkeys.length || !chains.length)
-    throw new SigningError("mesh_passkey", "請先到「簽署裝置」啟用 Passkey。");
-  return { passkeys, chains };
-}
-
 // Do all I/O and hashing before the click so WebKit retains user activation.
 // Keep a private snapshot, including the member list, throughout the ceremony.
 export function groupEditorSession() {
   // Reuse the signing chain for one open sheet. Every edit still gets
   // independent salts, a distinct commitment and a fresh challenge.
-  let keys: ReturnType<typeof signingKeys> | undefined;
+  let keys: ReturnType<typeof meshSigners> | undefined;
   const controller = new AbortController();
   return {
     close: () => controller.abort(),
     prepare(draft: MeshGroupDraft, signal: AbortSignal) {
-      keys ??= signingKeys(controller.signal).catch((error) => {
+      keys ??= meshSigners(controller.signal).catch((error) => {
         keys = undefined;
         throw error;
       });
@@ -71,7 +60,7 @@ export function groupEditorSession() {
 export async function prepareMeshGroup(
   draft: MeshGroupDraft,
   signal?: AbortSignal,
-  keys?: ReturnType<typeof signingKeys>,
+  keys?: ReturnType<typeof meshSigners>,
 ) {
   signal?.throwIfAborted();
   const { groupId, version, prevHash, name } = draft;
@@ -93,7 +82,7 @@ export async function prepareMeshGroup(
   const header = { groupId, version, ...(prevHash ? { prevHash } : {}) };
   const salts = { name: salt(), members: Object.fromEntries(members.map((id) => [id, salt()])) };
   const [{ passkeys, chains }, nameHash, root] = await Promise.all([
-    keys ?? signingKeys(signal),
+    keys ?? meshSigners(signal),
     digest({ type: "hsulab.mesh-group-name/1", name, salt: salts.name }),
     membersRoot(salts.members),
   ]);

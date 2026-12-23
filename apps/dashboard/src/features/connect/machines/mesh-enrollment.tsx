@@ -3,21 +3,20 @@ import { Network, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import { CheckRows } from "@ncku-hsulab/ui/choice-rows";
-import { ActionRow, CopyRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { ActionRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { errorMessage } from "@/lib/errors";
 import { canonicalize } from "@/lib/connect-jcs";
-import { getDeviceChain, getPolicyDraft } from "../api/client";
+import { getPolicyDraft } from "../api/client";
 import { list, obj, str } from "../api/parse";
 import { connectRequest, isConnectError } from "../api/request";
 import type { MachineDetail } from "../api/types";
-import {
-  chainPasskeys,
-  ownerChainProof,
-  requestSignature,
-  CeremonyCancelled,
-} from "../signing/ceremony";
+import { requestSignature, CeremonyCancelled } from "../signing/ceremony";
 import { SigningError } from "../signing/document";
-import { openMeshPolicy, type MeshGrant, type MeshPolicy } from "../signing/mesh";
+import { openMeshPolicy, type MeshGrant, type PreparedMesh } from "../signing/mesh";
+import { meshSigners, uploadMeshPolicy } from "../signing/mesh-sign";
+import { PasskeyGate } from "../signing/passkey-gate";
+import { connectPath } from "../views";
+import { MeshReview } from "./mesh-review";
 import {
   AddSource,
   GrantForm,
@@ -28,6 +27,7 @@ import {
 } from "./mesh-grant-fields";
 import {
   ingressChoices,
+  meshNames,
   newGrant,
   portText,
   setIngress,
@@ -48,30 +48,20 @@ async function groupOptions(machineId: string, signal: AbortSignal): Promise<Gro
 }
 
 async function prepare(machine: MachineDetail, isAdmin: boolean, signal: AbortSignal) {
-  const [draft, chain, groups] = await Promise.all([
+  const [draft, signers, groups] = await Promise.all([
     getPolicyDraft(machine.id, "mesh", signal),
-    getDeviceChain(signal),
+    meshSigners(signal),
     isAdmin ? groupOptions(machine.id, signal).catch(() => []) : [],
   ]);
   const policy = await openMeshPolicy(machine, draft, isAdmin);
-  const [keys, chains] = await Promise.all([chainPasskeys(chain.keys), ownerChainProof(chain)]);
-  const passkeys = keys.filter((k) => k.credentialId && !chain.retiredKeyIds.includes(k.keyId));
-  if (
-    !passkeys.length ||
-    !chains.length ||
-    (machine.kind === "PERSONAL" && chain.userId !== machine.ownerUserId)
-  )
-    throw new SigningError("mesh_passkey", "請先到「簽署裝置」啟用 Passkey。");
-  const names = new Map<string, string>();
-  for (const signer of machine.policy?.signers ?? [])
-    if (signer.name) names.set("user/" + signer.userId, signer.name);
-  for (const g of machine.grants)
-    if (g.granteeName) names.set(g.grantee.type + "/" + g.grantee.id, g.granteeName);
+  if (machine.kind === "PERSONAL" && signers.userId !== machine.ownerUserId)
+    throw new SigningError("not_a_signer", "只有機器的擁有者可以變更連接埠分享。");
+  const names = meshNames(machine);
   for (const g of groups) names.set("group/" + g.id, g.name);
   return {
     policy,
-    passkeys,
-    chains,
+    passkeys: signers.passkeys,
+    chains: signers.chains,
     groups,
     names,
     address: draft.address,
@@ -82,7 +72,6 @@ async function prepare(machine: MachineDetail, isAdmin: boolean, signal: AbortSi
 type Props = { machine: MachineDetail; isAdmin?: boolean; onSaved?: () => void };
 type RowProps = Props & { label?: string; detail?: string };
 type Draft = Awaited<ReturnType<typeof prepare>>;
-type Review = Awaited<ReturnType<MeshPolicy["prepare"]>>;
 
 export function MeshEnrollment({
   machine,
@@ -98,13 +87,15 @@ export function MeshEnrollment({
     <>
       <ActionRow icon={Network} label={label} detail={detail} onClick={() => setOpen(true)} />
       {open && (
-        <Editor
-          key={machine.id}
-          machine={machine}
-          isAdmin={isAdmin}
-          onSaved={onSaved}
-          close={() => setOpen(false)}
-        />
+        <PasskeyGate purpose="分享連接埠" onCancel={() => setOpen(false)}>
+          <Editor
+            key={machine.id}
+            machine={machine}
+            isAdmin={isAdmin}
+            onSaved={onSaved}
+            close={() => setOpen(false)}
+          />
+        </PasskeyGate>
       )}
     </>
   );
@@ -115,7 +106,7 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
   const [grants, setGrants] = useState<MeshGrant[]>([]);
   const [fields, setFields] = useState<GrantFields>();
   const [adding, setAdding] = useState(false);
-  const [review, setReview] = useState<Review>();
+  const [review, setReview] = useState<PreparedMesh>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
@@ -197,22 +188,20 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
       }
       const sig = await requestSignature(review.challengeBytes, draft.passkeys);
       if (op.signal.aborted) return;
-      const result = obj(
-        await connectRequest("/machines/" + encodeURIComponent(target.id) + "/policy", {
-          method: "POST",
-          body: { payload: review.payload, signatures: [sig], chains: draft.chains },
-          signal: op.signal,
-        }),
-      );
-      if (op.signal.aborted) return;
-      if (
-        result.headHash !== review.headHash ||
-        result.machineId !== target.id ||
-        result.version !== draft.policy.version
-      ) {
-        setStale(true);
-        throw new SigningError("mesh_response", "無法核對儲存結果，請重新開啟設定。");
+      try {
+        await uploadMeshPolicy(
+          target.id,
+          draft.policy.version,
+          review,
+          sig,
+          draft.chains,
+          op.signal,
+        );
+      } catch (failure) {
+        if (failure instanceof SigningError) setStale(true);
+        throw failure;
       }
+      if (op.signal.aborted) return;
       cancel();
       onSaved?.();
       toast.success(target.online ? "已更新連接埠分享" : "已儲存，機器上線後同步");
@@ -281,7 +270,7 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
         ) : adding ? (
           <AddSource allowed={used} groups={draft.groups} add={add} />
         ) : review ? (
-          <ReviewRows
+          <MeshReview
             before={original}
             after={review.grants}
             names={names}
@@ -327,49 +316,67 @@ function Editor({ machine, isAdmin = false, onSaved, close }: Props & { close: (
                 onClick={() => setAdding(true)}
               />
             </Section>
-            <IngressFields choices={choices} grants={grants} original={original} set={setGrants} />
+            <IngressFields
+              machine={target}
+              edited={canonicalize(original) !== canonicalize(grants)}
+              choices={choices}
+              grants={grants}
+              original={original}
+              set={setGrants}
+            />
           </>
         ))}
     </EditSheet>
   );
 }
 
+const inConsolePath = () => window.location.pathname.startsWith("/admin/");
+
+/** The two entrances: the URL gateway's ports to read, the web terminal's accounts to choose. */
 function IngressFields({
+  machine,
+  edited,
   grants,
   original,
   choices,
   set,
 }: {
+  machine: MachineDetail;
+  edited: boolean;
   grants: MeshGrant[];
   original: MeshGrant[];
   choices: ReturnType<typeof ingressChoices>;
   set: (next: MeshGrant[]) => void;
 }) {
-  const gateway = grants.find((g) => g.grantee.type === "gateway");
-  const ports = gateway && gateway.ports !== "all" ? gateway.ports.map((p) => String(p.from)) : [];
+  const gateway = grants.find((g) => g.grantee.type === "gateway")?.ports;
+  const ports = gateway && gateway !== "all" ? gateway.map((range) => range.from) : [];
   const accounts = grants.find((g) => g.grantee.type === "web-terminal")?.sshAccounts ?? [];
-  const oldGateway = original.find((g) => g.grantee.type === "gateway")?.ports;
-  const oldPorts = oldGateway && oldGateway !== "all" ? oldGateway.map((r) => String(r.from)) : [];
-  const available = [...new Set([...choices.gateway.keys(), ...oldPorts, ...ports])];
   const oldAccounts = original.find((g) => g.grantee.type === "web-terminal")?.sshAccounts ?? [];
   const eligible = [...new Set([...choices.accounts, ...oldAccounts, ...accounts])];
   return (
     <>
-      <Section caption="網址閘道" footer="取消後，該連接埠的對外網址將無法使用。">
-        {available.length ? (
-          <CheckRows
-            value={ports}
-            options={available.map((key) => ({
-              key,
-              label: choices.gateway.get(key) ?? "HTTP 服務",
-              hint: "TCP " + key,
-            }))}
-            onChange={(values) => set(setIngress(grants, original, "gateway", values))}
-          />
-        ) : (
-          <ValueRow label="尚無允許對外網址的服務" />
-        )}
-      </Section>
+      {ports.length > 0 && (
+        <Section caption="網址閘道" info="每個服務的「允許使用對外網址」決定這裡有哪些連接埠。">
+          {ports.map((port) => {
+            const service = choices.gateway.get(String(port));
+            const value = "TCP " + port;
+            // A link would drop what is being edited, so it is one only before any change.
+            return service && !edited ? (
+              <NavigationRow
+                key={port}
+                title={service}
+                value={value}
+                href={connectPath(
+                  { name: "machine", machine: machine.name, page: "service", service },
+                  inConsolePath() ? "/admin/connect" : "/connect",
+                )}
+              />
+            ) : (
+              <ValueRow key={port} label={service ?? "HTTP 服務"} value={value} />
+            );
+          })}
+        </Section>
+      )}
       <Section caption="網頁終端機" footer="僅限原本可使用該 SSH 帳號的成員。">
         {eligible.length ? (
           <CheckRows
@@ -381,77 +388,6 @@ function IngressFields({
           <ValueRow label="尚無可使用的 SSH 帳號" />
         )}
       </Section>
-    </>
-  );
-}
-
-function ReviewRows({
-  before,
-  after,
-  names,
-  first,
-}: {
-  before: MeshGrant[];
-  after: MeshGrant[];
-  names: ReadonlyMap<string, string>;
-  first: boolean;
-}) {
-  const previous = new Map(before.map((g) => [g.id, g]));
-  const retained = new Set(after.map((g) => g.id));
-  const removed = before.filter((g) => !retained.has(g.id));
-  return (
-    <>
-      {!after.length && (
-        <Section>
-          <ValueRow label="不允許任何 Mesh 連線" />
-        </Section>
-      )}
-      {[...after, ...removed].map((g) => {
-        const prior = previous.get(g.id);
-        const status = !retained.has(g.id)
-          ? first
-            ? "不加入"
-            : "移除"
-          : first || !prior
-            ? "新增"
-            : canonicalize(prior) === canonicalize(g)
-              ? "保留"
-              : "修改";
-        const who = g.grantee;
-        return (
-          <Section key={g.id} caption={status + " · " + sourceName(who, names)}>
-            {"id" in who && <CopyRow label="來源 ID" value={who.id} stack />}
-            {g.deviceKey && <CopyRow label="僅限裝置" value={g.deviceKey} stack />}
-            {who.type === "user" && <CopyRow label="身分金鑰" value={who.chainRootKeyId} stack />}
-            {g.ports === "all" || !g.ports.length ? (
-              <ValueRow label={portText(g.ports)} />
-            ) : (
-              g.ports.map((p, i) => (
-                <ValueRow
-                  key={i}
-                  label={p.proto}
-                  value={p.from === p.to ? String(p.from) : p.from + "–" + p.to}
-                />
-              ))
-            )}
-            {g.sshAccounts?.map((a) => (
-              <ValueRow key={a} label="SSH 帳號" value={a} />
-            ))}
-            {!g.sshAccounts?.length && g.ports === "all" && (
-              <ValueRow label="SSH 登入" value="未開放" />
-            )}
-            <ValueRow label="生效時間" value={new Date(g.startsAt).toLocaleString("zh-TW")} stack />
-            {g.expiresAt && (
-              <ValueRow
-                label="到期時間"
-                value={new Date(g.expiresAt).toLocaleString("zh-TW")}
-                stack
-              />
-            )}
-            {g.idleExpiry && <ValueRow label="閒置失效" value={g.idleExpiry + " 天"} />}
-          </Section>
-        );
-      })}
     </>
   );
 }
