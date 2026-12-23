@@ -1,7 +1,7 @@
 import type { AccessRequest, Machine, MachineDetail } from "../api/types";
 import { isLiveGrant } from "../lib/format";
 import { boundPorts, type AccessRow } from "../machines/access-model";
-import type { MeshState } from "../machines/mesh-read";
+import type { MeshRules } from "../machines/mesh-read";
 import { effectivePolicy } from "../machines/reductions";
 import { ownComputers, portShares } from "../machines/shared-access";
 import { terminalAllowed } from "../machines/terminal-access";
@@ -52,7 +52,7 @@ export function coveredByShare(request: Asked, row: AccessRow | undefined): bool
 export function approvedState(
   request: Asked & Pick<AccessRequest, "grantId" | "grantEndsAt">,
   machine: MachineDetail,
-  mesh: MeshState | null,
+  mesh: MeshRules | null,
   row: AccessRow | undefined,
   now = Date.now(),
 ): "done" | "rest" | "share" | "empty" | "ended" | "unknown" {
@@ -83,10 +83,13 @@ export function usable(
     machine,
     machines,
     network,
+    computer,
   }: {
     machine: MachineDetail | null;
     machines: readonly Machine[] | null;
     network: NetworkSnapshot | null;
+    /** Their machine whose key the request names; null when none has it, undefined while unread. */
+    computer: string | null | undefined;
   },
   now = Date.now(),
 ): Usable {
@@ -110,8 +113,16 @@ export function usable(
   }
   if (!request.permissions.includes("FORWARD")) return "open";
   if (!machines || !network) return "unknown";
-  const share = portShares(network, machines).get(request.machineId);
-  if (share?.rules.some((rule) => rule.ports === "all" || rule.ports.length > 0)) return "open";
-  const own = new Set(ownComputers(machines).map((item) => item.id));
-  return network.nodes.some((node) => own.has(node.id) && node.address) ? "waiting" : "computer";
+  // A share is for all their computers, an approval for the one that asked.
+  const bound = !needsShare(request);
+  if (bound && computer === undefined) return "unknown";
+  const from = new Set(bound ? [computer] : ownComputers(machines).map((item) => item.id));
+  if (!network.nodes.some((node) => from.has(node.id) && node.address)) return "computer";
+  const selectors = bound
+    ? network.selectors.filter((item) => item.members.some((id) => from.has(id)))
+    : network.selectors;
+  const share = portShares({ ...network, selectors }, machines).get(request.machineId);
+  return share?.rules.some((rule) => rule.ports === "all" || rule.ports.length > 0)
+    ? "open"
+    : "waiting";
 }

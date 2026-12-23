@@ -372,10 +372,13 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
   const eyebrow = (
     <div className="grid justify-items-center gap-3">
       <span>
-        加入機器
-        {ready && step !== "done" && !mismatch ? ` · 代碼 ${userCode}` : ""}
-        {life !== null && !mismatch && (
-          <span className="tabular-nums">{` · ${lifeWords(life)}`}</span>
+        {ready && step !== "done" && !mismatch && !(expired && !signing) ? (
+          // Connect may not say when it ends: then how long a code lasts, never a made-up time.
+          <span className="tabular-nums">
+            代碼 {userCode} · {life === null ? "10 分鐘內有效" : lifeWords(life)}
+          </span>
+        ) : (
+          "加入機器"
         )}
       </span>
       <CeremonyHeader>
@@ -579,7 +582,10 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
       signLabel="加入"
       showResult={false}
       backLabel="返回設定"
-      onBack={() => setStep("settings")}
+      onBack={() => {
+        setTarget(null);
+        setStep("settings");
+      }}
       onBusy={setSigning}
       prepare={async () => {
         // As last read; it must still be the machine whose words were compared.

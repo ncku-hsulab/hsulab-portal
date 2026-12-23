@@ -29,7 +29,7 @@ import {
   type AccessSigningIO,
   type Signed,
 } from "../src/features/connect/machines/access-sign";
-import { readMesh } from "../src/features/connect/machines/mesh-read";
+import { notJoined, readMesh } from "../src/features/connect/machines/mesh-read";
 import {
   edgeScope,
   newGrant,
@@ -178,7 +178,8 @@ const policyDocument = () => ({
   signers: [{ userId: owner, chainRootKeyId: key }],
   version: versions.policy + 1,
   prevHash,
-  issuedAt: later(0),
+  // Connect's clock, also when a test moves this computer's.
+  issuedAt: new Date().toISOString().slice(0, 19) + "Z",
   ...structuredClone(policy),
   // As Connect's draft: what was stopped without a signature is still named.
   grants: [...policy.grants, ...revoked],
@@ -793,6 +794,48 @@ describe("an approved request, for one computer", () => {
     expect(ruleOf(given.id)!.ports).toEqual(tcp(8888, 5432));
   });
 
+  test("what another computer was given does not make this one's request an extension", async () => {
+    await sign(shareEdit(share({ extra: tcp(9000), expiresAt: later(1) })));
+    await sign(approveEdit(asked({ deviceKey: `sha256:${"c".repeat(64)}` }), names));
+    const given = asked({ expiresAt: later(7) });
+    await sign(approveEdit(given, names));
+    expect(ruleOf(given.id)!.ports).toEqual(tcp(8888, 5432));
+    // Asked again for the same computer, its own ports come along.
+    const again = asked({ permissions: ["VIEW"], expiresAt: later(9) });
+    await sign(approveEdit(again, names));
+    expect(ruleOf(again.id)!.ports).toEqual(tcp(9000, 8888, 5432));
+  });
+
+  test("the end is counted on Connect's clock, once, and is the same in both documents", async () => {
+    const real = Date.now();
+    const ahead = spyOn(Date, "now").mockReturnValue(real + 3_600_000);
+    const { expiresAt: _, ...given } = asked();
+    const edit = approveEdit(given, names, 14_400);
+    const first = await plan(edit);
+    ahead.mockRestore();
+    // Connect refuses an end later than its own now plus what was asked for.
+    const end = first.mesh!.grants.at(-1)!.expiresAt!;
+    expect(Date.parse(end)).toBeLessThanOrEqual(Date.now() + 14_400_000);
+    expect(JSON.stringify(first.policy!.prepared.input.document)).toContain(end);
+    const next = await plan(edit);
+    expect(next.mesh!.grants.at(-1)!.expiresAt).toBe(end);
+  });
+
+  test("an old share that keeps the first rules from being proposed leaves it unfinished", () => {
+    policy.grants = [asked()];
+    const machine = detail();
+    const request = {
+      permissions: ["VIEW", "FORWARD"] as never,
+      sshAccounts: [],
+      durationSec: 86_400,
+      createdAt: later(0),
+      grantId: policy.grants[0]!.id,
+      grantEndsAt: null,
+    };
+    expect(approvedState(request, machine, notJoined, undefined)).toBe("rest");
+    expect(approvedState(request, machine, null, undefined)).toBe("unknown");
+  });
+
   test("a machine without services has nothing to open, and says so", async () => {
     policy.services = [];
     const given = asked();
@@ -838,21 +881,30 @@ test("answering with a share adds what is asked, and never decides between two e
     services: ["jupyter"],
     ssh: true,
     accounts: ["alice"],
-    duration: "604800",
+    // Jupyter for three days would last seven: nobody asked for that.
+    duration: "ask",
   });
   // SSH for a day, on a share that lasts three (or for ever): the person who shares chooses.
   expect(answerDraft(draft, { ...ask, durationSec: day }, true).duration).toBe("ask");
   expect(answerDraft({ ...draft, end: null }, { ...ask, durationSec: day }, true).duration).toBe(
     "ask",
   );
-  // Nothing new in it: the share stays as it is.
+  // Both for ever: there is only one end.
+  expect(answerDraft({ ...draft, end: null }, { ...ask, durationSec: null }, true).duration).toBe(
+    "keep",
+  );
+  // Nothing new in it: the share stays as it is, or lasts as long as asked.
   const held = { ...draft, ssh: true, accounts: ["alice"] };
+  expect(answerDraft(held, { ...ask, durationSec: 7 * day }, true).duration).toBe("604800");
   expect(answerDraft(held, { ...ask, durationSec: day }, true).duration).toBe("keep");
   // Someone new gets only what they asked for.
   expect(answerDraft(draft, { ...ask, durationSec: 3600 }, false)).toMatchObject({
     services: [],
     duration: "3600",
   });
+  // A time the form does not offer (from the API) is never rounded up.
+  expect(answerDraft(draft, { ...ask, durationSec: 7200 }, false).duration).toBe("3600");
+  expect(answerDraft(draft, { ...ask, durationSec: 600 }, false).duration).toBe("ask");
 });
 
 describe("the machine's first Mesh version", () => {

@@ -202,7 +202,12 @@ describe("what the requester can use now", () => {
       ],
     }) as unknown as NetworkSnapshot;
   const machine = (grants: object[] = []) => ({ id: "gpu", grants }) as unknown as MachineDetail;
-  const read = { machine: machine(), machines: [laptop], network: snapshot("10.77.1.5") };
+  const read = {
+    machine: machine(),
+    machines: [laptop],
+    network: snapshot("10.77.1.5"),
+    computer: "laptop" as string | null | undefined,
+  };
 
   test("services: open only when the network opens a port to one of their computers", () => {
     expect(usable(request, { ...read, network: snapshot("10.77.1.5", 8888) }, now)).toBe("open");
@@ -211,6 +216,19 @@ describe("what the requester can use now", () => {
     expect(usable(request, { ...read, network: snapshot(null) }, now)).toBe("computer");
     expect(usable(request, { ...read, network: null }, now)).toBe("unknown");
     expect(usable({ ...request, permissions: ["VIEW"] }, read, now)).toBe("open");
+  });
+
+  test("services: what another of their computers may reach is not the answer", () => {
+    const desk = { id: "desk", name: "desk", kind: "PERSONAL", mine: true } as Machine;
+    const both = snapshot("10.77.1.5", 8888);
+    both.nodes.push({ ...both.nodes[1]!, id: "desk", name: "desk" });
+    const of = (computer: string | null | undefined) =>
+      usable(request, { ...read, machines: [laptop, desk], network: both, computer }, now);
+    expect(of("laptop")).toBe("open");
+    expect(of("desk")).toBe("waiting");
+    // The key of no computer that joined: no port ever opens to it.
+    expect(of(null)).toBe("computer");
+    expect(of(undefined)).toBe("unknown");
   });
 
   test("SSH: a grant bound to one computer opens no login, a share does", () => {

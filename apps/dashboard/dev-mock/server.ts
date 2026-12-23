@@ -3621,6 +3621,8 @@ createServer(async (req, res) => {
       return send(res, 200, { ...requestJson(request), undoUntil: null });
     }
     if (request.status !== "PENDING") return problem(res, 409, "request_not_pending");
+    if (Date.parse(request.expiresAt) <= Date.now())
+      return problem(res, 409, "request_expired");
     if (parts[2] === "approve") {
       const policy = (await body(req)).policy as { payload: string };
       const m = byId(request.machineId)!;

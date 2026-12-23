@@ -202,21 +202,34 @@ function withBound(
 
 /**
  * Approves a request in both documents: a grant of its own beside the person's share, for one
- * computer. Once the machine policy has it, only what is left is signed.
+ * computer. Once the machine policy has it, only what is left is signed. `durationSec` counts from
+ * the first draft's `issuedAt`, Connect's own clock: Connect refuses an end later than its now plus
+ * what was asked for, which this computer's clock may be ahead of.
  */
 export const approveEdit = (
-  grant: BoundGrant,
+  asked: BoundGrant,
   names: { person: string; computer: string },
-): AccessEdit => ({
-  grantId: grant.id,
-  names: new Map([
-    [`user/${grant.grantee.id}`, names.person],
-    [`device/${grant.deviceKey}`, names.computer],
-  ]),
-  policy: ({ policy }) =>
-    list(policy.grants).some((item) => item.id === grant.id) ? [] : [{ kind: "add-grant", grant }],
-  mesh: (docs) => withBound(docs, [grant.id], grant),
-});
+  durationSec: number | null = null,
+): AccessEdit => {
+  let fixed: BoundGrant | null = null;
+  const grantIn = ({ issuedAt }: JsonObject) => {
+    if (fixed || durationSec === null) return fixed ?? asked;
+    const from = typeof issuedAt === "string" ? Date.parse(issuedAt) : Date.now();
+    return (fixed = { ...asked, expiresAt: policyTime(new Date(from + durationSec * 1000)) });
+  };
+  return {
+    grantId: asked.id,
+    names: new Map([
+      [`user/${asked.grantee.id}`, names.person],
+      [`device/${asked.deviceKey}`, names.computer],
+    ]),
+    policy: ({ policy }) =>
+      list(policy.grants).some((item) => item.id === asked.id)
+        ? []
+        : [{ kind: "add-grant", grant: grantIn(policy) }],
+    mesh: (docs) => withBound(docs, [asked.id], grantIn(docs.policy)),
+  };
+};
 
 /** The connections of requests that were approved without them (left halfway, or from the CLI). */
 export const finishBoundEdit = (

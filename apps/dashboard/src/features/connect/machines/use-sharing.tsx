@@ -43,6 +43,8 @@ export function useAccessRows(machine: MachineDetail) {
     error: mesh.status === "error" ? mesh : null,
     /** Everything a share gives is known here, so it can be edited without losing or adding to it. */
     known: state !== null || unproposed,
+    /** An old SSH share without an account has to be finished first. */
+    unproposed,
     /** Connect does not show this person the rules: only a signer reads them. */
     hidden: !canSignMesh(machine) || (mesh.status === "ready" && !mesh.value),
     refreshing: mesh.status === "ready" && mesh.refreshing,
@@ -99,6 +101,8 @@ export function useAccessEdit(machine: Pick<MachineDetail, "id" | "name" | "onli
   }
   return {
     start: (next: Run) => setRun({ ...next, edits: new Map() }),
+    /** Closes the sheet: what it was for is over. */
+    stop: () => setRun(null),
     sheet: run && (
       <AccessSheet
         title={run.title}

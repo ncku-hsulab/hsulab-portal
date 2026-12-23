@@ -95,11 +95,20 @@ export const durations = [
   { value: "forever", seconds: null, label: "不限期" },
 ] as const;
 export type DurationValue = (typeof durations)[number]["value"];
+/** The ones no longer than what was asked for, the longest last. */
+export const durationsWithin = (seconds: number | null) =>
+  durations.filter(
+    (option) => seconds === null || (option.seconds !== null && option.seconds <= seconds),
+  );
 export const durationSeconds = (value: DurationValue) =>
   durations.find((option) => option.value === value)!.seconds;
 export const durationLabel = (seconds: number | null) =>
   durations.find((option) => option.seconds === seconds)?.label ??
-  (seconds === null ? "不限期" : `${Math.round(seconds / 3600)} 小時`);
+  (seconds === null
+    ? "不限期"
+    : seconds < 3600
+      ? `${Math.floor(seconds / 60)} 分鐘`
+      : `${Math.round(seconds / 3600)} 小時`);
 
 /** DNS label (machine and service names; PROTOCOL.md §2). */
 export const isDnsLabel = (value: string) => /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(value);

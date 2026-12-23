@@ -52,7 +52,7 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 - An enrollment code lasts 10 minutes (`enroll/code-life.ts`). Connect alone decides that it ended: while nothing is
   signed the page reads the code again every 20 s, and one it no longer finds stops every step with 「代碼已過期」 and the
   command for a new one. A refused signature (`enrollment_expired`) says the same. The time shown uses Connect's clock at
-  both ends and counts elapsed time only, so this computer's clock never matters; without `expiresAt` no time is shown.
+  both ends and counts elapsed time only, so this computer's clock never matters; without `expiresAt` it only says 「10 分鐘內有效」.
 - Another type is another read of the same code. The last good one stays meanwhile and when the read fails, with one
   line on that step. Only the machine key whose words were compared is ever signed.
 - A list of people in a signing text is one line with their number, and the names one press away (`SignerNames`).
@@ -71,11 +71,12 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
   it (加入你的電腦, or deciding who may connect) and picks the computer up by itself. SSH names no computer.
 - Answering a request (`requests/approve-ceremony.tsx`): services are signed like a share, both documents in
   `AccessSheet`, for that computer and with one end (`approveEdit`). When it asks only for what the person already has, the
-  ports they have come along. SSH opens the share form with what was asked (「用分享開放」): Connect binds an approved
+  ports that computer has come along. The end counts from Connect's clock (the draft's `issuedAt`). A request that ended
+  or was answered elsewhere meanwhile closes the sheet, and the page shows its state. SSH opens the share form with what was asked (「用分享開放」): Connect binds an approved
   grant to a key that no login uses.
 - What an answered request gives is derived (`requests/answer.ts`), never taken from 「已核准」. The approver sees
   「還差一步」 with 「完成核准」, also on the person's page in 分享; the requester reads 「可以使用」 only when something is open
-  to them, else what is missing and who it waits for.
+  to the computer that asked, else what is missing and who it waits for.
 - A share bound to one computer says 「只限 MacBook Pro」: extending a share made for every computer adds one for the
   chosen computer, and the older share keeps its own row.
 - A list that could not be read is never shown as empty: it shows the retry row only.

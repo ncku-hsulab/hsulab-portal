@@ -73,27 +73,41 @@ export function portsOf(grants: readonly Pick<MeshGrant, "ports">[]): MeshPorts 
   return all;
 }
 
+/** A grant as either source writes it: a signed document its computer's key, Connect's list a row. */
+type Bindable = Pick<Grant, "id" | "grantee" | "permissions"> & {
+  deviceKey?: string;
+  deviceKeyId?: string | null;
+};
+
 /**
  * The ports that go with what one request gives one computer: every service when it asks for them,
- * and, when it only asks for what the person has already, the ports they have until then. Without
+ * and, when it only asks for what that computer has already, the ports it has until then. Without
  * SSH: hsulabd takes no login that is bound to a computer. Empty when no port goes with it.
  */
 export function boundPorts(
-  grant: Pick<Grant, "id" | "grantee" | "permissions"> & { deviceKey?: string },
+  grant: Bindable,
   {
     grants,
     services,
     mesh,
   }: {
     /** The live grants of the machine policy. */
-    grants: readonly Pick<Grant, "id" | "grantee" | "permissions">[];
+    grants: readonly Bindable[];
     services: readonly Pick<Service, "protocol" | "port">[];
     mesh: readonly MeshGrant[];
   },
 ): MeshPorts {
   const theirs = (who: MeshGrant["grantee"] | Grantee) =>
     who.type === grant.grantee.type && "id" in who && who.id === grant.grantee.id;
-  const held = grants.filter((item) => item.id !== grant.id && theirs(item.grantee));
+  const anywhere = (item: Bindable) => !item.deviceKey && !item.deviceKeyId;
+  // What another computer of theirs was given is not what this one has.
+  const held = grants.filter(
+    (item) =>
+      item.id !== grant.id &&
+      theirs(item.grantee) &&
+      (anywhere(item) ||
+        (item.deviceKey === grant.deviceKey && item.deviceKeyId === grant.deviceKeyId)),
+  );
   const extending = grant.permissions.every((permission) =>
     held.some((item) => item.permissions.includes(permission)),
   );
@@ -102,7 +116,7 @@ export function boundPorts(
         mesh.filter(
           (rule) =>
             rule.id !== grant.id &&
-            (!rule.deviceKey || rule.deviceKey === grant.deviceKey) &&
+            (!rule.deviceKey || held.some((item) => item.id === rule.id)) &&
             theirs(rule.grantee),
         ),
       )

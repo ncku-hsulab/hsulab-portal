@@ -20,6 +20,7 @@ import { searchPeople } from "../api/client";
 import type { Grantee, MachineDetail } from "../api/types";
 import {
   durations,
+  durationsWithin,
   isAccountName,
   left,
   permanentShareHint,
@@ -102,9 +103,9 @@ export type ShareAsk = {
 };
 
 /**
- * The person's share as it is, with what they ask for added. A share has one end: when the one it
- * has is later than what they ask for, neither is assumed (the new part would last longer than
- * asked, or the old one would be cut short), and the form asks.
+ * The person's share as it is, with what they ask for added. A share has one end: when something is
+ * added to it, neither the one it has nor the one asked for is assumed (a part would last longer
+ * than anyone asked, or be cut short), and the form asks. Never longer than what was asked for.
  */
 export function answerDraft(draft: Draft, ask: ShareAsk, shared: boolean, now = Date.now()): Draft {
   const later = ask.durationSec === null ? Infinity : now + ask.durationSec * 1000;
@@ -113,6 +114,7 @@ export function answerDraft(draft: Draft, ask: ShareAsk, shared: boolean, now = 
     (ask.forward && !draft.every) ||
     (ask.ssh && !draft.ssh) ||
     ask.accounts.some((account) => !draft.accounts.includes(account));
+  const oneEnd = !shared || (!draft.end && ask.durationSec === null);
   return {
     ...draft,
     every: draft.every || ask.forward,
@@ -120,11 +122,12 @@ export function answerDraft(draft: Draft, ask: ShareAsk, shared: boolean, now = 
     ssh: draft.ssh || ask.ssh,
     accounts: [...new Set([...draft.accounts, ...ask.accounts])],
     more: draft.more === "view" ? "none" : draft.more,
-    duration: longer
-      ? adds
+    duration:
+      adds && !oneEnd
         ? "ask"
-        : "keep"
-      : (durations.find((option) => option.seconds === ask.durationSec)?.value ?? draft.duration),
+        : longer
+          ? "keep"
+          : (durationsWithin(ask.durationSec).at(-1)?.value ?? "ask"),
   };
 }
 
@@ -231,7 +234,7 @@ export function ShareForm({
 
   function submit() {
     if (!pick || !valid) return;
-    if (draft.duration === "ask") return setError("先選期限：這次加的和原本的分享共用一個。");
+    if (draft.duration === "ask") return setError("先選期限。");
     let extra: MeshPorts = [];
     try {
       if (draft.more === "all") extra = "all";
@@ -379,7 +382,7 @@ export function ShareForm({
           draft.duration === "forever" ? (
             <span className="text-warning">{permanentShareHint}</span>
           ) : draft.duration === "ask" ? (
-            "這次加的和原本的分享共用一個期限，請選一個。"
+            "選一個期限，整筆分享都適用。"
           ) : undefined
         }
       >

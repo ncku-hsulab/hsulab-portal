@@ -23,6 +23,10 @@ export type MeshState = {
   renewed: boolean;
 };
 
+/** What is known of the rules of a machine that has none yet, also while none can be proposed. */
+export type MeshRules = Pick<MeshState, "grants" | "joined" | "renewed">;
+export const notJoined: MeshRules = { grants: [], joined: false, renewed: false };
+
 const PEOPLE = ["user", "role", "group"];
 
 /** The signer's own read of the Mesh policy; null when Connect says this person does not sign it. */

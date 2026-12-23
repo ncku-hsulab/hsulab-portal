@@ -1,6 +1,6 @@
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import {
@@ -20,17 +20,17 @@ import {
 } from "../api/client";
 import { isConnectError } from "../api/request";
 import type { AccessRequest, MachineDetail, Permission, RequesterDevice } from "../api/types";
-import { ago, durations, grantEnd, inTime } from "../lib/format";
+import { ago, durationLabel, durationsWithin, grantEnd, inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { NoSigningDevice } from "../lib/no-signing-device";
-import { canSignMesh } from "../machines/mesh-read";
+import { canSignMesh, notJoined } from "../machines/mesh-read";
 import { approveEdit, finishBoundEdit } from "../machines/share";
 import type { AccessSigningIO } from "../machines/access-sign";
 import { endWords, shareable, type AccessRow } from "../machines/access-model";
 import { effectivePolicy } from "../machines/reductions";
 import { useAccessEdit, useAccessRows, useSharing } from "../machines/use-sharing";
 import { useNetwork } from "../network/model";
-import { policyTime, versionOf } from "../signing/document";
+import { versionOf } from "../signing/document";
 import { deviceMismatchMessage, type CheckedDevice } from "../signing/requester-device";
 import { Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
 import { FlowHero } from "@/features/connect/lib/ceremony-hero";
@@ -43,7 +43,10 @@ import { approvedState, coveredByShare, needsShare } from "./answer";
  * request for it opens the share form instead.
  */
 
-type Duration = (typeof durations)[number];
+type Duration = { value: string; seconds: number | null; label: string };
+
+/** Connect's answers when a request can no longer be approved. */
+const requestOver = ["request_expired", "request_not_pending"];
 
 /** 「王小明 可以用 SSH 登入 gpu1」: the grant as one sentence. */
 export function grantSentence(who: string, machine: string, permissions: Permission[]) {
@@ -100,9 +103,9 @@ export function ApproveCeremony({
   const who = request.requesterName ?? "成員";
   const refresh = useConnectRefresh();
   // 拒絕 acts at once; until `undoUntil` it can be taken back (the requester is told after).
-  const [denied, setDenied] = useState<{ undoUntil: number | null; note?: string } | null>(
-    request.status === "DENIED" ? { undoUntil: null } : null,
-  );
+  const [answer, setDenied] = useState<{ undoUntil: number | null; note?: string } | null>(null);
+  // Also denied by someone else, or from the notification, while this is open.
+  const denied = answer ?? (request.status === "DENIED" ? { undoUntil: null } : null);
   const [denying, setDenying] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
@@ -135,13 +138,13 @@ export function ApproveCeremony({
     setDenying(true);
     try {
       await undoDenyRequest(request.id);
+      await refresh();
       setDenied(null);
-      void refresh();
     } catch (failure) {
       // Already pending again (undone from another tab): nothing left to undo.
       if (isConnectError(failure) && failure.code === "request_not_denied") {
+        await refresh();
         setDenied(null);
-        void refresh();
         return;
       }
       const expired = isConnectError(failure) && failure.code === "undo_expired";
@@ -268,24 +271,29 @@ function Decide({
   const [shared, setShared] = useState(false);
   // Signed here: until everything is read again, the page claims neither done nor half done.
   const [signed, setSigned] = useState(false);
+  const refresh = useConnectRefresh();
 
-  const allowed: Duration[] = durations.filter(
-    (option) =>
-      request.durationSec === null ||
-      (option.seconds !== null && option.seconds <= request.durationSec),
-  );
-  const [duration, setDuration] = useState<Duration>(
-    allowed.find((option) => option.seconds === request.durationSec) ??
-      allowed[allowed.length - 1] ??
-      durations[1],
-  );
-  const uploadPolicy = useCallback<AccessSigningIO["uploadPolicy"]>(
-    async (machineId, envelope) => {
-      await approveRequest(request.id, envelope);
-      return appliedState(machineId, versionOf(envelope.payload));
-    },
-    [request.id],
-  );
+  const { durationSec } = request;
+  const within = durationsWithin(durationSec);
+  // Never longer than asked, also for a time that is not one of the choices.
+  const allowed: Duration[] =
+    within.length || durationSec === null
+      ? within
+      : [{ value: "asked", seconds: durationSec, label: durationLabel(durationSec) }];
+  const [duration, setDuration] = useState<Duration>(allowed.at(-1)!);
+  const uploadPolicy: AccessSigningIO["uploadPolicy"] = async (machineId, envelope) => {
+    await approveRequest(request.id, envelope).catch((failure: unknown) => {
+      // It ended, or someone else answered, while this was being signed: nothing is left to sign,
+      // and the page says what became of it.
+      if (isConnectError(failure) && requestOver.includes(failure.code ?? "")) {
+        signing.stop();
+        toast.error(errorMessage(failure, "這個請求已經結束。"));
+        void refresh();
+      }
+      throw failure;
+    });
+    return appliedState(machineId, versionOf(envelope.payload));
+  };
 
   const eyebrow = open ? `存取請求 · ${inTime(request.expiresAt, now)}失效` : "存取請求";
   const lead = `「${request.reason}」`;
@@ -332,7 +340,8 @@ function Decide({
     );
 
   if (!open) {
-    const state = approvedState(request, machine, shares.mesh, row, now);
+    const rules = shares.mesh ?? (shares.unproposed ? notJoined : null);
+    const state = approvedState(request, machine, rules, row, now);
     const by = [
       `由 ${request.decidedByName ?? "簽署者"} 核准`,
       request.decidedAt && ago(request.decidedAt, now),
@@ -396,12 +405,17 @@ function Decide({
         ? "要由簽署這台機器的管理員核准。"
         : `要由擁有者 ${machine.ownerName ?? ""} 核准。`}
     </Notice>
-  ) : byShare ? null : !request.requesterDevice ? (
+  ) : byShare ? null : shares.unproposed ? (
+    // Signed now, only half of it would go in: the machine cannot get its first rules yet.
+    <Notice tone="warning">
+      有一筆舊的 SSH 分享沒有選帳號。先到 {machine.name} 的「分享」選好，再核准。
+    </Notice>
+  ) : !request.requesterDevice ? (
     <Notice tone="warning">請求沒有電腦資訊。拒絕後請對方重新請求。</Notice>
   ) : device && !device.ok ? (
     <Notice tone="warning">{deviceMismatchMessage}</Notice>
   ) : null;
-  // A hint only (the name is not proof): a computer that has not joined cannot use any port.
+  // A hint only: the name is no proof, and a renamed computer keeps its old one here.
   const joined =
     network.status !== "ready" ||
     network.value.nodes.some(
@@ -431,11 +445,9 @@ function Decide({
             sshAccounts: [],
             // Computed here from the public key (BE-1), never the ID Connect sent.
             deviceKey: device.keyId,
-            ...(duration.seconds !== null && {
-              expiresAt: policyTime(new Date(Date.now() + duration.seconds * 1000)),
-            }),
           },
           { person: who, computer },
+          duration.seconds,
         ),
     });
   }
@@ -462,7 +474,9 @@ function Decide({
         notice={
           blocked ??
           (!byShare && !joined ? (
-            <Notice tone="warning">{computer} 還沒加入 Connect，加入後才能連線。</Notice>
+            <Notice tone="warning">
+              找不到已加入 Connect 的 {computer}，核准後可能還不能連線。
+            </Notice>
           ) : !byShare && nothing ? (
             <Notice tone="warning">{machine.name} 還沒有服務，核准後也連不到東西。</Notice>
           ) : undefined)

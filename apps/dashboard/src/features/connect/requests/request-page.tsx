@@ -7,6 +7,7 @@ import type { AccessRequest, RequesterDevice } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { ago, durationLabel, grantEnd, inTime } from "../lib/format";
 import { loadMachines, machinesKey } from "../machines/machines-query";
+import { ownComputers } from "../machines/shared-access";
 import { useNetwork } from "../network/model";
 import { STREAM_DOWN_REFRESH_MS, useConnect, useConnectRefresh } from "../lib/query";
 import { checkRequesterDevice, type CheckedDevice } from "../signing/requester-device";
@@ -351,12 +352,25 @@ function useUsable(request: AccessRequest, enabled: boolean): Usable {
   );
   const [machines] = useConnect(machinesKey("mine"), loadMachines("mine"), { enabled });
   const [network] = useNetwork({ enabled });
+  const key = request.requesterDevice?.keyId ?? null;
+  const [computer] = useConnect(["own-computer", key], (signal) => ownComputer(key, signal), {
+    enabled: enabled && !needsShare(request),
+  });
   if (!enabled) return "unknown";
   return usable(request, {
     machine: machine.status === "ready" ? machine.value : null,
     machines: machines.status === "ready" ? machines.value.items : null,
     network: network.status === "ready" ? network.value : null,
+    computer: computer.status === "ready" ? computer.value : undefined,
   });
+}
+
+/** Which of the viewer's computers has this machine key. */
+async function ownComputer(keyId: string | null, signal: AbortSignal): Promise<string | null> {
+  if (!keyId) return null;
+  const { items } = await loadMachines("mine")(signal);
+  const own = await Promise.all(ownComputers(items).map((item) => getMachine(item.id, signal)));
+  return own.find((machine) => machine.machineKeyId === keyId)?.id ?? null;
 }
 
 /** The requester's device checked against its public key; null while computing. */

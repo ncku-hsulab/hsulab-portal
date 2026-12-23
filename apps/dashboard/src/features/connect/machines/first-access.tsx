@@ -1,6 +1,7 @@
 import { Network } from "lucide-react";
 import { ActionRow } from "@ncku-hsulab/ui/list";
 import type { MachineDetail } from "../api/types";
+import { portsOf } from "./access-model";
 import { joinEdit } from "./share";
 import { useAccessEdit, useAccessRows, useSharing } from "./use-sharing";
 
@@ -18,7 +19,7 @@ export function useFirstAccess(machine: MachineDetail) {
     /** The machine's rules are signed; null while that is not known. */
     decided: shares.mesh && shares.mesh.joined && !shares.mesh.renewed,
     /** Someone may connect. */
-    open: Boolean(shares.mesh?.grants.length),
+    open: Boolean(shares.mesh && portsOf(shares.mesh.grants).length),
     start: () =>
       empty ? sharing.open() : access.start({ title: "誰可以連線", edit: () => joinEdit }),
     element: (
