@@ -18,6 +18,7 @@ import {
   type Position,
 } from "@/features/app-kinds/directory-fields";
 import type { Viewer } from "@/features/connect/connect-page";
+import { routeSteps, stepOfRefusal, targetTouched } from "../lib/new-route-steps";
 import { recordSave } from "../lib/route-saves";
 import {
   AccessFields,
@@ -34,31 +35,6 @@ import {
 import { StepHeading, StepList } from "@ncku-hsulab/ui/step-list";
 import { SaveBar } from "@ncku-hsulab/ui/settings-page";
 import { ingressLabel, accessText, routeErrorMessage, upstreamText } from "./shared";
-
-/** The step whose fields a server refusal is about. */
-const stepOf: Record<string, number> = {
-  invalid_hostname: 0,
-  reserved_hostname: 0,
-  hostname_exists: 0,
-  slug_exists: 0,
-  not_ip: 1,
-  blocked_target: 1,
-  network_not_approved: 1,
-  service_not_found: 1,
-  invalid_target: 1,
-  service_not_public: 1,
-  machine_owner_required: 1,
-  roles_required: 2,
-  unknown_role: 2,
-};
-
-const steps = [
-  { key: "basics", title: "基本資料", info: null },
-  { key: "connect", title: "連線", info: "入口怎麼連到你的服務。" },
-  { key: "access", title: "存取保護", info: "誰可以開啟這個網址；之後隨時能改。" },
-  { key: "directory", title: "應用目錄", info: null },
-  { key: "confirm", title: "確認", info: "建立後網址立即開始運作；10 秒內可以復原。" },
-] as const;
 
 function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
   const input = toInput(draft);
@@ -86,7 +62,7 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
   );
 }
 
-/** A route in three short steps and a review, then its entry's page. */
+/** A route in short steps (how it is reached first) and a review, then its entry's page. */
 export function NewRouteView({
   data,
   categories,
@@ -118,6 +94,10 @@ export function NewRouteView({
   // In 新增應用's dialog: its body scrolls, its footer holds the buttons, closing asks first.
   const flow = useFlowDialog();
   const member = data.roles.some((role) => role.key === "member") ? ["member"] : [];
+  // Without approved networks only HsuLab Connect can reach a service.
+  const directAllowed = data.allowAnyUpstream || data.networks.length > 0;
+  // The connection 新增應用 already asked for, unless it cannot be used here.
+  const [picked] = useState(via === "address" && !directAllowed ? null : (via ?? null));
   const [draft, setDraft] = useState<Draft>({
     name: "",
     hostnameLabel: "",
@@ -125,8 +105,7 @@ export function NewRouteView({
     ingress: "WAN",
     // One's own service under one's username; administrators may pick the lab or infrastructure.
     zone: "MEMBER",
-    // Without approved networks only HsuLab Connect can reach a service.
-    ...(via !== "machine" && (data.allowAnyUpstream || data.networks.length > 0)
+    ...(via !== "machine" && directAllowed
       ? { upstream: { scheme: "http", host: "", port: 0, insecure: false }, machine: null }
       : { upstream: null, machine: { machineId: "", service: "", mode: "AUTO" } }),
     enabled: true,
@@ -146,6 +125,8 @@ export function NewRouteView({
     null,
   );
   const [checking, setChecking] = useState(false);
+  // A code typed in 加入機器, on the first step.
+  const [typing, setTyping] = useState(false);
   const [position, setPosition] = useState<Position>("end");
   const set = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
@@ -158,7 +139,13 @@ export function NewRouteView({
     if (flow) flow.scrollTop();
     else scrollContentTo(0);
   };
-  const dirty = step > 0 || draft.name.trim() !== "" || draft.hostnameLabel.trim() !== "";
+  const steps = routeSteps(Boolean(draft.machine));
+  const dirty =
+    step > 0 ||
+    typing ||
+    targetTouched(draft) ||
+    draft.name.trim() !== "" ||
+    draft.hostnameLabel.trim() !== "";
   useEffect(() => {
     flow?.setDirty(dirty);
     return () => flow?.setDirty(false);
@@ -180,7 +167,8 @@ export function NewRouteView({
       reload();
       onCreated(route);
     } catch (failure) {
-      const target = failure instanceof ApiError && failure.code ? stepOf[failure.code] : undefined;
+      const target =
+        failure instanceof ApiError ? stepOfRefusal(failure.code ?? undefined) : undefined;
       if (target !== undefined) moveTo(target);
       setError(routeErrorMessage(failure, "暫時無法建立這個自架服務。"));
     } finally {
@@ -227,11 +215,11 @@ export function NewRouteView({
   return (
     <form onSubmit={(event) => void submit(event)}>
       <StepList
-        steps={steps.map((item) => item.title)}
+        steps={steps.map((item) => item.label)}
         current={step}
         onSelect={(index) => moveTo(index)}
       />
-      <StepHeading title={current.title} info={current.info ?? undefined} />
+      <StepHeading title={current.title ?? current.label} info={current.info} />
       {/* Steps only enter (docs/UI-PATTERNS.md §5): a fast 下一步 never leaves a blank. */}
       <m.div
         key={step}
@@ -245,7 +233,7 @@ export function NewRouteView({
             <IngressFields {...props} />
           </>
         )}
-        {current.key === "connect" && <TargetFields {...props} />}
+        {current.key === "connect" && <TargetFields {...props} via={picked} onTyping={setTyping} />}
         {current.key === "access" && (
           <>
             <AccessFields {...props} />

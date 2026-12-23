@@ -1,8 +1,7 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
-import { Inbox, Server, Share2, Network, type LucideIcon } from "lucide-react";
+import { Inbox, Plus, Server, Share2, Network, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/contract";
-import { PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
 import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
@@ -218,7 +217,10 @@ function ConnectSection({
       refreshing={refreshing}
       info={adminScope ? "實驗室所有成員的機器。" : "你的電腦與伺服器，誰可以用、現在的狀態。"}
       actions={
-        <NavAddButton label="加入機器" tour="connect-add" onClick={() => nav.go({ name: "add" })} />
+        // In words from 640 px; phones show the ＋ alone.
+        <NavButton icon={Plus} collapse tour="connect-add" onClick={() => nav.go({ name: "add" })}>
+          加入機器
+        </NavButton>
       }
     />
   );

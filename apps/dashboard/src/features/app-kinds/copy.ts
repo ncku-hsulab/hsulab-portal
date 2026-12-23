@@ -44,7 +44,7 @@ export const connections = {
 } as const;
 
 /**
- * The 新增應用 picture's one line per choice, and the ⓘ behind it (the mechanism, precisely; the
+ * The 新增應用 picture's one line per choice (for Connect, what the next step asks), and the ⓘ behind it (the mechanism, precisely; the
  * 說明 link goes after it). Plain first, accurate underneath (copy in two layers).
  */
 export const stageNotes = {
@@ -55,8 +55,8 @@ export const stageNotes = {
     info: "入口直接連到你填的位址：管理員核准網段裡的機器，或叢集內的服務。",
   },
   "route-machine": {
-    line: "在哪都能用：機器主動連到中繼，不必開連入埠。",
-    info: "機器上的 hsulabd 連出到中繼，入口經這條連線送出請求。入口能直接連到機器時，「自動」會改走直連。",
+    line: "下一步選機器；還沒安裝 Connect 的機器，可以當場加入。",
+    info: "在哪都能用，不必開連入埠：機器上的 hsulabd 主動連出到中繼，入口經這條連線送出請求。入口能直接連到機器時，「自動」會改走直連。",
   },
 } as const;
 

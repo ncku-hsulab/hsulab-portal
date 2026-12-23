@@ -34,6 +34,18 @@ export function attachableMachines(items: readonly Machine[], scope: MachineScop
 }
 
 /**
+ * Where leaving the signing ceremony goes: once a machine was added, every exit (完成, Esc, the
+ * link to it) selects it; before that, 取消 goes back to the instructions and nothing is selected.
+ */
+export function afterCeremony(
+  view: { name: string },
+  added: string | null,
+): { adding: null | "add"; joined: string | null } {
+  if (added !== null) return { adding: null, joined: added };
+  return { adding: view.name === "add" ? "add" : null, joined: null };
+}
+
+/**
  * Picks the machine and the service a 自架服務 goes to, offering only what one may attach: one's
  * own machines (or every machine for an admin in the console), online first, and the services
  * their policy opens to 自架服務.
@@ -49,6 +61,7 @@ export function MachinePicker({
   onChange,
   fallback,
   viewer,
+  onTyping,
 }: {
   target: MachineTarget;
   scope: MachineScope;
@@ -58,6 +71,8 @@ export function MachinePicker({
 
   /** Who is adding (the create flow): machines and services are added without leaving it. */
   viewer?: Viewer;
+  /** Whether 加入機器 holds a typed code, which closing the flow would drop. */
+  onTyping?: (typing: boolean) => void;
 }) {
   // 加入機器 inside the flow: its instructions, then (with a code) the signing ceremony.
   const [adding, setAdding] = useState<null | "add" | { code: string }>(null);
@@ -74,10 +89,20 @@ export function MachinePicker({
   }, [ceremony]);
   // A machine just added (by name), selected once the list shows it.
   const [joined, setJoined] = useState<string | null>(null);
+  // The machine the open ceremony has added; selected only once its result screen is left.
+  const added = useRef<string | null>(null);
+  const leaveCeremony = (view: { name: string }) => {
+    const next = afterCeremony(view, added.current);
+    added.current = null;
+    setAdding(next.adding);
+    if (next.joined === null) return;
+    setJoined(next.joined);
+    reloadMachines();
+  };
   const [machines, reloadMachines] = useConnect(
     ["machines", scope],
     (signal) => listMachines(scope, signal),
-    // While 加入機器 is open (the SSH way finishes on the laptop), the list follows it.
+    // While 加入機器 is open (從電腦 and 批次 finish in a terminal), the list follows it.
     { refreshMs: adding === "add" || joined ? 3000 : undefined },
   );
   const [detail, reloadDetail] = useConnect(
@@ -126,17 +151,14 @@ export function MachinePicker({
     return typeof adding === "object" ? (
       // The ceremony is a full-screen step of its own, over 新增應用's dialog (a layer of the
       // same stack, so focus and taps reach it); its exits, and Esc, come back here.
-      <CeremonyOverlay open busy={false} onCancel={() => setAdding("add")}>
+      <CeremonyOverlay open busy={false} onCancel={() => leaveCeremony({ name: "add" })}>
         <EnrollPage
           code={adding.code}
           viewer={viewer}
-          nav={enrollNav((view) => {
-            if (view.name === "machine") {
-              setJoined(view.machine ?? null);
-              setAdding(null);
-              reloadMachines();
-            } else setAdding(view.name === "add" ? "add" : null);
-          })}
+          nav={enrollNav(leaveCeremony)}
+          onAdded={(machine) => {
+            added.current = machine;
+          }}
         />
       </CeremonyOverlay>
     ) : (
@@ -166,10 +188,9 @@ export function MachinePicker({
           isAdmin={viewer.isAdmin}
           form={false}
           onCode={(code) => setAdding({ code })}
+          onTyping={onTyping}
         />
-        <p className="mb-6 px-4 text-[13px] text-muted-foreground">
-          用 SSH 加入時，機器上線後會自動選好。
-        </p>
+        <p className="mb-6 px-4 text-[13px] text-muted-foreground">加入後會自動選好這台機器。</p>
       </div>
     );
 
@@ -178,8 +199,11 @@ export function MachinePicker({
     return (
       <EmptyState
         icon={<Laptop />}
-        title="還沒有機器"
-        info="在機器上裝 hsulabd 並加入，就能把它的服務開放成自架服務。"
+        title={
+          viewer
+            ? "機器要先安裝 Connect，在這裡就能加入。"
+            : "還沒有機器；要先安裝 Connect 並加入。"
+        }
         action={
           viewer ? (
             <Button type="button" className="rounded-full" onClick={startAdding}>
@@ -217,7 +241,11 @@ export function MachinePicker({
           <ChoiceRows
             name="route-machine"
             value={target.machineId}
-            onChange={(machineId) => onChange({ machineId, service: "" })}
+            onChange={(machineId) => {
+              // Picking one by hand wins over the added machine still on its way.
+              setJoined(null);
+              onChange({ machineId, service: "" });
+            }}
             options={candidates.map((machine) => ({
               value: machine.id,
               label: machine.name,
@@ -251,8 +279,8 @@ export function MachinePicker({
 }
 
 /** A ConnectNav for the enrol ceremony when it runs inside another flow: every exit calls `exit`. */
-function enrollNav(exit: (view: { name: string; machine?: string }) => void): ConnectNav {
-  const leave = (view: unknown) => exit(view as { name: string; machine?: string });
+function enrollNav(exit: (view: { name: string }) => void): ConnectNav {
+  const leave = (view: unknown) => exit(view as { name: string });
   return {
     go: leave,
     replace: leave,

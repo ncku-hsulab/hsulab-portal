@@ -11,6 +11,7 @@ import { displayCode } from "@/features/auth/components/otp-code";
 import { approveEnrollment, getDeviceChain, previewEnrollment, setAutoUpdate } from "../api/client";
 import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
+import { cliCommands } from "../lib/cli-commands";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/query";
 import { SignStage } from "../signing/sign-stage";
@@ -144,11 +145,19 @@ export function previewState(
 }
 type Finished = { name: string; machineWords: string; chainWords: string; same: boolean };
 
+type EnrollProps = {
+  code: string;
+  viewer: Viewer;
+  nav: ConnectNav;
+  /** The machine was approved, by name; the result screen is still to be read. */
+  onAdded?: (machine: string) => void;
+};
+
 /**
  * /connect/enroll (method A): approve a machine that showed a code, phone first. Every step,
  * the inserted 「先建立你的簽名裝置」 included, swaps inside one ceremony layer.
  */
-export function EnrollPage(props: { code: string; viewer: Viewer; nav: ConnectNav }) {
+export function EnrollPage(props: EnrollProps) {
   return (
     <CeremonyRoute>
       <EnrollFlow {...props} />
@@ -156,7 +165,7 @@ export function EnrollPage(props: { code: string; viewer: Viewer; nav: ConnectNa
   );
 }
 
-function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: ConnectNav }) {
+function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
   const normalized = code.replace(/[-\s]/g, "").toUpperCase();
   const [typed, setTyped] = useState(normalized);
   const [submitted, setSubmitted] = useState(normalized.length === CODE_LENGTH ? normalized : "");
@@ -325,7 +334,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         eyebrow={eyebrow}
         hero={hero()}
         title="輸入機器上的代碼"
-        lead="在要加入的機器上執行 hsulab connect machine add，終端機會顯示 8 個字的代碼。"
+        lead={`在要加入的機器上執行 ${cliCommands.addHere}，終端機會顯示 10 個字的代碼。`}
         action={{
           label: "繼續",
           disabled: typed.length !== CODE_LENGTH,
@@ -434,6 +443,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
           same:
             local === approval.signerChainWords && approval.machineWords === machineWords.join(" "),
         });
+        onAdded?.(ready.name);
       }}
       onFinish={() => {
         // The code is used up: its preview would now answer 404.
@@ -474,7 +484,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         }
         lead={
           notFound
-            ? "代碼可能打錯或已過期。請在機器上重新執行 hsulab connect machine add。"
+            ? `代碼可能打錯或已過期。請在機器上重新執行 ${cliCommands.addHere}。`
             : state === "rate-limited"
               ? "嘗試太頻繁，請等一分鐘後再試。"
               : state === "no-admin-signers"
