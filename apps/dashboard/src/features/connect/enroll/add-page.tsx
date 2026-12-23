@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { displayCode } from "@/features/auth/components/otp-code";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Section } from "@ncku-hsulab/ui/list";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
@@ -67,6 +67,13 @@ function InstallSection({
           onChange={onPlatform}
         />
       }
+      info={
+        <>
+          hsulab 是指令工具，之後的指令會用它在機器上裝好 Connect。找不到 hsulab
+          指令時，照安裝程式的提示設定 PATH，或重新開啟終端機。{" "}
+          <DocLink topic="cli" variant="info" />
+        </>
+      }
       footer={`${where}已經安裝就跳過。`}
     >
       <Terminal lines={[install[platform].command]} copy={install[platform].command} />
@@ -82,14 +89,22 @@ export function AddMachineBody({
   isAdmin,
   onCode,
   form = true,
+  onTyping,
 }: {
   isAdmin: boolean;
   /** The code typed, as `ABCDE-FGHJK`. */
   onCode: (code: string) => void;
   /** Inside another form (a create flow): the code field submits with its own button only. */
   form?: boolean;
+  /** Whether a code is typed here, for a surrounding flow that asks before dropping input. */
+  onTyping?: (typing: boolean) => void;
 }) {
   const [code, setCode] = useState("");
+  const typing = code !== "";
+  useEffect(() => {
+    onTyping?.(typing);
+    return () => onTyping?.(false);
+  }, [onTyping, typing]);
   const [error, setError] = useState("");
   function go() {
     if (code.length !== CODE_LENGTH) return setError("代碼是 10 個英數字，例如 ABCDE-FGHJK。");
@@ -130,7 +145,7 @@ export function AddMachineBody({
               info={
                 <>
                   經 SSH 在伺服器上安裝 hsulabd，由你電腦上的 hsulab
-                  直接簽署加入，不經過入口，也不必比對代碼。{" "}
+                  直接簽署加入，不經過入口，也不必比對代碼。第一次會先請你登入，並授權這台電腦。{" "}
                   <DocLink topic="connect-machines" section="methods" variant="info" />
                 </>
               }
@@ -142,19 +157,19 @@ export function AddMachineBody({
         )}
         {how === "batch" && (
           <>
+            <InstallSection
+              step={1}
+              where="你的電腦和每台機器都要安裝；"
+              platform={machinePlatform}
+              onPlatform={setMachinePlatform}
+            />
             <Section
-              caption="1 · 在你的電腦簽署權杖"
+              caption="2 · 在你的電腦簽署權杖"
               info="權杖由你的電腦簽署，入口無法偽造。用 --count 與 --expires 調整台數與期限（最長 168h）。"
               footer="權杖只顯示一次。"
             >
               <Terminal lines={[cliCommands.joinToken]} copy={cliCommands.joinToken} />
             </Section>
-            <InstallSection
-              step={2}
-              where="每台機器都要安裝；"
-              platform={machinePlatform}
-              onPlatform={setMachinePlatform}
-            />
             <Section
               caption="3 · 在每台機器上加入"
               info="機器會以實驗室機器加入。"

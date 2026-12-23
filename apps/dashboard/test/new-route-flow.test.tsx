@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppRoutesOverview } from "../src/features/app-routes/client";
 import { NewRouteView } from "../src/features/app-routes/components/new-route-view";
+import { afterCeremony } from "../src/features/app-routes/components/machine-picker";
 import { TargetFields, type Draft } from "../src/features/app-routes/components/route-fields";
 import {
   routeSteps,
@@ -170,6 +171,14 @@ describe("加入機器", () => {
     expect(html).not.toContain(install.windows.command);
     expect(html).toContain("已經安裝就跳過。");
     expect(html).toContain("hsulab connect machine add --code");
+  });
+
+  test("every exit of a finished ceremony selects the new machine, a cancelled one none", () => {
+    // 完成 and ✕ (machines), the quiet link (machine), Esc (add).
+    for (const name of ["machines", "machine", "add"])
+      expect(afterCeremony({ name }, "gpu1")).toEqual({ adding: null, joined: "gpu1" });
+    expect(afterCeremony({ name: "add" }, null)).toEqual({ adding: "add", joined: null });
+    expect(afterCeremony({ name: "machines" }, null)).toEqual({ adding: null, joined: null });
   });
 
   test("the sample code looks like a real one", () => {

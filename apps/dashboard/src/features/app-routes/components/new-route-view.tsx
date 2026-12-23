@@ -125,6 +125,8 @@ export function NewRouteView({
     null,
   );
   const [checking, setChecking] = useState(false);
+  // A code typed in 加入機器, on the first step.
+  const [typing, setTyping] = useState(false);
   const [position, setPosition] = useState<Position>("end");
   const set = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
@@ -140,6 +142,7 @@ export function NewRouteView({
   const steps = routeSteps(Boolean(draft.machine));
   const dirty =
     step > 0 ||
+    typing ||
     targetTouched(draft) ||
     draft.name.trim() !== "" ||
     draft.hostnameLabel.trim() !== "";
@@ -230,7 +233,7 @@ export function NewRouteView({
             <IngressFields {...props} />
           </>
         )}
-        {current.key === "connect" && <TargetFields {...props} via={picked} />}
+        {current.key === "connect" && <TargetFields {...props} via={picked} onTyping={setTyping} />}
         {current.key === "access" && (
           <>
             <AccessFields {...props} />

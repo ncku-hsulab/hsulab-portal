@@ -82,8 +82,8 @@ HsuLab 透過 OIDC 或 SAML 與服務連結。登入由服務自己檢查：服�
 「加入機器」依序有三種方式，每一種都附上安裝 hsulab 的指令（macOS／Linux 或 Windows；已經安裝就跳過）：
 
 - **在機器上**（預設）：在機器上安裝 hsulab，執行 `hsulab connect machine add --code`，把終端機顯示的 10 碼代碼（`ABCDE-FGHJK`）輸入頁面。不要加 `sudo`，指令會自己要求；Windows 用系統管理員身分開啟 PowerShell。
-- **從電腦**：在自己的電腦安裝 hsulab，執行 `hsulab connect machine add --ssh user@host`。由電腦直接簽署，不必輸入代碼；機器不必先裝 hsulab。
-- **批次**（管理員）：在電腦簽署權杖，在每台機器安裝 hsulab 後用權杖加入。
+- **從電腦**：在自己的電腦安裝 hsulab，執行 `hsulab connect machine add --ssh user@host`。由電腦直接簽署，不必輸入代碼；機器不必先裝 hsulab。第一次會先請你登入，並授權這台電腦（見 §5）。
+- **批次**（管理員）：在你的電腦和每台機器安裝 hsulab，在電腦簽署權杖，再到每台機器用權杖加入。
 
 用代碼加入時：
 

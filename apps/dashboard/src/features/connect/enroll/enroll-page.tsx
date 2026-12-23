@@ -145,11 +145,19 @@ export function previewState(
 }
 type Finished = { name: string; machineWords: string; chainWords: string; same: boolean };
 
+type EnrollProps = {
+  code: string;
+  viewer: Viewer;
+  nav: ConnectNav;
+  /** The machine was approved, by name; the result screen is still to be read. */
+  onAdded?: (machine: string) => void;
+};
+
 /**
  * /connect/enroll (method A): approve a machine that showed a code, phone first. Every step,
  * the inserted 「先建立你的簽名裝置」 included, swaps inside one ceremony layer.
  */
-export function EnrollPage(props: { code: string; viewer: Viewer; nav: ConnectNav }) {
+export function EnrollPage(props: EnrollProps) {
   return (
     <CeremonyRoute>
       <EnrollFlow {...props} />
@@ -157,7 +165,7 @@ export function EnrollPage(props: { code: string; viewer: Viewer; nav: ConnectNa
   );
 }
 
-function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: ConnectNav }) {
+function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
   const normalized = code.replace(/[-\s]/g, "").toUpperCase();
   const [typed, setTyped] = useState(normalized);
   const [submitted, setSubmitted] = useState(normalized.length === CODE_LENGTH ? normalized : "");
@@ -435,6 +443,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
           same:
             local === approval.signerChainWords && approval.machineWords === machineWords.join(" "),
         });
+        onAdded?.(ready.name);
       }}
       onFinish={() => {
         // The code is used up: its preview would now answer 404.

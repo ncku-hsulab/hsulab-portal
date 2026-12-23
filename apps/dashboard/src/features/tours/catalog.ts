@@ -111,7 +111,7 @@ export const tours: readonly TourDef<TourId>[] = [
       {
         anchor: "enroll-panel",
         title: "照著做",
-        body: "在機器上：安裝、執行指令、輸入代碼。從電腦：執行指令就完成。",
+        body: "在機器上：安裝、執行指令、輸入代碼。從電腦：安裝、執行指令、照指示登入。",
         until: { kind: "next" },
       },
       {

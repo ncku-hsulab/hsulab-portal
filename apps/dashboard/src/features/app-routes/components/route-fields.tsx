@@ -103,6 +103,8 @@ type Props = {
   viewer?: Viewer;
   /** 連線方式 as already picked in 新增應用: it is not asked again. */
   via?: "address" | "machine" | null;
+  /** Whether 加入機器 holds a typed code. */
+  onTyping?: (typing: boolean) => void;
 };
 
 const mono = "font-mono";
@@ -484,6 +486,7 @@ export function TargetFields(props: Props) {
           set={set}
           scope={props.machineScope ?? "mine"}
           viewer={props.viewer}
+          onTyping={props.onTyping}
         />
       )}
     </>
@@ -514,11 +517,13 @@ function MachineFields({
   set,
   scope,
   viewer,
+  onTyping,
 }: {
   machine: Machine;
   set: Props["set"];
   scope: MachineScope;
   viewer?: Viewer;
+  onTyping?: Props["onTyping"];
 }) {
   const update = (patch: Partial<Machine>) => set({ machine: { ...machine, ...patch } });
   return (
@@ -535,6 +540,7 @@ function MachineFields({
           scope={scope}
           onChange={update}
           viewer={viewer}
+          onTyping={onTyping}
           fallback={<ManualMachineFields machine={machine} update={update} />}
         />
       </Suspense>
