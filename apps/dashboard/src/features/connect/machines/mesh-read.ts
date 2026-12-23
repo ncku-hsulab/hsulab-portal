@@ -55,10 +55,11 @@ export async function readMesh(
   }
 }
 
-/** `readMesh` for a page; nothing is read for someone who does not sign. */
-export function useMesh(machine: MachineDetail, enabled = true) {
-  return useConnect(["machine", machine.id, "mesh"], (signal) => readMesh(machine, signal), {
-    enabled: enabled && canSignMesh(machine),
+/** `readMesh` for a page; nothing is read for someone who does not sign, or before the machine is. */
+export function useMesh(machine: MachineDetail | null, enabled = true) {
+  const id = machine?.id ?? null;
+  return useConnect(["machine", id, "mesh"], (signal) => readMesh(machine!, signal), {
+    enabled: enabled && machine !== null && canSignMesh(machine),
     fallbackMs: STREAM_DOWN_REFRESH_MS,
   });
 }

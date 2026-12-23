@@ -1,9 +1,9 @@
 import { isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
-import type { Grantee, Service } from "../api/types";
+import type { Grantee, Permission, Service } from "../api/types";
 import { policyTime, type PolicyChange } from "../signing/document";
 import { permitsSSH, type MeshGrant, type MeshPorts, type MeshRange } from "../signing/mesh";
 import { withTerminal, type AccessEdit } from "./access-sign";
-import { rangesOf, type AccessRow } from "./access-model";
+import { boundPorts, rangesOf, type AccessRow } from "./access-model";
 import { newGrant, sourceKey, terminalAccounts, withAccounts } from "./mesh-rules";
 
 /*
@@ -154,6 +154,80 @@ export function shareEdit(
     },
   };
 }
+
+/** What one approved request gives one computer, as the machine policy writes it. */
+export type BoundGrant = {
+  id: string;
+  grantee: Grantee;
+  permissions: Permission[];
+  sshAccounts: string[];
+  /**
+   * The computer's own key. A port opens only to a computer that joined Connect, which proves this
+   * key; a key of the CLI on the same computer opens none (hsulab-connect-protocol pkg/authz).
+   */
+  deviceKey: string;
+  expiresAt?: string;
+};
+
+/** The rules with those of these grants, same ID, computer and end; null when they need none. */
+function withBound(
+  { policy, mesh }: { policy: JsonObject; mesh: MeshGrant[] },
+  ids: readonly string[],
+  fresh?: BoundGrant,
+): MeshGrant[] | null {
+  const signed = list(policy.grants) as unknown as BoundGrant[];
+  const grants =
+    fresh && !signed.some((item) => item.id === fresh.id) ? [...signed, fresh] : signed;
+  const services = list(policy.services) as unknown as Service[];
+  let next: MeshGrant[] | null = null;
+  for (const grant of grants) {
+    if (!ids.includes(grant.id) || !grant.deviceKey) continue;
+    const ports = boundPorts(grant, { grants, services, mesh });
+    if (!ports.length) continue;
+    const same = mesh.find((rule) => rule.id === grant.id);
+    const rule: MeshGrant = {
+      id: grant.id,
+      grantee: grant.grantee as MeshGrant["grantee"],
+      ports: written(ports, same?.ports),
+      startsAt: same?.startsAt ?? policyTime(new Date()),
+      idleExpiry: 30,
+      deviceKey: grant.deviceKey,
+      ...(grant.expiresAt && { expiresAt: grant.expiresAt }),
+    };
+    next = (next ?? mesh).filter((item) => item.id !== grant.id);
+    next.splice(same ? mesh.indexOf(same) : next.length, 0, rule);
+  }
+  return next;
+}
+
+/**
+ * Approves a request in both documents: a grant of its own beside the person's share, for one
+ * computer. Once the machine policy has it, only what is left is signed.
+ */
+export const approveEdit = (
+  grant: BoundGrant,
+  names: { person: string; computer: string },
+): AccessEdit => ({
+  grantId: grant.id,
+  names: new Map([
+    [`user/${grant.grantee.id}`, names.person],
+    [`device/${grant.deviceKey}`, names.computer],
+  ]),
+  policy: ({ policy }) =>
+    list(policy.grants).some((item) => item.id === grant.id) ? [] : [{ kind: "add-grant", grant }],
+  mesh: (docs) => withBound(docs, [grant.id], grant),
+});
+
+/** The connections of requests that were approved without them (left halfway, or from the CLI). */
+export const finishBoundEdit = (
+  ids: readonly string[],
+  names?: AccessEdit["names"],
+): AccessEdit => ({
+  names,
+  // Changes nothing there; it says what the requests gave.
+  policy: () => [],
+  mesh: (docs) => withBound(docs, ids),
+});
 
 /** The web terminal also takes these accounts; the ones it has stay. */
 const allowAccounts = (grants: MeshGrant[], accounts: readonly string[]) => {

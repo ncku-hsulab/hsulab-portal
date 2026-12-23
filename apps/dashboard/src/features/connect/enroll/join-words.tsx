@@ -67,8 +67,17 @@ export function dropWords(machineId: string) {
   }
 }
 
-/** On the machine's 概覽 until it first reports: finish in its terminal, or start over. */
-export function JoinPending({ machine, nav }: { machine: MachineDetail; nav: ConnectNav }) {
+/**
+ * Until the machine first reports: finish in its terminal, or start over. On its 概覽, and in a flow
+ * that waits for it (without `nav`: the flow keeps its place).
+ */
+export function JoinPending({
+  machine,
+  nav,
+}: {
+  machine: Pick<MachineDetail, "id" | "name" | "kind" | "online" | "lastOnlineAt">;
+  nav?: ConnectNav;
+}) {
   const [words] = useState(() => keptWords(machine.id));
   const joined = hasReported(machine);
   useEffect(() => {
@@ -85,13 +94,15 @@ export function JoinPending({ machine, nav }: { machine: MachineDetail; nav: Con
           </li>
         </>
       ) : (
-        <ValueRow label={`還沒收到 ${machine.name} 的回報`} />
+        <ValueRow label="回到終端機完成" detail={`還沒收到 ${machine.name} 的回報`} />
       )}
-      <ActionRow
-        label="重新加入"
-        detail="終端機已關閉時，先在設定移除這台機器"
-        onClick={() => nav.go({ name: "machine", machine: machine.name, page: "settings" })}
-      />
+      {nav && (
+        <ActionRow
+          label="重新加入"
+          detail="終端機已關閉時，先在設定移除這台機器"
+          onClick={() => nav.go({ name: "machine", machine: machine.name, page: "settings" })}
+        />
+      )}
     </Section>
   );
 }

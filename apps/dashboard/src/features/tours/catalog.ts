@@ -117,7 +117,7 @@ export const tours: readonly TourDef<TourId>[] = [
       {
         anchor: "ceremony-action",
         title: "核准加入",
-        body: "用 Passkey 確認後，回到終端機輸入 y，機器就加入了。",
+        body: "用 Passkey 確認，回到終端機輸入 y，再決定誰可以連線。",
         // Only the code path shows it; the tour moves here when it appears.
         optional: true,
         until: { kind: "path", match: /^\/connect\/m\// },

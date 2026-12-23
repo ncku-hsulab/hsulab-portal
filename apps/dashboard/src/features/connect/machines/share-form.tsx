@@ -52,7 +52,8 @@ type Draft = {
   ports: PortInputs;
   /** The end it has now, kept until another is chosen. */
   end: string | null | undefined;
-  duration: DurationValue | "keep";
+  /** "ask": nothing is chosen yet, and it has to be. */
+  duration: DurationValue | "keep" | "ask";
 };
 
 function draftOf(row: AccessRow | undefined, names: readonly string[], service?: string): Draft {
@@ -88,6 +89,45 @@ function draftOf(row: AccessRow | undefined, names: readonly string[], service?:
   };
 }
 
+/** What someone asked for, to answer with a share. */
+export type ShareAsk = {
+  who: Grantee;
+  name: string;
+  /** 使用服務. */
+  forward: boolean;
+  /** SSH, as these accounts (none named: the form asks). */
+  ssh: boolean;
+  accounts: string[];
+  durationSec: number | null;
+};
+
+/**
+ * The person's share as it is, with what they ask for added. A share has one end: when the one it
+ * has is later than what they ask for, neither is assumed (the new part would last longer than
+ * asked, or the old one would be cut short), and the form asks.
+ */
+export function answerDraft(draft: Draft, ask: ShareAsk, shared: boolean, now = Date.now()): Draft {
+  const later = ask.durationSec === null ? Infinity : now + ask.durationSec * 1000;
+  const longer = shared && (!draft.end || Date.parse(draft.end) > later);
+  const adds =
+    (ask.forward && !draft.every) ||
+    (ask.ssh && !draft.ssh) ||
+    ask.accounts.some((account) => !draft.accounts.includes(account));
+  return {
+    ...draft,
+    every: draft.every || ask.forward,
+    services: shared && !ask.forward ? draft.services : [],
+    ssh: draft.ssh || ask.ssh,
+    accounts: [...new Set([...draft.accounts, ...ask.accounts])],
+    more: draft.more === "view" ? "none" : draft.more,
+    duration: longer
+      ? adds
+        ? "ask"
+        : "keep"
+      : (durations.find((option) => option.seconds === ask.durationSec)?.value ?? draft.duration),
+  };
+}
+
 export type ShareChoice = { share: Share; turnOn: boolean; row: AccessRow | undefined };
 
 /**
@@ -99,6 +139,7 @@ export function ShareForm({
   rows,
   row: editing,
   service,
+  ask,
   open,
   onClose,
   onSubmit,
@@ -109,6 +150,8 @@ export function ShareForm({
   row?: AccessRow;
   /** A service to start with (分享 on its page). */
   service?: string;
+  /** What someone asked for: the form starts with it. */
+  ask?: ShareAsk;
   /** Hidden while the signature is asked for, so 返回 finds it as it was. */
   open: boolean;
   onClose: () => void;
@@ -118,9 +161,16 @@ export function ShareForm({
   const services = shareable(effective.services);
   const names = services.map((item) => item.name);
   const [pick, setPick] = useState<Pick | null>(
-    editing ? { who: editing.who, name: editing.name, username: editing.username } : null,
+    ask
+      ? { who: ask.who, name: ask.name, username: editing?.username ?? "" }
+      : editing
+        ? { who: editing.who, name: editing.name, username: editing.username }
+        : null,
   );
-  const [draft, setDraft] = useState(() => draftOf(editing, names, service));
+  const [draft, setDraft] = useState(() => {
+    const start = draftOf(editing, names, service);
+    return ask ? answerDraft(start, ask, start.end !== undefined) : start;
+  });
   const [typed, setTyped] = useState("");
   const [turnOn, setTurnOn] = useState(true);
   const [error, setError] = useState("");
@@ -181,6 +231,7 @@ export function ShareForm({
 
   function submit() {
     if (!pick || !valid) return;
+    if (draft.duration === "ask") return setError("先選期限：這次加的和原本的分享共用一個。");
     let extra: MeshPorts = [];
     try {
       if (draft.more === "all") extra = "all";
@@ -235,7 +286,7 @@ export function ShareForm({
             name={whoName(pick)}
             subtitle={pick.username && `@${pick.username}`}
             trailing={
-              editing ? undefined : <RowButton onClick={() => setPick(null)}>更換</RowButton>
+              editing || ask ? undefined : <RowButton onClick={() => setPick(null)}>更換</RowButton>
             }
           />
         ) : (
@@ -327,10 +378,12 @@ export function ShareForm({
         footer={
           draft.duration === "forever" ? (
             <span className="text-warning">{permanentShareHint}</span>
+          ) : draft.duration === "ask" ? (
+            "這次加的和原本的分享共用一個期限，請選一個。"
           ) : undefined
         }
       >
-        <ChoiceRows<DurationValue | "keep">
+        <ChoiceRows<Draft["duration"]>
           name="share-duration"
           value={draft.duration}
           onChange={(duration) => patch({ duration })}

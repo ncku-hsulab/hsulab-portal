@@ -11,9 +11,10 @@ import type { Machine, MachineDetail } from "@/features/connect/api/types";
 import type { ConnectNav, Viewer } from "@/features/connect/connect-page";
 import { AddMachineBody } from "@/features/connect/enroll/add-page";
 import { EnrollPage } from "@/features/connect/enroll/enroll-page";
+import { hasReported, JoinPending } from "@/features/connect/enroll/join-words";
 import { canSignMesh } from "@/features/connect/machines/mesh-read";
 import { isUrlPort, serviceForPort, urlServices } from "@/features/connect/machines/url-access";
-import { useConnect } from "@/features/connect/lib/query";
+import { STREAM_DOWN_REFRESH_MS, useConnect } from "@/features/connect/lib/query";
 import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { CeremonyOverlay } from "@ncku-hsulab/ui/full-screen";
@@ -104,7 +105,10 @@ export function MachinePicker({
     ["machines", scope],
     (signal) => listMachines(scope, signal),
     // While 加入機器 is open (從電腦 and 批次 finish in a terminal), the list follows it.
-    { refreshMs: adding === "add" || joined ? 3000 : undefined },
+    {
+      refreshMs: adding === "add" || joined ? 3000 : undefined,
+      fallbackMs: STREAM_DOWN_REFRESH_MS,
+    },
   );
   const [detail] = useConnect(
     ["machine", target.machineId || null],
@@ -223,13 +227,21 @@ export function MachinePicker({
       />
     );
 
-  const offline = chosen && !chosen.online;
+  // Signed but not answered on its terminal yet: it is not offline, it has not joined.
+  const waiting = chosen && !hasReported(chosen);
+  const offline = chosen && !waiting && !chosen.online;
   return (
     <div ref={pickerRoot} tabIndex={-1} className="outline-none">
       <Section
         caption="機器"
         info={scope === "all" ? "所有機器。" : "你擁有的機器。管理員在管理主控台可選所有機器。"}
-        footer={offline ? `${chosen.name} 目前離線；上線後就會開始運作。` : undefined}
+        footer={
+          waiting
+            ? `${chosen.name} 還沒加入，要回到它的終端機完成。`
+            : offline
+              ? `${chosen.name} 目前離線；上線後就會開始運作。`
+              : undefined
+        }
       >
         {/* Loading and ready are one PageState inside the group: the caption stays. */}
         <PageState
@@ -251,7 +263,7 @@ export function MachinePicker({
               value: machine.id,
               label: machine.name,
               hint: [
-                machine.online ? "線上" : "離線",
+                machine.online ? "線上" : hasReported(machine) ? "離線" : "等待加入",
                 machine.kind === "LAB" ? "實驗室" : "個人",
                 !machine.mine && machine.ownerName ? machine.ownerName : null,
               ]
@@ -265,6 +277,7 @@ export function MachinePicker({
           <ActionRow icon={Plus} label="加入另一台機器" onClick={startAdding} />
         )}
       </Section>
+      {waiting && <JoinPending key={`join-${chosen.id}`} machine={chosen} />}
       {!loading && target.machineId !== "" && (
         <ServiceRows key={target.machineId} target={target} onChange={onChange} detail={detail} />
       )}

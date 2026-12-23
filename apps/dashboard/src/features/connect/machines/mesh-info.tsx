@@ -92,13 +92,7 @@ export function MeshInfo({
       ) : network.status === "loading" ? (
         slow && <ValueRow label="網路資料" value="讀取中…" />
       ) : !summary ? (
-        <>
-          <ValueRow
-            label="還不能連線"
-            detail={confirm ? undefined : `等${lab ? "管理員" : "擁有者"}確認`}
-          />
-          {confirm}
-        </>
+        confirm || <ValueRow label="還不能連線" detail={`等${lab ? "管理員" : "擁有者"}確認`} />
       ) : (
         <>
           <CopyRow label="內部名稱" value={summary.name} />

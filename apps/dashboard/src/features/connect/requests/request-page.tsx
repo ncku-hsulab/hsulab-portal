@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { errorMessage } from "@/lib/errors";
-import { cancelRequest, getRequest } from "../api/client";
+import { cancelRequest, getMachine, getRequest } from "../api/client";
 import type { AccessRequest, RequesterDevice } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { ago, durationLabel, grantEnd, inTime } from "../lib/format";
+import { loadMachines, machinesKey } from "../machines/machines-query";
+import { useNetwork } from "../network/model";
 import { STREAM_DOWN_REFRESH_MS, useConnect, useConnectRefresh } from "../lib/query";
 import { checkRequesterDevice, type CheckedDevice } from "../signing/requester-device";
+import { needsShare, usable, type Usable } from "./answer";
 import { repeatDraft } from "./draft";
 import { useRequestSheet } from "./request-sheet";
 import { ApproveCeremony, DeviceCompare, linkLabel, requestSentence } from "./approve-ceremony";
@@ -16,9 +19,10 @@ import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 
 /**
  * One access request (/connect/requests/<id>): the push and email target, as a ceremony in
- * every state. The approver's pending request is `ApproveCeremony` (review, Passkey, done,
+ * every state. For who approves it is `ApproveCeremony` (review, both signatures, what is left,
  * 拒絕 with 復原); the rest are calm read-only endings, and the requester's own pending
- * request shows the six words to read to the approver.
+ * request shows the six words to read to the approver. An approved one says 「可以使用」 only when
+ * something is open to the requester.
  */
 export function RequestPage(props: { id: string; nav: ConnectNav }) {
   return (
@@ -106,22 +110,7 @@ function RequestView({
   // The approver's moment: review, passkey, done; and 拒絕 with 復原.
   if (incoming && (open || request.status === "APPROVED" || request.status === "DENIED"))
     return (
-      <ApproveCeremony
-        request={request}
-        device={device}
-        now={now}
-        settled={
-          open
-            ? undefined
-            : request.status === "APPROVED"
-              ? {
-                  status: "APPROVED",
-                  end: request.grantEndsAt ? Date.parse(request.grantEndsAt) : null,
-                }
-              : { status: "DENIED" }
-        }
-        onClose={onBack}
-      />
+      <ApproveCeremony request={request} device={device} now={now} open={open} onClose={onBack} />
     );
   return (
     <RequestOutcome
@@ -182,7 +171,16 @@ function RequestOutcome({
     }
   }
 
-  if (open && !incoming)
+  // Asked only where the answer can say 可以使用: approved and not ended, or SSH shared meanwhile.
+  const answered =
+    !incoming &&
+    (open
+      ? needsShare(request)
+      : request.status === "APPROVED" &&
+        (!request.grantEndsAt || Date.parse(request.grantEndsAt) > now));
+  const can = useUsable(request, answered);
+
+  if (open && !incoming && can !== "open")
     return (
       <Ceremony
         phase="idle"
@@ -199,7 +197,7 @@ function RequestOutcome({
         ]}
         exit={onBack}
       >
-        {request.requesterDevice && (
+        {request.requesterDevice && !needsShare(request) && (
           <DeviceCompare
             device={request.requesterDevice}
             checked={device}
@@ -216,25 +214,33 @@ function RequestOutcome({
       </Ceremony>
     );
 
-  const ending = outcome(request, { incoming, who, machineName, decider, now });
-  const next = nextStep(request, incoming, now);
+  const ending = outcome(request, { incoming, who, machineName, decider, can, now });
+  const next = open ? "open" : nextStep(request, incoming, now);
   const quiet =
-    next === "open"
+    next === "open" && can === "computer"
       ? [
           {
-            label: `前往 ${machineName}`,
-            onClick: () => nav.replace({ name: "machine", machine: machineName, page: "overview" }),
+            label: "我的電腦",
+            onClick: () => nav.replace({ name: "machines", scope: "mine" }),
           },
         ]
-      : next === "again"
+      : next === "open"
         ? [
             {
-              label: "重新請求",
+              label: `前往 ${machineName}`,
               onClick: () =>
-                again.ask({ id: request.machineId, name: machineName }, repeatDraft(request)),
+                nav.replace({ name: "machine", machine: machineName, page: "overview" }),
             },
           ]
-        : [];
+        : next === "again"
+          ? [
+              {
+                label: "重新請求",
+                onClick: () =>
+                  again.ask({ id: request.machineId, name: machineName }, repeatDraft(request)),
+              },
+            ]
+          : [];
   return (
     <>
       <Ceremony
@@ -271,17 +277,46 @@ export function outcome(
     who,
     machineName,
     decider,
+    can = "unknown",
     now = Date.now(),
-  }: { incoming: boolean; who: string; machineName: string; decider: string; now?: number },
-): { title: string; line: string; tone: "good" | "quiet" | "stop" } {
+  }: {
+    incoming: boolean;
+    who: string;
+    machineName: string;
+    decider: string;
+    /** What works for the requester; only 「open」 says so. */
+    can?: Usable;
+    now?: number;
+  },
+): { title: string; line: string; tone: "good" | "pending" | "quiet" | "stop" } {
   const when = request.decidedAt ? ` · ${ago(request.decidedAt, now)}` : "";
   switch (request.status) {
-    case "APPROVED":
+    case "PENDING":
+      // Answered with a share while the request itself is still open.
+      return { tone: "good", title: `可以使用 ${machineName} 了`, line: "對方已用分享開放。" };
+    case "APPROVED": {
+      const title =
+        can === "share"
+          ? "已核准，SSH 還不能用"
+          : can === "waiting" || can === "computer"
+            ? "已核准，還不能連線"
+            : can === "open"
+              ? `可以使用 ${machineName} 了`
+              : "已核准";
+      const line =
+        can === "share"
+          ? `請 ${decider} 用「分享」開放 SSH。`
+          : can === "waiting"
+            ? `等 ${decider} 完成最後一步。`
+            : can === "computer"
+              ? "先讓要使用的電腦加入 Connect，並決定誰可以連線。"
+              : `由 ${decider} 核准${when}。${grantEnd(request.grantEndsAt, now)}`;
       return {
-        tone: "good",
-        title: incoming ? `已核准 ${who} 使用 ${machineName}` : `可以使用 ${machineName} 了`,
-        line: `由 ${decider} 核准${when}。${grantEnd(request.grantEndsAt, now)}`,
+        tone: can === "open" ? "good" : can === "unknown" ? "quiet" : "pending",
+        title,
+        line,
       };
+    }
     case "DENIED":
       return {
         tone: "stop",
@@ -305,6 +340,23 @@ export function outcome(
           : "沒有人在期限內處理。可以重新請求。",
       };
   }
+}
+
+/** What works for the requester now; "unknown" until everything needed is read. */
+function useUsable(request: AccessRequest, enabled: boolean): Usable {
+  const [machine] = useConnect(
+    ["machine", request.machineId],
+    (signal) => getMachine(request.machineId, signal),
+    { enabled, fallbackMs: STREAM_DOWN_REFRESH_MS },
+  );
+  const [machines] = useConnect(machinesKey("mine"), loadMachines("mine"), { enabled });
+  const [network] = useNetwork({ enabled });
+  if (!enabled) return "unknown";
+  return usable(request, {
+    machine: machine.status === "ready" ? machine.value : null,
+    machines: machines.status === "ready" ? machines.value.items : null,
+    network: network.status === "ready" ? network.value : null,
+  });
 }
 
 /** The requester's device checked against its public key; null while computing. */

@@ -3,7 +3,14 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
-import { ActionRow, FieldRow, Section, ValueRow, insetControl } from "@ncku-hsulab/ui/list";
+import {
+  ActionRow,
+  FieldRow,
+  NavigationRow,
+  Section,
+  ValueRow,
+  insetControl,
+} from "@ncku-hsulab/ui/list";
 import { Input } from "@ncku-hsulab/ui/input";
 import { DelayedSpinner } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
@@ -13,13 +20,18 @@ import { useThisPlatform, type Platform } from "@/features/cli/session";
 import { DocLink } from "@/features/docs/doc-link";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
-import { createRequest, getDeviceChain } from "../api/client";
+import { createRequest, getDeviceChain, getMachine } from "../api/client";
 import { isConnectError } from "../api/request";
-import type { AccessRequest, DeviceChain, DeviceKey, Machine, Permission } from "../api/types";
+import type { AccessRequest, DeviceKey, Machine, MachineDetail, Permission } from "../api/types";
+import { connectPath } from "../views";
 import { cliCommands } from "../lib/cli-commands";
 import { durationSeconds, isAccountName, left } from "../lib/format";
 import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/query";
 import { Terminal } from "../lib/ui";
+import { loadMachines } from "../machines/machines-query";
+import { ownComputers } from "../machines/shared-access";
+import { readNetwork, type NetworkSnapshot } from "../network/model";
+import { keyIdOf } from "../signing/bytes";
 import { durationChoices, newDraft, type RequestDraft } from "./draft";
 
 const MAX_REASON = 280;
@@ -28,9 +40,57 @@ const DEVICE_POLL_MS = 3_000;
 
 type Target = Pick<Machine, "id" | "name">;
 
-/** The computers a request can be bound to: the person's signed-in ones. Pure, for tests. */
-export const requestDevices = (keys: readonly DeviceKey[]) =>
-  keys.filter((key) => key.kind === "CLI" && !key.revokedAt);
+/** What a request can name: `id` is its key at Connect. */
+export type RequestDevices = {
+  /** The person's computers that joined Connect and can be connected from. */
+  ready: { id: string; label: string }[];
+  /** Theirs too, but nobody decided who may connect yet, so no address: names. */
+  waiting: string[];
+  /** Any key of theirs, for a request that is not for one computer (SSH). */
+  any: string | null;
+};
+
+/**
+ * A port opens only to a computer that joined Connect, which proves its own machine key: a request
+ * for ports names that key, never the CLI's on the same computer. Pure, for tests.
+ */
+export async function requestDevices(
+  keys: readonly DeviceKey[],
+  machines: readonly Pick<MachineDetail, "id" | "name" | "machineKeyId">[],
+  network: NetworkSnapshot,
+): Promise<RequestDevices> {
+  const live = keys.filter((key) => key.kind !== "PASSKEY" && !key.revokedAt);
+  const joined = new Set(network.nodes.filter((node) => node.address).map((node) => node.id));
+  const byKey = new Map<string, DeviceKey>();
+  for (const key of live) if (key.kind === "MACHINE") byKey.set(await keyIdOf(key.publicKey), key);
+  const known = machines.flatMap((machine) => {
+    const key = machine.machineKeyId && byKey.get(machine.machineKeyId);
+    return key ? [{ machine, key }] : [];
+  });
+  return {
+    ready: known
+      .filter(({ machine }) => joined.has(machine.id))
+      .map(({ machine, key }) => ({ id: key.id, label: machine.name })),
+    waiting: known
+      .filter(({ machine }) => !joined.has(machine.id))
+      .map(({ machine }) => machine.name),
+    any: live[0]?.id ?? null,
+  };
+}
+
+async function loadDevices(target: string, signal: AbortSignal): Promise<RequestDevices> {
+  const [chain, machines, network] = await Promise.all([
+    getDeviceChain(signal),
+    loadMachines("mine")(signal),
+    readNetwork(signal),
+  ]);
+  const own = ownComputers(machines.items).filter((machine) => machine.id !== target);
+  return requestDevices(
+    chain.keys,
+    await Promise.all(own.map((machine) => getMachine(machine.id, signal))),
+    network,
+  );
+}
 
 /**
  * 請求存取 from any page: `ask(machine, draft)` opens the sheet, `sheet` goes on the page. Each
@@ -46,8 +106,8 @@ export function useRequestSheet(onSent?: (request: AccessRequest) => void) {
 
 /**
  * 請求存取 (proposal §2.9): what, for how long, why, and which of the person's computers will
- * use it. Temporary grants are bound to that device's key (design §1), so a person without a
- * signed-in computer adds one here first; what they typed stays.
+ * use it. Services open to that computer only (design §1), so a person without one adds it first;
+ * what they typed stays. SSH is in the browser and answered with a share: it names no computer.
  */
 function RequestSheet({
   machine,
@@ -73,14 +133,18 @@ function RequestSheet({
   // Set once the first read finds no computer: the step then keeps its place at the top.
   const [deviceFirst, setDeviceFirst] = useState(false);
   const [polling, setPolling] = useState(false);
-  const [keys, reloadKeys] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
-    refreshMs: polling ? DEVICE_POLL_MS : undefined,
-  });
-  const devices = keys.status === "ready" ? requestDevices(keys.value.keys) : [];
-  const none = keys.status === "ready" && devices.length === 0;
+  const [devices, reloadDevices] = useConnect(
+    ["request-devices", machine.id],
+    (signal) => loadDevices(machine.id, signal),
+    { refreshMs: polling ? DEVICE_POLL_MS : undefined },
+  );
+  const found = devices.status === "ready" ? devices.value : null;
+  const none = found !== null && (ssh ? found.any === null : found.ready.length === 0);
   if (none && !deviceFirst) setDeviceFirst(true);
   if (none !== polling) setPolling(none);
-  const chosen = devices.find((key) => key.id === device)?.id ?? devices[0]?.id ?? "";
+  const chosen = ssh
+    ? (found?.any ?? "")
+    : ((found?.ready.find((item) => item.id === device) ?? found?.ready[0])?.id ?? "");
   const accountList = accounts
     .split(/[\s,，、]+/)
     .map((value) => value.trim())
@@ -123,11 +187,11 @@ function RequestSheet({
 
   const deviceStep = (
     <RequestDevice
-      keys={keys}
       devices={devices}
+      ssh={ssh}
       chosen={chosen}
       onChoose={setDevice}
-      onRetry={reloadKeys}
+      onRetry={reloadDevices}
     />
   );
   return (
@@ -142,11 +206,14 @@ function RequestSheet({
       onSubmit={() => void submit()}
     >
       {deviceFirst && deviceStep}
-      <Section caption="需要">
+      <Section
+        caption="需要"
+        info="服務只開放給你選的一台電腦。SSH 在瀏覽器開啟終端機，由對方用「分享」開放。"
+      >
         <CheckRows
           options={[
             { key: "forward", label: "使用服務" },
-            { key: "ssh", label: "SSH" },
+            { key: "ssh", label: "SSH", hint: "在瀏覽器開啟終端機" },
           ]}
           value={[...(forward ? ["forward"] : []), ...(ssh ? ["ssh"] : [])]}
           onChange={(next) => {
@@ -221,16 +288,19 @@ export function requestFailure(failure: unknown, extending: boolean): string {
   return errorMessage(failure, "暫時無法送出請求。");
 }
 
-/** 要在哪台電腦使用: a choice, or, with no computer signed in, the two steps that add one. */
+/**
+ * 要在哪台電腦使用: a choice among the person's computers, or the one step that adds one. For SSH no
+ * computer matters; Connect only wants to know that the person signed in on one.
+ */
 export function RequestDevice({
-  keys,
   devices,
+  ssh,
   chosen,
   onChoose,
   onRetry,
 }: {
-  keys: ConnectResource<Pick<DeviceChain, "keys">>;
-  devices: DeviceKey[];
+  devices: ConnectResource<RequestDevices>;
+  ssh: boolean;
   chosen: string;
   onChoose: (id: string) => void;
   onRetry: () => void;
@@ -238,34 +308,63 @@ export function RequestDevice({
   const here = useThisPlatform();
   const [platform, setPlatform] = useState<Platform | null>(null);
   const caption = "要在哪台電腦使用";
-  if (keys.status === "loading") return <ListSkeleton variant="value" caption rows={1} />;
-  if (keys.status === "error")
+  if (devices.status === "loading") return <ListSkeleton variant="value" caption rows={1} />;
+  if (devices.status === "error")
     return (
       <Section caption={caption}>
-        <ActionRow label="重新載入電腦" detail={keys.message} onClick={onRetry} />
+        <ActionRow label="重新載入電腦" detail={devices.message} onClick={onRetry} />
       </Section>
     );
-  if (devices.length > 0)
+  const { ready, waiting, any } = devices.value;
+  if (!ssh && ready.length > 0)
     return (
       <Section caption={caption} info="核准的存取只給你選的那台電腦，其他電腦不變。">
         <ChoiceRows
           name="request-device"
           value={chosen}
           onChange={onChoose}
-          options={devices.map((key) => ({ value: key.id, label: key.label, icon: Laptop }))}
+          options={ready.map(({ id, label }) => ({ value: id, label, icon: Laptop }))}
         />
       </Section>
     );
+  if (!ssh)
+    return (
+      <Section
+        caption={caption}
+        info="服務只開放給已加入 Connect 的電腦。"
+        footer="在新分頁完成後，會自動出現在這裡。"
+      >
+        {waiting.map((name) => (
+          <NavigationRow
+            key={name}
+            icon={Laptop}
+            title={name}
+            subtitle="先決定誰可以連線"
+            href={connectPath({ name: "machine", machine: name, page: "overview" })}
+            external
+          />
+        ))}
+        <NavigationRow
+          icon={Laptop}
+          title="加入你的電腦"
+          subtitle="要連線的電腦也要加入 Connect"
+          href={connectPath({ name: "add" })}
+          external
+        />
+      </Section>
+    );
+  if (any !== null) return null;
   return (
     <>
       <Section
-        caption={caption}
+        caption="先登入一台電腦"
         info={
           <>
-            核准的存取只給你選的那台電腦。 <DocLink topic="cli" section="sign-in" variant="info" />
+            請求要由你登入過的電腦確認身分。{" "}
+            <DocLink topic="cli" section="sign-in" variant="info" />
           </>
         }
-        footer="在要使用的電腦做完下面兩步，它會自動出現在這裡。"
+        footer="做完下面兩步，它會自動出現在這裡。"
       >
         <ValueRow
           icon={Laptop}

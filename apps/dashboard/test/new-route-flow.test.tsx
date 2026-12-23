@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppRoutesOverview } from "../src/features/app-routes/client";
 import { NewRouteView } from "../src/features/app-routes/components/new-route-view";
 import {
   afterCeremony,
+  MachinePicker,
   ServiceChoices,
 } from "../src/features/app-routes/components/machine-picker";
 import {
@@ -269,6 +271,36 @@ describe("加入機器", () => {
       expect(afterCeremony({ name }, "gpu1")).toEqual({ adding: null, joined: "gpu1" });
     expect(afterCeremony({ name: "add" }, null)).toEqual({ adding: "add", joined: null });
     expect(afterCeremony({ name: "machines" }, null)).toEqual({ adding: null, joined: null });
+  });
+
+  test("a machine whose terminal is not answered waits to join; it is not called offline", () => {
+    const render = (lastOnlineAt: string | null) => {
+      const client = new QueryClient();
+      const item = {
+        id: "m",
+        name: "gpu3",
+        kind: "PERSONAL",
+        mine: true,
+        online: false,
+        lastOnlineAt,
+      };
+      client.setQueryData(["connect", "machines", "mine"], { items: [item] });
+      return renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <MachinePicker
+            target={{ machineId: "m", service: "" }}
+            scope="mine"
+            onChange={() => {}}
+            fallback={null}
+          />
+        </QueryClientProvider>,
+      );
+    };
+    const waiting = render(null);
+    expect(waiting).toContain("回到終端機完成");
+    expect(waiting).toContain("等待加入");
+    expect(waiting).not.toContain("離線");
+    expect(render("2026-12-24T00:00:00Z")).toContain("目前離線；上線後就會開始運作。");
   });
 
   test("the sample code looks like a real one", () => {

@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConnectError } from "../src/features/connect/api/request";
-import type { DeviceKey } from "../src/features/connect/api/types";
+import type {
+  DeviceKey,
+  Machine,
+  MachineDetail,
+  Permission,
+} from "../src/features/connect/api/types";
+import { usable } from "../src/features/connect/requests/answer";
+import { keyIdOf, toBase64Url } from "../src/features/connect/signing/bytes";
 import { hasReported, ownerWordsName } from "../src/features/connect/enroll/join-words";
 import { ShareEnd } from "../src/features/connect/machines/my-access";
 import { SshConnect, sshAccount, sshStep } from "../src/features/connect/machines/ssh-connect";
@@ -17,6 +24,7 @@ import {
   RequestDevice,
   requestDevices,
   requestFailure,
+  type RequestDevices,
 } from "../src/features/connect/requests/request-sheet";
 import { install } from "../src/features/cli/session";
 
@@ -93,45 +101,140 @@ test("a share bound to one computer says which", () => {
 });
 
 describe("the computer a request is for", () => {
+  const publicKey = (label: string) =>
+    toBase64Url(new Uint8Array(32).fill(label.charCodeAt(0) + label.length));
   const key = (id: string, kind: DeviceKey["kind"], revokedAt: string | null = null) =>
-    ({ id, kind, revokedAt, label: id }) as DeviceKey;
-  const render = (keys: Parameters<typeof RequestDevice>[0]["keys"]) => {
-    const devices = keys.status === "ready" ? requestDevices(keys.value.keys) : [];
-    return renderToStaticMarkup(
+    ({ id, kind, revokedAt, label: id, publicKey: publicKey(id) }) as DeviceKey;
+  const own = async (id: string) => ({
+    id,
+    name: id,
+    machineKeyId: await keyIdOf(publicKey(id)),
+  });
+  const joined = (...ids: string[]) =>
+    ({
+      nodes: ids.map((id) => ({ id, address: "10.77.1.5" })),
+      selectors: [],
+      grants: [],
+    }) as unknown as NetworkSnapshot;
+  const render = (value: RequestDevices, ssh = false) =>
+    renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <RequestDevice
-          keys={keys}
-          devices={devices}
-          chosen={devices[0]?.id ?? ""}
+          devices={{ status: "ready", refreshing: false, value }}
+          ssh={ssh}
+          chosen={value.ready[0]?.id ?? ""}
           onChoose={() => undefined}
           onRetry={() => undefined}
         />
       </QueryClientProvider>,
     );
-  };
 
-  test("without one, both steps to add it are right there", () => {
-    const html = render({
-      status: "ready",
-      refreshing: false,
-      value: { keys: [key("p", "PASSKEY"), key("m", "MACHINE"), key("old", "CLI", hours(-1))] },
+  test("services: only a joined computer, by its own machine key, never the CLI's", async () => {
+    const keys = [
+      key("cli", "CLI"),
+      key("laptop", "MACHINE"),
+      key("desk", "MACHINE"),
+      key("gone", "MACHINE", hours(-1)),
+      key("pass", "PASSKEY"),
+    ];
+    const machines = await Promise.all(["laptop", "desk", "gone"].map(own));
+    const found = await requestDevices(keys, machines, joined("laptop", "gone"));
+    expect(found).toEqual({
+      ready: [{ id: "laptop", label: "laptop" }],
+      waiting: ["desk"],
+      any: "cli",
     });
+    expect(render(found)).toContain("laptop");
+    expect(render(found)).not.toContain("加入你的電腦");
+    // SSH names no computer: nothing to choose.
+    expect(render(found, true)).toBe("");
+  });
+
+  test("without one, the way to it is right there: joining, or deciding who may connect", () => {
+    const html = render({ ready: [], waiting: ["desk"], any: "cli" });
+    expect(html).toContain('href="/connect/m/desk"');
+    expect(html).toContain("先決定誰可以連線");
+    expect(html).toContain('href="/connect/add"');
+  });
+
+  test("SSH without any signed-in computer shows both steps to sign one in", () => {
+    const html = render({ ready: [], waiting: [], any: null }, true);
     expect(html).toContain("等待你的電腦登入");
     expect(html).toContain(install.unix.command.split(" | ")[0]!.replaceAll("&", "&amp;"));
     expect(html).toContain("hsulab auth login");
   });
+});
 
-  test("a signed-in one is offered, and a failed read can be retried", () => {
-    const html = render({
-      status: "ready",
-      refreshing: false,
-      value: { keys: [key("MacBook Pro", "CLI")] },
+describe("what the requester can use now", () => {
+  const me = "u";
+  const request = {
+    machineId: "gpu",
+    requesterUserId: me,
+    status: "APPROVED" as const,
+    permissions: ["VIEW", "FORWARD"] as Permission[],
+    sshAccounts: [] as string[],
+    durationSec: 14_400,
+    createdAt: hours(0),
+  };
+  const laptop = { id: "laptop", name: "laptop", kind: "PERSONAL", mine: true } as Machine;
+  const snapshot = (address: string | null, ports?: number, terminal = false) =>
+    ({
+      nodes: [
+        { id: "gpu", name: "gpu", address: "10.77.1.9" },
+        { id: "laptop", name: "laptop", address },
+      ],
+      selectors: [
+        { id: "s", type: "user", label: "me", members: ["laptop"] },
+        { id: "t", type: "web-terminal", label: "", members: ["web-terminal"] },
+      ],
+      grants: [
+        ...(ports
+          ? [
+              {
+                to: "gpu",
+                selector: "s",
+                ssh: false,
+                ports: [{ proto: "TCP", from: ports, to: ports }],
+              },
+            ]
+          : []),
+        ...(terminal ? [{ to: "gpu", selector: "t", ssh: true, ports: [] }] : []),
+      ],
+    }) as unknown as NetworkSnapshot;
+  const machine = (grants: object[] = []) => ({ id: "gpu", grants }) as unknown as MachineDetail;
+  const read = { machine: machine(), machines: [laptop], network: snapshot("10.77.1.5") };
+
+  test("services: open only when the network opens a port to one of their computers", () => {
+    expect(usable(request, { ...read, network: snapshot("10.77.1.5", 8888) }, now)).toBe("open");
+    // Approved, but the ports were never signed.
+    expect(usable(request, read, now)).toBe("waiting");
+    expect(usable(request, { ...read, network: snapshot(null) }, now)).toBe("computer");
+    expect(usable(request, { ...read, network: null }, now)).toBe("unknown");
+    expect(usable({ ...request, permissions: ["VIEW"] }, read, now)).toBe("open");
+  });
+
+  test("SSH: a grant bound to one computer opens no login, a share does", () => {
+    const ssh = { ...request, permissions: ["VIEW", "SSH"] as Permission[], sshAccounts: ["lin"] };
+    const grant = (more: object = {}) => ({
+      id: "g",
+      grantee: { type: "user", id: me },
+      permissions: ["VIEW", "SSH"],
+      sshAccounts: ["lin"],
+      deviceKeyId: null,
+      expiresAt: hours(4),
+      revokedAt: null,
+      ...more,
     });
-    expect(html).toContain("MacBook Pro");
-    expect(html).not.toContain("hsulab auth login");
-    expect(render({ status: "error", message: "暫時無法連線。", unreachable: true })).toContain(
-      "重新載入電腦",
-    );
+    const network = snapshot("10.77.1.5", undefined, true);
+    const can = (grants: object[], more: object = {}) =>
+      usable({ ...ssh, ...more }, { ...read, machine: machine(grants), network }, now);
+    expect(can([grant({ deviceKeyId: "k" })])).toBe("share");
+    expect(can([grant()])).toBe("open");
+    expect(can([grant({ sshAccounts: ["other"] })])).toBe("share");
+    // While it is still to answer, the share it asks to extend is not the answer.
+    expect(can([grant({ expiresAt: hours(1) })], { status: "PENDING" })).toBe("share");
+    expect(can([grant()], { status: "PENDING" })).toBe("open");
+    expect(usable(ssh, { ...read, machine: null }, now)).toBe("unknown");
   });
 });
 

@@ -13,7 +13,7 @@ import type { MeshGrant } from "../signing/mesh";
 import { PasskeyGate } from "../signing/passkey-gate";
 import { announceApplied } from "../signing/review";
 import { AccessSheet, type AccessResult } from "./access-sheet";
-import { planAccess, type AccessEdit } from "./access-sign";
+import { planAccess, type AccessEdit, type AccessSigningIO } from "./access-sign";
 import {
   portsOf,
   rowWords,
@@ -26,8 +26,8 @@ import {
 import { canSignMesh, readMesh, useMesh } from "./mesh-read";
 import { meshNames, portText, sourceKey } from "./mesh-rules";
 import { namesFor } from "./names";
-import { shareEdit, shareOf, stopEdit } from "./share";
-import { ShareForm, type ShareChoice } from "./share-form";
+import { finishBoundEdit, shareEdit, shareOf, stopEdit } from "./share";
+import { ShareForm, type ShareAsk, type ShareChoice } from "./share-form";
 
 /** The rows of 「誰可以使用」, and how much of the Mesh policy this person may read. */
 export function useAccessRows(machine: MachineDetail) {
@@ -56,12 +56,15 @@ type Run = {
   edit: (options: { renew: boolean }) => AccessEdit;
   /** A share that did not exist before: 復原 stops it. */
   fresh?: boolean;
+  uploadPolicy?: AccessSigningIO["uploadPolicy"];
+  /** The page says how it went. */
+  quiet?: boolean;
   onDone?: () => void;
   onCancel?: () => void;
 };
 
 /** Signs one change to who may reach the machine, and says how it went. */
-export function useAccessEdit(machine: MachineDetail) {
+export function useAccessEdit(machine: Pick<MachineDetail, "id" | "name" | "online">) {
   const [run, setRun] = useState<(Run & { edits: Map<boolean, AccessEdit> }) | null>(null);
   const refresh = useConnectRefresh();
   const { id } = machine;
@@ -78,7 +81,9 @@ export function useAccessEdit(machine: MachineDetail) {
   function finish({ signed, applied }: AccessResult) {
     const grantId = [...run!.edits.values()][0]?.grantId;
     void refresh();
-    if (applied)
+    if (run!.quiet) {
+      // Said by the page.
+    } else if (applied)
       announceApplied({
         machine: machine.name,
         applied,
@@ -100,6 +105,7 @@ export function useAccessEdit(machine: MachineDetail) {
         purpose={run.title}
         description={machine.name}
         load={load}
+        uploadPolicy={run.uploadPolicy}
         onClose={() => {
           run.onCancel?.();
           setRun(null);
@@ -110,19 +116,32 @@ export function useAccessEdit(machine: MachineDetail) {
   };
 }
 
+/** What the form starts with, and who hears how it ended. */
+type FormSeed = {
+  row?: AccessRow;
+  service?: string;
+  ask?: ShareAsk;
+  onDone?: () => void;
+  onClose?: () => void;
+};
+
 /** Everything done to a share, wherever it is done: a new one, editing, finishing, stopping. */
 export function useSharing(machine: MachineDetail, shares: Shares) {
   const { rows, mesh, known, hidden } = shares;
-  const [form, setForm] = useState<{ row?: AccessRow; service?: string } | null>(null);
+  const [form, setForm] = useState<FormSeed | null>(null);
   const [signing, setSigning] = useState(false);
   const [ending, setEnding] = useState<{ row: AccessRow; onDone?: () => void } | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = useConnectRefresh();
   const access = useAccessEdit(machine);
 
-  const open = (seed: { row?: AccessRow; service?: string } = {}) => {
+  const open = (seed: FormSeed = {}) => {
     setSigning(false);
     setForm(seed);
+  };
+  const close = () => {
+    form?.onClose?.();
+    setForm(null);
   };
   function submit({ share, turnOn, row }: ShareChoice) {
     setSigning(true);
@@ -130,7 +149,10 @@ export function useSharing(machine: MachineDetail, shares: Shares) {
       title: "確認分享",
       edit: ({ renew }) => shareEdit(share, { turnOn, renew }),
       fresh: !row,
-      onDone: () => setForm(null),
+      onDone: () => {
+        form?.onDone?.();
+        setForm(null);
+      },
       // Back to the form as it was.
       onCancel: () => setSigning(false),
     });
@@ -138,6 +160,12 @@ export function useSharing(machine: MachineDetail, shares: Shares) {
   /** What is still missing, signed as the share stands; the form only when something is to choose. */
   function finish(row: AccessRow) {
     if (needsForm(row) || !known) return open({ row });
+    // An approved request is a grant of its own, which the share does not touch.
+    if (row.missing.every((item) => item === "bound"))
+      return access.start({
+        title: "完成核准",
+        edit: () => finishBoundEdit(row.bound.map((grant) => grant.id)),
+      });
     access.start({
       title: "完成分享",
       edit: ({ renew }) => shareEdit(shareOf(row), { turnOn: true, renew }),
@@ -204,15 +232,16 @@ export function useSharing(machine: MachineDetail, shares: Shares) {
     element: (
       <>
         {form && (
-          <RulesFirst machine={machine} shares={shares} onClose={() => setForm(null)}>
+          <RulesFirst machine={machine} shares={shares} onClose={close}>
             <ShareForm
               key={form.row?.key ?? "new"}
               machine={machine}
               rows={rows}
               row={editing}
               service={form.service}
+              ask={form.ask}
               open={!signing}
-              onClose={() => setForm(null)}
+              onClose={close}
               onSubmit={submit}
             />
           </RulesFirst>

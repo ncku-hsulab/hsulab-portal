@@ -50,7 +50,10 @@ export type AccessEdit = {
   mesh?: (docs: AccessDocs & { eligible: readonly string[] }) => MeshGrant[] | null;
   /** The ID a new grant of this edit gets, to stop it again. */
   grantId?: string;
-  /** Names of people, roles and groups the machine does not know yet, by `sourceKey`. */
+  /**
+   * Names of people, roles and groups the machine does not know yet, by `sourceKey`; of a computer
+   * by `device/<key ID>`.
+   */
   names?: ReadonlyMap<string, string>;
 };
 
@@ -143,6 +146,7 @@ export async function planAccess(
       const name = edit.names?.get(`${who.type}/${who.id}`);
       return name ? whoName({ who, name }) : known.person(who);
     },
+    device: (keyId) => edit.names?.get(`device/${keyId}`) ?? known.device?.(keyId),
   };
   const prepare =
     edit.policy && policyPreparer(machine.id, (base) => edit.policy!(docsWith(base)), words);

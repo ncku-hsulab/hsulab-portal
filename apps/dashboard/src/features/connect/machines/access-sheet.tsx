@@ -22,6 +22,7 @@ import {
   passkeyPrompts,
   signAccess,
   type AccessPlan,
+  type AccessSigningIO,
   type Signed,
 } from "./access-sign";
 
@@ -75,6 +76,8 @@ type Props<P extends AccessPlan> = {
   description: string | ((plan: P) => string);
   /** Reads both documents again and says what is still to sign. Stable between renders. */
   load: Load<P>;
+  /** Sends the machine policy another way than as a new version (an approved request). */
+  uploadPolicy?: AccessSigningIO["uploadPolicy"];
   onClose: () => void;
   onDone: (result: AccessResult) => void;
 };
@@ -99,6 +102,7 @@ function Review<P extends AccessPlan>({
   info,
   description,
   load: read,
+  uploadPolicy,
   onClose,
   onDone,
 }: Props<P>) {
@@ -147,7 +151,11 @@ function Review<P extends AccessPlan>({
     const mine = round.current;
     setNote("");
     // Before anything else: the Passkey prompt has to start inside this click.
-    const pending = signAccess(plan, signed.current, accessSigningIO);
+    const pending = signAccess(
+      plan,
+      signed.current,
+      uploadPolicy ? { ...accessSigningIO, uploadPolicy } : accessSigningIO,
+    );
     setBusy(true);
     void pending
       .then(

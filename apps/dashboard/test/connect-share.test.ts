@@ -38,6 +38,8 @@ import {
 } from "../src/features/connect/machines/mesh-rules";
 import { namesFor } from "../src/features/connect/machines/names";
 import {
+  approveEdit,
+  finishBoundEdit,
   joinEdit,
   loginEdit,
   myTerminalEdit,
@@ -46,8 +48,11 @@ import {
   shareOf,
   stopEdit,
   terminalEdit,
+  type BoundGrant,
   type Share,
 } from "../src/features/connect/machines/share";
+import { answerDraft } from "../src/features/connect/machines/share-form";
+import { approvedState } from "../src/features/connect/requests/answer";
 import { terminalAllowed } from "../src/features/connect/machines/terminal-access";
 import {
   revocable,
@@ -666,6 +671,187 @@ describe("both signatures", () => {
     expect(policy.grants).toHaveLength(1);
     expect(policy.grants[0]!.id).not.toBe(old.id);
     expect(theirRule()!.id).toBe(policy.grants[0]!.id);
+  });
+});
+
+describe("an approved request, for one computer", () => {
+  const computer = `sha256:${"b".repeat(64)}`;
+  const names = { person: "王小明", computer: "wang-laptop" };
+  const asked = (more: Partial<BoundGrant> = {}): BoundGrant => ({
+    id: crypto.randomUUID(),
+    grantee: who,
+    permissions: ["VIEW", "FORWARD"],
+    sshAccounts: [],
+    deviceKey: computer,
+    expiresAt: later(1),
+    ...more,
+  });
+  const ruleOf = (id: string) => mesh!.find((item) => item.id === id);
+  const state = async (request: object) => {
+    const machine = detail();
+    const row = mergeAccess(machine, mesh ?? "none").find((item) => item.who.id === friend);
+    return approvedState(
+      {
+        permissions: ["VIEW", "FORWARD"],
+        sshAccounts: [],
+        durationSec: 86_400,
+        createdAt: later(0),
+        grantId: null,
+        grantEndsAt: null,
+        ...request,
+      },
+      machine,
+      await readMesh(machine),
+      row,
+    );
+  };
+
+  test("opens its services in both documents: one ID, one end, one computer", async () => {
+    const given = asked();
+    const [first, ...rest] = await sign(approveEdit(given, names));
+    expect(rest).toEqual([]);
+    expect(calls).toEqual(["passkey", "passkey", "policy", "mesh"]);
+    expect(policy.grants).toEqual([given]);
+    expect(ruleOf(given.id)).toMatchObject({
+      grantee: who,
+      ports: tcp(8888, 5432),
+      deviceKey: computer,
+      expiresAt: given.expiresAt,
+      idleExpiry: 30,
+    });
+    expect(ruleOf(given.id)).not.toHaveProperty("sshAccounts");
+    expect(mesh).toContainEqual(ownerRule);
+    // Both parts name the computer before anything is signed.
+    expect(lines(first!)).toContain("限定裝置：wang-laptop");
+    expect(first!.names.get(`device/${computer}`)).toBe("wang-laptop");
+    expect(await state({ grantId: given.id })).toBe("done");
+  });
+
+  test("a cancelled second signature approves nothing", async () => {
+    const both = await plan(approveEdit(asked(), names));
+    const signed: Signed = {};
+    const steps = io([2]);
+    expect(await signAccess(both, signed, steps)).toBe("more");
+    await expect(signAccess(both, signed, steps)).rejects.toBeInstanceOf(CeremonyCancelled);
+    expect(calls).toEqual(["passkey", "passkey"]);
+    expect(policy.grants).toEqual([]);
+  });
+
+  test("approved without its ports is not done, and only the ports are signed after", async () => {
+    const given = asked();
+    const edit = approveEdit(given, names);
+    const both = await plan(edit);
+    const signed: Signed = {};
+    const steps = io([], "mesh");
+    await signAccess(both, signed, steps);
+    await expect(signAccess(both, signed, steps)).rejects.toMatchObject({ httpStatus: 409 });
+    expect(await state({ grantId: given.id })).toBe("rest");
+    const row = mergeAccess(detail(), mesh!)[0]!;
+    expect(row.missing).toEqual(["bound"]);
+    // The same sheet, or from 分享 or the request's page later.
+    for (const again of [edit, finishBoundEdit([given.id])]) {
+      const left = await plan(again);
+      expect(left.policy).toBeNull();
+      expect(left.mesh!.grants.at(-1)).toMatchObject({ id: given.id, deviceKey: computer });
+    }
+    await sign(finishBoundEdit([given.id]));
+    expect(await state({ grantId: given.id })).toBe("done");
+    expect(mergeAccess(detail(), mesh!)[0]!.missing).toEqual([]);
+    expect(nothingLeft(await plan(edit))).toBe(true);
+  });
+
+  test("the machine's first rules: it joins, and the approval is one of them", async () => {
+    mesh = null;
+    versions.mesh = 0;
+    const given = asked();
+    policy.grants = [given];
+    expect(await state({ grantId: given.id })).toBe("rest");
+    policy.grants = [];
+    const [first] = await sign(approveEdit(given, names));
+    expect(first!.mesh!.policy.version).toBe(1);
+    expect(ruleOf(given.id)).toMatchObject({ deviceKey: computer, ports: tcp(8888, 5432) });
+  });
+
+  test("extending a share of chosen ports extends the ports too", async () => {
+    await sign(shareEdit(share({ services: ["jupyter"], extra: tcp(9000), expiresAt: later(1) })));
+    const before = structuredClone(theirRule());
+    const longer = asked({ permissions: ["VIEW"], expiresAt: later(7) });
+    await sign(approveEdit(longer, names));
+    expect(ruleOf(longer.id)).toMatchObject({
+      ports: tcp(8888, 9000),
+      deviceKey: computer,
+      expiresAt: longer.expiresAt,
+    });
+    // The share itself keeps its own end, for the other computers.
+    expect(theirRule()).toEqual(before);
+  });
+
+  test("something new brings no port that was not asked for", async () => {
+    await sign(shareEdit(share({ extra: tcp(9000) })));
+    const given = asked();
+    await sign(approveEdit(given, names));
+    expect(ruleOf(given.id)!.ports).toEqual(tcp(8888, 5432));
+  });
+
+  test("a machine without services has nothing to open, and says so", async () => {
+    policy.services = [];
+    const given = asked();
+    const [only] = await sign(approveEdit(given, names));
+    expect(only!.mesh).toBeNull();
+    expect(await state({ grantId: given.id })).toBe("empty");
+  });
+
+  test("SSH is a share's to give: an approval for one computer never counts as a login", async () => {
+    const login = asked({ permissions: ["VIEW", "SSH"], sshAccounts: ["alice"] });
+    policy.grants = [login];
+    const request = { permissions: ["VIEW", "SSH"], sshAccounts: ["alice"], grantId: login.id };
+    expect(await state(request)).toBe("share");
+    await sign(shareEdit(share({ accounts: ["alice"], expiresAt: later(2) })));
+    expect(await state(request)).toBe("done");
+    // Shorter than what was asked for: still to answer.
+    expect(await state({ ...request, durationSec: 604_800 })).toBe("share");
+  });
+
+  test("an end, a stop and a grant Connect does not list are each told apart", async () => {
+    const given = asked();
+    expect(await state({ grantId: given.id })).toBe("unknown");
+    expect(await state({ grantId: given.id, grantEndsAt: later(-1) })).toBe("ended");
+    revoked = [given];
+    expect(await state({ grantId: given.id })).toBe("ended");
+  });
+});
+
+test("answering with a share adds what is asked, and never decides between two ends", () => {
+  const draft = {
+    services: ["jupyter"],
+    every: false,
+    ssh: false,
+    accounts: [] as string[],
+    more: "none" as const,
+    ports: { TCP: "", UDP: "" },
+    end: later(3) as string | null,
+    duration: "keep" as const,
+  };
+  const ask = { who, name: "王小明", forward: false, ssh: true, accounts: ["alice"] };
+  const day = 86_400;
+  expect(answerDraft(draft, { ...ask, durationSec: 7 * day }, true)).toMatchObject({
+    services: ["jupyter"],
+    ssh: true,
+    accounts: ["alice"],
+    duration: "604800",
+  });
+  // SSH for a day, on a share that lasts three (or for ever): the person who shares chooses.
+  expect(answerDraft(draft, { ...ask, durationSec: day }, true).duration).toBe("ask");
+  expect(answerDraft({ ...draft, end: null }, { ...ask, durationSec: day }, true).duration).toBe(
+    "ask",
+  );
+  // Nothing new in it: the share stays as it is.
+  const held = { ...draft, ssh: true, accounts: ["alice"] };
+  expect(answerDraft(held, { ...ask, durationSec: day }, true).duration).toBe("keep");
+  // Someone new gets only what they asked for.
+  expect(answerDraft(draft, { ...ask, durationSec: 3600 }, false)).toMatchObject({
+    services: [],
+    duration: "3600",
   });
 });
 

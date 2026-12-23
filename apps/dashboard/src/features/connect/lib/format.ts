@@ -119,11 +119,11 @@ export const when = (value: string) =>
     hour12: false,
   });
 
-/** The end of an approved request's grant: 「可使用到 12/1 14:30（剩 3 小時）」. */
+/** The end of an approved request's grant: 「到 12/1 14:30（剩 3 小時）」. Not that it works. */
 export function grantEnd(grantEndsAt: string | null, now: number = Date.now()): string {
-  if (grantEndsAt === null) return "長期有效，直到被移除";
+  if (grantEndsAt === null) return "不限期";
   if (Date.parse(grantEndsAt) <= now) return `存取已於 ${when(grantEndsAt)} 結束`;
-  return `可使用到 ${when(grantEndsAt)}（${left(grantEndsAt, now)}）`;
+  return `到 ${when(grantEndsAt)}（${left(grantEndsAt, now)}）`;
 }
 
 // ownerLabel names who a machine belongs to. A lab machine belongs to the lab, not to the

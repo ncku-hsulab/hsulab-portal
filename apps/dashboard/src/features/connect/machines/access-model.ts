@@ -22,6 +22,7 @@ export type Missing =
   | "join" // the machine has no Mesh policy, so nothing connects
   | "ports" // 所有服務, but not every service's port is open
   | "terminal" // the account is not allowed in the web terminal
+  | "bound" // an approved request whose ports are not open yet
   | "view"; // ports are open, but the person does not see the machine
 
 export type AccessRow = {
@@ -70,6 +71,49 @@ export function portsOf(grants: readonly Pick<MeshGrant, "ports">[]): MeshPorts 
     for (const range of ports) if (!all.some((r) => sameRange(r, range))) all.push(range);
   }
   return all;
+}
+
+/**
+ * The ports that go with what one request gives one computer: every service when it asks for them,
+ * and, when it only asks for what the person has already, the ports they have until then. Without
+ * SSH: hsulabd takes no login that is bound to a computer. Empty when no port goes with it.
+ */
+export function boundPorts(
+  grant: Pick<Grant, "id" | "grantee" | "permissions"> & { deviceKey?: string },
+  {
+    grants,
+    services,
+    mesh,
+  }: {
+    /** The live grants of the machine policy. */
+    grants: readonly Pick<Grant, "id" | "grantee" | "permissions">[];
+    services: readonly Pick<Service, "protocol" | "port">[];
+    mesh: readonly MeshGrant[];
+  },
+): MeshPorts {
+  const theirs = (who: MeshGrant["grantee"] | Grantee) =>
+    who.type === grant.grantee.type && "id" in who && who.id === grant.grantee.id;
+  const held = grants.filter((item) => item.id !== grant.id && theirs(item.grantee));
+  const extending = grant.permissions.every((permission) =>
+    held.some((item) => item.permissions.includes(permission)),
+  );
+  const kept = extending
+    ? portsOf(
+        mesh.filter(
+          (rule) =>
+            rule.id !== grant.id &&
+            (!rule.deviceKey || rule.deviceKey === grant.deviceKey) &&
+            theirs(rule.grantee),
+        ),
+      )
+    : [];
+  if (kept === "all") return kept;
+  return portsOf([
+    {
+      ports: grant.permissions.includes("FORWARD") ? shareable(services).map(rangesOf) : [],
+    },
+    { ports: kept.filter((range) => !sameRange(range, SSH_RANGE)) },
+  ]);
 }
 
 /** Whether a row's rules reach this service's port. */
@@ -161,6 +205,14 @@ export function mergeAccess(
         missing.push("terminal");
       if (open.length && !row.grants.length) missing.push("view");
     }
+    if (mesh !== "unknown") {
+      const rules = mesh === "none" ? [] : mesh;
+      const live = machine.grants.filter((grant) => isLiveGrant(grant, now));
+      const waits = (grant: Grant) =>
+        !rules.some((rule) => rule.id === grant.id) &&
+        boundPorts(grant, { grants: live, services, mesh: rules }).length > 0;
+      if (row.grants.some((grant) => grant.deviceKeyId && waits(grant))) missing.push("bound");
+    }
     const ends = [
       ...new Set(
         (grants.length || open.length ? [...grants, ...open] : [...row.grants, ...row.mesh]).map(
@@ -242,6 +294,7 @@ export const missingWords: Record<Missing, string> = {
   join: "這台機器還沒開啟連線",
   ports: "有服務還沒開放給對方",
   terminal: "終端機尚未允許這個帳號",
+  bound: "核准的請求還沒開放連線",
   view: "對方還看不到這台機器",
 };
 

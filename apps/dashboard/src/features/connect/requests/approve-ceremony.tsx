@@ -1,7 +1,6 @@
-import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import {
@@ -12,36 +11,36 @@ import {
   DropdownMenuTrigger,
 } from "@ncku-hsulab/ui/dropdown-menu";
 import { errorMessage } from "@/lib/errors";
-import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   appliedState,
   approveRequest,
   denyRequest,
-  getDeviceChain,
   getMachine,
   undoDenyRequest,
 } from "../api/client";
 import { isConnectError } from "../api/request";
-import type { AccessRequest, Permission, RequesterDevice } from "../api/types";
-import { durations, inTime } from "../lib/format";
+import type { AccessRequest, MachineDetail, Permission, RequesterDevice } from "../api/types";
+import { ago, durations, grantEnd, inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { NoSigningDevice } from "../lib/no-signing-device";
-import { namesFor } from "../machines/machine-screen";
+import { canSignMesh } from "../machines/mesh-read";
+import { approveEdit, finishBoundEdit } from "../machines/share";
+import type { AccessSigningIO } from "../machines/access-sign";
+import { endWords, shareable, type AccessRow } from "../machines/access-model";
+import { effectivePolicy } from "../machines/reductions";
+import { useAccessEdit, useAccessRows, useSharing } from "../machines/use-sharing";
+import { useNetwork } from "../network/model";
 import { policyTime, versionOf } from "../signing/document";
-import {
-  boundDeviceKey,
-  deviceMismatchMessage,
-  type CheckedDevice,
-} from "../signing/requester-device";
-import { policyPreparer, useSigning } from "../signing/use-signing";
-import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
-import { Ceremony, passkeyWaiting, type StagePhase } from "@ncku-hsulab/ui/full-screen";
-import { FlowHero, SignedFingerprint } from "@/features/connect/lib/ceremony-hero";
+import { deviceMismatchMessage, type CheckedDevice } from "../signing/requester-device";
+import { Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
+import { FlowHero } from "@/features/connect/lib/ceremony-hero";
+import { approvedState, coveredByShare, needsShare } from "./answer";
 
 /*
- * 核准存取請求 (v2 ceremony, 2026-11-30): who gets what on which machine as one sentence, the
- * time as a chip, the requester's device words to compare, then one Passkey. The signature
- * binds the grant to exactly the requester's device key (BE-1).
+ * 核准存取請求: who gets what on which machine as one sentence, the time as a chip, the requester's
+ * computer and its words to compare. 「檢視並核准」 signs both documents as sharing does, for that
+ * computer only and with one end. SSH cannot be bound to a computer (requests/answer.ts), so a
+ * request for it opens the share form instead.
  */
 
 type Duration = (typeof durations)[number];
@@ -87,39 +86,24 @@ export function ApproveCeremony({
   request,
   device,
   now,
-  settled,
+  open,
   onClose,
 }: {
   request: AccessRequest;
   /** The requester's device, checked against its public key; null while computing. */
   device: CheckedDevice | null;
   now: number;
-  /** Already decided (a revisit): the ending from the server. */
-  settled?: { status: "APPROVED"; end: number | null } | { status: "DENIED" };
+  /** Still to decide; otherwise approved or denied already. */
+  open: boolean;
   onClose: () => void;
 }) {
   const who = request.requesterName ?? "成員";
-  const machineName = request.machineName ?? "機器";
   const refresh = useConnectRefresh();
-  const allowed: Duration[] = durations.filter(
-    (option) =>
-      request.durationSec === null ||
-      (option.seconds !== null && option.seconds <= request.durationSec),
-  );
-  const [duration, setDuration] = useState<Duration>(
-    allowed.find((option) => option.seconds === request.durationSec) ??
-      allowed[allowed.length - 1] ??
-      durations[1],
-  );
-  const [accounts, setAccounts] = useState<string[]>(request.sshAccounts);
-  const [denying, setDenying] = useState(false);
-  const [finished, setFinished] = useState<{ end: number | null } | null>(
-    settled?.status === "APPROVED" ? { end: settled.end } : null,
-  );
   // 拒絕 acts at once; until `undoUntil` it can be taken back (the requester is told after).
   const [denied, setDenied] = useState<{ undoUntil: number | null; note?: string } | null>(
-    settled?.status === "DENIED" ? { undoUntil: null } : null,
+    request.status === "DENIED" ? { undoUntil: null } : null,
   );
+  const [denying, setDenying] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     if (!denied?.undoUntil) return;
@@ -127,93 +111,11 @@ export function ApproveCeremony({
     return () => window.clearInterval(timer);
   }, [denied?.undoUntil]);
   const undoLeft = denied?.undoUntil ? Math.ceil((denied.undoUntil - clock) / 1000) : 0;
-
-  const [machine] = useConnect(
+  const [machine, retry] = useConnect(
     ["machine", request.machineId],
     (signal) => getMachine(request.machineId, signal),
-    { enabled: !settled },
+    { enabled: request.status !== "DENIED" },
   );
-  // The approver's own chain: without one there is nothing to sign with.
-  const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
-    enabled: !settled,
-  });
-  const noChain = chain.status === "ready" && !hasSigningChain(chain.value);
-  const ssh = request.permissions.includes("SSH");
-  const noAccounts = ssh && request.sshAccounts.length > 0 && accounts.length === 0;
-  const blocked: ReactNode = !request.requesterDevice
-    ? "請求沒有裝置資訊。拒絕後請對方從 hsulab 重新請求。"
-    : !request.requesterChainRootKeyId
-      ? "no_chain"
-      : device && !device.ok
-        ? deviceMismatchMessage
-        : null;
-
-  // The document follows the choices: a new draft whenever the time or the accounts change.
-  const accountsKey = accounts.join(",");
-  const isFinished = Boolean(finished);
-  const deviceOk = Boolean(device?.ok);
-  const prepare = useMemo(() => {
-    if (machine.status !== "ready" || !deviceOk || blocked || noAccounts || isFinished) return null;
-    const detail = machine.value;
-    const seconds = duration.seconds;
-    const chosen = accountsKey ? accountsKey.split(",") : [];
-    return async () => {
-      // Recomputed from the requester's public key right before signing (BE-1).
-      const deviceKey = await boundDeviceKey(request.requesterDevice!);
-      return policyPreparer(
-        detail.id,
-        {
-          kind: "add-grant",
-          grant: {
-            id: crypto.randomUUID(),
-            grantee: {
-              type: "user",
-              id: request.requesterUserId,
-              chainRootKeyId: request.requesterChainRootKeyId ?? undefined,
-            },
-            permissions: request.permissions,
-            sshAccounts: ssh ? chosen : [],
-            deviceKey,
-            expiresAt: seconds ? policyTime(new Date(Date.now() + seconds * 1000)) : undefined,
-          },
-        },
-        {
-          ...namesFor(detail),
-          person: (grantee) =>
-            grantee.id === request.requesterUserId ? who : namesFor(detail).person(grantee),
-          device: (keyId) =>
-            keyId === deviceKey ? `${who} 的 ${request.requesterDevice!.label}` : undefined,
-        },
-      )();
-    };
-    // finished stops preparing; the rest are the document's inputs.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the inputs above
-  }, [machine.status, deviceOk, blocked, noAccounts, duration.value, accountsKey, isFinished]);
-
-  const submit = useCallback(
-    async (envelope: Parameters<typeof approveRequest>[1]) => {
-      await approveRequest(request.id, envelope);
-      return machine.status === "ready"
-        ? appliedState(machine.value.id, versionOf(envelope.payload))
-        : undefined;
-    },
-    [request.id, machine],
-  );
-  const signing = useSigning(prepare, submit);
-  const { state } = signing;
-  // A choice changed and its draft is not back yet: never sign the previous one.
-  const [preparedFor, setPreparedFor] = useState<string | null>(null);
-  const choiceKey = `${duration.value}|${accountsKey}`;
-  useEffect(() => {
-    if (state.phase === "ready") setPreparedFor(choiceKey);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only when a draft arrives
-  }, [state]);
-  useEffect(() => {
-    if (state.phase !== "done" || finished) return;
-    setFinished({ end: duration.seconds ? Date.now() + duration.seconds * 1000 : null });
-    void refresh();
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when the upload is done
-  }, [state.phase]);
 
   async function deny() {
     setDenying(true);
@@ -254,145 +156,378 @@ export function ApproveCeremony({
     }
   }
 
-  const phase: StagePhase =
-    finished || denied
-      ? "done"
-      : state.phase === "waiting" || state.phase === "uploading"
-        ? "waiting"
-        : "idle";
-  const ready = state.phase === "ready" && preparedFor === choiceKey && !blocked && !noAccounts;
-  const prepared = "prepared" in state ? state.prepared : undefined;
-  const review = prepared?.review;
-
-  const notice =
-    blocked === "no_chain" ? (
-      <NoSigningDevice name={who} after="建立後請對方從 hsulab 重新請求；這個請求可以先拒絕。" />
-    ) : blocked ? (
-      <Notice tone="warning">{blocked}</Notice>
-    ) : state.phase === "error" ? (
-      <Notice tone="error">{state.message}</Notice>
-    ) : state.phase === "ready" && state.note === "cancelled" ? (
-      <p className="text-center text-[14px] text-muted-foreground">已取消，沒有任何變更。</p>
-    ) : state.phase === "ready" && state.note === "conflict" ? (
-      <Notice tone="warning">
-        {machineName} 的設定剛被更新。下面已換成最新的內容，請再確認一次。
-      </Notice>
-    ) : undefined;
-
-  // No chain yet: create it here, then this approval continues (never a dead end).
-  if (noChain && phase === "idle")
+  if (denied)
     return (
-      <ChainBootstrap
-        eyebrow={`存取請求 · ${inTime(request.expiresAt, now)}失效`}
-        purpose={`核准 ${who} 的請求`}
-        cancelLabel="稍後再說"
-        onReady={() => undefined}
-        onCancel={onClose}
+      <Ceremony
+        phase="done"
+        eyebrow="存取請求"
+        hero={<RequestHero request={request} phase="done" />}
+        title={`已拒絕 ${who} 的請求`}
+        done={{
+          tone: "stop",
+          title: `已拒絕 ${who} 的請求`,
+          line:
+            undoLeft > 0
+              ? `${who} 會在 ${undoLeft} 秒後收到通知。`
+              : denied.note
+                ? undefined
+                : `${who} 可以在需要時重新請求。`,
+          notice: denied.note && <Notice tone="info">{denied.note}</Notice>,
+          quiet:
+            undoLeft > 0
+              ? [
+                  {
+                    label: `復原（${undoLeft} 秒）`,
+                    onClick: () => void undo(),
+                    disabled: denying,
+                  },
+                ]
+              : [],
+          onDone: onClose,
+        }}
       />
     );
+  if (machine.status !== "ready")
+    return (
+      <Ceremony
+        phase="idle"
+        eyebrow="存取請求"
+        hero={<RequestHero request={request} />}
+        title={askSentence(who, request)}
+        lead={`「${request.reason}」`}
+        problem={machine.status === "error" ? machine.message : undefined}
+        action={
+          machine.status === "error"
+            ? { label: "再試一次", onClick: retry }
+            : { label: "檢視並核准", pending: true, onClick: () => undefined }
+        }
+        quiet={
+          open ? [{ label: "拒絕", onClick: () => void deny(), disabled: denying }] : undefined
+        }
+        exit={onClose}
+        closeLabel="稍後再說"
+      />
+    );
+  return (
+    <Decide
+      request={request}
+      machine={machine.value}
+      device={device}
+      now={now}
+      open={open}
+      denying={denying}
+      onDeny={() => void deny()}
+      onClose={onClose}
+    />
+  );
+}
+
+/** 「王小明 請求用 SSH 登入 gpu1」: what is asked, before it is known what an answer can give. */
+const askSentence = (who: string, request: AccessRequest) =>
+  requestSentence(request.machineName ?? "機器", request.permissions).replace(/^你/, `${who} `);
+
+function RequestHero({ request, phase = "idle" }: { request: AccessRequest; phase?: StagePhase }) {
+  return (
+    <FlowHero
+      from={{ kind: "person", label: request.requesterName ?? "成員" }}
+      to={{ kind: "machine", label: request.machineName ?? "機器" }}
+      link={linkLabel(request.permissions)}
+      phase={phase}
+    />
+  );
+}
+
+/** The request once the machine is read: still to answer, half answered, or done. */
+function Decide({
+  request,
+  machine,
+  device,
+  now,
+  open,
+  denying,
+  onDeny,
+  onClose,
+}: {
+  request: AccessRequest;
+  machine: MachineDetail;
+  device: CheckedDevice | null;
+  now: number;
+  open: boolean;
+  denying: boolean;
+  onDeny: () => void;
+  onClose: () => void;
+}) {
+  const who = request.requesterName ?? "成員";
+  const computer = request.requesterDevice?.label ?? "一台電腦";
+  const shares = useAccessRows(machine);
+  const row = shares.rows.find((item) => item.key === `user/${request.requesterUserId}`);
+  const signing = useAccessEdit(machine);
+  const answering = useAnswer(machine, shares, request, row);
+  const [network] = useNetwork();
+  // The share made here answers it, also when it was made shorter than asked.
+  const [shared, setShared] = useState(false);
+  // Signed here: until everything is read again, the page claims neither done nor half done.
+  const [signed, setSigned] = useState(false);
+
+  const allowed: Duration[] = durations.filter(
+    (option) =>
+      request.durationSec === null ||
+      (option.seconds !== null && option.seconds <= request.durationSec),
+  );
+  const [duration, setDuration] = useState<Duration>(
+    allowed.find((option) => option.seconds === request.durationSec) ??
+      allowed[allowed.length - 1] ??
+      durations[1],
+  );
+  const uploadPolicy = useCallback<AccessSigningIO["uploadPolicy"]>(
+    async (machineId, envelope) => {
+      await approveRequest(request.id, envelope);
+      return appliedState(machineId, versionOf(envelope.payload));
+    },
+    [request.id],
+  );
+
+  const eyebrow = open ? `存取請求 · ${inTime(request.expiresAt, now)}失效` : "存取請求";
+  const lead = `「${request.reason}」`;
+  const byShare = needsShare(request);
+  const signs = canSignMesh(machine);
+  const share = () => answering.start(() => setShared(true));
+  const elements = (
+    <>
+      {signing.sheet}
+      {answering.element}
+    </>
+  );
+  const done = (title: string, line: string, tone: "good" | "quiet" = "good") => (
+    <>
+      <Ceremony
+        phase="done"
+        eyebrow={eyebrow}
+        hero={<RequestHero request={request} phase="done" />}
+        title={title}
+        done={{ tone, title, line, onDone: onClose }}
+      />
+      {elements}
+    </>
+  );
+
+  const checking = (
+    <>
+      <Ceremony
+        phase="idle"
+        eyebrow={eyebrow}
+        hero={<RequestHero request={request} />}
+        title={<PendingIndicator pending label="正在確認連線" />}
+        exit={onClose}
+        closeLabel="關閉"
+      />
+      {elements}
+    </>
+  );
+  if (open && signed) return checking;
+  if (open && byShare && (shared || coveredByShare(request, row)))
+    return done(
+      `已分享給 ${who}`,
+      `已用分享開放，這個請求會在 ${inTime(request.expiresAt, now)}過期。`,
+    );
+
+  if (!open) {
+    const state = approvedState(request, machine, shares.mesh, row, now);
+    const by = [
+      `由 ${request.decidedByName ?? "簽署者"} 核准`,
+      request.decidedAt && ago(request.decidedAt, now),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (shares.loading || (signed && shares.refreshing)) return checking;
+    if (state === "rest" || (state === "share" && !shared))
+      return (
+        <>
+          <Ceremony
+            phase="idle"
+            eyebrow={eyebrow}
+            hero={<RequestHero request={request} />}
+            title={state === "rest" ? `還差一步，${who} 才能連線` : `${who} 還不能用 SSH 登入`}
+            lead={state === "rest" ? `已核准，但 ${machine.name} 還沒開放連線。` : shareReason}
+            action={
+              state === "rest"
+                ? {
+                    label: "完成核准",
+                    disabled: !signs,
+                    onClick: () =>
+                      signing.start({
+                        title: "完成核准",
+                        quiet: true,
+                        edit: () =>
+                          finishBoundEdit(
+                            [request.grantId!],
+                            new Map(device?.ok ? [[`device/${device.keyId}`, computer]] : []),
+                          ),
+                        onDone: () => setSigned(true),
+                      }),
+                  }
+                : { label: "用分享開放", disabled: !signs, onClick: share }
+            }
+            exit={onClose}
+            closeLabel="稍後再說"
+          />
+          {elements}
+        </>
+      );
+    if (state === "empty")
+      return done(
+        `已核准 ${who} 的請求`,
+        `${machine.name} 還沒有服務。新增後，在這裡完成核准就能連線。`,
+        "quiet",
+      );
+    if (state === "ended") return done(`已核准 ${who} 的請求`, `${by}。存取已經結束。`, "quiet");
+    // SSH lasts as long as the share that gives it.
+    const end = byShare && row ? endWords(row.ends, now) : grantEnd(request.grantEndsAt, now);
+    return state === "unknown"
+      ? done(`已核准 ${who} 的請求`, `${by}。${end}。`, "quiet")
+      : done(grantSentence(who, machine.name, request.permissions), `${by}。${end}。`);
+  }
+
+  const blocked: ReactNode = !request.requesterChainRootKeyId ? (
+    <NoSigningDevice name={who} after="建立後請對方重新請求；這個請求可以先拒絕。" />
+  ) : !signs ? (
+    <Notice tone="info">
+      {machine.kind === "LAB"
+        ? "要由簽署這台機器的管理員核准。"
+        : `要由擁有者 ${machine.ownerName ?? ""} 核准。`}
+    </Notice>
+  ) : byShare ? null : !request.requesterDevice ? (
+    <Notice tone="warning">請求沒有電腦資訊。拒絕後請對方重新請求。</Notice>
+  ) : device && !device.ok ? (
+    <Notice tone="warning">{deviceMismatchMessage}</Notice>
+  ) : null;
+  // A hint only (the name is not proof): a computer that has not joined cannot use any port.
+  const joined =
+    network.status !== "ready" ||
+    network.value.nodes.some(
+      (node) => node.kind === "PERSONAL" && node.address && node.name === computer,
+    );
+
+  const nothing =
+    request.permissions.includes("FORWARD") && !shareable(effectivePolicy(machine).services).length;
+
+  function approve() {
+    if (!device?.ok) return;
+    signing.start({
+      title: "核准請求",
+      quiet: true,
+      uploadPolicy,
+      onDone: () => setSigned(true),
+      edit: () =>
+        approveEdit(
+          {
+            id: crypto.randomUUID(),
+            grantee: {
+              type: "user",
+              id: request.requesterUserId,
+              chainRootKeyId: request.requesterChainRootKeyId!,
+            },
+            permissions: request.permissions,
+            sshAccounts: [],
+            // Computed here from the public key (BE-1), never the ID Connect sent.
+            deviceKey: device.keyId,
+            ...(duration.seconds !== null && {
+              expiresAt: policyTime(new Date(Date.now() + duration.seconds * 1000)),
+            }),
+          },
+          { person: who, computer },
+        ),
+    });
+  }
 
   return (
-    <Ceremony
-      phase={phase}
-      eyebrow={`存取請求 · ${inTime(request.expiresAt, now)}失效`}
-      hero={
-        <FlowHero
-          from={{ kind: "person", label: who }}
-          to={{ kind: "machine", label: machineName }}
-          link={linkLabel(request.permissions)}
-          phase={phase}
-        />
-      }
-      title={grantSentence(who, machineName, request.permissions)}
-      lead={`「${request.reason}」`}
-      meta={
-        <DurationChip
-          options={allowed}
-          value={duration}
-          now={now}
-          disabled={phase !== "idle"}
-          onChange={setDuration}
-        />
-      }
-      technical={prepared && <SignedFingerprint words={prepared.words} notice />}
-      notice={notice}
-      action={{
-        label: state.phase === "error" ? "重新準備" : "用 Passkey 核准",
-        icon: state.phase === "error" ? undefined : <PasskeyIcon aria-hidden />,
-        disabled: state.phase === "error" ? false : !ready || denying,
-        onClick: state.phase === "error" ? signing.retry : signing.sign,
-      }}
-      quiet={[{ label: "拒絕", onClick: () => void deny(), disabled: denying }]}
-      exit={onClose}
-      closeLabel="稍後再說"
-      waiting={passkeyWaiting(state.phase === "uploading")}
-      done={
-        denied
-          ? {
-              tone: "stop",
-              title: `已拒絕 ${who} 的請求`,
-              line:
-                undoLeft > 0
-                  ? `${who} 會在 ${undoLeft} 秒後收到通知。`
-                  : denied.note
-                    ? undefined
-                    : `${who} 可以在需要時重新請求。`,
-              notice: denied.note && <Notice tone="info">{denied.note}</Notice>,
-              quiet:
-                undoLeft > 0
-                  ? [
-                      {
-                        label: `復原（${undoLeft} 秒）`,
-                        onClick: () => void undo(),
-                        disabled: denying,
-                      },
-                    ]
-                  : [],
-              onDone: onClose,
+    <>
+      <Ceremony
+        phase="idle"
+        eyebrow={eyebrow}
+        hero={<RequestHero request={request} />}
+        title={
+          byShare
+            ? askSentence(who, request)
+            : grantSentence(who, machine.name, request.permissions)
+        }
+        lead={lead}
+        meta={
+          byShare ? (
+            <p className="text-[15px] text-foreground/80">{shareReason}</p>
+          ) : (
+            <DurationChip options={allowed} value={duration} now={now} onChange={setDuration} />
+          )
+        }
+        notice={
+          blocked ??
+          (!byShare && !joined ? (
+            <Notice tone="warning">{computer} 還沒加入 Connect，加入後才能連線。</Notice>
+          ) : !byShare && nothing ? (
+            <Notice tone="warning">{machine.name} 還沒有服務，核准後也連不到東西。</Notice>
+          ) : undefined)
+        }
+        action={
+          byShare
+            ? { label: "用分享開放", disabled: blocked !== null, onClick: share }
+            : {
+                label: "檢視並核准",
+                disabled: blocked !== null || !device?.ok || denying,
+                onClick: approve,
+              }
+        }
+        quiet={[{ label: "拒絕", onClick: onDeny, disabled: denying }]}
+        exit={onClose}
+        closeLabel="稍後再說"
+      >
+        {!byShare && request.requesterDevice && (
+          <DeviceCompare
+            device={request.requesterDevice}
+            checked={device}
+            heading={
+              <>
+                只限 {who} 的 <span className="font-medium text-foreground">{computer}</span>
+              </>
             }
-          : {
-              title: "已核准",
-              line: `${who} 可以使用 ${machineName}${finished?.end ? ` ${untilLabel(finished.end, now)}` : "，不會自動結束"}`,
-              onDone: onClose,
-            }
-      }
-    >
-      {ssh && request.sshAccounts.length > 0 && (
-        <Accounts all={request.sshAccounts} chosen={accounts} onChange={setAccounts} />
-      )}
-      {request.requesterDevice && (
-        <DeviceCompare
-          device={request.requesterDevice}
-          checked={device}
-          heading={
-            <>
-              只限 {who} 的{" "}
-              <span className="font-medium text-foreground">{request.requesterDevice.label}</span>
-            </>
-          }
-          hint={`請 ${who} 念出螢幕上的 6 個字，和下面一樣再核准`}
-        />
-      )}
-      {review && review.risks.length > 0 && (
-        <ul className="grid gap-1.5 text-left text-[14px] text-warning">
-          {review.risks.map((risk) => (
-            <li key={risk}>{risk}</li>
-          ))}
-        </ul>
-      )}
-      {review && review.also.length > 0 && (
-        <section
-          aria-label="同一次簽署也會"
-          className="grid gap-1 text-[13.5px] text-muted-foreground"
-        >
-          <p>同一次簽署也會：</p>
-          {review.also.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </section>
-      )}
-    </Ceremony>
+            hint={`請 ${who} 念出螢幕上的 6 個字，和下面一樣再核准`}
+          />
+        )}
+      </Ceremony>
+      {elements}
+    </>
   );
+}
+
+const shareReason = "SSH 在瀏覽器登入，不能只限一台電腦，要用「分享」開放。";
+
+/** Answers with a share: the person's own, with what they ask for added. */
+function useAnswer(
+  machine: MachineDetail,
+  shares: ReturnType<typeof useAccessRows>,
+  request: AccessRequest,
+  row: AccessRow | undefined,
+) {
+  const sharing = useSharing(machine, shares);
+  return {
+    start: (onDone: () => void) =>
+      sharing.open({
+        row,
+        onDone,
+        ask: {
+          who: {
+            type: "user",
+            id: request.requesterUserId,
+            chainRootKeyId: request.requesterChainRootKeyId ?? undefined,
+          },
+          name: request.requesterName ?? "成員",
+          forward: request.permissions.includes("FORWARD"),
+          ssh: request.permissions.includes("SSH"),
+          accounts: request.sshAccounts,
+          durationSec: request.durationSec,
+        },
+      }),
+    element: sharing.element,
+  };
 }
 
 /** 「4 小時 · 到 20:12 ⌄」: the time, chosen in place (only as long as asked, or shorter). */
@@ -400,13 +535,11 @@ function DurationChip({
   options,
   value,
   now,
-  disabled,
   onChange,
 }: {
   options: Duration[];
   value: Duration;
   now: number;
-  disabled: boolean;
   onChange: (value: Duration) => void;
 }) {
   const label = (option: Duration) =>
@@ -415,9 +548,8 @@ function DurationChip({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        disabled={disabled}
         aria-label={`存取時間：${label(value)}。可以改短`}
-        className="inline-flex h-10 items-center gap-1.5 rounded-full bg-foreground/[0.06] px-4 text-[15px] font-medium hover:bg-foreground/10 focus-inset disabled:opacity-60"
+        className="inline-flex h-10 items-center gap-1.5 rounded-full bg-foreground/[0.06] px-4 text-[15px] font-medium hover:bg-foreground/10 focus-inset"
       >
         {label(value)}
         <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
@@ -442,52 +574,6 @@ function DurationChip({
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-/** The local accounts asked for; the approver may leave some out. */
-function Accounts({
-  all,
-  chosen,
-  onChange,
-}: {
-  all: string[];
-  chosen: string[];
-  onChange: (next: string[]) => void;
-}) {
-  if (all.length === 1)
-    return (
-      <p className="text-[14px] text-muted-foreground">
-        登入帳號 <span className="font-mono text-foreground">{all[0]}</span>
-      </p>
-    );
-  return (
-    <fieldset className="grid justify-items-center gap-2.5">
-      <legend className="mb-2.5 text-[14px] text-muted-foreground">
-        可登入的帳號（點一下排除）
-      </legend>
-      <div className="flex flex-wrap justify-center gap-2">
-        {all.map((account) => {
-          const on = chosen.includes(account);
-          return (
-            <button
-              key={account}
-              type="button"
-              aria-pressed={on}
-              onClick={() =>
-                onChange(on ? chosen.filter((item) => item !== account) : [...chosen, account])
-              }
-              className={cn(
-                "h-9 rounded-full px-3.5 font-mono text-[13.5px] transition-colors focus-inset",
-                on ? "bg-foreground/[0.08] text-foreground" : "text-muted-foreground line-through",
-              )}
-            >
-              {account}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
   );
 }
 

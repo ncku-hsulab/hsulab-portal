@@ -47,7 +47,13 @@ export function MeshReview({
         return (
           <Section key={g.id} caption={status + " · " + sourceName(who, names)}>
             {"id" in who && <CopyRow label="來源 ID" value={who.id} stack />}
-            {g.deviceKey && <CopyRow label="僅限裝置" value={g.deviceKey} stack />}
+            {g.deviceKey && (
+              <CopyRow
+                label={["只限", names.get(`device/${g.deviceKey}`) ?? "一台電腦"].join(" ")}
+                value={g.deviceKey}
+                stack
+              />
+            )}
             {who.type === "user" && <CopyRow label="身分金鑰" value={who.chainRootKeyId} stack />}
             {g.ports === "all" || !g.ports.length ? (
               <ValueRow label={portText(g.ports)} />
