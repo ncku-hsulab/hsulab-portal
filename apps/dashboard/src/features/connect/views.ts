@@ -66,17 +66,16 @@ export function parseConnectView(
       return { name: "machine", machine, page: "history" };
     if (parts[2] === "access" && parts[3] === "admins")
       return { name: "machine", machine, page: "admins" };
+    // One person or role: its id is the last part (the same slot a confirmation id uses).
+    if (parts[2] === "access" && parts[3] && uuid.test(parts[3]))
+      return { name: "machine", machine, page: "person", cid: parts[3] };
     // I4: the CLI without a TTY prints this page for the person to approve an account creation.
     // It is a page under SSH (the approval link is kept as printed).
     if (parts[2] === "accounts" && parts[3] === "confirm" && parts[4] && uuid.test(parts[4]))
       return { name: "machine", machine, page: "confirm", cid: parts[4] };
     // 可登入的人 is a page under SSH; the old 本機帳號 and 自動建立的帳號 addresses land there.
-    if (parts[2] === "accounts" || (parts[2] === "ssh" && parts[3] === "people")) {
-      // A person's own page: its id is the last part (the same slot a confirmation id uses).
-      if (parts[2] === "ssh" && parts[4] && uuid.test(parts[4]))
-        return { name: "machine", machine, page: "person", cid: parts[4] };
+    if (parts[2] === "accounts" || (parts[2] === "ssh" && parts[3] === "people"))
       return { name: "machine", machine, page: "people" };
-    }
     if (parts[2] === "settings" && parts[3] === "handover")
       return { name: "machine", machine, page: "handover" };
     const page = pages.find((value) => value === parts[2]);
@@ -111,7 +110,7 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
       if (view.page === "service") return `${root}/services/${view.service ?? ""}`;
       if (view.page === "confirm") return `${root}/accounts/confirm/${view.cid ?? ""}`;
       if (view.page === "people") return `${root}/ssh/people`;
-      if (view.page === "person") return `${root}/ssh/people/${view.cid ?? ""}`;
+      if (view.page === "person") return `${root}/access/${view.cid ?? ""}`;
       return `${root}/${view.page}`;
     }
   }
@@ -136,10 +135,11 @@ export const inConsole = (view: ConnectView) =>
 /** Where 「‹」 leads. */
 export function parentView(view: ConnectView): ConnectView {
   if (view.name === "machine") {
-    if (view.page === "history" || view.page === "admins") return { ...view, page: "access" };
+    if (view.page === "history" || view.page === "admins" || view.page === "person")
+      return { name: "machine", machine: view.machine, page: "access" };
     if (view.page === "service")
       return { name: "machine", machine: view.machine, page: "services" };
-    if (view.page === "confirm" || view.page === "people" || view.page === "person")
+    if (view.page === "confirm" || view.page === "people")
       return { name: "machine", machine: view.machine, page: "ssh" };
     if (view.page !== "overview") return { ...view, page: "overview" };
   }
@@ -165,7 +165,7 @@ export const machinePageLabels: Record<MachinePage, string> = {
   ssh: "SSH 與終端機",
   confirm: "建立本機帳號",
   people: "可登入的人",
-  person: "登入設定",
+  person: "使用權限",
   activity: "活動",
   settings: "設定",
   handover: "移交",

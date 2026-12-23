@@ -58,23 +58,16 @@ export function machineNetwork(snapshot: NetworkSnapshot, machineId: string) {
 
 const PREVIEW_RULES = 3;
 
-/**
- * How other machines reach this one. 概覽 (default) shows where: the address and the internal
- * name. 分享 (`hideAddress`) shows who: the port rules, which are nowhere else.
- */
+/** How other machines reach this one: its internal name and address. Who may is on 分享. */
 export function MeshInfo({
   machineId,
   nav,
-  hideAddress = false,
   confirm,
-  children,
 }: {
   machineId: string;
   nav: ConnectNav;
-  hideAddress?: boolean;
   /** For the owner, until they have signed who may reach the machine: the way to do it. */
   confirm?: ReactNode;
-  children?: ReactNode;
 }) {
   const [network, retry] = useNetwork();
   const slow = useDelayedPending(network.status === "loading");
@@ -86,19 +79,14 @@ export function MeshInfo({
   const lab = snapshot?.nodes.find((node) => node.id === machineId)?.kind === "LAB";
   return (
     <Section
-      caption={hideAddress ? "連接埠分享" : "連線"}
-      info={
-        hideAddress
-          ? "清單只顯示已有對應機器的授權。SSH 另需帳號授權，對外網址的訪客權限由閘道管理。"
-          : "已加入 Connect 的電腦用內部名稱或位址連到這台機器。位址是 Connect 內部的 IP，外面連不到。"
-      }
+      caption="連線"
+      info="已加入 Connect 的電腦用內部名稱或位址連到這台機器。位址是 Connect 內部的 IP，外面連不到。"
       action={
         <GroupAction icon={Network} onClick={() => nav.go({ name: "network" })}>
           網路地圖
         </GroupAction>
       }
     >
-      {children}
       {network.status === "error" ? (
         <ActionRow label="重新載入網路資料" detail={network.message} onClick={retry} />
       ) : network.status === "loading" ? (
@@ -107,12 +95,10 @@ export function MeshInfo({
         <>
           <ValueRow
             label="還不能連線"
-            detail={confirm || hideAddress ? undefined : `等${lab ? "管理員" : "擁有者"}確認`}
+            detail={confirm ? undefined : `等${lab ? "管理員" : "擁有者"}確認`}
           />
           {confirm}
         </>
-      ) : hideAddress ? (
-        <Rules rules={summary.rules} />
       ) : (
         <>
           <CopyRow label="內部名稱" value={summary.name} />
@@ -123,11 +109,18 @@ export function MeshInfo({
   );
 }
 
-function Rules({ rules }: { rules: NonNullable<ReturnType<typeof machineNetwork>>["rules"] }) {
+/**
+ * The open ports as the network lists them, to read, for someone who manages the machine but does
+ * not sign it. Only its signer can change or stop them.
+ */
+export function NetworkRules({ machineId }: { machineId: string }) {
+  const [network] = useNetwork();
   const [expanded, setExpanded] = useState(false);
-  if (!rules.length) return <ValueRow label="還沒有人可以連線" tone="muted" />;
+  const rules =
+    network.status === "ready" ? (machineNetwork(network.value, machineId)?.rules ?? []) : [];
+  if (!rules.length) return null;
   return (
-    <>
+    <Section caption="開放的連接埠" info="由擁有者簽署，只有他能變更。只列出已有對應機器的對象。">
       {rules.slice(0, expanded ? undefined : PREVIEW_RULES).map((rule, index) => (
         <ValueRow
           key={index}
@@ -146,6 +139,6 @@ function Rules({ rules }: { rules: NonNullable<ReturnType<typeof machineNetwork>
           onClick={() => setExpanded((previous) => !previous)}
         />
       )}
-    </>
+    </Section>
   );
 }

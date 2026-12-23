@@ -1,0 +1,834 @@
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { parseStrict, type JsonObject } from "../src/lib/connect-jcs";
+import * as api from "../src/features/connect/api/client";
+import { ConnectError } from "../src/features/connect/api/request";
+import type { Grant, Grantee, MachineDetail, Service } from "../src/features/connect/api/types";
+import {
+  accessWords,
+  endWords,
+  mayHaveLapsed,
+  mergeAccess,
+  needsForm,
+  type AccessRow,
+  type MeshView,
+} from "../src/features/connect/machines/access-model";
+import {
+  chooseOwnerMachines,
+  nothingLeft,
+  planAccess,
+  signAccess,
+  type AccessEdit,
+  type AccessPlan,
+  type AccessSigningIO,
+  type Signed,
+} from "../src/features/connect/machines/access-sign";
+import { readMesh } from "../src/features/connect/machines/mesh-read";
+import {
+  edgeScope,
+  newGrant,
+  setIngress,
+  terminalAccounts,
+} from "../src/features/connect/machines/mesh-rules";
+import { namesFor } from "../src/features/connect/machines/names";
+import {
+  joinEdit,
+  loginEdit,
+  ownerSshEdit,
+  shareEdit,
+  shareOf,
+  stopEdit,
+  terminalEdit,
+  type Share,
+} from "../src/features/connect/machines/share";
+import { terminalAllowed } from "../src/features/connect/machines/terminal-access";
+import { revocable, stopNeedsSignature } from "../src/features/connect/machines/use-sharing";
+import type { NetworkSnapshot } from "../src/features/connect/network/model";
+import * as signer from "../src/features/connect/session/signer";
+import { fromBase64Url } from "../src/features/connect/signing/bytes";
+import { CeremonyCancelled } from "../src/features/connect/signing/ceremony";
+import { signingInput } from "../src/features/connect/signing/document";
+import type { MeshGrant, MeshPorts } from "../src/features/connect/signing/mesh";
+import * as meshSign from "../src/features/connect/signing/mesh-sign";
+import { terminalBlockedReason } from "../src/features/terminal/launch";
+
+const id = "11437d6c-ef3c-4b66-930a-d3f2146200a9";
+const owner = "65066148-cddc-4335-9fbc-88b2a6b17e06";
+const friend = "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60";
+const other = "9c3d7e10-6b2a-4d8f-a4c1-2e3f4a5b6c70";
+const role = "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928";
+const key = "sha256:" + "a".repeat(64);
+const friendRoot = "sha256:" + "f".repeat(64);
+const newRoot = "sha256:" + "e".repeat(64);
+const prevHash = "A".repeat(43);
+const envelope = { type: "webauthn" as const, keyId: key } as never;
+const tcp = (...ports: number[]) =>
+  ports.map((port) => ({ proto: "TCP" as const, from: port, to: port }));
+const later = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 19) + "Z";
+
+// ---- a stand-in Connect: both documents, checked the way it checks them ----
+
+type PolicyGrant = {
+  id: string;
+  grantee: Grantee;
+  permissions: string[];
+  sshAccounts: string[];
+  deviceKey?: string;
+  expiresAt?: string;
+};
+type Policy = {
+  services: Omit<Service, "routes">[];
+  grants: PolicyGrant[];
+  ssh: {
+    enabled: boolean;
+    portalCert: boolean;
+    accountMap: { grantee: Grantee; accounts: string[] }[];
+  };
+  adminsAllowed: { tunnel: boolean; sshAccounts: string[] };
+};
+const ownerRule = newGrant({ type: "owner-machines" });
+let policy: Policy;
+let mesh: MeshGrant[] | null;
+let revoked: PolicyGrant[];
+/** Mesh grant IDs that were signed once and are gone: they never return. */
+let retired: Set<string>;
+let calls: string[];
+let versions: { policy: number; mesh: number };
+
+const who: Grantee = { type: "user", id: friend, chainRootKeyId: friendRoot };
+const service = (name: string, port: number, protocol: Service["protocol"] = "HTTP") => ({
+  name,
+  port,
+  protocol,
+  publicRoute: false,
+});
+const grant = (more: Partial<PolicyGrant> = {}): PolicyGrant => ({
+  id: crypto.randomUUID(),
+  grantee: who,
+  permissions: ["VIEW"],
+  sshAccounts: [],
+  ...more,
+});
+const rule = (more: Partial<MeshGrant> = {}): MeshGrant => ({
+  ...newGrant({ type: "user", id: friend, chainRootKeyId: friendRoot }),
+  ...more,
+});
+
+const summary = (item: PolicyGrant, stopped = false): Grant =>
+  ({
+    ...item,
+    expiresAt: item.expiresAt ?? null,
+    revokedAt: stopped ? later(-1) : null,
+    deviceKeyId: item.deviceKey ?? null,
+    deviceLabel: item.deviceKey ? "MacBook Air" : null,
+    granteeName: item.grantee.id === friend ? "王小明" : "李老師",
+    granteeUsername: item.grantee.id === friend ? "xiaoming" : "li",
+    policyVersion: 1,
+  }) as unknown as Grant;
+const detail = (more: Partial<MachineDetail> = {}): MachineDetail =>
+  ({
+    id,
+    name: "gpu1",
+    kind: "PERSONAL",
+    mine: true,
+    online: true,
+    ownerUserId: owner,
+    ownerName: "林小華",
+    machineKeyId: key,
+    policyVersion: versions.policy,
+    capabilities: ["view_all", "reduce", "sign"],
+    grants: [
+      ...policy.grants.map((item) => summary(item)),
+      ...revoked.map((g) => summary(g, true)),
+    ],
+    services: policy.services,
+    policy: {
+      ssh: { ...policy.ssh, sharedServer: { enabled: false, groups: [] } },
+      adminsAllowed: policy.adminsAllowed,
+      signers: [{ userId: owner, name: "林小華", username: "lin", chainRootKeyId: key }],
+    },
+    reductions: [],
+    ...more,
+  }) as unknown as MachineDetail;
+const policyDocument = () => ({
+  type: "hsulab.machine-policy/1",
+  machineId: id,
+  ownerUserId: owner,
+  signers: [{ userId: owner, chainRootKeyId: key }],
+  version: versions.policy + 1,
+  prevHash,
+  issuedAt: later(0),
+  ...structuredClone(policy),
+  // As Connect's draft: what was stopped without a signature is still named.
+  grants: [...policy.grants, ...revoked],
+});
+
+async function draftOf(format?: string) {
+  const first = format === "mesh" && !mesh;
+  if (first && policy.grants.some((g) => g.permissions.includes("SSH") && !g.sshAccounts.length))
+    throw new ConnectError("", 409, "mesh_review_required");
+  const stopped = new Set(revoked.map((item) => item.id));
+  const scope = edgeScope(policyDocument() as never);
+  const document =
+    format === "mesh"
+      ? {
+          type: "hsulab.machine-policy/2",
+          machine: id,
+          version: versions.mesh + 1,
+          ...(first ? {} : { prevHash }),
+          enrollment: { owner, kind: "PERSONAL", name: "gpu1", keyId: key },
+          grants: mesh
+            ? mesh.filter((item) => !stopped.has(item.id))
+            : [
+                ownerRule,
+                ...setIngress([], [], "web-terminal", scope.accounts),
+                ...policy.grants.map((item) => ({
+                  ...newGrant(item.grantee as never),
+                  id: item.id,
+                  ports: item.permissions.includes("FORWARD")
+                    ? tcp(...policy.services.map((s) => s.port))
+                    : [],
+                  ...(item.expiresAt && { expiresAt: item.expiresAt }),
+                })),
+              ],
+        }
+      : policyDocument();
+  return {
+    machineId: id,
+    version: document.version,
+    prevHash: first ? "" : prevHash,
+    enrollmentChanged: false,
+    address: null,
+    chains: [{ links: [] }],
+    ...(await signingInput(document as never)),
+  };
+}
+
+const io = (cancel: number[] = [], conflict?: "policy" | "mesh"): AccessSigningIO => {
+  let prompt = 0;
+  let failing = conflict;
+  return {
+    passkey: () => {
+      calls.push("passkey");
+      return cancel.includes(++prompt)
+        ? Promise.reject(new CeremonyCancelled())
+        : Promise.resolve(envelope);
+    },
+    browser: async () => {
+      throw new Error("not in these tests");
+    },
+    uploadPolicy: async (_id, signed) => {
+      if (failing === "policy") {
+        failing = undefined;
+        throw new ConnectError("", 409, "policy_version_conflict");
+      }
+      const next = parseStrict(
+        new TextDecoder().decode(fromBase64Url(signed.payload)),
+      ) as unknown as Policy;
+      const stopped = new Set(revoked.map((item) => item.id));
+      if (next.grants.some((item) => stopped.has(item.id)))
+        throw new ConnectError("", 422, "grant_resurrected");
+      if (next.grants.some((item) => item.expiresAt && Date.parse(item.expiresAt) < Date.now()))
+        throw new ConnectError("", 422, "grant_expired");
+      const kept = new Set(next.grants.map((item) => item.id));
+      revoked.push(...policy.grants.filter((item) => !kept.has(item.id)));
+      policy = {
+        services: next.services,
+        grants: next.grants,
+        ssh: next.ssh,
+        adminsAllowed: next.adminsAllowed,
+      };
+      versions.policy++;
+      calls.push("policy");
+      return { version: versions.policy, applied: "machine" as const };
+    },
+    uploadMesh: async (_id, _version, review) => {
+      if (failing === "mesh") {
+        failing = undefined;
+        throw new ConnectError("", 409, "mesh_head_changed");
+      }
+      const scope = edgeScope(policyDocument() as never);
+      const stopped = new Set(revoked.map((item) => item.id));
+      if (review.grants.some((item) => stopped.has(item.id) || retired.has(item.id)))
+        throw new ConnectError("", 422, "grant_revoked");
+      if (terminalAccounts(review.grants).some((name) => !scope.accounts.includes(name)))
+        throw new ConnectError("", 422, "mesh_policy_invalid");
+      for (const old of mesh ?? [])
+        if (!review.grants.some((item) => item.id === old.id)) retired.add(old.id);
+      mesh = structuredClone(review.grants);
+      versions.mesh++;
+      calls.push("mesh");
+    },
+  };
+};
+
+beforeEach(() => {
+  policy = {
+    services: [service("jupyter", 8888), service("postgres", 5432, "TCP")],
+    grants: [],
+    ssh: { enabled: true, portalCert: true, accountMap: [] },
+    adminsAllowed: { tunnel: false, sshAccounts: [] },
+  };
+  mesh = [ownerRule];
+  revoked = [];
+  retired = new Set();
+  calls = [];
+  versions = { policy: 4, mesh: 1 };
+  spyOn(api, "getMachine").mockImplementation(async () => detail());
+  spyOn(api, "getPolicyDraft").mockImplementation((_id, format) => draftOf(format) as never);
+  spyOn(api, "listDeviceKeys").mockResolvedValue([]);
+  spyOn(meshSign, "meshSigners").mockResolvedValue({ passkeys: [], chains: [{}], userId: owner });
+  spyOn(signer, "usableSession").mockResolvedValue(null);
+});
+afterEach(() => mock.restore());
+
+const plan = (edit: AccessEdit) => planAccess(detail(), edit, namesFor);
+/** Presses the button until everything is in, as the sheet does; returns every plan shown. */
+async function sign(edit: AccessEdit, steps = io()): Promise<AccessPlan[]> {
+  const shown: AccessPlan[] = [];
+  for (let round = 0; round < 4; round++) {
+    const next = await plan(edit);
+    if (nothingLeft(next)) return shown;
+    shown.push(next);
+    const signed: Signed = {};
+    let step: string;
+    do step = await signAccess(next, signed, steps);
+    while (step === "more");
+  }
+  throw new Error("never finished");
+}
+const share = (more: Partial<Share> = {}): Share => ({
+  who,
+  name: "王小明",
+  every: false,
+  services: [],
+  extra: [],
+  accounts: [],
+  expiresAt: later(7),
+  ...more,
+});
+const rows = (view: MeshView = mesh ?? "none") => mergeAccess(detail(), view);
+const mine = () => rows().find((row) => row.who.id === friend)!;
+const theirRule = () => mesh!.find((item) => "id" in item.grantee && item.grantee.id === friend);
+const lines = (next: AccessPlan) => {
+  const review = next.policy!.prepared.review;
+  return [
+    review.sentence.map((phrase) => phrase.text).join(""),
+    ...review.rows.map((row) => `${row.label}：${row.value}`),
+    ...review.also,
+  ].join("\n");
+};
+
+describe("one row per person, whichever document gives it", () => {
+  const row = (view: MeshView) => mergeAccess(detail(), view)[0];
+
+  test("the machine policy alone", () => {
+    policy.grants = [grant({ permissions: ["VIEW", "FORWARD"] })];
+    const only = row([])!;
+    expect(only).toMatchObject({ key: `user/${friend}`, name: "王小明", every: true });
+    // Nothing is open for them, so it does not claim to work.
+    expect(only.missing).toEqual(["ports"]);
+    expect(row("none")!.missing).toEqual(["join"]);
+    // Someone who may not read the rules is told nothing about them.
+    expect(row("unknown")!.missing).toEqual([]);
+  });
+
+  test("the Mesh policy alone: services by name, the rest as ports", () => {
+    const only = row([rule({ ports: tcp(8888, 9000) })])!;
+    expect(accessWords(only)).toBe("jupyter、TCP 9000");
+    expect(only.missing).toEqual(["view"]);
+    expect(only.grants).toEqual([]);
+    const all = row([rule({ ports: "all" })])!;
+    expect(all.extra).toBe("all");
+    expect(accessWords(all)).toBe("全部連接埠");
+  });
+
+  test("both, under one ID or two, are one row with every right", () => {
+    const login = grant({ permissions: ["VIEW", "SSH"], sshAccounts: ["alice"] });
+    policy.grants = [login];
+    const terminal = setIngress([], [], "web-terminal", ["alice"])[0]!;
+    const same = rule({ id: login.id, ports: tcp(8888, 22), sshAccounts: ["alice"] });
+    for (const mesh of [
+      [same, terminal],
+      [{ ...same, id: crypto.randomUUID() }, terminal],
+    ]) {
+      const merged = mergeAccess(detail(), mesh);
+      expect(merged).toHaveLength(1);
+      expect(accessWords(merged[0]!)).toBe("jupyter、SSH（alice）");
+      expect(merged[0]!.missing).toEqual([]);
+    }
+  });
+
+  test("different ends: the earliest is said, and that there are more", () => {
+    policy.grants = [grant({ expiresAt: later(2) })];
+    const merged = row([rule({ expiresAt: later(6) })])!;
+    expect(merged.ends).toHaveLength(2);
+    expect(endWords(merged.ends)).toBe("最早的剩 2 天");
+    expect(endWords(row([rule({ expiresAt: policy.grants[0]!.expiresAt })])!.ends)).toBe("剩 2 天");
+    expect(endWords([null])).toBe("不限期");
+  });
+
+  test("ended and stopped shares are no row, also when the signed rules still name them", () => {
+    const stopped = grant();
+    revoked = [stopped];
+    policy.grants = [grant({ expiresAt: later(-1) })];
+    expect(row([rule({ id: stopped.id, ports: tcp(8888) })])).toBeUndefined();
+    expect(row([rule({ expiresAt: later(-1) })])).toBeUndefined();
+  });
+
+  test("a person who started a new chain has to be shared with again", () => {
+    policy.grants = [grant()];
+    const next = row([
+      rule({ grantee: { type: "user", id: friend, chainRootKeyId: newRoot }, ports: tcp(8888) }),
+    ])!;
+    expect(next.missing).toEqual(["identity"]);
+    expect(needsForm(next)).toBe(true);
+  });
+
+  test("what a request gave one computer is shown apart, and is not part of the share", () => {
+    policy.grants = [
+      grant({ permissions: ["VIEW", "SSH"], sshAccounts: ["alice"], deviceKey: key }),
+    ];
+    const bound = row([])!;
+    expect(bound.bound).toHaveLength(1);
+    expect(bound).toMatchObject({ grants: [], accounts: [], ssh: false, missing: [] });
+  });
+
+  test("a role is one row and never has SSH; groups and entrances are not people", () => {
+    policy.grants = [
+      grant({
+        grantee: { type: "role", id: role },
+        permissions: ["VIEW", "SSH"],
+        sshAccounts: ["lab"],
+      }),
+    ];
+    const merged = mergeAccess(detail(), [
+      ownerRule,
+      newGrant({ type: "group", id }),
+      ...setIngress([], [], "web-terminal", ["lab"]),
+      { ...newGrant({ type: "role", id: role }), ports: tcp(8888) },
+    ]);
+    expect(merged.map((item) => item.key)).toEqual([`role/${role}`]);
+    expect(merged[0]).toMatchObject({ ssh: false, accounts: [], services: ["jupyter"] });
+  });
+
+  test("a removed service stays visible as its open port, and a new one is not silently included", () => {
+    policy.grants = [grant({ permissions: ["VIEW", "FORWARD"] })];
+    const open = [rule({ ports: tcp(8888, 5432) })];
+    expect(row(open)!.missing).toEqual([]);
+    policy.services.push(service("tensorboard", 6006));
+    expect(row(open)!.missing).toEqual(["ports"]);
+    policy.services = [service("jupyter", 8888)];
+    expect(accessWords(row(open)!)).toBe("所有服務、TCP 5432");
+  });
+
+  test("SSH off, and a login the terminal does not take", () => {
+    policy.grants = [grant({ permissions: ["VIEW", "SSH"], sshAccounts: ["alice"] })];
+    expect(row([])!.missing).toEqual(["terminal"]);
+    policy.ssh.portalCert = false;
+    expect(row([])!.missing).toContain("cert-off");
+    policy.ssh.enabled = false;
+    expect(row([])!.missing).toContain("ssh-off");
+    policy.grants[0]!.sshAccounts = [];
+    expect(row([])!.missing).toContain("account");
+  });
+
+  test("only an old share without an end may have lapsed", () => {
+    const old = [rule({ startsAt: later(-31) })];
+    expect(mayHaveLapsed({ ends: [null], mesh: old })).toBe(true);
+    expect(mayHaveLapsed({ ends: [later(3)], mesh: old })).toBe(false);
+    expect(mayHaveLapsed({ ends: [null], mesh: [rule()] })).toBe(false);
+  });
+});
+
+describe("sharing", () => {
+  test("one service opens exactly its port, with one ID and one end in both documents", async () => {
+    const [first, ...rest] = await sign(shareEdit(share({ services: ["jupyter"] })));
+    expect(rest).toEqual([]);
+    expect(calls).toEqual(["passkey", "passkey", "policy", "mesh"]);
+    const [stored] = policy.grants;
+    expect(stored).toMatchObject({ permissions: ["VIEW"], sshAccounts: [] });
+    expect(theirRule()).toMatchObject({
+      id: stored!.id,
+      ports: tcp(8888),
+      expiresAt: stored!.expiresAt,
+      idleExpiry: 30,
+    });
+    // Every rule that was there is still in the version, and in the review.
+    expect(first!.mesh!.prepared.grants).toContainEqual(ownerRule);
+    expect(lines(first!)).toContain("王小明");
+    expect(mine()).toMatchObject({ services: ["jupyter"], every: false, missing: [] });
+  });
+
+  test("the choices, as each document writes them", async () => {
+    const written = async (more: Partial<Share>) => {
+      mesh = [ownerRule];
+      policy.grants = [];
+      await sign(shareEdit(share(more)));
+      return [policy.grants[0]!.permissions, theirRule()!.ports] as [string[], MeshPorts];
+    };
+    expect(await written({ every: true })).toEqual([["VIEW", "FORWARD"], tcp(8888, 5432)]);
+    expect(await written({ extra: tcp(9000) })).toEqual([["VIEW"], tcp(9000)]);
+    expect(await written({ extra: "all" })).toEqual([["VIEW"], "all"]);
+    // 只看狀態
+    expect(await written({})).toEqual([["VIEW"], []]);
+    expect(mine().missing).toEqual([]);
+  });
+
+  test("SSH maps the account, opens port 22 and lets the terminal use it", async () => {
+    await sign(shareEdit(share({ accounts: ["alice"], expiresAt: null })));
+    expect(policy.grants[0]).toMatchObject({
+      permissions: ["VIEW", "SSH"],
+      sshAccounts: ["alice"],
+    });
+    expect(policy.grants[0]).not.toHaveProperty("expiresAt");
+    expect(policy.ssh.accountMap).toEqual([{ grantee: who, accounts: ["alice"] }]);
+    expect(theirRule()).toMatchObject({ ports: tcp(22), sshAccounts: ["alice"] });
+    expect(terminalAccounts(mesh!)).toEqual(["alice"]);
+    expect(accessWords(mine())).toBe("SSH（alice）");
+    expect(mine().missing).toEqual([]);
+  });
+
+  test("a role never gets SSH, and pins no chain", async () => {
+    await sign(shareEdit(share({ who: { type: "role", id: role }, services: ["jupyter"] })));
+    expect(policy.grants[0]!.grantee).toEqual({ type: "role", id: role });
+    expect(rows()[0]).toMatchObject({ key: `role/${role}`, missing: [] });
+  });
+
+  test("changing only the services signs only the Mesh policy; the end changes both", async () => {
+    const end = later(7);
+    await sign(shareEdit(share({ services: ["jupyter"], expiresAt: end })));
+    const { id: before } = policy.grants[0]!;
+    const { startsAt } = theirRule()!;
+    const [ports] = await sign(
+      shareEdit(share({ services: ["jupyter", "postgres"], expiresAt: end })),
+    );
+    expect(ports!.policy).toBeNull();
+    expect(theirRule()).toMatchObject({ id: before, startsAt, ports: tcp(8888, 5432) });
+    const [both] = await sign(shareEdit(share({ services: ["jupyter"], expiresAt: later(1) })));
+    expect([both!.policy !== null, both!.mesh !== null]).toEqual([true, true]);
+    expect(theirRule()!.expiresAt).toBe(policy.grants[0]!.expiresAt);
+    // Narrowed to nothing, the rule stays: a removed ID could not come back.
+    await sign(shareEdit({ ...shareOf(mine()), services: [] }));
+    expect(theirRule()).toMatchObject({ id: before, ports: [] });
+  });
+
+  test("saving a share as it is asks for nothing", async () => {
+    await sign(shareEdit(share({ services: ["jupyter"], accounts: ["alice"] })));
+    expect(nothingLeft(await plan(shareEdit(shareOf(mine()))))).toBe(true);
+  });
+
+  test("two shares of one person become one, without calling it a stop", async () => {
+    policy.grants = [
+      grant({ permissions: ["VIEW", "FORWARD"] }),
+      grant({ permissions: ["VIEW", "SSH"], sshAccounts: ["alice"], expiresAt: later(3) }),
+    ];
+    const [kept, folded] = policy.grants;
+    mesh = [ownerRule, rule({ id: folded!.id, ports: tcp(22), sshAccounts: ["alice"] }), rule()];
+    const [first] = await sign(shareEdit(shareOf(mine())));
+    expect(lines(first!)).toContain("原本的另一筆分享會併入這一筆");
+    expect(lines(first!)).not.toContain("停止與");
+    expect(policy.grants.map((item) => item.id)).toEqual([kept!.id]);
+    expect(mesh!.filter((item) => item.grantee.type === "user").map((item) => item.id)).toEqual([
+      kept!.id,
+    ]);
+    // Together they last no longer than the shorter one did.
+    expect(policy.grants[0]!.expiresAt).toBe(folded!.expiresAt);
+  });
+
+  test("what one computer was given on request is left alone", async () => {
+    const bound = grant({
+      permissions: ["VIEW", "SSH"],
+      sshAccounts: ["alice"],
+      deviceKey: key,
+      expiresAt: later(1),
+    });
+    policy.grants = [bound];
+    await sign(shareEdit(share({ services: ["jupyter"] })));
+    expect(policy.grants).toHaveLength(2);
+    expect(policy.grants).toContainEqual(bound);
+  });
+
+  test("a changed account leaves the map and the terminal; a signer's own mapping stays", async () => {
+    policy.ssh.accountMap = [
+      { grantee: { type: "user", id: owner, chainRootKeyId: key }, accounts: ["lin"] },
+    ];
+    await sign(shareEdit(share({ accounts: ["alice"] })));
+    const [next] = await sign(shareEdit({ ...shareOf(mine()), accounts: ["bob"] }));
+    expect(policy.ssh.accountMap.map((entry) => entry.accounts)).toEqual([["lin"], ["bob"]]);
+    expect(terminalAccounts(mesh!)).toEqual(["bob"]);
+    expect(theirRule()!.sshAccounts).toEqual(["bob"]);
+    // The review says the whole share as it will be, not that something changed.
+    expect(lines(next!)).toContain("改為讓 王小明 在 gpu1 上用 SSH 登入 bob 帳號");
+    expect(lines(next!)).toContain("本機帳號：bob");
+  });
+});
+
+describe("both signatures", () => {
+  test("a cancelled second one leaves nothing half shared", async () => {
+    const both = await plan(shareEdit(share({ services: ["jupyter"] })));
+    const signed: Signed = {};
+    const steps = io([2]);
+    expect(await signAccess(both, signed, steps)).toBe("more");
+    await expect(signAccess(both, signed, steps)).rejects.toBeInstanceOf(CeremonyCancelled);
+    expect(calls).toEqual(["passkey", "passkey"]);
+    expect(rows()).toEqual([]);
+    expect(await signAccess(both, signed, steps)).toBe("done");
+    expect(mine().missing).toEqual([]);
+  });
+
+  test("a conflict on either one: planned again, only what is left, under the same ID", async () => {
+    for (const at of ["policy", "mesh"] as const) {
+      policy.grants = [];
+      mesh = [ownerRule];
+      const edit = shareEdit(share({ accounts: ["alice"] }));
+      const both = await plan(edit);
+      const signed: Signed = {};
+      const steps = io([], at);
+      await signAccess(both, signed, steps);
+      await expect(signAccess(both, signed, steps)).rejects.toMatchObject({ httpStatus: 409 });
+      if (at === "mesh") expect(mine().missing).toContain("terminal");
+      const [rest] = await sign(edit, steps);
+      expect(rest!.policy === null).toBe(at === "mesh");
+      expect(theirRule()!.id).toBe(policy.grants[0]!.id);
+      expect(mine().missing).toEqual([]);
+    }
+  });
+
+  test("left halfway, 完成 signs only the rest", async () => {
+    policy.grants = [grant({ permissions: ["VIEW", "SSH"], sshAccounts: ["alice"] })];
+    policy.ssh.accountMap = [{ grantee: who, accounts: ["alice"] }];
+    const [rest] = await sign(shareEdit(shareOf(mine()), { turnOn: true }));
+    expect(rest!.policy).toBeNull();
+    expect(mine().missing).toEqual([]);
+  });
+
+  test("signing works after a stop and after an end, and says what it clears", async () => {
+    revoked = [grant({ grantee: { type: "user", id: other, chainRootKeyId: newRoot } })];
+    policy.grants = [grant({ expiresAt: later(-1) })];
+    const [first] = await sign(shareEdit(share({ services: ["jupyter"] })));
+    expect(lines(first!)).toContain("清除已結束的分享（王小明、李老師）");
+    expect(policy.grants).toHaveLength(1);
+    expect(mine().missing).toEqual([]);
+  });
+
+  test("an ID that was removed once is replaced in both documents", async () => {
+    const old = grant();
+    policy.grants = [old];
+    retired.add(old.id);
+    const asked = share({ services: ["jupyter"] });
+    await expect(sign(shareEdit(asked))).rejects.toMatchObject({ code: "grant_revoked" });
+    await sign(shareEdit(asked, { renew: true }));
+    expect(policy.grants).toHaveLength(1);
+    expect(policy.grants[0]!.id).not.toBe(old.id);
+    expect(theirRule()!.id).toBe(policy.grants[0]!.id);
+  });
+});
+
+describe("the machine's first Mesh version", () => {
+  beforeEach(() => {
+    mesh = null;
+    versions.mesh = 0;
+  });
+
+  test("lists every connection it opens, older shares included", async () => {
+    policy.grants = [
+      grant({
+        grantee: { type: "user", id: other, chainRootKeyId: newRoot },
+        permissions: ["VIEW", "FORWARD"],
+      }),
+    ];
+    const first = await plan(shareEdit(share({ services: ["jupyter"] })));
+    expect(first.mesh!.prepared.grants).toHaveLength(3);
+    expect(first.mesh!.prepared.grants[0]).toEqual(ownerRule);
+    const alone = await chooseOwnerMachines(first, false);
+    expect(alone.mesh!.prepared.grants.map((item) => item.grantee.type)).toEqual(["user", "user"]);
+    expect(first.names.get(`user/${other}`)).toBe("李老師");
+  });
+
+  test("an old SSH share without an account blocks it until that person's account is chosen", async () => {
+    policy.grants = [grant({ permissions: ["VIEW", "SSH"] })];
+    expect(mine().missing).toEqual(["account", "join"]);
+    expect(needsForm(mine())).toBe(true);
+    const shown = await sign(shareEdit({ ...shareOf(mine()), accounts: ["alice"] }));
+    // The Mesh policy can be proposed only once the account is in, so it is reviewed after it.
+    expect(shown.map((item) => [item.later, item.mesh !== null])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    expect(mine().missing).toEqual([]);
+    // Someone else's old share: the way on is named.
+    policy.grants.push(
+      grant({
+        grantee: { type: "user", id: other, chainRootKeyId: newRoot },
+        permissions: ["VIEW", "SSH"],
+      }),
+    );
+    mesh = null;
+    await expect(plan(joinEdit)).rejects.toThrow("李老師");
+  });
+
+  test("joining signs the proposal as it is; a joined machine has nothing to sign", async () => {
+    const [first] = await sign(shareEdit(share()));
+    expect(first!.mesh!.policy.version).toBe(1);
+    expect(nothingLeft(await plan(joinEdit))).toBe(true);
+  });
+});
+
+describe("SSH that is off", () => {
+  beforeEach(() => {
+    policy.ssh = {
+      enabled: false,
+      portalCert: false,
+      accountMap: [
+        { grantee: { type: "user", id: other, chainRootKeyId: newRoot }, accounts: ["li"] },
+      ],
+    };
+    policy.grants = [
+      grant({
+        grantee: { type: "user", id: other, chainRootKeyId: newRoot },
+        permissions: ["VIEW", "SSH"],
+        sshAccounts: ["li"],
+      }),
+    ];
+    policy.adminsAllowed.sshAccounts = ["root"];
+  });
+
+  test("is turned on in the same version, which names everyone it lets in again", async () => {
+    const [first] = await sign(shareEdit(share({ accounts: ["alice"] }), { turnOn: true }));
+    expect(policy.ssh).toMatchObject({ enabled: true, portalCert: true });
+    const text = lines(first!);
+    expect(text).toContain("開啟 gpu1 的 SSH 服務");
+    expect(text).toContain("這些人也能再登入：李老師（li）、Portal 管理員（root）");
+    expect(mine().missing).toEqual([]);
+  });
+
+  test("sharing a service leaves it off", async () => {
+    const [first] = await sign(shareEdit(share({ services: ["jupyter"] }), { turnOn: true }));
+    expect(policy.ssh.enabled).toBe(false);
+    expect(lines(first!)).not.toContain("再登入");
+  });
+});
+
+describe("停止分享", () => {
+  test("everything a request to Connect can end needs no signature", async () => {
+    await sign(shareEdit(share({ services: ["jupyter"], accounts: ["alice"] })));
+    const row = mine();
+    expect(revocable(detail(), row)).toEqual([policy.grants[0]!.id]);
+    expect(stopNeedsSignature(detail(), row)).toBe(false);
+    revoked = policy.grants;
+    policy.grants = [];
+    expect(rows()).toEqual([]);
+  });
+
+  test("an older port rule of its own takes one, and leaves everyone else", async () => {
+    policy.grants = [grant()];
+    const stranger = rule({
+      grantee: { type: "user", id: other, chainRootKeyId: newRoot },
+      ports: tcp(8888),
+    });
+    mesh = [ownerRule, rule({ ports: tcp(9000) }), stranger];
+    expect(stopNeedsSignature(detail(), mine())).toBe(true);
+    revoked = policy.grants;
+    policy.grants = [];
+    // The signature cancelled: the row says exactly what remains.
+    expect(accessWords(mine())).toBe("TCP 9000");
+    const [rest] = await sign(stopEdit(`user/${friend}`));
+    expect(rest!.policy).toBeNull();
+    expect(mesh).toEqual([ownerRule, stranger]);
+  });
+});
+
+describe("the web terminal", () => {
+  const network = (terminal: boolean): NetworkSnapshot => ({
+    nodes: [
+      {
+        id,
+        owner: "",
+        name: "gpu1",
+        kind: "LAB",
+        online: true,
+        address: "10.77.0.9",
+        canOpen: true,
+      },
+    ],
+    selectors: [{ id: "t", type: "web-terminal", label: "網頁終端機", members: ["web-terminal"] }],
+    grants: terminal ? [{ to: id, selector: "t", ssh: true, ports: tcp(22) }] : [],
+  });
+  const me = (accounts: string[]) => ({ id, sshLogin: { accounts, sameNameDefault: false } });
+  const state = (grants: MeshGrant[]) => ({ grants, joined: true, renewed: false });
+  const lab = setIngress([], [], "web-terminal", ["lab"]);
+
+  test("a signer knows; a member only learns when the machine lets no terminal in", () => {
+    expect(terminalAllowed(me(["lab"]), state(lab), null)).toBe(true);
+    expect(terminalAllowed(me(["alice"]), state(lab), null)).toBe(false);
+    expect(terminalAllowed(me(["lab"]), { ...state(lab), joined: false }, null)).toBe(false);
+    expect(terminalAllowed(me(["lab"]), { ...state(lab), renewed: true }, null)).toBe(false);
+    expect(terminalAllowed(me(["lab"]), null, network(true))).toBe("unknown");
+    expect(terminalAllowed(me(["lab"]), null, network(false))).toBe(false);
+    expect(terminalAllowed(me(["lab"]), null, { ...network(false), nodes: [] })).toBe("unknown");
+    expect(terminalAllowed(me(["lab"]), null, null)).toBe("unknown");
+  });
+
+  test("the reason comes after the account and before the machine being offline", () => {
+    const base = { online: false, sshEnabled: true, accounts: 1, terminalAllowed: false } as const;
+    expect(terminalBlockedReason({ ...base, accounts: 0 })).toBe("沒有可登入的本機帳號");
+    expect(terminalBlockedReason(base)).toBe("終端機尚未允許這個帳號");
+    expect(terminalBlockedReason({ ...base, terminalAllowed: "unknown" })).toBe("機器離線");
+    expect(terminalBlockedReason({ ...base, online: true, terminalAllowed: true })).toBeNull();
+  });
+
+  test("a changed login moves with the person's rule, the owner's machines and the terminal", async () => {
+    await sign(shareEdit(share({ accounts: ["alice"] })));
+    await sign(loginEdit(friend, ["bob"]));
+    expect(policy.grants[0]!.sshAccounts).toEqual(["bob"]);
+    expect(theirRule()!.sshAccounts).toEqual(["bob"]);
+    expect(terminalAccounts(mesh!)).toEqual(["bob"]);
+    // The owner's other machines had no SSH: changing the login does not give it to them.
+    await sign(loginEdit(owner, ["lin"]));
+    expect(mesh!.find((item) => item.id === ownerRule.id)).toEqual(ownerRule);
+    expect(terminalAccounts(mesh!)).toEqual(["bob", "lin"]);
+    await sign(ownerSshEdit("lin"));
+    await sign(loginEdit(owner, ["root"]));
+    expect(mesh!.find((item) => item.id === ownerRule.id)).toMatchObject({ sshAccounts: ["root"] });
+  });
+
+  test("a same-name default is written as an account first, and joins only when asked", async () => {
+    mesh = null;
+    versions.mesh = 0;
+    const [quiet] = await sign(loginEdit(owner, ["lin"]));
+    expect(quiet!.mesh).toBeNull();
+    expect(mesh).toBeNull();
+    await sign(loginEdit(owner, ["lin"], { join: true }));
+    expect(terminalAccounts(mesh!)).toEqual(["lin"]);
+  });
+
+  test("an account nobody was given is refused with a reason", async () => {
+    await expect(plan(terminalEdit(["ghost"]))).rejects.toMatchObject({ code: "terminal_account" });
+  });
+
+  test("turning one off leaves the others", async () => {
+    policy.adminsAllowed.sshAccounts = ["lab", "root"];
+    await sign(terminalEdit(["lab", "root"]));
+    await sign(terminalEdit(["root"], false));
+    expect(terminalAccounts(mesh!)).toEqual(["lab"]);
+  });
+});
+
+test("someone who does not sign the machine is refused before anything is prepared", async () => {
+  const theirs = detail({ mine: false });
+  expect(await readMesh(theirs)).toBeNull();
+  await expect(planAccess(theirs, joinEdit, namesFor)).rejects.toMatchObject({
+    code: "not_a_signer",
+  });
+  expect(mergeAccess(theirs, "unknown")).toEqual([] as AccessRow[]);
+});
+
+test("the signed bytes carry no share that ended", async () => {
+  revoked = [grant()];
+  const next = await plan(shareEdit(share({ services: ["jupyter"] })));
+  const document = next.policy!.prepared.input.document as JsonObject;
+  expect((document.grants as unknown as PolicyGrant[]).map((item) => item.id)).not.toContain(
+    revoked[0]!.id,
+  );
+});

@@ -1,9 +1,9 @@
-import { getMachine, getPolicyDraft } from "../api/client";
-import { isConnectError } from "../api/request";
+import { getMachine } from "../api/client";
 import type { MachineDetail } from "../api/types";
 import type { NetworkSnapshot } from "../network/model";
 import { SigningError } from "../signing/document";
-import { openMeshPolicy, type MeshGrant, type MeshPolicy } from "../signing/mesh";
+import type { MeshGrant } from "../signing/mesh";
+import { readMesh } from "./mesh-read";
 import { effectivePolicy } from "./reductions";
 
 /*
@@ -36,10 +36,6 @@ export const urlServices = (machine: Services) =>
 /** Whether a port can get a URL: SSH never does. */
 export const isUrlPort = (port: number) =>
   Number.isInteger(port) && port >= 1 && port <= 65535 && port !== SSH_PORT;
-
-/** Who may sign both documents: a signer who owns the machine; a lab machine's administrators. */
-export const canAllowUrl = (machine: Pick<MachineDetail, "capabilities" | "kind" | "mine">) =>
-  machine.capabilities.includes("sign") && (machine.kind === "LAB" || machine.mine);
 
 /**
  * The service a typed port stands for: the HTTP service already on it, or a new one named after
@@ -89,15 +85,19 @@ export const gatewayPorts = (grants: readonly MeshGrant[]) => {
 };
 
 /**
- * What a signer knows from the Mesh draft. A first version is only a proposal: nothing in it is
+ * What a signer knows from the Mesh policy. A first version is only a proposal: nothing in it is
  * allowed yet; and one signed for an earlier identity has to be signed again.
  */
-export function gatewayOfDraft(
-  policy: Pick<MeshPolicy, "version" | "grants">,
-  renewed = false,
-): GatewayPorts {
-  const joined = policy.version > 1;
-  return { joined, ports: new Set(joined && !renewed ? gatewayPorts(policy.grants) : []) };
+export function gatewayOfMesh({
+  joined,
+  renewed,
+  grants,
+}: {
+  joined: boolean;
+  renewed: boolean;
+  grants: readonly MeshGrant[];
+}): GatewayPorts {
+  return { joined, ports: new Set(joined && !renewed ? gatewayPorts(grants) : []) };
 }
 
 /**
@@ -132,30 +132,13 @@ export type UrlCheck = {
   missing: UrlStep[];
 };
 
-/** The signer's own read of the Mesh policy; null when Connect says this person does not sign it. */
-export async function readMesh(machine: MachineDetail, signal?: AbortSignal) {
-  if (!canAllowUrl(machine)) return null;
-  try {
-    const draft = await getPolicyDraft(machine.id, "mesh", signal);
-    // Connect hands out a lab machine's draft only to a current administrator.
-    const policy = await openMeshPolicy(machine, draft, machine.kind === "LAB");
-    return {
-      policy,
-      gateway: gatewayOfDraft(policy, draft.enrollmentChanged),
-      renewed: draft.enrollmentChanged,
-    };
-  } catch (failure) {
-    if (isConnectError(failure) && failure.httpStatus === 403) return null;
-    throw failure;
-  }
-}
-
 /** Whether anything is missing. Someone who may not sign is told only what the policy says. */
 export async function checkUrlAccess(target: UrlTarget, signal?: AbortSignal): Promise<UrlCheck> {
   const machine = await getMachine(target.machineId, signal);
   assertSamePort(machine, target);
   const mesh = await readMesh(machine, signal);
-  if (mesh) return { machine, canSign: true, missing: urlMissing(machine, target, mesh.gateway) };
+  if (mesh)
+    return { machine, canSign: true, missing: urlMissing(machine, target, gatewayOfMesh(mesh)) };
   const steps = urlMissing(machine, target, { joined: true, ports: new Set() });
   return { machine, canSign: false, missing: steps.filter((step) => step !== "gateway") };
 }

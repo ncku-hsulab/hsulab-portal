@@ -134,6 +134,11 @@ export type AccountMapEntry = { grantee: Grantee; accounts: string[] };
 
 export type PolicyChange =
   | { kind: "add-grant"; grant: GrantInput }
+  /**
+   * What one person or role has: the grant with this ID as it is now, or a new one. `replaces`
+   * names their other grants, which this one takes over.
+   */
+  | { kind: "set-grant"; grant: GrantInput; replaces?: readonly string[] }
   | { kind: "add-service"; service: ServiceInput }
   | { kind: "remove-service"; name: string }
   | { kind: "set-public-route"; name: string; value: boolean }
@@ -205,8 +210,33 @@ function setSshAccounts(next: JsonObject, userId: string, accounts: string[]) {
   ssh.accountMap = kept;
 }
 
-/** A new SSH grant's accounts go into the account map too, or certificate logins would refuse them. */
-function mapGrantAccounts(next: JsonObject, grant: GrantInput) {
+/**
+ * A grant's accounts go into the account map too, or certificate logins would refuse them.
+ * `dropped`: accounts the person had through the grant before; they leave the map unless another
+ * of their grants names them. A signer's own mapping does not come from a grant, so it stays.
+ */
+function mapGrantAccounts(
+  next: JsonObject,
+  grant: GrantInput,
+  dropped: ReadonlySet<string> = new Set(),
+) {
+  const own = grant.grantee;
+  if (dropped.size && !array(next, "signers").some((s) => isObject(s) && s.userId === own.id)) {
+    const kept = new Set(
+      array(next, "grants").flatMap((item) =>
+        isObject(item) && isObject(item.grantee) && item.grantee.id === own.id
+          ? strs(item.sshAccounts)
+          : [],
+      ),
+    );
+    const ssh = object(next, "ssh");
+    ssh.accountMap = (Array.isArray(ssh.accountMap) ? ssh.accountMap : []).flatMap((entry) => {
+      if (!isObject(entry) || !isObject(entry.grantee) || entry.grantee.id !== own.id)
+        return [entry];
+      const accounts = strs(entry.accounts).filter((a) => !dropped.has(a) || kept.has(a));
+      return accounts.length ? [{ ...entry, accounts }] : [];
+    });
+  }
   const root = grant.grantee.chainRootKeyId;
   if (grant.grantee.type !== "user" || !root || !grant.permissions.includes("SSH")) return;
   if (!grant.sshAccounts.length) return;
@@ -249,6 +279,32 @@ export const ROOT = "root";
 const strs = (value: Json | undefined): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
+const str = (value: Json | undefined) => (typeof value === "string" ? value : "");
+const noChain = () =>
+  new SigningError(
+    "grantee_no_chain",
+    "對方還沒開啟簽署，所以還不能分享。對方可以在網頁的「帳號安全 › Passkey」開啟，或在電腦上執行 hsulab auth login。",
+  );
+
+/**
+ * The draft without the grants that already ended. Connect's draft keeps them, and refuses the next
+ * version for it (`grant_resurrected`, `grant_expired`). `revoked`: IDs stopped without a signature.
+ */
+export function withoutEnded(
+  draft: JsonObject,
+  revoked: ReadonlySet<string>,
+  now = Date.now(),
+): JsonObject {
+  const grants = array(draft, "grants").filter(
+    (grant) => !(isObject(grant) && isEndedGrant(grant, revoked, now)),
+  );
+  return grants.length === array(draft, "grants").length ? draft : { ...draft, grants };
+}
+
+export const isEndedGrant = (grant: JsonObject, revoked: ReadonlySet<string>, now: number) =>
+  revoked.has(str(grant.id)) ||
+  (typeof grant.expiresAt === "string" && Date.parse(grant.expiresAt) <= now);
+
 /** An administrator login needs SSH and HsuLab certificates on: they are turned on in the same version. */
 function turnOnCertificateLogins(next: JsonObject) {
   const ssh = object(next, "ssh");
@@ -261,13 +317,27 @@ export function applyChange(draft: JsonObject, change: PolicyChange): JsonObject
   switch (change.kind) {
     case "add-grant":
       if (change.grant.grantee.type === "user" && !change.grant.grantee.chainRootKeyId)
-        throw new SigningError(
-          "grantee_no_chain",
-          "對方還沒開啟簽署，所以還不能分享。對方可以在網頁的「帳號安全 › Passkey」開啟，或在電腦上執行 hsulab auth login。",
-        );
+        throw noChain();
       array(next, "grants").push(grantJson(change.grant));
       mapGrantAccounts(next, change.grant);
       break;
+    case "set-grant": {
+      const { grant, replaces = [] } = change;
+      if (grant.grantee.type === "user" && !grant.grantee.chainRootKeyId) throw noChain();
+      const old = array(next, "grants").filter(
+        (item) => isObject(item) && (item.id === grant.id || replaces.includes(str(item.id))),
+      );
+      const at = array(next, "grants").findIndex((item) => old.includes(item));
+      const others = array(next, "grants").filter((item) => !old.includes(item));
+      others.splice(at < 0 ? others.length : at, 0, grantJson(grant));
+      next.grants = others;
+      mapGrantAccounts(
+        next,
+        grant,
+        new Set(old.flatMap((item) => (isObject(item) ? strs(item.sshAccounts) : []))),
+      );
+      break;
+    }
     case "add-service": {
       const services = array(next, "services");
       if (services.some((service) => isObject(service) && service.name === change.service.name))

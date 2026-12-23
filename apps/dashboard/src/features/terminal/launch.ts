@@ -6,44 +6,32 @@ import { popupFeatures, RETURN_KEY, terminalUrl } from "./url";
  * they never disagree about when 「終端機」 is available.
  */
 
-export type TerminalAvailability = "ready" | "offline" | "no-ssh";
-
-/**
- * Ready when the machine is online, SSH is on for it, and the viewer has at least one login
- * account on it (`sshLogin`, the same rule as `POST /ssh/certificates`). Connect and hsulabd
- * enforce it again; this only decides what the page offers.
- */
-export function terminalAvailability({
-  online,
-  sshEnabled,
-  accounts,
-}: {
-  online: boolean;
-  sshEnabled: boolean;
-  accounts: number;
-}): TerminalAvailability {
-  if (!sshEnabled || accounts === 0) return "no-ssh";
-  return online ? "ready" : "offline";
-}
-
 /**
  * Why 「終端機」 cannot open right now, in a few words (the header's tooltip and the SSH tab's
- * value), or null when it can. Same rule as `terminalAvailability`.
+ * value), or null when it can: SSH is on, the viewer has a login account (`sshLogin`, the same rule
+ * as `POST /ssh/certificates`), the machine's Mesh policy allows that account in the web terminal,
+ * and the machine is online. An allowance that cannot be read ("unknown") blocks nothing. Connect
+ * and hsulabd enforce all of it again; this only decides what the page offers.
  */
 export function terminalBlockedReason({
   online,
   sshEnabled,
   accounts,
+  terminalAllowed,
 }: {
   online: boolean;
   sshEnabled: boolean;
   accounts: number;
+  terminalAllowed: boolean | "unknown";
 }): string | null {
   if (!sshEnabled) return "SSH 已關閉";
   if (accounts === 0) return "沒有可登入的本機帳號";
+  if (terminalAllowed === false) return TERMINAL_NOT_ALLOWED;
   if (!online) return "機器離線";
   return null;
 }
+
+export const TERMINAL_NOT_ALLOWED = "終端機尚未允許這個帳號";
 
 /** The terminal's URL for a machine, coming back to `back` (the machine's SSH page). */
 export const terminalHref = (machine: string, back: string) => terminalUrl({ machine, back });

@@ -1,6 +1,6 @@
 import { canonicalize, isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
 import { permanentShareHint, permissionLabel } from "../lib/format";
-import type { Grantee, Permission } from "./document";
+import { isEndedGrant, type Grantee, type Permission } from "./document";
 
 /**
  * The review of a signature, worded from the exact document about to be signed (compared with
@@ -136,7 +136,8 @@ function adminItem(base: JsonObject, next: JsonObject, machine: string): Item {
   return { sentence, rows, risks };
 }
 
-function grantItem(grant: JsonObject, issuedAt: string, names: Names): Item {
+/** One grant in full: who, what, as which accounts, until when. `changed`: it existed before. */
+function grantItem(grant: JsonObject, issuedAt: string, names: Names, changed = false): Item {
   const who = names.person(grantee(grant.grantee));
   const permissions = strs(grant.permissions) as Permission[];
   const accounts = strs(grant.sshAccounts);
@@ -147,7 +148,9 @@ function grantItem(grant: JsonObject, issuedAt: string, names: Names): Item {
     does.push(accounts.length ? `用 SSH 登入 ${list(accounts)} 帳號` : "用 SSH 連線");
   if (permissions.includes("FORWARD")) does.push("使用 Connect 已設定的所有服務");
   if (!does.length) does.push("查看");
-  const sentence: Phrase[] = [{ text: `讓 ${who} 在 ${names.machine} 上${does.join("並")}` }];
+  const sentence: Phrase[] = [
+    { text: `${changed ? "改為" : ""}讓 ${who} 在 ${names.machine} 上${does.join("並")}` },
+  ];
   if (expiresAt) sentence.push({ text: `，到 ${absoluteTime(expiresAt)} 為止。` });
   else sentence.push({ text: "，" }, { text: "永久", strong: true }, { text: "有效。" });
   const rows: ReviewRow[] = [
@@ -207,29 +210,55 @@ const handled = new Set([
   "kind",
 ]);
 
-export function describeChange(base: JsonObject, next: JsonObject, names: Names): Review {
+/**
+ * Who can log in again once SSH (or the HsuLab certificates) is turned back on: everyone whose
+ * grant or administrator access was only waiting for it. `known`: already named by their own item.
+ */
+function revivedLogins(next: JsonObject, names: Names, known: ReadonlySet<string>): string[] {
+  const people = [...byKey(next.grants, "id").values()].flatMap((grant) => {
+    const who = grantee(grant.grantee);
+    if (known.has(str(grant.id)) || !strs(grant.permissions).includes("SSH")) return [];
+    const accounts = strs(grant.sshAccounts);
+    return [names.person(who) + (accounts.length ? `（${list(accounts)}）` : "")];
+  });
+  const admins = strs(isObject(next.adminsAllowed) ? next.adminsAllowed.sshAccounts : undefined);
+  return [...new Set([...people, ...(admins.length ? [`Portal 管理員（${list(admins)}）`] : [])])];
+}
+
+/** `revoked`: grants stopped without a signature, which the current document still names. */
+export function describeChange(
+  base: JsonObject,
+  next: JsonObject,
+  names: Names,
+  revoked: ReadonlySet<string> = new Set(),
+): Review {
   const items: Item[] = [];
   const machine = names.machine;
   const issuedAt = str(next.issuedAt);
 
   const before = byKey(base.grants, "id");
   const after = byKey(next.grants, "id");
-  for (const [id, grant] of after)
-    if (!before.has(id)) items.push(grantItem(grant, issuedAt, names));
-  for (const [id, grant] of before)
-    if (!after.has(id))
-      items.push({
-        sentence: [{ text: `停止與 ${names.person(grantee(grant.grantee))} 分享 ${machine}。` }],
-      });
+  const whoKey = (value: Json | undefined) => {
+    const who = grantee(value);
+    return `${who.type}:${who.id}`;
+  };
+  /** The grants this version writes, each said in full by its own item. */
+  const written = new Map<string, JsonObject>();
+  for (const [id, grant] of after) if (!before.has(id)) written.set(id, grant);
   for (const [id, grant] of after) {
     const old = before.get(id);
-    // Only the accounts moved: the account map item below says it per person.
-    if (
-      old &&
-      !same(old, grant) &&
-      !same({ ...old, sshAccounts: [] }, { ...grant, sshAccounts: [] })
-    )
-      items.push({ sentence: [{ text: `變更 ${names.person(grantee(grant.grantee))} 的存取。` }] });
+    if (old && !same(old, grant)) written.set(id, grant);
+  }
+  for (const [id, grant] of written) items.push(grantItem(grant, issuedAt, names, before.has(id)));
+  const now = Date.parse(issuedAt);
+  const ended: string[] = [];
+  for (const [id, grant] of before) {
+    if (after.has(id)) continue;
+    const who = names.person(grantee(grant.grantee));
+    if (isEndedGrant(grant, revoked, now)) ended.push(who);
+    else if ([...written.values()].some((item) => whoKey(item.grantee) === whoKey(grant.grantee)))
+      items.push({ sentence: [{ text: `${who} 原本的另一筆分享會併入這一筆。` }] });
+    else items.push({ sentence: [{ text: `停止與 ${who} 分享 ${machine}。` }] });
   }
 
   const oldServices = byKey(base.services, "name");
@@ -274,6 +303,12 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
 
   const oldSsh = isObject(base.ssh) ? base.ssh : {};
   const newSsh = isObject(next.ssh) ? next.ssh : {};
+  const loginsBack =
+    newSsh.enabled === true &&
+    newSsh.portalCert === true &&
+    (oldSsh.enabled !== true || oldSsh.portalCert !== true)
+      ? revivedLogins(next, names, new Set(written.keys()))
+      : [];
   if (oldSsh.enabled !== newSsh.enabled)
     items.push({
       sentence: [{ text: `${newSsh.enabled === true ? "開啟" : "關閉"} ${machine} 的 SSH 服務。` }],
@@ -289,6 +324,9 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
         },
       ],
     });
+  // A sentence of its own: it stays on screen whichever change comes first.
+  if (loginsBack.length)
+    items.push({ sentence: [{ text: `這些人也能再登入：${list(loginsBack)}。` }] });
   if (!same(oldSsh.sharedServer, newSsh.sharedServer)) {
     const shared = isObject(newSsh.sharedServer) ? newSsh.sharedServer : {};
     const groups = strs(shared.groups);
@@ -318,12 +356,9 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
       }
       return out;
     };
-    const newGrantAccounts = new Map<string, string[]>();
-    for (const [id, grant] of after)
-      if (!before.has(id)) {
-        const who = grantee(grant.grantee);
-        newGrantAccounts.set(`${who.type}:${who.id}`, strs(grant.sshAccounts));
-      }
+    const writtenAccounts = new Map<string, string[]>();
+    for (const grant of written.values())
+      writtenAccounts.set(whoKey(grant.grantee), strs(grant.sshAccounts));
     const was = accountsBy(oldSsh.accountMap);
     const now = accountsBy(newSsh.accountMap);
     const rows: ReviewRow[] = [];
@@ -331,8 +366,8 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
       const before = was.get(key)?.accounts ?? [];
       const after = now.get(key)?.accounts ?? [];
       if (same(before, after)) continue;
-      // A new grant's own accounts: its item already names them.
-      const granted = newGrantAccounts.get(key);
+      // The grant's own accounts: its item already names them.
+      const granted = writtenAccounts.get(key);
       if (
         granted &&
         after.every((account) => before.includes(account) || granted.includes(account))
@@ -386,6 +421,11 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
   for (const key of new Set([...Object.keys(base), ...Object.keys(next)]))
     if (!handled.has(key) && !same(base[key], next[key]))
       items.push({ sentence: [{ text: `其他變更：${key}` }] });
+
+  if (ended.length)
+    items.push({
+      sentence: [{ text: `清除已結束的分享（${list([...new Set(ended)])}）。` }],
+    });
 
   const [main, ...rest] = items;
   return {

@@ -11,12 +11,8 @@ import type { Machine, MachineDetail } from "@/features/connect/api/types";
 import type { ConnectNav, Viewer } from "@/features/connect/connect-page";
 import { AddMachineBody } from "@/features/connect/enroll/add-page";
 import { EnrollPage } from "@/features/connect/enroll/enroll-page";
-import {
-  canAllowUrl,
-  isUrlPort,
-  serviceForPort,
-  urlServices,
-} from "@/features/connect/machines/url-access";
+import { canSignMesh } from "@/features/connect/machines/mesh-read";
+import { isUrlPort, serviceForPort, urlServices } from "@/features/connect/machines/url-access";
 import { useConnect } from "@/features/connect/lib/query";
 import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { PageState } from "@ncku-hsulab/ui/loading";
@@ -349,7 +345,7 @@ export function ServiceChoices({
   onChange: (target: MachineTarget) => void;
   machine: MachineDetail;
 }) {
-  const canSign = canAllowUrl(machine);
+  const canSign = canSignMesh(machine);
   const services = urlServices(machine).filter((service) => canSign || service.publicRoute);
   const known = services.some((service) => service.name === target.service);
   // A port typed before (this step was left and opened again), or nothing else to pick.

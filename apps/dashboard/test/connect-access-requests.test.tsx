@@ -133,7 +133,7 @@ describe("the computer a request is for", () => {
 });
 
 describe("connecting a computer with SSH: the one missing thing", () => {
-  const target = { id: "gpu", os: "Ubuntu 24.04" };
+  const target = { id: "gpu", os: "Ubuntu 24.04", kind: "PERSONAL", mine: true } as const;
   const laptop = { id: "laptop", kind: "PERSONAL", mine: true } as const;
   const rule = (ssh: boolean): NetworkSnapshot["grants"][number] => ({
     to: "gpu",
@@ -146,7 +146,7 @@ describe("connecting a computer with SSH: the one missing thing", () => {
     grants: NetworkSnapshot["grants"] = [],
   ): NetworkSnapshot => ({
     nodes: [
-      { id: "gpu", name: "gpu", owner: "", kind: "LAB", online: true, address, canOpen: true },
+      { id: "gpu", name: "gpu", owner: "", kind: "PERSONAL", online: true, address, canOpen: true },
     ],
     selectors: [{ id: "s", type: "role", label: "同學", members: ["laptop"] }],
     grants,
@@ -170,6 +170,13 @@ describe("connecting a computer with SSH: the one missing thing", () => {
       "rule",
     );
     expect(sshStep(target, ready)).toBeNull();
+  });
+
+  test("only the owner's own computers get in: everyone else is told so, with no command", () => {
+    expect(sshStep({ ...target, mine: false }, ready)).toBe("browser");
+    expect(sshStep({ ...target, kind: "LAB" }, ready)).toBe("browser");
+    // What the web terminal needs too still comes first.
+    expect(sshStep({ ...target, kind: "LAB" }, { ...ready, account: undefined })).toBe("account");
   });
 
   test("an unread network or list is never blamed", () => {

@@ -32,8 +32,8 @@ import { HandoverPage } from "../handover/handover-page";
 import { SettingsPage } from "./settings";
 import { SshPage } from "./ssh";
 import { machineSummaries } from "./summaries";
-import { effectivePolicy } from "./reductions";
-import { openTerminal, terminalBlockedReason } from "@/features/terminal/launch";
+import { useTerminalBlock } from "./terminal-access";
+import { openTerminal } from "@/features/terminal/launch";
 import { PeoplePage } from "./accounts";
 import { PersonPage } from "./person-page";
 import { PageState } from "@ncku-hsulab/ui/loading";
@@ -61,11 +61,11 @@ const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
   activity: Activity,
   settings: Settings2,
 };
-/** The tab a page sits under: 簽署紀錄 under 存取, a confirmation under 本機帳號, a service under 服務. */
+/** The tab a page sits under: 簽署紀錄 and a person under 分享, a confirmation under SSH, a service under 服務. */
 const tabOf = (page: MachinePage): MachinePage =>
-  page === "history" || page === "admins"
+  page === "history" || page === "admins" || page === "person"
     ? "access"
-    : page === "confirm" || page === "people" || page === "person"
+    : page === "confirm" || page === "people"
       ? "ssh"
       : page === "handover"
         ? "settings"
@@ -198,7 +198,7 @@ export function MachineScreen({
       content = <PeoplePage {...props} />;
       break;
     case "person":
-      content = <PersonPage {...props} userId={cid ?? ""} />;
+      content = <PersonPage {...props} id={cid ?? ""} />;
       break;
     case "confirm":
       content = <AccountConfirmPage {...props} cid={cid ?? ""} />;
@@ -216,11 +216,6 @@ export function MachineScreen({
       content = <OverviewPage {...props} />;
   }
   // 終端機 is one tap from any page of the machine (the SSH tab has the same action, with more).
-  const terminalBlock = terminalBlockedReason({
-    online: machine.online,
-    sshEnabled: effectivePolicy(machine).sshEnabled,
-    accounts: machine.sshLogin?.accounts.length ?? 0,
-  });
   const header = (
     <PageHeader
       phoneTitle="bar"
@@ -229,18 +224,7 @@ export function MachineScreen({
       title={machine.name}
       refreshing={detail.status === "ready" && detail.refreshing}
       status={<StatusText label={state.label} tone={state.tone} />}
-      actions={
-        <NavButton
-          icon={SquareTerminal}
-          collapse
-          disabled={terminalBlock !== null}
-          title={terminalBlock ?? undefined}
-          // Back from the terminal returns to the page the person is on (its path, validated there).
-          onClick={() => openTerminal(machine.name, window.location.pathname)}
-        >
-          終端機
-        </NavButton>
-      }
+      actions={<TerminalButton machine={machine} />}
     />
   );
   // Shown under the header on every tab and sub-page of an administrator's view (see accessOf).
@@ -305,12 +289,26 @@ export function MachineScreen({
         summary: summaries[value]?.text,
         tone: summaries[value]?.tone,
       }))}
-      below={
-        deep ? { key: `${page}/${service ?? cid ?? ""}`, depth: page === "person" ? 2 : 1 } : null
-      }
+      below={deep ? { key: `${page}/${service ?? cid ?? ""}`, depth: 1 } : null}
     >
       {deep ? deepPage : shown}
     </SectionLayout>
+  );
+}
+
+function TerminalButton({ machine }: { machine: MachineDetail }) {
+  const { reason } = useTerminalBlock(machine);
+  return (
+    <NavButton
+      icon={SquareTerminal}
+      collapse
+      disabled={reason !== null}
+      title={reason ?? undefined}
+      // Back from the terminal returns to the page the person is on (its path, validated there).
+      onClick={() => openTerminal(machine.name, window.location.pathname)}
+    >
+      終端機
+    </NavButton>
   );
 }
 

@@ -24,7 +24,7 @@ import {
   rootCandidate,
   signingPasskeys,
 } from "../src/features/connect/signing-devices/chain-bootstrap";
-import { grantEnd, left, presence, stopShareImpact } from "../src/features/connect/lib/format";
+import { grantEnd, left, presence } from "../src/features/connect/lib/format";
 import { nextStep, outcome } from "../src/features/connect/requests/request-page";
 import {
   DeviceCompare,
@@ -62,13 +62,6 @@ import { requestStatus, requestTitle } from "../src/features/connect/requests/in
 import { extraRows, resultTitle, signVerb } from "../src/features/connect/signing/sign-stage";
 import { appliedToastTitle } from "../src/features/connect/signing/review";
 import { passkeyWaiting } from "@ncku-hsulab/ui/full-screen";
-
-test("stop sharing describes only the connections granted by this share", () => {
-  expect(stopShareImpact(["VIEW"])).not.toContain("連線");
-  expect(stopShareImpact(["VIEW", "FORWARD"])).not.toContain("SSH");
-  expect(stopShareImpact(["VIEW", "SSH"])).not.toContain("服務");
-  expect(stopShareImpact(["VIEW", "SSH", "FORWARD"])).toContain("服務與 SSH");
-});
 
 describe("signing step", () => {
   const review = {

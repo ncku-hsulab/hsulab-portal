@@ -9,11 +9,12 @@ import {
 } from "lucide-react";
 import { ActionRow, Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
+import type { ReactNode } from "react";
 import type { MachineDetail } from "../api/types";
 import { sshDraft } from "../requests/draft";
 import { useRequestSheet } from "../requests/request-sheet";
 import { DocLink } from "@/features/docs/doc-link";
-import { terminalBlockedReason, openTerminal, terminalHref } from "@/features/terminal/launch";
+import { openTerminal, terminalHref } from "@/features/terminal/launch";
 import { AutoCreateRow } from "./accounts";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { HowTheyLogIn, personState } from "./ssh-accounts";
@@ -21,7 +22,13 @@ import { myGrants, ShareEnd } from "./my-access";
 import { SshConnect } from "./ssh-connect";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
+import type { AccessEdit } from "./access-sign";
+import { canSignMesh, useMesh } from "./mesh-read";
+import { ingressChoices, terminalAccounts } from "./mesh-rules";
+import { loginEdit, terminalEdit } from "./share";
 import { sshdProblems, sshPeople } from "./ssh-people";
+import { useTerminalBlock } from "./terminal-access";
+import { useAccessEdit } from "./use-sharing";
 
 /**
  * SSH 與終端機, top to bottom (2026-12-09 redesign): the master switch; the terminal; 登入帳號 (the
@@ -48,11 +55,9 @@ export function SshPage(props: MachineProps) {
   const notFound = people.filter((person) => person.presence === "missing").length;
   const problems = sshdProblems(machine);
   const back = nav.href({ name: "machine", machine: machine.name, page: "ssh" });
-  const blocked = terminalBlockedReason({
-    online: machine.online,
-    sshEnabled: on,
-    accounts: machine.sshLogin?.accounts.length ?? 0,
-  });
+  const { reason: blocked, notAllowed } = useTerminalBlock(machine);
+  const editing = useAccessEdit(machine);
+  const signs = access.can("sign") && canSignMesh(machine);
 
   return (
     <>
@@ -116,7 +121,31 @@ export function SshPage(props: MachineProps) {
             ? () => request.ask(machine, sshDraft())
             : undefined
         }
+        fix={
+          notAllowed &&
+          (signs ? (
+            <ActionRow
+              icon={KeyRound}
+              label="允許"
+              detail={`以 ${machine.sshLogin?.accounts.join("、")} 開啟終端機`}
+              onClick={() =>
+                editing.start({
+                  title: "允許終端機",
+                  edit: () => allowMyTerminal(machine, viewer.id),
+                })
+              }
+            />
+          ) : (
+            <ValueRow
+              label={`請${machine.kind === "LAB" ? "管理員" : "擁有者"}允許`}
+              tone="muted"
+            />
+          ))
+        }
       />
+      {signs && on && effective.portalCert && (
+        <TerminalAccounts machine={machine} start={editing.start} />
+      )}
 
       {/* 3. 登入帳號: one section. */}
       {access.can("reduce") && ssh && on && (
@@ -202,6 +231,7 @@ export function SshPage(props: MachineProps) {
       {on && <SshConnect {...props} signer={signer} />}
       {request.sheet}
       {signer.sheet}
+      {editing.sheet}
     </>
   );
 }
@@ -217,11 +247,14 @@ function OpenTerminal({
   back,
   blocked,
   onRequest,
+  fix,
 }: {
   machine: MachineDetail;
   back: string;
   blocked: string | null;
   onRequest?: () => void;
+  /** What lets the account in, or who it waits for. */
+  fix?: ReactNode;
 }) {
   const href = terminalHref(machine.name, back);
   return (
@@ -236,7 +269,57 @@ function OpenTerminal({
         // A desktop opens its own window (one per machine); a phone or the app stays here.
         onNavigate={blocked ? undefined : () => openTerminal(machine.name, back)}
       />
+      {fix}
       {onRequest && <ActionRow icon={KeyRound} label="請求 SSH" onClick={onRequest} />}
+    </Section>
+  );
+}
+
+/**
+ * Lets the viewer's own login open the terminal. A same-name default is written as their account
+ * first: the terminal only takes accounts someone was given. An administrator's accounts are
+ * given already (Portal 管理員).
+ */
+function allowMyTerminal(machine: MachineDetail, viewerId: string): AccessEdit {
+  const accounts = machine.sshLogin?.accounts ?? [];
+  const { accounts: given } = ingressChoices(machine);
+  return accounts.every((account) => given.includes(account))
+    ? terminalEdit(accounts)
+    : loginEdit(viewerId, accounts, { join: true });
+}
+
+/** The accounts the web terminal may use, one switch each; turning one on or off is signed. */
+function TerminalAccounts({
+  machine,
+  start,
+}: {
+  machine: MachineDetail;
+  start: ReturnType<typeof useAccessEdit>["start"];
+}) {
+  const [mesh] = useMesh(machine);
+  const state = mesh.status === "ready" ? mesh.value : null;
+  if (!state?.joined) return null;
+  const allowed = terminalAccounts(state.grants);
+  const options = [...new Set([...allowed, ...ingressChoices(machine).accounts])].sort();
+  if (!options.length) return null;
+  return (
+    <Section
+      caption="終端機帳號"
+      info="網頁終端機只能用這裡開啟的帳號登入，而且只限原本就能用該帳號的人。"
+    >
+      {options.map((account) => (
+        <ToggleRow
+          key={account}
+          label={<span className="font-mono">{account}</span>}
+          checked={allowed.includes(account)}
+          onChange={(value) =>
+            start({
+              title: value ? `允許終端機使用 ${account}` : `停止終端機使用 ${account}`,
+              edit: () => terminalEdit([account], value),
+            })
+          }
+        />
+      ))}
     </Section>
   );
 }

@@ -21,7 +21,7 @@ import { uploadPolicy } from "../api/client";
 import { useNetwork } from "../network/model";
 import { cliCommands, ownerNetworkGrant } from "../lib/cli-commands";
 import { isDnsLabel, meshAddress } from "../lib/format";
-import { STREAM_DOWN_REFRESH_MS, useConnect, useConnectRefresh } from "../lib/query";
+import { useConnectRefresh } from "../lib/query";
 import { Terminal } from "../lib/ui";
 import { announceApplied } from "../signing/review";
 import { SigningSheet } from "../signing/signing-sheet";
@@ -29,8 +29,10 @@ import { policyPreparer } from "../signing/use-signing";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { namesFor } from "./names";
 import { effectivePolicy, useReductions } from "./reductions";
-import { canAllowUrl, gatewayOfNetwork, isUrlPort, readMesh } from "./url-access";
+import { canSignMesh, useMesh } from "./mesh-read";
+import { gatewayOfMesh, gatewayOfNetwork, isUrlPort } from "./url-access";
 import { canAttach, NewUrlRow, useMachineUrls } from "./urls";
+import { useAccessRows, useSharing } from "./use-sharing";
 import { useAllowUrl } from "./use-url-access";
 
 /**
@@ -122,6 +124,7 @@ export function ServicePage({
   service: name,
 }: MachineProps & { service: string }) {
   const [removing, setRemoving] = useState(false);
+  const sharing = useSharing(machine, useAccessRows(machine).rows);
   const reducer = useReductions(machine);
   const service = effectivePolicy(machine).services.find((item) => item.name === name);
   const list = { name: "machine", machine: machine.name, page: "services" } as const;
@@ -138,20 +141,17 @@ export function ServicePage({
       />
     );
   const address = `${meshAddress(machine.name)}:${service.port}`;
-  const sharing = { name: "machine", machine: machine.name, page: "access" } as const;
   return (
     <>
       <Section label="位址">
         <CopyRow icon={Boxes} label="內部位址" value={address} />
         <ValueRow label="協定" value={service.protocol} />
-        {access.can("sign") && (
-          <NavigationRow
+        {access.can("sign") && canSignMesh(machine) && service.port !== 22 && (
+          <ActionRow
             icon={Share2}
-            title="分享這個連接埠"
+            label="分享這個連接埠"
             info="分享後，對方可以用內部位址連線。"
-            action
-            href={nav.href(sharing)}
-            onNavigate={() => nav.go(sharing)}
+            onClick={() => sharing.open({ service: service.name })}
           />
         )}
       </Section>
@@ -170,6 +170,7 @@ export function ServicePage({
           <ActionRow icon={Trash2} label="移除服務" destructive onClick={() => setRemoving(true)} />
         </Section>
       )}
+      {sharing.element}
       {removing && (
         <DeletionReview
           open
@@ -214,18 +215,11 @@ function ServiceUrls({
 }) {
   const { urls, row, facts } = useMachineUrls(machine, viewer, nav);
   const allowing = useAllowUrl();
-  const signs = canAllowUrl(machine);
-  const [mesh] = useConnect(
-    ["machine", machine.id, "mesh"],
-    (signal) => readMesh(machine, signal),
-    {
-      enabled: signs && service.publicRoute,
-      fallbackMs: STREAM_DOWN_REFRESH_MS,
-    },
-  );
+  const signs = canSignMesh(machine);
+  const [mesh] = useMesh(machine, service.publicRoute);
   const gateway =
     signs && mesh.status === "ready" && mesh.value
-      ? mesh.value.gateway
+      ? gatewayOfMesh(mesh.value)
       : facts && gatewayOfNetwork(facts.network, machine.id, service.routes.length > 0);
   // Unknown (nothing uses it yet, and only a signer could tell) goes by the machine policy alone.
   const half = service.publicRoute && gateway !== null && !gateway.ports.has(service.port);

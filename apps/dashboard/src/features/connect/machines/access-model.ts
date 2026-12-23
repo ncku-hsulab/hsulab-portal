@@ -1,0 +1,226 @@
+import type { Grant, Grantee, MachineDetail, Service } from "../api/types";
+import { isLiveGrant, left } from "../lib/format";
+import type { MeshGrant, MeshPorts, MeshRange } from "../signing/mesh";
+import { portText, terminalAccounts } from "./mesh-rules";
+import { effectivePolicy } from "./reductions";
+
+/*
+ * 「誰可以使用」: one row per person or role, whichever signed document gives them something. The
+ * machine policy says who sees the machine and logs in; the Mesh policy which ports open for them.
+ * Pure: the page, a person's page and the share form all read this.
+ */
+
+/** The Mesh rules in effect; "none" before the machine joined, "unknown" to who may not read them. */
+export type MeshView = readonly MeshGrant[] | "none" | "unknown";
+
+/** What keeps a share from doing what it says, and what finishing it adds. */
+export type Missing =
+  | "account" // SSH without saying as which account
+  | "identity" // the person started a new signing chain since
+  | "ssh-off"
+  | "cert-off"
+  | "join" // the machine has no Mesh policy, so nothing connects
+  | "ports" // 所有服務, but not every service's port is open
+  | "terminal" // the account is not allowed in the web terminal
+  | "view"; // ports are open, but the person does not see the machine
+
+export type AccessRow = {
+  /** `user/<id>` or `role/<id>`. */
+  key: string;
+  who: Grantee;
+  name: string;
+  username: string;
+  /** Live grants of the machine policy; `bound`: what a request gave one computer only. */
+  grants: Grant[];
+  bound: Grant[];
+  mesh: MeshGrant[];
+  /** What the share gives, all parts together; what is bound to one computer is not in it. */
+  every: boolean;
+  services: string[];
+  /** Open ports no service stands for. */
+  extra: MeshPorts;
+  accounts: string[];
+  ssh: boolean;
+  /** Each distinct end of its parts, the earliest first; null is no end. */
+  ends: (string | null)[];
+  missing: Missing[];
+};
+
+export const rangesOf = (service: Pick<Service, "protocol" | "port">): MeshRange => ({
+  proto: service.protocol === "UDP" ? "UDP" : "TCP",
+  from: service.port,
+  to: service.port,
+});
+/** Port 22 is SSH's own choice, never a service to pick. */
+export const shareable = <T extends Pick<Service, "port">>(services: readonly T[]) =>
+  services.filter((service) => service.port !== 22);
+const within = (range: MeshRange, ports: MeshPorts) =>
+  ports === "all" ||
+  ports.some((r) => r.proto === range.proto && r.from <= range.from && r.to >= range.to);
+const sameRange = (a: MeshRange, b: MeshRange) =>
+  a.proto === b.proto && a.from === b.from && a.to === b.to;
+const SSH_RANGE: MeshRange = { proto: "TCP", from: 22, to: 22 };
+
+/** Every open port of these rules, each once. */
+export function portsOf(grants: readonly Pick<MeshGrant, "ports">[]): MeshPorts {
+  const all: MeshRange[] = [];
+  for (const { ports } of grants) {
+    if (ports === "all") return "all";
+    for (const range of ports) if (!all.some((r) => sameRange(r, range))) all.push(range);
+  }
+  return all;
+}
+
+const time = (end: string | null) => (end ? Date.parse(end) : Infinity);
+
+export function mergeAccess(
+  machine: MachineDetail,
+  mesh: MeshView,
+  names: ReadonlyMap<string, string> = new Map(),
+  now = Date.now(),
+): AccessRow[] {
+  const effective = effectivePolicy(machine);
+  const { services } = effective;
+  const revoked = new Set(machine.grants.filter((g) => g.revokedAt).map((g) => g.id));
+  const rows = new Map<string, { who: Grantee; grants: Grant[]; mesh: MeshGrant[] }>();
+  const rowOf = (who: Grantee) => {
+    const key = `${who.type}/${who.id}`;
+    const row = rows.get(key) ?? { who, grants: [], mesh: [] };
+    rows.set(key, row);
+    return row;
+  };
+  for (const grant of machine.grants)
+    if (isLiveGrant(grant, now)) rowOf(grant.grantee).grants.push(grant);
+  // A share stopped without a signature stays in the signed rules, but the machine refuses it.
+  if (Array.isArray(mesh))
+    for (const grant of mesh as readonly MeshGrant[]) {
+      const { grantee } = grant;
+      if (!("id" in grantee) || grantee.type === "group") continue;
+      if (revoked.has(grant.id) || (grant.expiresAt && Date.parse(grant.expiresAt) <= now))
+        continue;
+      rowOf(grantee as Grantee).mesh.push(grant);
+    }
+  const inTerminal = Array.isArray(mesh) ? terminalAccounts(mesh as readonly MeshGrant[]) : [];
+
+  return [...rows].map(([key, row]) => {
+    const summary = machine.grants.find(
+      (grant) => grant.grantee.type === row.who.type && grant.grantee.id === row.who.id,
+    );
+    const signer = machine.policy?.signers.find((item) => item.userId === row.who.id);
+    const grants = row.grants.filter((grant) => !grant.deviceKeyId);
+    const open = row.mesh.filter((grant) => !grant.deviceKey);
+    const every = grants.some((grant) => grant.permissions.includes("FORWARD"));
+    // A login is per person: a role never gets one, whatever an old share says.
+    const person = row.who.type === "user";
+    const accounts = person
+      ? [
+          ...new Set([
+            ...grants.flatMap((grant) => grant.sshAccounts),
+            ...open.flatMap((grant) => grant.sshAccounts ?? []),
+          ]),
+        ]
+      : [];
+    const ssh =
+      person && (accounts.length > 0 || grants.some((grant) => grant.permissions.includes("SSH")));
+    const ports = portsOf(open);
+    const named = shareable(services).filter((service) =>
+      ports === "all" ? false : ports.some((range) => sameRange(range, rangesOf(service))),
+    );
+    const extra =
+      ports === "all"
+        ? ports
+        : ports.filter(
+            (range) =>
+              !named.some((service) => sameRange(range, rangesOf(service))) &&
+              !(sameRange(range, SSH_RANGE) && open.some((g) => g.sshAccounts?.length)),
+          );
+    const roots = new Set(
+      [...grants.map((g) => g.grantee), ...open.map((g) => g.grantee)].flatMap((who) =>
+        "chainRootKeyId" in who && who.chainRootKeyId ? [who.chainRootKeyId] : [],
+      ),
+    );
+    const missing: Missing[] = [];
+    if (ssh && !accounts.length) missing.push("account");
+    if (roots.size > 1) missing.push("identity");
+    if (ssh && !effective.sshEnabled) missing.push("ssh-off");
+    else if (ssh && !effective.portalCert) missing.push("cert-off");
+    if (mesh === "none" && (every || ssh)) missing.push("join");
+    if (Array.isArray(mesh)) {
+      if (every && shareable(services).some((s) => !within(rangesOf(s), ports)))
+        missing.push("ports");
+      if (ssh && accounts.length && !accounts.every((name) => inTerminal.includes(name)))
+        missing.push("terminal");
+      if (open.length && !row.grants.length) missing.push("view");
+    }
+    const ends = [
+      ...new Set(
+        (grants.length || open.length ? [...grants, ...open] : [...row.grants, ...row.mesh]).map(
+          (part) =>
+            // Both documents write whole seconds, in one form or the other.
+            part.expiresAt ? new Date(part.expiresAt).toISOString() : null,
+        ),
+      ),
+    ].sort((a, b) => time(a) - time(b));
+    return {
+      key,
+      who: { ...row.who, ...(roots.size ? { chainRootKeyId: [...roots][0] } : {}) },
+      name:
+        summary?.granteeName ??
+        names.get(key) ??
+        signer?.name ??
+        `${row.who.type === "role" ? "角色" : "成員"} ${row.who.id.slice(0, 8)}`,
+      username: summary?.granteeUsername || signer?.username || "",
+      grants,
+      bound: row.grants.filter((grant) => grant.deviceKeyId),
+      mesh: row.mesh,
+      every,
+      services: (every ? shareable(services) : named).map((s) => s.name),
+      extra,
+      accounts,
+      ssh,
+      ends,
+      missing,
+    };
+  });
+}
+
+/** 「Jupyter、SSH（alice）」: what a row gives, in a few words. */
+export function accessWords(
+  row: Pick<AccessRow, "every" | "services" | "extra" | "accounts" | "ssh">,
+): string {
+  const parts = [
+    ...(row.extra === "all" ? ["全部連接埠"] : row.every ? ["所有服務"] : row.services),
+    ...(row.extra !== "all" && row.extra.length ? [portText(row.extra)] : []),
+    ...(row.ssh ? [row.accounts.length ? `SSH（${row.accounts.join("、")}）` : "SSH"] : []),
+  ];
+  return parts.length ? parts.join("、") : "只看狀態";
+}
+
+/** 「剩 6 天」, 「不限期」, or the earliest of several ends. */
+export function endWords(ends: AccessRow["ends"], now = Date.now()): string {
+  const [first] = ends;
+  if (!first) return "不限期";
+  return ends.length > 1 ? `最早的${left(first, now)}` : left(first, now);
+}
+
+export const missingWords: Record<Missing, string> = {
+  account: "還沒選 SSH 帳號",
+  identity: "對方重新開啟過簽署，需要重新分享",
+  "ssh-off": "這台機器的 SSH 已關閉",
+  "cert-off": "HsuLab 帳號登入已關閉",
+  join: "這台機器還沒開啟連線",
+  ports: "有服務還沒開放給對方",
+  terminal: "終端機尚未允許這個帳號",
+  view: "對方還看不到這台機器",
+};
+
+/** Only the form can finish these: something has to be chosen. */
+export const needsForm = (row: Pick<AccessRow, "missing">) =>
+  row.missing.some((item) => item === "account" || item === "identity");
+
+/** A share without an end stops after this many days without use. */
+export const IDLE_DAYS = 30;
+/** Whether that may have happened: only the machine knows, so until then nothing is claimed. */
+export const mayHaveLapsed = (row: Pick<AccessRow, "ends" | "mesh">, now = Date.now()) =>
+  row.ends.includes(null) &&
+  row.mesh.some((rule) => now - Date.parse(rule.startsAt) > IDLE_DAYS * 86_400_000);

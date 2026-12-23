@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { revokeGrant, uploadPolicy } from "../api/client";
+import { uploadPolicy } from "../api/client";
 import type { MachineDetail } from "../api/types";
 import { useConnectRefresh } from "../lib/query";
 import type { PolicyChange } from "../signing/document";
@@ -12,7 +12,7 @@ type Pending = { title: string; change: PolicyChange; signLabel?: string };
 
 /**
  * One signed policy change without a form (a switch, a removal): the review and signature in
- * a sheet, then 「已生效」. A new grant gets 復原, which revokes it without a signature.
+ * a sheet, then 「已生效」. Who may use the machine is `useSharing`, not this.
  */
 export function usePolicySigner(machine: MachineDetail) {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -28,17 +28,8 @@ export function usePolicySigner(machine: MachineDetail) {
       prepare={() => policyPreparer(machine.id, pending!.change, namesFor(machine))}
       submit={(envelope) => uploadPolicy(machine.id, envelope)}
       onDone={(applied) => {
-        const change = pending?.change;
         void refresh();
-        announceApplied({
-          machine: machine.name,
-          applied,
-          grant: change?.kind === "add-grant",
-          undo:
-            change?.kind === "add-grant"
-              ? () => revokeGrant(machine.id, change.grant.id).then(refresh)
-              : undefined,
-        });
+        announceApplied({ machine: machine.name, applied });
       }}
     />
   );

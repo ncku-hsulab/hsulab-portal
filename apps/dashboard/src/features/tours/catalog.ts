@@ -143,13 +143,13 @@ export const tours: readonly TourDef<TourId>[] = [
       },
       {
         anchor: "machine-share",
-        title: "按「分享服務或 SSH」",
+        title: "按「分享」",
         until: { kind: "visible", anchor: "share-sheet" },
       },
       {
         anchor: "share-sheet",
         title: "選對象與權限",
-        body: "選人和可以做什麼，再按檢視並簽署。",
+        body: "選人和可以使用什麼，按「繼續」後用 Passkey 確認。",
         until: { kind: "gone" },
       },
     ],

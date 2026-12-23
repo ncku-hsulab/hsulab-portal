@@ -1,7 +1,7 @@
 import { waitForSignature } from "./wait-for-signature";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/lib/errors";
-import { getPolicyDraft, listDeviceKeys, type Applied } from "../api/client";
+import { getMachine, getPolicyDraft, listDeviceKeys, type Applied } from "../api/client";
 import { isConnectError } from "../api/request";
 import {
   CeremonyCancelled,
@@ -17,10 +17,11 @@ import {
   openPolicyDraft,
   signingInput,
   SigningError,
+  withoutEnded,
   type PolicyChange,
   type SigningInput,
 } from "./document";
-import { isObject, type JsonObject } from "@/lib/connect-jcs";
+import { canonicalize, isObject, type JsonObject } from "@/lib/connect-jcs";
 import { isHighRisk } from "./high-risk";
 import { preparedIsStale, sameReview } from "./fresh-prepare";
 import {
@@ -34,6 +35,7 @@ import {
   type SessionUse,
 } from "../session/signer";
 import type { SessionRecord } from "../session/store";
+import type { MachineDetail } from "../api/types";
 import { sessionFor } from "../session/daemon-gate";
 
 /** Everything the click needs, computed before it (WebKit user activation). */
@@ -61,6 +63,10 @@ export type Prepared = {
   /** For an approval on another device: what kind of document, and for which machine. */
   documentKind?: string;
   machineId?: string;
+  /** A machine policy: the settings it starts from, without the shares that already ended. */
+  base?: JsonObject;
+  /** False when the document would say the same as the current one. */
+  changed?: boolean;
 };
 
 /** Who signs when the button is pressed: this browser's key (no prompt) or a Passkey. */
@@ -94,35 +100,63 @@ export type SignState =
 
 type SignReady = Extract<SignState, { phase: "ready" }>;
 
-/** Prepares a machine-policy change: the server's draft, our one change, the review. */
+type Changes = PolicyChange | readonly PolicyChange[];
+
+/** The grants stopped without a signature, which the signed policy still names. */
+export const revokedIds = (machine: Pick<MachineDetail, "grants">) =>
+  new Set(machine.grants.filter((grant) => grant.revokedAt).map((grant) => grant.id));
+
+/** Prepares a machine-policy change: the server's draft, our changes in one version, the review. */
 export function policyPreparer(
   machineId: string,
-  change: PolicyChange | ((draft: JsonObject) => PolicyChange),
+  change: Changes | ((draft: JsonObject) => Changes),
   names: Names,
 ) {
   return async (): Promise<Prepared> => {
-    const [draft, keys] = await Promise.all([getPolicyDraft(machineId), listDeviceKeys()]);
-    const base = await openPolicyDraft(draft);
-    const applied = typeof change === "function" ? change(base) : change;
-    const next = applyChange(base, applied);
+    const [draft, keys, machine] = await Promise.all([
+      getPolicyDraft(machineId),
+      listDeviceKeys(),
+      getMachine(machineId),
+    ]);
+    const signed = await openPolicyDraft(draft);
+    const revoked = revokedIds(machine);
+    const base = withoutEnded(signed, revoked);
+    const asked = typeof change === "function" ? change(base) : change;
+    const changes = Array.isArray(asked)
+      ? (asked as readonly PolicyChange[])
+      : [asked as PolicyChange];
+    const next = changes.reduce(applyChange, base);
+    const known = new Set(grantIds(base));
+    const added = changes.flatMap((item) =>
+      (item.kind === "add-grant" || item.kind === "set-grant") && !known.has(item.grant.id)
+        ? [item.grant.id]
+        : [],
+    )[0];
     const [input, chain, words] = await Promise.all([
       signingInput(next),
       chainPasskeys(keys),
-      applied.kind === "add-grant" ? addedGrantWords(next, applied.grant.id) : undefined,
+      added ? addedGrantWords(next, added) : undefined,
     ]);
     return {
       input,
-      review: describeChange(base, next, names),
+      review: describeChange(signed, next, names, revoked),
       chain,
       chains: draft.chains,
       words,
-      notice: applied.kind === "add-grant",
+      notice: added !== undefined,
       session: await sessionFor([machineId], { highRisk: isHighRisk(base, next) }),
       documentKind: "machine-policy",
       machineId,
+      base,
+      changed: canonicalize(base) !== canonicalize(next),
     };
   };
 }
+
+const grantIds = (document: JsonObject) =>
+  (Array.isArray(document.grants) ? document.grants : []).flatMap((grant) =>
+    isObject(grant) && typeof grant.id === "string" ? [grant.id] : [],
+  );
 
 /**
  * A new grant shows the grant's own words (T-A): SHA-256 of the grant object exactly as it is

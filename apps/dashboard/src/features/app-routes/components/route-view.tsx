@@ -48,7 +48,7 @@ import {
   type SyncStatus,
 } from "../lib/sync-status";
 import { useRouteUrl } from "../lib/url-state";
-import { canAllowUrl } from "@/features/connect/machines/url-access";
+import { canSignMesh } from "@/features/connect/machines/mesh-read";
 import { useAllowUrl } from "@/features/connect/machines/use-url-access";
 import { SaveFeedback } from "./save-feedback";
 import { AccessRows } from "./access-pages";
@@ -116,7 +116,7 @@ function UrlPermission({
     return allowing.sheet || null;
   const { service } = route.machine;
   const start = () => void allowing.start({ machineId: machine.id, service });
-  const canSign = canAllowUrl(machine);
+  const canSign = canSignMesh(machine);
   const who = machine.kind === "LAB" ? "管理員" : (machine.ownerName ?? "機器的擁有者");
   return (
     <>

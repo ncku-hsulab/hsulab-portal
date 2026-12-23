@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
-import { getDeviceChain, getPolicyDraft } from "../api/client";
+import { getDeviceChain, getMachine, getPolicyDraft } from "../api/client";
 import { useConnect } from "../lib/query";
 import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import { describeChange, type Review } from "../signing/describe";
@@ -15,6 +15,7 @@ import {
   POLICY_TYPE,
 } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
+import { revokedIds } from "../signing/use-signing";
 import { sessionFor } from "../session/daemon-gate";
 import {
   denySigningRequest,
@@ -139,11 +140,17 @@ async function prepareApproval(request: SigningRequest) {
   };
   let base: JsonObject | null = null;
   if (document.type === POLICY_TYPE && typeof document.machineId === "string") {
-    base = await openPolicyDraft(await getPolicyDraft(document.machineId));
-    review = describeChange(base, document, {
-      machine: request.machineName ?? "這台機器",
-      person: (grantee) => grantee.id.slice(0, 8),
-    });
+    const [draft, machine] = await Promise.all([
+      getPolicyDraft(document.machineId),
+      getMachine(document.machineId),
+    ]);
+    base = await openPolicyDraft(draft);
+    review = describeChange(
+      base,
+      document,
+      { machine: request.machineName ?? "這台機器", person: (grantee) => grantee.id.slice(0, 8) },
+      revokedIds(machine),
+    );
   }
   return {
     input,

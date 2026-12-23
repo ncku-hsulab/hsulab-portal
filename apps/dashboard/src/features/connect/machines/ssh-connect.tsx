@@ -1,25 +1,34 @@
-import { BadgeCheck, Laptop, UserRound } from "lucide-react";
+import { BadgeCheck, Laptop, Network, UserRound } from "lucide-react";
 import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { DocLink } from "@/features/docs/doc-link";
 import type { Machine, MachineDetail } from "../api/types";
 import { sshExample } from "../lib/cli-commands";
 import { meshAddress } from "../lib/format";
-import { useConnect, useConnectRefresh } from "../lib/query";
+import { useConnect } from "../lib/query";
 import { Terminal } from "../lib/ui";
 import { sshRule, useNetwork, type NetworkSnapshot } from "../network/model";
 import type { MachineProps } from "./machine-screen";
 import { loadMachines, machinesKey } from "./machines-query";
-import { MeshEnrollment } from "./mesh-enrollment";
+import type { AccessEdit } from "./access-sign";
 import type { usePolicySigner } from "./policy-signer";
 import { effectivePolicy } from "./reductions";
 import { sshPeople } from "./ssh-people";
 import { ownComputers } from "./shared-access";
+import { joinEdit, ownerSshEdit } from "./share";
+import { useAccessEdit } from "./use-sharing";
 
 /** The one thing still missing before a computer can log in with SSH, in the order to fix it. */
-export type SshStep = "windows" | "certificate" | "account" | "computer" | "address" | "rule";
+export type SshStep =
+  | "windows"
+  | "certificate"
+  | "account"
+  | "browser"
+  | "computer"
+  | "address"
+  | "rule";
 
 export function sshStep(
-  machine: Pick<MachineDetail, "id" | "os" | "portalCertSupported">,
+  machine: Pick<MachineDetail, "id" | "os" | "portalCertSupported" | "kind" | "mine">,
   {
     portalCert,
     account,
@@ -36,6 +45,9 @@ export function sshStep(
   if (machine.portalCertSupported === false || /windows/i.test(machine.os ?? "")) return "windows";
   if (!portalCert) return "certificate";
   if (!account) return "account";
+  // hsulabd takes SSH over the network only from the owner's own computers (ownerAccounts in
+  // hsulab-cli's mesh/ssh_owner.go): everyone else logs in through the web terminal.
+  if (machine.kind !== "PERSONAL" || !machine.mine) return "browser";
   if (!machines) return null;
   const own = new Set(
     ownComputers(machines)
@@ -68,7 +80,8 @@ export function sshAccount(machine: Pick<MachineDetail, "sshLogins" | "sshd">): 
 
 /**
  * 從電腦連線: a normal terminal or VS Code on the person's own computer. Shown to everyone who can
- * log in (and to who can turn that on): the commands always, and above them the one missing thing.
+ * log in (and to who can turn that on): the commands, and above them the one missing thing. Where
+ * only the web terminal works it says so, and shows no command that would be refused.
  */
 export function SshConnect({
   machine,
@@ -79,7 +92,7 @@ export function SshConnect({
 }: MachineProps & { signer: ReturnType<typeof usePolicySigner> }) {
   const [network] = useNetwork();
   const [machines] = useConnect(machinesKey("mine"), loadMachines("mine"));
-  const refresh = useConnectRefresh();
+  const editing = useAccessEdit(machine);
   const account = sshAccount(machine);
   const canSign = access.can("sign");
   if (!account && !canSign) return null;
@@ -92,16 +105,18 @@ export function SshConnect({
     machines: machines.status === "ready" ? machines.value.items : null,
     network: network.status === "ready" ? network.value : null,
   });
-  const commands = step === "windows" ? undefined : sshExample(machine.name, account);
+  const commands =
+    step === "windows" || machine.kind !== "PERSONAL" || !machine.mine
+      ? undefined
+      : sshExample(machine.name, account);
   const owner = machine.kind === "LAB" ? "管理員" : "擁有者";
-  const editor = (label: string) =>
+  const allow = (label: string, edit: () => AccessEdit) =>
     canSign ? (
-      <MeshEnrollment
-        machine={machine}
-        isAdmin={viewer.isAdmin}
-        onSaved={() => void refresh()}
+      <ActionRow
+        icon={Network}
         label={label}
         detail="用 Passkey 確認後即可連線"
+        onClick={() => editing.start({ title: label, edit })}
       />
     ) : null;
   const steps: Record<SshStep, React.ReactNode> = {
@@ -140,8 +155,13 @@ export function SshConnect({
         onClick={() => nav.go({ name: "add" })}
       />
     ),
-    address: editor("開啟連線") ?? <ValueRow label={`等${owner}開啟連線`} tone="muted" />,
-    rule: editor("允許 SSH 帳號") ?? <ValueRow label={`等${owner}開放 SSH`} tone="muted" />,
+    browser: <ValueRow label="目前只能在瀏覽器開啟終端機" tone="muted" />,
+    address: allow("開啟連線", () => joinEdit) ?? (
+      <ValueRow label={`等${owner}開啟連線`} tone="muted" />
+    ),
+    rule: (account && allow("允許 SSH 帳號", () => ownerSshEdit(account))) || (
+      <ValueRow label={`等${owner}開放 SSH`} tone="muted" />
+    ),
   };
   return (
     <Section
@@ -158,6 +178,7 @@ export function SshConnect({
     >
       {step && steps[step]}
       {commands && <Terminal lines={commands} copy={commands.join("\n")} />}
+      {editing.sheet}
     </Section>
   );
 }

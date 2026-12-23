@@ -85,7 +85,7 @@ export const pageRules: Record<MachinePage, PageRule> = {
   ssh: { requires: ["view_all"], tab: true },
   confirm: { requires: ["view_all"] },
   people: { requires: ["reduce"], fallback: "ssh" },
-  person: { requires: ["reduce"], fallback: "ssh" },
+  person: { requires: ["reduce"], fallback: "overview" },
   activity: { requires: ["reduce"], fallback: "overview", tab: true },
   settings: { requires: ["reduce"], fallback: "overview", tab: true },
   handover: { requires: ["handover"] },

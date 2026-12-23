@@ -3,9 +3,8 @@ import * as api from "../src/features/connect/api/client";
 import type { MachineDetail } from "../src/features/connect/api/types";
 import { machineUrls } from "../src/features/connect/machines/urls";
 import {
-  canAllowUrl,
   checkUrlAccess,
-  gatewayOfDraft,
+  gatewayOfMesh,
   gatewayOfNetwork,
   serviceForPort,
   urlMissing,
@@ -16,12 +15,12 @@ import {
   BrowserRefused,
   chooseOwnerMachines,
   passkeyPrompts,
-  planUrlAccess,
-  signUrlAccess,
+  signAccess,
+  type AccessSigningIO,
   type Signed,
-  type UrlPlan,
-  type UrlSigningIO,
-} from "../src/features/connect/machines/url-access-sign";
+} from "../src/features/connect/machines/access-sign";
+import { canSignMesh } from "../src/features/connect/machines/mesh-read";
+import { planUrlAccess, type UrlPlan } from "../src/features/connect/machines/url-access-sign";
 import { newGrant, setIngress } from "../src/features/connect/machines/mesh-rules";
 import { namesFor } from "../src/features/connect/machines/names";
 import type { NetworkSnapshot } from "../src/features/connect/network/model";
@@ -97,17 +96,17 @@ describe("what is missing", () => {
 
   test("a first Mesh draft and one for an older identity allow nothing yet", () => {
     const grants = setIngress([], [], "gateway", ["8080"]);
-    expect(gatewayOfDraft({ version: 1, grants })).toEqual(notJoined);
-    expect(gatewayOfDraft({ version: 2, grants })).toEqual(allowed(8080));
-    expect(gatewayOfDraft({ version: 2, grants }, true)).toEqual(allowed());
+    expect(gatewayOfMesh({ joined: false, renewed: false, grants })).toEqual(notJoined);
+    expect(gatewayOfMesh({ joined: true, renewed: false, grants })).toEqual(allowed(8080));
+    expect(gatewayOfMesh({ joined: true, renewed: true, grants })).toEqual(allowed());
   });
 
   test("only who may sign both documents is asked", () => {
     const base = { capabilities: ["sign"], kind: "PERSONAL", mine: true } as const;
-    expect(canAllowUrl({ ...base, capabilities: [...base.capabilities] })).toBe(true);
-    expect(canAllowUrl({ ...base, capabilities: ["reduce"] })).toBe(false);
-    expect(canAllowUrl({ ...base, capabilities: ["sign"], mine: false })).toBe(false);
-    expect(canAllowUrl({ capabilities: ["sign"], kind: "LAB", mine: false })).toBe(true);
+    expect(canSignMesh({ ...base, capabilities: [...base.capabilities] })).toBe(true);
+    expect(canSignMesh({ ...base, capabilities: ["reduce"] })).toBe(false);
+    expect(canSignMesh({ ...base, capabilities: ["sign"], mine: false })).toBe(false);
+    expect(canSignMesh({ capabilities: ["sign"], kind: "LAB", mine: false })).toBe(true);
   });
 });
 
@@ -307,7 +306,7 @@ afterEach(() => mock.restore());
 
 const target = { machineId: id, service: "web-8888", port: 8888 };
 /** Uploads change `state` as Connect would; `cancel` names the prompts the person dismisses. */
-const io = (cancel: number[] = [], fail?: "policy" | "mesh"): UrlSigningIO => {
+const io = (cancel: number[] = [], fail?: "policy" | "mesh"): AccessSigningIO => {
   let prompt = 0;
   return {
     passkey: () => {
@@ -413,7 +412,7 @@ describe("finishing it", () => {
     const next = await plan();
     // Connect's draft drops the stopped port, so the gateway's rule is reviewed again too.
     expect(next.missing).toEqual(["publicRoute", "gateway"]);
-    expect(await signUrlAccess(bySession(next), {}, io())).toBe("done");
+    expect(await signAccess(bySession(next), {}, io())).toBe("done");
     expect(calls).toEqual(["passkey", "browser", "policy", "mesh"]);
     expect((await checkUrlAccess(target)).missing).toEqual([]);
   });
@@ -422,7 +421,7 @@ describe("finishing it", () => {
     state = { services: [], reductions: [], mesh: null };
     const both = bySession(await plan());
     expect(passkeyPrompts(both)).toBe(1);
-    const pressed = signUrlAccess(both, {}, io());
+    const pressed = signAccess(both, {}, io());
     expect(calls).toEqual(["passkey"]);
     expect(await pressed).toBe("done");
     expect(calls).toEqual(["passkey", "browser", "policy", "mesh"]);
@@ -435,11 +434,11 @@ describe("finishing it", () => {
     expect(passkeyPrompts(both)).toBe(2);
     const signed: Signed = {};
     const steps = io([2]);
-    expect(await signUrlAccess(both, signed, steps)).toBe("more");
-    await expect(signUrlAccess(both, signed, steps)).rejects.toBeInstanceOf(CeremonyCancelled);
+    expect(await signAccess(both, signed, steps)).toBe("more");
+    await expect(signAccess(both, signed, steps)).rejects.toBeInstanceOf(CeremonyCancelled);
     expect(calls).toEqual(["passkey", "passkey"]);
     expect(state).toEqual({ services: [], reductions: [], mesh: null });
-    expect(await signUrlAccess(both, signed, steps)).toBe("done");
+    expect(await signAccess(both, signed, steps)).toBe("done");
     expect(calls).toEqual(["passkey", "passkey", "passkey", "policy", "mesh"]);
   });
 
@@ -451,7 +450,7 @@ describe("finishing it", () => {
     };
     const both = bySession(await plan());
     expect(both.missing).toEqual(["service", "gateway"]);
-    await expect(signUrlAccess(both, {}, io([], "mesh"))).rejects.toMatchObject({
+    await expect(signAccess(both, {}, io([], "mesh"))).rejects.toMatchObject({
       httpStatus: 409,
     });
     const rest = await plan();
@@ -463,13 +462,13 @@ describe("finishing it", () => {
   test("a refused machine policy never sends the Mesh one", async () => {
     state = { services: [], reductions: [], mesh: null };
     const both = bySession(await plan());
-    await expect(signUrlAccess(both, {}, io([], "policy"))).rejects.toMatchObject({
+    await expect(signAccess(both, {}, io([], "policy"))).rejects.toMatchObject({
       httpStatus: 409,
     });
     expect(calls).toEqual(["passkey", "browser", "policy"]);
     const refused = { ...io(), browser: () => Promise.reject(new BrowserRefused()) };
     calls = [];
-    await expect(signUrlAccess(both, {}, refused)).rejects.toBeInstanceOf(BrowserRefused);
+    await expect(signAccess(both, {}, refused)).rejects.toBeInstanceOf(BrowserRefused);
     expect(calls).toEqual(["passkey"]);
   });
 

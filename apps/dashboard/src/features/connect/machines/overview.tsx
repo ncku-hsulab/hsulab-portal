@@ -1,17 +1,18 @@
-import { KeyRound } from "lucide-react";
+import { KeyRound, Network } from "lucide-react";
 import { useEffect } from "react";
 import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { Button } from "@ncku-hsulab/ui/button";
 import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
 import { CliLeftovers } from "../handover/cli-leftovers";
-import { useConnectRefresh } from "../lib/query";
 import { HandoverStatus } from "../handover/handover-status";
 import { newDraft } from "../requests/draft";
 import { useRequestSheet } from "../requests/request-sheet";
 import { hasReported, JoinPending } from "../enroll/join-words";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { effectivePolicy, reductionLabel } from "./reductions";
-import { MeshEnrollment } from "./mesh-enrollment";
+import { canSignMesh } from "./mesh-read";
+import { joinEdit } from "./share";
+import { useAccessEdit } from "./use-sharing";
 import { MeshInfo } from "./mesh-info";
 import { MemberAccess, PortRules, useMyPorts } from "./my-access";
 import { AddressRow } from "./addresses";
@@ -25,7 +26,7 @@ import { SpecSection } from "./hardware";
 export function OverviewPage({ machine, access, viewer, reload, nav }: MachineProps) {
   const request = useRequestSheet((sent) => nav.go({ name: "request", id: sent.id }));
   const ports = useMyPorts(machine.id);
-  const refresh = useConnectRefresh();
+  const joining = useAccessEdit(machine);
   // The old 硬體 address (…/hardware) is 規格 on this page: show that address, and scroll to it.
   useEffect(() => {
     if (!/\/hardware\/?$/.test(window.location.pathname)) return;
@@ -101,13 +102,13 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
               machineId={machine.id}
               nav={nav}
               confirm={
-                access.can("sign") && (
-                  <MeshEnrollment
-                    machine={machine}
-                    isAdmin={viewer.isAdmin}
-                    onSaved={() => void refresh()}
+                access.can("sign") &&
+                canSignMesh(machine) && (
+                  <ActionRow
+                    icon={Network}
                     label="開啟連線"
                     detail="用 Passkey 確認後即可連線"
+                    onClick={() => joining.start({ title: "開啟連線", edit: () => joinEdit })}
                   />
                 )
               }
@@ -139,6 +140,7 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
         </div>
       )}
       {request.sheet}
+      {joining.sheet}
     </>
   );
 }
