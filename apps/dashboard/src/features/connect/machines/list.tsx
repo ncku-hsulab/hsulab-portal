@@ -313,7 +313,7 @@ export const sharedDetail = (machine: Machine) =>
 
 /**
  * D3: lab machines are listed to every member. Without access a row is only the name and 請求存取;
- * with access (an administrator's SSH, or a grant) it opens the machine and shows what it allows.
+ * with access (an administrator's SSH, a grant, or the right to sign for it) it opens the machine.
  */
 function LabMachines({
   machines,
@@ -329,12 +329,14 @@ function LabMachines({
   return (
     <Section caption="實驗室機器" className="mt-7">
       {lab.map((machine) =>
-        machine.permissions.length ? (
+        machine.permissions.length || machine.canSign ? (
           <MachineRow
             key={machine.id}
             machine={machine}
             nav={nav}
-            detail={`可${grantWordsFor(machine.permissions)}`}
+            detail={
+              machine.permissions.length ? `可${grantWordsFor(machine.permissions)}` : "可管理"
+            }
           />
         ) : (
           <ValueRow
