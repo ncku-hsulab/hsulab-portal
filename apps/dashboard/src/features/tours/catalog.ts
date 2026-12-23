@@ -79,7 +79,7 @@ export const tours: readonly TourDef<TourId>[] = [
         anchor: "app-form-submit",
         title: "照步驟填寫",
         form: true,
-        body: "先選機器與服務；沒有機器也能當場加入。",
+        body: "先選機器與服務，或輸入連接埠。按建立後，照畫面用 Passkey 允許。",
         until: { kind: "path", match: entryPage },
       },
       {
@@ -117,7 +117,7 @@ export const tours: readonly TourDef<TourId>[] = [
       {
         anchor: "ceremony-action",
         title: "核准加入",
-        body: "照畫面用 Passkey 確認，機器就加入了。",
+        body: "用 Passkey 確認，回到終端機輸入 y，再決定誰可以連線。",
         // Only the code path shows it; the tour moves here when it appears.
         optional: true,
         until: { kind: "path", match: /^\/connect\/m\// },
@@ -143,13 +143,13 @@ export const tours: readonly TourDef<TourId>[] = [
       },
       {
         anchor: "machine-share",
-        title: "按「分享服務或 SSH」",
+        title: "按「分享」",
         until: { kind: "visible", anchor: "share-sheet" },
       },
       {
         anchor: "share-sheet",
         title: "選對象與權限",
-        body: "選人和可以做什麼，再按檢視並簽署。",
+        body: "選人和可以使用什麼，按「繼續」後用 Passkey 確認。",
         until: { kind: "gone" },
       },
     ],

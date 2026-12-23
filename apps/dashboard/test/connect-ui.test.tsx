@@ -13,7 +13,14 @@ import {
   removalLines,
   removedMessage,
 } from "../src/features/connect/deletion/remove-machine";
-import { describeGenesis, previewState } from "../src/features/connect/enroll/enroll-page";
+import type { Usable } from "../src/features/connect/requests/answer";
+import { codeEnded, lifeAt, lifeWords } from "../src/features/connect/enroll/code-life";
+import {
+  describeGenesis,
+  kindRefused,
+  previewState,
+  signersLine,
+} from "../src/features/connect/enroll/enroll-page";
 import {
   addPasskeyTitle,
   retiredRefusal,
@@ -24,8 +31,8 @@ import {
   rootCandidate,
   signingPasskeys,
 } from "../src/features/connect/signing-devices/chain-bootstrap";
-import { grantEnd, left, presence, stopShareImpact } from "../src/features/connect/lib/format";
-import { outcome } from "../src/features/connect/requests/request-page";
+import { grantEnd, left, presence } from "../src/features/connect/lib/format";
+import { nextStep, outcome } from "../src/features/connect/requests/request-page";
 import {
   DeviceCompare,
   grantSentence,
@@ -39,7 +46,6 @@ import {
 import { signedBy } from "../src/features/connect/machines/history";
 import { effectivePolicy, reductionLabel } from "../src/features/connect/machines/reductions";
 import { collapseBursts, line } from "../src/features/connect/machines/activity";
-import { sharedDetail } from "../src/features/connect/machines/list";
 import {
   describeDeviceLink,
   linkState,
@@ -63,13 +69,6 @@ import { requestStatus, requestTitle } from "../src/features/connect/requests/in
 import { extraRows, resultTitle, signVerb } from "../src/features/connect/signing/sign-stage";
 import { appliedToastTitle } from "../src/features/connect/signing/review";
 import { passkeyWaiting } from "@ncku-hsulab/ui/full-screen";
-
-test("stop sharing describes only the connections granted by this share", () => {
-  expect(stopShareImpact(["VIEW"])).not.toContain("連線");
-  expect(stopShareImpact(["VIEW", "FORWARD"])).not.toContain("SSH");
-  expect(stopShareImpact(["VIEW", "SSH"])).not.toContain("服務");
-  expect(stopShareImpact(["VIEW", "SSH", "FORWARD"])).toContain("服務與 SSH");
-});
 
 describe("signing step", () => {
   const review = {
@@ -275,6 +274,39 @@ describe("requests, enrollment and wording", () => {
     );
   });
 
+  test("an approved request says 可以使用 only when something is open", () => {
+    const approved = {
+      status: "APPROVED",
+      decidedAt: null,
+      grantEndsAt: null,
+      expiresAt: "2026-12-01T00:00:00Z",
+    } as const;
+    const names = { who: "王小明", machineName: "gpu1", decider: "林小華", incoming: false };
+    const of = (can: Usable) => outcome(approved, { ...names, can });
+    expect(of("open")).toMatchObject({ tone: "good", title: "可以使用 gpu1 了" });
+    for (const can of ["waiting", "computer", "share", "unknown"] as const) {
+      expect(of(can).title).not.toContain("可以使用");
+      expect(of(can).tone).not.toBe("good");
+    }
+    expect(of("share").line).toContain("林小華");
+  });
+
+  test("an answered request leads the requester on: to the machine, or to asking again", () => {
+    const now = Date.parse("2026-12-01T00:00:00Z");
+    const at = (status: AccessRequest["status"], grantEndsAt: string | null = null) =>
+      nextStep({ status, grantEndsAt, machineName: "gpu1" }, false, now);
+    expect(at("APPROVED")).toBe("open");
+    expect(at("APPROVED", "2026-12-01T01:00:00Z")).toBe("open");
+    expect(at("APPROVED", "2026-11-30T01:00:00Z")).toBe("again");
+    for (const status of ["DENIED", "EXPIRED", "CANCELLED"] as const)
+      expect(at(status)).toBe("again");
+    // Nothing for the approver, or for a machine that is gone.
+    expect(nextStep({ ...request, status: "DENIED" }, true, now)).toBeNull();
+    expect(
+      nextStep({ ...request, status: "DENIED", machineName: undefined }, false, now),
+    ).toBeNull();
+  });
+
   test("the requester's own view says what was asked", () => {
     expect(requestSentence("gpu1", ["VIEW", "SSH"])).toBe("你請求用 SSH 登入 gpu1");
     expect(requestSentence("gpu1", ["VIEW", "FORWARD"])).toBe("你請求使用 gpu1 的服務");
@@ -282,9 +314,9 @@ describe("requests, enrollment and wording", () => {
 
   test("an approved request names when its access ends", () => {
     const now = Date.parse("2026-11-30T02:00:00Z");
-    expect(grantEnd("2026-11-30T05:00:00Z", now)).toMatch(/^可使用到 .*（剩 3 小時）$/);
+    expect(grantEnd("2026-11-30T05:00:00Z", now)).toMatch(/^到 .*（剩 3 小時）$/);
     expect(grantEnd("2026-11-30T01:00:00Z", now)).toMatch(/^存取已於 .* 結束$/);
-    expect(grantEnd(null, now)).toBe("長期有效，直到被移除");
+    expect(grantEnd(null, now)).toBe("不限期");
   });
 
   test("a request reads as one line", () => {
@@ -311,18 +343,16 @@ describe("requests, enrollment and wording", () => {
     ).toHaveLength(1);
   });
 
-  test("a lab genesis names every signer and warns about them", () => {
-    const admins = [
-      { userId: "a", name: "林小華", chainRootKeyId: "sha256:01" },
-      { userId: "b", name: "李老師", chainRootKeyId: "sha256:02" },
-    ];
-    const review = describeGenesis(
+  test("how many administrators sign a lab machine is one line, and is said once", () => {
+    expect(signersLine(1)).toBe("1 位管理員可以簽署變更");
+    expect(signersLine(50)).toBe("50 位管理員都可以簽署變更");
+    const lab = describeGenesis(
       { kind: "LAB", ssh: {}, adminsAllowed: { tunnel: false } },
       "gpu3",
-      admins,
+      [{ userId: "a", name: "林小華", username: "lin", chainRootKeyId: "sha256:01" }],
     );
-    expect(review.rows.find((row) => row.label === "簽署者")?.value).toBe("林小華、李老師");
-    expect(review.risks[0]).toContain("林小華、李老師 都可以為 gpu3 簽署變更");
+    expect(lab.risks).toEqual([]);
+    expect(JSON.stringify(lab)).not.toContain("林小華");
   });
 
   test("presence and time left", () => {
@@ -595,18 +625,6 @@ describe("update pass 3: device links, chain roots and contract fields", () => {
     expect([...root.rows, ...root.risks]).toEqual([]);
   });
 
-  test("分享給我 shows owner, permissions, signer and the grant's time left", () => {
-    const detail = sharedDetail({
-      ownerName: "李老師",
-      permissions: ["VIEW", "SSH"],
-      canSign: true,
-      myGrantExpiresAt: new Date(Date.now() + 2.5 * 3_600_000).toISOString(),
-    } as never);
-    expect(detail).toContain("李老師");
-    expect(detail).toContain("你是簽署者");
-    expect(detail).toContain("剩 3 小時");
-  });
-
   test("active reductions read as words", () => {
     expect(reductionLabel({ kind: "disable_ssh", target: "" })).toBe("關閉 SSH");
     expect(reductionLabel({ kind: "remove_service", target: "jupyter" })).toBe("移除服務 jupyter");
@@ -755,12 +773,44 @@ describe("first run: no signing chain is a step, not an error", () => {
   test("the enrollment preview's states map truthfully", () => {
     expect(previewState({ status: "loading" }, null)).toBe("loading");
     expect(previewState(error(422, "no_signer_chain"), null)).toBe("needs-chain");
-    expect(previewState(error(404, "not_found"), null)).toBe("not-found");
-    // After the approval the code is used up: a late 404 is the end, not 找不到這組代碼.
-    expect(previewState(error(404, "not_found"), "PERSONAL", true)).toBe("finished");
+    // A code Connect does not find is read as null: never had, ended or used, it answers alike.
+    expect(previewState({ status: "ready", value: null, refreshing: false }, null)).toBe(
+      "not-found",
+    );
     expect(previewState(error(422, "no_admin_signers"), "LAB")).toBe("no-admin-signers");
     expect(previewState(error(403, "admin_required"), "LAB")).toBe("lab-admin");
     expect(previewState(error(500, "internal", true), null)).toBe("failed");
+  });
+
+  test("a type that cannot be chosen says why and is not the end of the code", () => {
+    for (const state of ["lab-admin", "no-admin-signers", "rate-limited", "failed"] as const)
+      expect(kindRefused(state)).toBeTruthy();
+    expect(kindRefused("not-found")).toBeNull();
+  });
+
+  test("a code's time left is counted on Connect's clock alone", () => {
+    const issued = "2026-12-24T00:01:00Z";
+    expect(lifeAt("2026-12-24T00:10:00Z", issued)).toBe(9 * 60_000 - 999);
+    expect(lifeAt("2026-12-24T00:00:59Z", issued)).toBe(0);
+    // Not said (Connect today): no time is shown, and none is made up.
+    expect(lifeAt(undefined, issued)).toBeNull();
+    expect(lifeAt("2026-12-24T00:10:00Z", undefined)).toBeNull();
+    expect([540_000, 60_001, 60_000, 900, 0].map(lifeWords)).toEqual([
+      "剩 9 分鐘",
+      "剩 2 分鐘",
+      "剩 60 秒",
+      "剩 1 秒",
+      "剩 0 秒",
+    ]);
+  });
+
+  test("an approval refused because the code ended is told apart from every other refusal", () => {
+    const refused = (status: number, code: string) => codeEnded(new ConnectError("", status, code));
+    expect(refused(409, "enrollment_expired")).toBe(true);
+    expect(refused(404, "not_found")).toBe(true);
+    expect(refused(409, "enrollment_consumed")).toBe(false);
+    expect(refused(422, "device_chain_seq_mismatch")).toBe(false);
+    expect(codeEnded(new Error("offline"))).toBe(false);
   });
 
   test("a chain counts only with a signing key (machine keys do not sign)", () => {

@@ -113,7 +113,7 @@ export function MapDrawing({
       <svg
         ref={svg}
         className="absolute inset-y-0 left-[var(--bank)] h-full w-[calc(100%-2*var(--bank))] overflow-visible"
-        aria-label="連入規則與流量"
+        aria-label="機器之間的連線與流量"
       >
         <defs>
           {["quiet", "active"].map((tone) => (
@@ -150,7 +150,7 @@ export function MapDrawing({
             // Direction is only legible on the few lines in focus. At rest a line says "these
             // two are connected"; arrowheads on every rule are what made the map noisy.
             const arrow = active ? `url(#${marker}active)` : undefined;
-            const label = [a.node.name, b.node.name].join(" 與 ") + " 的權限與流量";
+            const label = [a.node.name, b.node.name].join(" 與 ") + " 的連線與流量";
             return (
               <g
                 key={id}
@@ -252,7 +252,7 @@ export function MapDrawing({
         const active = node.id === from || node.id === to;
         const meta =
           node.address ??
-          (node.kind === "GATEWAY" ? "對外網址" : node.kind === "TERMINAL" ? "SSH" : "尚無位址");
+          (node.kind === "GATEWAY" ? "HTTPS" : node.kind === "TERMINAL" ? "SSH" : "尚無位址");
         return (
           <div
             key={node.id}

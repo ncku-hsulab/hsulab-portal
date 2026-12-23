@@ -540,6 +540,8 @@ const signable = (value: unknown) => {
 
 export function parseEnrollmentPreview(value: unknown): EnrollmentPreview {
   const data = obj(value);
+  // What the machine said about itself, and where it asked from.
+  const requester = data.requester == null ? {} : obj(data.requester);
   return {
     machineId: str(data.machineId),
     name: str(data.name),
@@ -550,10 +552,9 @@ export function parseEnrollmentPreview(value: unknown): EnrollmentPreview {
     signerChainWords: str(data.signerChainWords),
     approvalDraft: signable(data.approvalDraft),
     expiresAt: optional(data.expiresAt, str),
-    hostname: optional(data.hostname, str),
-    os: optional(data.os, str),
-    requestIp: optional(data.requestIp, str),
-    createdAt: optional(data.createdAt, str),
+    hostname: optional(requester.hostname, str),
+    os: optional(requester.os, str),
+    requestIp: optional(requester.ip, str),
   };
 }
 

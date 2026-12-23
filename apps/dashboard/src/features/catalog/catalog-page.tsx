@@ -25,6 +25,7 @@ import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-con
 import { linkRouteSso, loadAppRoutes, type AppRoutesOverview } from "@/features/app-routes/client";
 import { NewRouteView } from "@/features/app-routes/components/new-route-view";
 import { syncPending } from "@/features/app-routes/lib/sync-status";
+import { useUnfinishedEntries } from "@/features/app-routes/lib/url-state";
 import type { AppChanges } from "@/features/applications/components/app-shared";
 import { AppKindsHelpButton } from "@/features/app-kinds/help-dialog";
 import { DocLink } from "@/features/docs/doc-link";
@@ -45,6 +46,7 @@ import {
   catalogPath,
   entryView,
   isConsoleBase,
+  markFlow,
   useCatalogPages,
   viewUnderRoute,
   type CatalogBase,
@@ -153,6 +155,11 @@ export function CatalogPage({
     allRoutes && ownOnly
       ? { ...allRoutes, routes: allRoutes.routes.filter((route) => owned.has(route.applicationId)) }
       : allRoutes;
+  const onList = view.name === "list";
+  const unfinished = useUnfinishedEntries(
+    onList ? (routes?.routes ?? []) : [],
+    routes?.sync ?? null,
+  );
   const app = "id" in view ? apps.find((item) => item.id === view.id) : undefined;
   // A route and its sign-in app are one entry: the route's.
   const linkedSso = app?.ssoApplicationId
@@ -169,7 +176,14 @@ export function CatalogPage({
   // A 自架服務's page follows the gateway while it is still taking a change, so the state
   // settles by itself; once every gateway holds the newest version nothing is re-read.
   const polling =
-    app !== undefined && kindOf(app) === "route" && routes !== null && syncPending(routes.sync);
+    app !== undefined &&
+    kindOf(app) === "route" &&
+    routes !== null &&
+    (syncPending(routes.sync) ||
+      // Its machine's answer reaches Portal a moment after it was signed.
+      routes.routes.some(
+        (route) => route.applicationId === app.id && route.status === "waiting_machine",
+      ));
   useEffect(() => {
     if (!polling) return;
     const timer = window.setInterval(() => {
@@ -259,16 +273,13 @@ export function CatalogPage({
 
   /**
    * The dialog's steps are history entries. Each remembers how many entries lie between it and
-   * the list it was opened from (`newFlow`), so closing goes back to that list instead of
-   * leaving the chooser behind the back button. Opened by a link (no count): the list replaces it.
+   * the page it was opened from (`newFlow`: the list, or a machine's 開放成網址), so closing goes
+   * back there instead of leaving the chooser behind the back button. Opened by a link (no count):
+   * the list replaces it.
    */
   const flowDepth = () => {
     const depth: unknown = window.history.state?.newFlow;
     return typeof depth === "number" ? depth : null;
-  };
-  const markFlow = (depth: number | null) => {
-    if (depth !== null)
-      window.history.replaceState({ ...window.history.state, newFlow: depth }, "");
   };
   const openNew = () => {
     go({ name: "new" });
@@ -277,7 +288,7 @@ export function CatalogPage({
   const openKind = (kind: NewKind) => {
     const depth = flowDepth();
     go({ name: "new-kind", kind });
-    markFlow(depth === null ? null : depth + 1);
+    if (depth !== null) markFlow(depth + 1);
   };
   const closeFlow = () => {
     const depth = flowDepth();
@@ -358,6 +369,7 @@ export function CatalogPage({
       <PageState status="ready" skeleton={listSkeleton}>
         <DirectoryList
           apps={apps}
+          unfinished={unfinished}
           viewer={viewer}
           hrefOf={(id) => hrefOf(entryView(id))}
           open={(id) => go(entryView(id))}
@@ -475,6 +487,7 @@ export function CatalogPage({
   let flow: ReactNode = null;
   if (inFlow) {
     const kind = view.name === "new-kind" ? view.kind : null;
+    const machine = (view.name === "new-kind" && view.machine) || null;
     const categories = mergeCategories(
       categoriesResource.status === "ready" ? categoriesResource.value : [],
       apps,
@@ -536,11 +549,13 @@ export function CatalogPage({
         />
       ) : (
         <NewRouteView
-          via={via}
+          via={machine ? "machine" : via}
+          machine={machine}
           data={routes}
           categories={categories}
           machineScope={viewer.isAdmin ? "all" : "mine"}
-          back={() => back({ name: "new" })}
+          // From a machine there was no chooser: the way back is the machine.
+          back={machine ? closeFlow : () => back({ name: "new" })}
           onCreated={(created) => replace(entryView(created.applicationId))}
           reload={reload}
           directory={directory}

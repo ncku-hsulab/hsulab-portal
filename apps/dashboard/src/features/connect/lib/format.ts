@@ -12,19 +12,7 @@ export const permissionLabel: Record<Permission, string> = {
   SSH: "SSH",
 };
 
-export const permanentShareHint = "永久分享不會到期，需手動停止分享。";
-
-export function stopShareImpact(permissions: Permission[]): string {
-  const ssh = permissions.includes("SSH");
-  const forward = permissions.includes("FORWARD");
-  if (!ssh && !forward) return "對方將無法透過這筆分享查看機器狀態。";
-  const connections = ssh
-    ? forward
-      ? "服務與 SSH 連線（含 VS Code）"
-      : "SSH 連線（含 VS Code）"
-    : "服務連線";
-  return `機器收到變更後，透過這筆分享建立的${connections}會中斷。`;
-}
+export const permanentShareHint = "不限期的分享不會自己到期，要手動停止分享。";
 
 /** 「3 小時前」, 「2 天前」, 「剛剛」. */
 export function ago(value: string, now: number = Date.now()): string {
@@ -98,20 +86,29 @@ export function grantWords(grant: Grant): string {
   return parts.join("、");
 }
 
-/** 1 小時／4 小時／1 天／7 天／永久, in seconds (null is permanent). */
+/** 1 小時／4 小時／1 天／7 天／不限期, in seconds (null is permanent). */
 export const durations = [
   { value: "3600", seconds: 3600, label: "1 小時" },
   { value: "14400", seconds: 14_400, label: "4 小時" },
   { value: "86400", seconds: 86_400, label: "1 天" },
   { value: "604800", seconds: 604_800, label: "7 天" },
-  { value: "forever", seconds: null, label: "永久" },
+  { value: "forever", seconds: null, label: "不限期" },
 ] as const;
 export type DurationValue = (typeof durations)[number]["value"];
+/** The ones no longer than what was asked for, the longest last. */
+export const durationsWithin = (seconds: number | null) =>
+  durations.filter(
+    (option) => seconds === null || (option.seconds !== null && option.seconds <= seconds),
+  );
 export const durationSeconds = (value: DurationValue) =>
   durations.find((option) => option.value === value)!.seconds;
 export const durationLabel = (seconds: number | null) =>
   durations.find((option) => option.seconds === seconds)?.label ??
-  (seconds === null ? "永久" : `${Math.round(seconds / 3600)} 小時`);
+  (seconds === null
+    ? "不限期"
+    : seconds < 3600
+      ? `${Math.floor(seconds / 60)} 分鐘`
+      : `${Math.round(seconds / 3600)} 小時`);
 
 /** DNS label (machine and service names; PROTOCOL.md §2). */
 export const isDnsLabel = (value: string) => /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(value);
@@ -131,11 +128,11 @@ export const when = (value: string) =>
     hour12: false,
   });
 
-/** The end of an approved request's grant: 「可使用到 12/1 14:30（剩 3 小時）」. */
+/** The end of an approved request's grant: 「到 12/1 14:30（剩 3 小時）」. Not that it works. */
 export function grantEnd(grantEndsAt: string | null, now: number = Date.now()): string {
-  if (grantEndsAt === null) return "長期有效，直到被移除";
+  if (grantEndsAt === null) return "不限期";
   if (Date.parse(grantEndsAt) <= now) return `存取已於 ${when(grantEndsAt)} 結束`;
-  return `可使用到 ${when(grantEndsAt)}（${left(grantEndsAt, now)}）`;
+  return `到 ${when(grantEndsAt)}（${left(grantEndsAt, now)}）`;
 }
 
 // ownerLabel names who a machine belongs to. A lab machine belongs to the lab, not to the

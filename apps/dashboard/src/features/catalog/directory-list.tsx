@@ -28,10 +28,17 @@ import {
 export function entryRow(
   app: AdminApp,
   /** `hideMine`: leave out the owner on one's own rows. */
-  options: { href: string; hideMine: boolean; showOwner: boolean },
+  options: {
+    href: string;
+    hideMine: boolean;
+    showOwner: boolean;
+    /** Its machine has yet to allow the URL: it does not open. */
+    unfinished?: boolean;
+  },
 ): CatalogRow {
   const kind = kindOf(app);
   const status: CatalogRow["status"] = [];
+  if (options.unfinished) status.push({ label: "還差一步", tone: "warn" });
   if (app.maintenance) status.push({ label: "維護中", tone: "warn" });
   if (!app.enabled) status.push({ label: "未啟用" });
   else if (!app.listed) status.push({ label: "不顯示於列表" });
@@ -82,12 +89,15 @@ const ssoOptions = [
  */
 export function DirectoryList({
   apps,
+  unfinished,
   viewer,
   hrefOf,
   open,
   create,
 }: {
   apps: AdminApp[];
+  /** Entries whose URL cannot open yet, by application ID. */
+  unfinished?: ReadonlySet<string>;
   /** `isAdmin`: the console's view (every entry, owners shown and filterable). */
   viewer: { id: string; isAdmin: boolean; roles: readonly string[] };
   hrefOf: (id: string) => string;
@@ -112,6 +122,7 @@ export function DirectoryList({
           href: hrefOf(app.id),
           hideMine: !everyOwner,
           showOwner: viewer.isAdmin || everyOwner,
+          unfinished: unfinished?.has(app.id) ?? false,
         })}
         onOpen={open}
       />

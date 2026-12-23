@@ -177,6 +177,8 @@ export async function openMeshPolicy(
 }
 
 export type MeshPolicy = Awaited<ReturnType<typeof openMeshPolicy>>;
+/** One exact version, ready for the Passkey: what is reviewed is what is signed. */
+export type PreparedMesh = Awaited<ReturnType<MeshPolicy["prepare"]>>;
 
 // The compact initial-enrollment choice may only represent one owner grant.
 export async function prepareMeshJoin(machine: MachineIdentity, draft: PolicyDraft) {

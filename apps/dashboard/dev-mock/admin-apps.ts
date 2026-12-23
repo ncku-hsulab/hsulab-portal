@@ -74,8 +74,8 @@ function seed(context: MockContext): MockApp[] {
       lastOpenedAt: iso(-HOUR),
       owner: { kind: "person" as const, id: me.id, name: me.displayName },
       links: [
-        { id: linkId(0), label: "區網", url: "http://10.70.1.20:8888", roles: [] },
-        { id: linkId(1), label: "備用", url: "https://nb2.example.test", roles: ["admin"] },
+        { id: linkId(0), label: "區網", url: "http://10.70.1.20:8888", roles: [], iconGlyph: null },
+        { id: linkId(1), label: "備用", url: "https://nb2.example.test", roles: ["admin"], iconGlyph: null },
       ],
     },
     {

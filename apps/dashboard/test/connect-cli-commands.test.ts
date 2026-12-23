@@ -23,13 +23,13 @@ test("Connect uses one host for the owner SSH and TCP examples", () => {
   expect(cliCommands.dial.replace("<machine>", "gpu1")).toBe(
     "hsulab connect dial gpu1.hsulab.internal 5432",
   );
-  expect(sshExample("gpu1", ["alice"])).toEqual([
+  expect(sshExample("gpu1", "alice")).toEqual([
     "hsulab connect ssh setup gpu1",
     "ssh alice@gpu1.hsulab.internal",
   ]);
-  expect(sshExample("gpu1", [])).toBeUndefined();
-  expect(sshExample("server;exit", ["alice"])).toBeUndefined();
-  expect(sshExample("gpu1", ["-v"])).toBeUndefined();
+  expect(sshExample("gpu1", undefined)).toBeUndefined();
+  expect(sshExample("server;exit", "alice")).toBeUndefined();
+  expect(sshExample("gpu1", "-v")).toBeUndefined();
 });
 test("a gateway, an old wildcard or the terminal alone cannot supply a direct owner example", () => {
   const graph: NetworkSnapshot = {

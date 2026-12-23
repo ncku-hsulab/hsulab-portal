@@ -1,4 +1,3 @@
-import { UserFacingError } from "@/lib/errors";
 import type { RequesterDevice } from "../api/types";
 import { fromBase64Url, keyIdOf } from "./bytes";
 import { keyWords } from "./fingerprint";
@@ -29,10 +28,3 @@ export async function checkRequesterDevice(device: RequesterDevice): Promise<Che
 
 export const deviceMismatchMessage =
   "HsuLab Connect 回報的裝置指紋和這裡從金鑰算出的不一致，已停止，沒有簽署。請通知管理員。";
-
-/** The grant's `deviceKey`, or a refusal before any Passkey prompt. */
-export async function boundDeviceKey(device: RequesterDevice): Promise<string> {
-  const checked = await checkRequesterDevice(device);
-  if (!checked.ok) throw new UserFacingError(deviceMismatchMessage);
-  return checked.keyId;
-}

@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { graphOf, portLabel, type NetworkSnapshot } from "../src/features/connect/network/model";
+import {
+  graphOf,
+  portLabel,
+  portWords,
+  sshRule,
+  type NetworkSnapshot,
+} from "../src/features/connect/network/model";
+import { requestable } from "../src/features/connect/network/page";
 import { connectPath, parseConnectView, consolePath } from "../src/features/connect/views";
 
 const node = (id: string, owner: string) => ({
@@ -29,7 +36,7 @@ test("show only allowed directions, never infer a reverse path from a membership
     ],
   };
   expect(graphOf(network).links).toEqual([
-    { from: "three", to: "one", ports: portLabel("all"), via: "member", ssh: false },
+    { from: "three", to: "one", ports: portLabel("all"), via: "member", ssh: "closed" },
   ]);
 });
 test("large groups expand just the chosen machine's inbound and outbound links", () => {
@@ -41,4 +48,30 @@ test("large groups expand just the chosen machine's inbound and outbound links",
   });
   expect(graph.links).toHaveLength(0);
   expect(graph.linksFor?.("7")).toHaveLength(1998);
+});
+
+test("a rule's ports read as a few words, and port 22 alone does not mean SSH", () => {
+  const tcp = (from: number, to = from) => ({ proto: "TCP" as const, from, to });
+  expect(portWords([tcp(8080), { proto: "UDP", from: 53, to: 53 }, tcp(9000, 9010)])).toBe(
+    "連接埠 8080、9000–9010、UDP 53",
+  );
+  expect(portWords("all")).toBe("所有連接埠");
+  expect(sshRule({ ports: [tcp(20, 25)], ssh: false })).toBe("closed");
+  expect(sshRule({ ports: "all", ssh: true })).toBe("open");
+  expect(sshRule({ ports: [{ proto: "UDP", from: 22, to: 22 }], ssh: false })).toBeNull();
+});
+test("access is asked for only from one's own computer, to a lab machine with something left to ask", () => {
+  const machine = (id: string, more: object) =>
+    ({ id, kind: "LAB", mine: false, canSign: false, permissions: [], ...more }) as never;
+  const machines = [
+    machine("laptop", { kind: "PERSONAL", mine: true }),
+    machine("gpu", {}),
+    machine("full", { permissions: ["VIEW", "FORWARD", "SSH"] }),
+    machine("managed", { canSign: true }),
+    machine("friend", { kind: "PERSONAL" }),
+  ];
+  expect(requestable(machines, "laptop", "gpu")?.id).toBe("gpu");
+  for (const to of ["full", "managed", "friend"])
+    expect(requestable(machines, "laptop", to)).toBeUndefined();
+  expect(requestable(machines, "friend", "gpu")).toBeUndefined();
 });

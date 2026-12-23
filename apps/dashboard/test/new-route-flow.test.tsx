@@ -1,15 +1,25 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppRoutesOverview } from "../src/features/app-routes/client";
 import { NewRouteView } from "../src/features/app-routes/components/new-route-view";
-import { afterCeremony } from "../src/features/app-routes/components/machine-picker";
-import { TargetFields, type Draft } from "../src/features/app-routes/components/route-fields";
+import {
+  afterCeremony,
+  MachinePicker,
+  ServiceChoices,
+} from "../src/features/app-routes/components/machine-picker";
+import {
+  TargetFields,
+  toInput,
+  type Draft,
+} from "../src/features/app-routes/components/route-fields";
 import {
   routeSteps,
   stepOfRefusal,
   targetTouched,
 } from "../src/features/app-routes/lib/new-route-steps";
 import { CODE_LENGTH, AddMachineBody } from "../src/features/connect/enroll/add-page";
+import type { MachineDetail } from "../src/features/connect/api/types";
 import { install } from "../src/features/cli/session";
 
 const hadWindow = "window" in globalThis;
@@ -151,6 +161,88 @@ describe("新增自架服務", () => {
   });
 });
 
+describe("the service of a machine", () => {
+  const service = (name: string, port: number, more = {}) => ({
+    name,
+    port,
+    protocol: "HTTP",
+    publicRoute: false,
+    routes: [],
+    users: 0,
+    mounted: null,
+    ...more,
+  });
+  const machine = (sign: boolean, services: unknown[]) =>
+    ({
+      id: "m",
+      name: "gpu1",
+      kind: "PERSONAL",
+      mine: sign,
+      ownerName: "王小明",
+      policyVersion: 1,
+      policy: null,
+      reductions: [],
+      capabilities: sign ? ["reduce", "sign"] : ["reduce"],
+      services,
+    }) as unknown as MachineDetail;
+  const choices = (value: MachineDetail, target = {}) =>
+    renderToStaticMarkup(
+      <ServiceChoices
+        target={{ machineId: "m", service: "", ...target }}
+        onChange={() => {}}
+        machine={value}
+      />,
+    );
+  const all = [
+    service("jupyter", 8888),
+    service("open", 3000, { publicRoute: true }),
+    service("db", 5432, { protocol: "TCP" }),
+    service("ssh", 22),
+  ];
+
+  test("every HTTP service can be picked, or a port typed; nothing asks to sign here", () => {
+    const html = choices(machine(true, all));
+    expect(html).toContain("jupyter");
+    expect(html).toContain("open");
+    expect(html).toContain("其他連接埠");
+    for (const no of ["db", ">ssh<", "允許", "簽署", 'id="route-service-port"'])
+      expect(html).not.toContain(no);
+    // Nothing declared: the port is all there is to ask.
+    expect(choices(machine(true, []))).toContain('id="route-service-port"');
+  });
+
+  test("a port typed before is still there, and says when a service already uses it", () => {
+    const typed = choices(machine(true, all), { service: "web-8080", port: 8080 });
+    expect(typed).toContain('value="8080"');
+    expect(choices(machine(true, []), { port: 22 })).toContain("22 是 SSH，不能開放成網址。");
+  });
+
+  test("who may not sign picks among the open ones and reads who can open more", () => {
+    const html = choices(machine(false, all));
+    expect(html).toContain("open");
+    expect(html).not.toContain("jupyter");
+    expect(html).toContain("其他連接埠要由王小明允許。");
+  });
+
+  test("the typed port is never sent to Portal", () => {
+    const input = toInput({
+      name: "a",
+      hostnameLabel: "a",
+      upstream: null,
+      machine: { machineId: "m", service: "web-8080", mode: "AUTO" },
+      machinePort: 8080,
+      enabled: true,
+      access: "SSO",
+      accessRoles: [],
+      directoryRoles: [],
+      listed: false,
+      allowlistText: "",
+    });
+    expect(input).not.toHaveProperty("machinePort");
+    expect(input.machine).toEqual({ machineId: "m", service: "web-8080", mode: "AUTO" });
+  });
+});
+
 describe("加入機器", () => {
   const body = (isAdmin: boolean) =>
     renderToStaticMarkup(<AddMachineBody isAdmin={isAdmin} onCode={() => {}} />);
@@ -179,6 +271,36 @@ describe("加入機器", () => {
       expect(afterCeremony({ name }, "gpu1")).toEqual({ adding: null, joined: "gpu1" });
     expect(afterCeremony({ name: "add" }, null)).toEqual({ adding: "add", joined: null });
     expect(afterCeremony({ name: "machines" }, null)).toEqual({ adding: null, joined: null });
+  });
+
+  test("a machine whose terminal is not answered waits to join; it is not called offline", () => {
+    const render = (lastOnlineAt: string | null) => {
+      const client = new QueryClient();
+      const item = {
+        id: "m",
+        name: "gpu3",
+        kind: "PERSONAL",
+        mine: true,
+        online: false,
+        lastOnlineAt,
+      };
+      client.setQueryData(["connect", "machines", "mine"], { items: [item] });
+      return renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <MachinePicker
+            target={{ machineId: "m", service: "" }}
+            scope="mine"
+            onChange={() => {}}
+            fallback={null}
+          />
+        </QueryClientProvider>,
+      );
+    };
+    const waiting = render(null);
+    expect(waiting).toContain("回到終端機完成");
+    expect(waiting).toContain("等待加入");
+    expect(waiting).not.toContain("離線");
+    expect(render("2026-12-24T00:00:00Z")).toContain("目前離線；上線後就會開始運作。");
   });
 
   test("the sample code looks like a real one", () => {

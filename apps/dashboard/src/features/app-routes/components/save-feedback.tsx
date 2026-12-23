@@ -6,41 +6,53 @@ import { ApiError } from "@/api/client";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { deleteAppRoute, revertAppRoute, type AppRoute, type GatewaySync } from "../client";
 import { forgetSave, recordSave, UNDO_MS, useRouteSave, useTicker } from "../lib/route-saves";
-import { receiptTarget, syncStatus } from "../lib/sync-status";
+import { receiptTarget, syncStatus, withUrlState } from "../lib/sync-status";
+import { useRouteUrl } from "../lib/url-state";
 import { routeErrorMessage } from "./shared";
 
 /**
  * Inline feedback after a save (it replaces the old 「已儲存」 toast): 「已生效」 once every
  * gateway holds the change (同步中… until then), with 「復原 (10)」 for ten seconds. It stays
- * while a gateway lags, then goes.
+ * while a gateway lags, then goes. A URL its machine has yet to allow never reads 已生效.
  */
-export function SaveFeedback({
-  route,
-  sync,
-  onDeleted,
-  className,
-}: {
-  route: Pick<AppRoute, "id" | "hostname">;
+export function SaveFeedback(props: FeedbackProps) {
+  const save = useRouteSave(props.route.id);
+  return save && <Feedback {...props} save={save} />;
+}
+
+type FeedbackProps = {
+  route: Pick<AppRoute, "id" | "hostname" | "enabled" | "machine">;
   sync: GatewaySync;
   /** Undoing a new route deletes it; the page then has to leave. */
   onDeleted?: () => void;
   className?: string;
-}) {
-  const save = useRouteSave(route.id);
-  const ticked = useTicker(save !== null);
+};
+
+function Feedback({
+  route,
+  sync,
+  onDeleted,
+  className,
+  save,
+}: FeedbackProps & { save: NonNullable<ReturnType<typeof useRouteSave>> }) {
+  const url = useRouteUrl(route, sync);
+  const ticked = useTicker(true);
   const [busy, setBusy] = useState(false);
   // undo() refuses a second press at once; the button greys out only past 300 ms.
   const slow = useDelayedPending(busy);
-  if (!save) return null;
   // The ticker may still hold a time from before this save.
   const now = Math.max(ticked, save.at);
-  const status = syncStatus(sync, receiptTarget(save.receipt, save.at), route.id, now);
+  const status = withUrlState(
+    syncStatus(sync, receiptTarget(save.receipt, save.at), route.id, now),
+    url.state,
+  );
   const left = Math.ceil((save.at + UNDO_MS - now) / 1000);
   const canUndo = save.undo !== null && left > 0;
-  if (!canUndo && status.state === "applied" && now - save.at > UNDO_MS) return null;
+  if (!canUndo && ["applied", "unfinished"].includes(status.state) && now - save.at > UNDO_MS)
+    return null;
 
   async function undo() {
-    if (!save?.undo || busy) return;
+    if (!save.undo || busy) return;
     setBusy(true);
     try {
       if (save.undo.kind === "delete") {

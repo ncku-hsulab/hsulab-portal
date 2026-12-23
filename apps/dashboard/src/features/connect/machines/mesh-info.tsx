@@ -4,7 +4,14 @@ import { ActionRow, CopyRow, GroupAction, Section, ValueRow } from "@ncku-hsulab
 import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import type { ConnectNav } from "../connect-page";
 import { meshAddress } from "../lib/format";
-import { portLabel, useNetwork, type NetworkGrant, type NetworkSnapshot } from "../network/model";
+import {
+  entranceNames,
+  portLabel,
+  sshRule,
+  sshRuleWords,
+  useNetwork,
+  type NetworkSnapshot,
+} from "../network/model";
 
 type Source = NetworkSnapshot["selectors"][number];
 
@@ -19,17 +26,9 @@ function sourceLabel(source: Source) {
     case "user":
       return `成員 · ${source.label}`;
     case "gateway":
-      return "網址閘道";
     case "web-terminal":
-      return "網頁終端機";
+      return entranceNames[source.type];
   }
-}
-
-function sshScope(grant: NetworkGrant) {
-  const { ports } = grant;
-  if (ports !== "all" && !ports.some((r) => r.proto === "TCP" && r.from <= 22 && r.to >= 22))
-    return undefined;
-  return grant.ssh ? "SSH 限已授權帳號" : "未授權 SSH 登入";
 }
 
 // Present configured inbound rules, not a claim that the viewer can reach a
@@ -42,11 +41,12 @@ export function machineNetwork(snapshot: NetworkSnapshot, machineId: string) {
     if (grant.to !== node.id) return [];
     const source = sources.get(grant.selector);
     if (!source) return [];
+    const ssh = sshRule(grant);
     return [
       {
         label: sourceLabel(source),
         ports: portLabel(grant.ports),
-        ssh: sshScope(grant),
+        ssh: ssh ? sshRuleWords[ssh] : undefined,
         wildcard: grant.ports === "all",
       },
     ];
@@ -58,20 +58,16 @@ export function machineNetwork(snapshot: NetworkSnapshot, machineId: string) {
 
 const PREVIEW_RULES = 3;
 
-/** One source of truth for the overview and the sharing page. */
+/** How other machines reach this one: its internal name and address. Who may is on 分享. */
 export function MeshInfo({
   machineId,
   nav,
-  hideAddress = false,
   confirm,
-  children,
 }: {
   machineId: string;
   nav: ConnectNav;
-  hideAddress?: boolean;
-  /** Offered until the owner has signed who may reach the machine. */
+  /** For the owner, until they have signed who may reach the machine: the way to do it. */
   confirm?: ReactNode;
-  children?: ReactNode;
 }) {
   const [network, retry] = useNetwork();
   const slow = useDelayedPending(network.status === "loading");
@@ -80,59 +76,62 @@ export function MeshInfo({
     () => snapshot && machineNetwork(snapshot, machineId),
     [snapshot, machineId],
   );
-  const [expanded, setExpanded] = useState(false);
+  const lab = snapshot?.nodes.find((node) => node.id === machineId)?.kind === "LAB";
   return (
     <Section
-      caption={hideAddress ? "連接埠分享" : "Mesh 網路"}
-      info="清單只顯示已有對應機器的授權。SSH 另需帳號授權，對外網址的訪客權限由閘道管理。"
+      caption="連線"
+      info="已加入 Connect 的電腦用內部名稱或位址連到這台機器。位址是 Connect 內部的 IP，外面連不到。"
       action={
         <GroupAction icon={Network} onClick={() => nav.go({ name: "network" })}>
           網路地圖
         </GroupAction>
       }
     >
-      {children}
       {network.status === "error" ? (
         <ActionRow label="重新載入網路資料" detail={network.message} onClick={retry} />
       ) : network.status === "loading" ? (
         slow && <ValueRow label="網路資料" value="讀取中…" />
       ) : !summary ? (
-        <>
-          <ValueRow label="Mesh IP" value="尚未加入" />
-          {confirm}
-        </>
+        confirm || <ValueRow label="還不能連線" detail={`等${lab ? "管理員" : "擁有者"}確認`} />
       ) : (
         <>
-          {!hideAddress && (
-            <>
-              <CopyRow label="Mesh IP" value={summary.address} stack={false} />
-              <CopyRow
-                label="內部名稱"
-                value={summary.name}
-                info="可從已獲授權的 Connect 機器使用。"
-              />
-            </>
-          )}
-          {!summary.rules.length && <ValueRow label="連接埠" value="目前沒有符合的來源機器" />}
-          {summary.rules.slice(0, expanded ? undefined : PREVIEW_RULES).map((rule, index) => (
-            <ValueRow
-              key={index}
-              label={rule.label}
-              badges={
-                <span className="basis-full text-[13px] font-normal leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-                  {rule.ports}
-                  {rule.ssh && ` · ${rule.ssh}`}
-                </span>
-              }
-            />
-          ))}
-          {summary.rules.length > PREVIEW_RULES && (
-            <ActionRow
-              label={expanded ? "收合清單" : `顯示其他 ${summary.rules.length - PREVIEW_RULES} 項`}
-              onClick={() => setExpanded((previous) => !previous)}
-            />
-          )}
+          <CopyRow label="內部名稱" value={summary.name} />
+          <CopyRow label="位址" value={summary.address} stack={false} />
         </>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * The open ports as the network lists them, to read, for someone who manages the machine but does
+ * not sign it. Only its signer can change or stop them.
+ */
+export function NetworkRules({ machineId }: { machineId: string }) {
+  const [network] = useNetwork();
+  const [expanded, setExpanded] = useState(false);
+  const rules =
+    network.status === "ready" ? (machineNetwork(network.value, machineId)?.rules ?? []) : [];
+  if (!rules.length) return null;
+  return (
+    <Section caption="開放的連接埠" info="由擁有者簽署，只有他能變更。只列出已有對應機器的對象。">
+      {rules.slice(0, expanded ? undefined : PREVIEW_RULES).map((rule, index) => (
+        <ValueRow
+          key={index}
+          label={rule.label}
+          badges={
+            <span className="basis-full text-[13px] font-normal leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+              {rule.ports}
+              {rule.ssh && ` · ${rule.ssh}`}
+            </span>
+          }
+        />
+      ))}
+      {rules.length > PREVIEW_RULES && (
+        <ActionRow
+          label={expanded ? "收合清單" : `顯示其他 ${rules.length - PREVIEW_RULES} 項`}
+          onClick={() => setExpanded((previous) => !previous)}
+        />
       )}
     </Section>
   );

@@ -8,8 +8,8 @@ test("a service is not a public URL and a role is not one person", () => {
   const machine = {
     id: "demo",
     services: [
-      { name: "private", publicRoute: false },
-      { name: "web", publicRoute: true },
+      { name: "private", publicRoute: false, routes: [] },
+      { name: "web", publicRoute: true, routes: [{ routeId: "r", host: "web.test" }] },
     ],
     grants: [
       { grantee: { type: "user", id: "me" } },
@@ -21,7 +21,7 @@ test("a service is not a public URL and a role is not one person", () => {
     ],
   } as MachineDetail;
   const result = machineSummaries(machine, "me");
-  expect(result.services?.text).toBe("已設定 2 個服務");
+  expect(result.services?.text).toBe("1 個網址");
   expect(result.access?.text).toBe("1 人 · 1 個角色");
 });
 

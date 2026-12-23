@@ -1,7 +1,7 @@
 import { waitForSignature } from "./wait-for-signature";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/lib/errors";
-import { getPolicyDraft, listDeviceKeys, type Applied } from "../api/client";
+import { getMachine, getPolicyDraft, listDeviceKeys, type Applied } from "../api/client";
 import { isConnectError } from "../api/request";
 import {
   CeremonyCancelled,
@@ -17,10 +17,12 @@ import {
   openPolicyDraft,
   signingInput,
   SigningError,
+  withoutEnded,
+  withoutRemovedLogins,
   type PolicyChange,
   type SigningInput,
 } from "./document";
-import { isObject, type JsonObject } from "@/lib/connect-jcs";
+import { canonicalize, isObject, type JsonObject } from "@/lib/connect-jcs";
 import { isHighRisk } from "./high-risk";
 import { preparedIsStale, sameReview } from "./fresh-prepare";
 import {
@@ -34,6 +36,7 @@ import {
   type SessionUse,
 } from "../session/signer";
 import type { SessionRecord } from "../session/store";
+import type { MachineDetail } from "../api/types";
 import { sessionFor } from "../session/daemon-gate";
 
 /** Everything the click needs, computed before it (WebKit user activation). */
@@ -61,6 +64,10 @@ export type Prepared = {
   /** For an approval on another device: what kind of document, and for which machine. */
   documentKind?: string;
   machineId?: string;
+  /** A machine policy: the settings it starts from, without the shares that already ended. */
+  base?: JsonObject;
+  /** False when the document would say the same as the current one. */
+  changed?: boolean;
 };
 
 /** Who signs when the button is pressed: this browser's key (no prompt) or a Passkey. */
@@ -94,35 +101,84 @@ export type SignState =
 
 type SignReady = Extract<SignState, { phase: "ready" }>;
 
-/** Prepares a machine-policy change: the server's draft, our one change, the review. */
+type Changes = PolicyChange | readonly PolicyChange[];
+
+/**
+ * The grants stopped without a signature, which the signed policy still names. Connect forgets a
+ * stopped grant after a while: one the current version names but Connect no longer lists is over.
+ */
+export function revokedIds(
+  machine: Pick<MachineDetail, "grants" | "policyVersion">,
+  signed: JsonObject,
+) {
+  const ended = new Set(machine.grants.filter((grant) => grant.revokedAt).map((grant) => grant.id));
+  if (signed.version !== machine.policyVersion + 1) return ended;
+  const listed = new Set(machine.grants.map((grant) => grant.id));
+  for (const id of grantIds(signed)) if (!listed.has(id)) ended.add(id);
+  return ended;
+}
+
+/** Who lost an SSH login without a signature since the last version. */
+const removedLogins = (machine: Pick<MachineDetail, "reductions">) =>
+  new Set(
+    (machine.reductions ?? [])
+      .filter((item) => item.kind === "remove_grantee_account")
+      .map((item) => item.target.split(":")[0]!),
+  );
+
+/** Prepares a machine-policy change: the server's draft, our changes in one version, the review. */
 export function policyPreparer(
   machineId: string,
-  change: PolicyChange | ((draft: JsonObject) => PolicyChange),
+  change: Changes | ((draft: JsonObject) => Changes),
   names: Names,
 ) {
   return async (): Promise<Prepared> => {
-    const [draft, keys] = await Promise.all([getPolicyDraft(machineId), listDeviceKeys()]);
-    const base = await openPolicyDraft(draft);
-    const applied = typeof change === "function" ? change(base) : change;
-    const next = applyChange(base, applied);
+    const [draft, keys, machine] = await Promise.all([
+      getPolicyDraft(machineId),
+      listDeviceKeys(),
+      getMachine(machineId),
+    ]);
+    const signed = await openPolicyDraft(draft);
+    const revoked = revokedIds(machine, signed);
+    const base = withoutEnded(signed, revoked);
+    const asked = typeof change === "function" ? change(base) : change;
+    const changes = Array.isArray(asked)
+      ? (asked as readonly PolicyChange[])
+      : [asked as PolicyChange];
+    // After the change: it may give the person an account again.
+    const removed = removedLogins(machine);
+    const next = withoutRemovedLogins(changes.reduce(applyChange, base), removed);
+    const known = new Set(grantIds(base));
+    const added = changes.flatMap((item) =>
+      (item.kind === "add-grant" || item.kind === "set-grant") && !known.has(item.grant.id)
+        ? [item.grant.id]
+        : [],
+    )[0];
     const [input, chain, words] = await Promise.all([
       signingInput(next),
       chainPasskeys(keys),
-      applied.kind === "add-grant" ? addedGrantWords(next, applied.grant.id) : undefined,
+      added ? addedGrantWords(next, added) : undefined,
     ]);
     return {
       input,
-      review: describeChange(base, next, names),
+      review: describeChange(signed, next, names, revoked),
       chain,
       chains: draft.chains,
       words,
-      notice: applied.kind === "add-grant",
+      notice: added !== undefined,
       session: await sessionFor([machineId], { highRisk: isHighRisk(base, next) }),
       documentKind: "machine-policy",
       machineId,
+      base,
+      changed: canonicalize(withoutRemovedLogins(base, removed)) !== canonicalize(next),
     };
   };
 }
+
+const grantIds = (document: JsonObject) =>
+  (Array.isArray(document.grants) ? document.grants : []).flatMap((grant) =>
+    isObject(grant) && typeof grant.id === "string" ? [grant.id] : [],
+  );
 
 /**
  * A new grant shows the grant's own words (T-A): SHA-256 of the grant object exactly as it is
@@ -134,7 +190,8 @@ async function addedGrantWords(document: JsonObject, grantId: string) {
   return isObject(grant) ? grantWords(grant) : undefined;
 }
 
-const lines = (review: Review) => [
+/** Every line a person reads on a review, to compare two of them. */
+export const reviewLines = (review: Review) => [
   review.sentence.map((phrase) => phrase.text).join(""),
   ...review.rows.map((row) => `${row.label}${row.value}`),
   ...review.also,
@@ -172,7 +229,7 @@ export function useSigning(
             : "passkey";
         session.current = signer === "session" ? record : null;
         if (mine !== round.current) return;
-        const before = previous ? new Set(lines(previous)) : null;
+        const before = previous ? new Set(reviewLines(previous)) : null;
         setState({
           phase: "ready",
           prepared,
@@ -180,7 +237,7 @@ export function useSigning(
           note,
           signer,
           fresh: before
-            ? new Set(lines(prepared.review).filter((line) => !before.has(line)))
+            ? new Set(reviewLines(prepared.review).filter((line) => !before.has(line)))
             : undefined,
         });
       } catch (failure) {
@@ -248,7 +305,10 @@ export function useSigning(
         record !== null &&
         sessionMaySign(record, fresh.session) &&
         (await withDelegation(fresh.chains, record));
-      if (!sameReview(lines(current.prepared.review), lines(fresh.review)) || !stillSession) {
+      if (
+        !sameReview(reviewLines(current.prepared.review), reviewLines(fresh.review)) ||
+        !stillSession
+      ) {
         reload("conflict", current.prepared.review);
         return;
       }

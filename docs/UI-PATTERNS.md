@@ -39,6 +39,55 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
   sheet lists them all, and another device by QR: allow lists include `hybrid`), 「用其他裝置核准」 and
   「開啟這把 Passkey 的簽署」. After adding a Passkey, the done step offers 開啟簽署 · 之後再說.
 
+### Waiting, leaving and comparing (Connect, 2026-12-24)
+
+- A ceremony says 「已加入」 or 「已生效」 only once the other side reports it. Signing 加入機器 leads to
+  「回到終端機完成」 with a pending action; it turns to 「gpu1 已加入」 when the machine first comes online. ✕ leaves
+  while waiting, and the machine's 概覽 shows 「等待加入」 with the same words, and no 「連線」 yet, until then. Inside another
+  flow, `onAdded` fires only when the words agree.
+- 「已加入」 is not the end while nobody can connect: its action is 「決定誰可以連線」 (`machines/first-access.tsx`), the
+  review of what Connect proposes (我的其他機器, removable). A lab machine starts with nobody, so it opens the share form.
+  ✕ leaves, and 概覽 › 連線 has the same row. Inside another flow (`onAdded`) it returns to the flow, whose own last sheet
+  signs what is needed. A machine picked there before its terminal is answered reads 「等待加入」 with the words, not 離線.
+- An enrollment code lasts 10 minutes (`enroll/code-life.ts`). Connect alone decides that it ended: while nothing is
+  signed the page reads the code again every 20 s, and one it no longer finds stops every step with 「代碼已過期」 and the
+  command for a new one. A refused signature (`enrollment_expired`) says the same. The time shown uses Connect's clock at
+  both ends and counts elapsed time only, so this computer's clock never matters; without `expiresAt` it only says 「10 分鐘內有效」.
+- Another type is another read of the same code. The last good one stays meanwhile and when the read fails, with one
+  line on that step. Only the machine key whose words were compared is ever signed.
+- A list of people in a signing text is one line with their number, and the names one press away (`SignerNames`).
+- Two word checks have two names: 「機器的 6 個字」 (is this the machine?) and 「你的 6 個字」 (does the machine know it
+  is you?; 「管理員的 6 個字」 for a lab machine). The reason is behind the name's ⓘ (`enroll/join-words.tsx`).
+- On a compare step ✕ is 「稍後再說」 and only leaves; the code stays valid. Only the quiet action 「不一樣」 opens the
+  warning (`SignStage`'s `quiet`).
+- 開啟簽署 is the one verb for the first signing setup. When another Passkey prompt follows, `ChainBootstrap`'s `next`
+  says so before the first one.
+
+### What is missing is fixed where it is missing (Connect, 2026-12-24)
+
+- 請求存取 opens from `useRequestSheet().ask(machine, draft)` on every page: `newDraft` (what is not held yet),
+  `sshDraft`, `extendDraft` (延長使用時間: only later ends) and `repeatDraft` (重新請求). Services are asked for one computer
+  that joined Connect, by its machine key: a port never opens to a CLI key. Without one the sheet starts with the way to
+  it (加入你的電腦, or deciding who may connect) and picks the computer up by itself. SSH names no computer.
+- Answering a request (`requests/approve-ceremony.tsx`): services are signed like a share, both documents in
+  `AccessSheet`, for that computer and with one end (`approveEdit`). When it asks only for what the person already has, the
+  ports that computer has come along. The end counts from Connect's clock (the draft's `issuedAt`). A request that ended
+  or was answered elsewhere meanwhile closes the sheet, and the page shows its state. SSH opens the share form with what was asked (「用分享開放」): Connect binds an approved
+  grant to a key that no login uses.
+- What an answered request gives is derived (`requests/answer.ts`), never taken from 「已核准」. The approver sees
+  「還差一步」 with 「完成核准」, also on the person's page in 分享; the requester reads 「可以使用」 only when something is open
+  to the computer that asked, else what is missing and who it waits for.
+- A share bound to one computer says 「只限 MacBook Pro」: extending a share made for every computer adds one for the
+  chosen computer, and the older share keeps its own row.
+- A list that could not be read is never shown as empty: it shows the retry row only.
+- 從電腦連線 shows at most one missing thing with its action, or who it waits for (`machines/ssh-connect.tsx`). The
+  commands are there only for the owner of a personal machine: hsulabd takes SSH over the network from nobody else, so
+  everyone else is told that the terminal opens in the browser.
+- 分享給我 is one row per machine, whatever it was shared through; the address, ports and source are on the machine's
+  page, or in a sheet when the person has no page for it.
+- Network words: 「連線」, 「可以連到／不能連到」, 「還不能連線」, 「對外網址」, 「經由 HsuLab 轉送」. Never Mesh, 規則 or 中繼 on
+  these pages.
+
 ### Ceremony signers (signing UX, 2026-12-03)
 
 A signing ceremony asks for the least that is safe, in this order (hsulab-connect PROTOCOL.md 12.3):
@@ -53,6 +102,52 @@ A signing ceremony asks for the least that is safe, in this order (hsulab-connec
    `hsulab approve`. The waiting screen says 「在另一台裝置核准」, one line under it, and 「取消」. The approving device
    opens `/connect/approve/<id>`: the summary comes from the signed bytes themselves, 「核准」 signs with that device's
    own signer, and 「拒絕」 closes the request.
+
+**A Passkey is a prerequisite solved in place.** Anything only a Passkey may sign (a Mesh policy, a machine group)
+sits behind `PasskeyGate` (`connect/signing/passkey-gate.tsx`): without a chain it is set up there and the task goes
+on; when only computers sign, one action opens the Passkey page in a new tab and the task goes on by itself. No text
+sends the person to a page by name.
+
+**Two documents, one review (2026-12-24).** Who may reach a machine is in two signed documents: the machine policy (who
+sees it and logs in, which services exist) and the Mesh policy (which ports open for whom). A page never asks for them
+one by one. It describes the change as an `AccessEdit` (`connect/machines/share.ts`), `planAccess` prepares what each
+document lacks, and `AccessSheet` is the one sheet that signs them. `useAccessEdit` runs an edit from any page;
+`useUrlAccess` (`connect/machines/use-url-access.tsx`) does so for 「允許使用對外網址」: a new or moved URL, a service's
+switch and 還差一步.
+
+- It opens only when something is missing. Everything both documents allow is on screen before the first signature,
+  with every rule already there; a machine's first Mesh version says that it joins and offers 「我的其他機器」.
+- Each press starts at most one Passkey prompt, before anything is awaited (Safari). This browser's key covers the
+  machine policy when it may; otherwise the button counts 1／2 and 2／2.
+- Nothing is sent until every signature is there, the machine policy first. Cancelling changes nothing; a conflict
+  reads both again and shows only what is left.
+
+**誰可以使用** (分享, 2026-12-24) is one list: one row per person or role, whichever document gives them something
+(`mergeAccess`). One 「分享」 (`ShareForm`) both makes and edits a share: who, what (services by name, SSH, 進階 for raw
+ports), until when. What it needs on the machine, such as SSH turned on, is a switch in the form and is signed with it.
+
+- A share is one grant with one ID and one end in both documents, so 「停止分享」 ends all of it without a signature.
+  Only a port rule from before that has no such grant asks for a Passkey, and the confirmation says so.
+  After the stops the rules are read again; whatever is left is signed away or named, never passed over. Access of
+  another kind (a role, a group, being a signer) is named in the confirmation.
+- The form opens only once everything the share gives is known. Edited from half of it, a share would lose its ports or
+  outlast its end.
+- A login turned off without a signature (停用 SSH 登入) stays off: later versions are signed without it.
+- A row's page (`…/access/<id>`) is the person's only page, opened from 分享 and from 可登入的人: what they may use, how
+  they log in, until when, 停止分享.
+- 「尚未完成」 is derived from the two documents, never stored. 「完成」 signs only what is missing, and opens the form
+  only when something has to be chosen.
+- 所有服務 is a choice of its own. Picking every service one by one does not include the ones added later.
+- 我的其他機器, machine groups and the URL gateway's ports are under 進階; they are not people.
+- The review names everything the version gives: an edited share in full, and, when SSH is turned back on, everyone who
+  can log in again. Shares that already ended are dropped from the next version, and the review lists them.
+- 「終端機」 opens only as an account the machine allows for it. 終端機帳號 on SSH 與終端機 has those switches; sharing SSH
+  or changing a login adds the account in the same signature. Where it is not known whether the account is allowed, the page claims nothing.
+
+**還差一步** is derived (`urlState`), never stored: Connect's machine and network, and the route's own path. It shows
+only when the URL cannot open: the relay is the only way in and is not allowed (the action opens the sheet), or the
+machine no longer has the service (the action opens 目的服務). A route that also has a direct address may work, so it
+reads 「已生效 · 只靠直連」 and its page offers 「允許經中繼連線」 quietly; what Connect has not said yet shows nothing.
 
 Never stack a re-check in front of a Passkey prompt that is itself the proof (NAS password, chain reset). A CLI sign-in
 that adds the computer continues in the same tab (`/security/signing/link?key=…`); never send the person to a second page.
@@ -178,7 +273,7 @@ Dialog, AlertDialog, Popover, DropdownMenu, Select and Sheet share `@ncku-hsulab
 
 **Keyboard avoidance** is a prop of `DialogContent` and `SheetContent`: `avoidKeyboard` (default `true`). On: when a phone's software keyboard opens, the surface moves up and shrinks to the space above it (`lib/keyboard-viewport`), for short sheets whose few fields must stay in view with their buttons (`EditSheet`, confirms, pickers). Off (`avoidKeyboard={false}`): the surface stays where it is and keeps its size; its scroll area pads by the keyboard's height (`--keyboard-inset`) so the focused field scrolls above the keyboard inside it. Use off for full-height task sheets, where moving the whole sheet would jump; today that is only `FlowDialog`.
 
-**FlowDialog** (`@ncku-hsulab/ui/flow-dialog`, 新增應用) is a task of a few steps in one Dialog: centred, one fixed size for every step, from 640 px; a full-height bottom sheet below. Header: title with its ⓘ, optional actions, ✕. The body scrolls; the footer is filled by the current step through `FlowFooter`, or by a form's `SaveBar`, which moves its buttons there by itself. A step change scrolls to the top and moves focus to the dialog; only the new step fades in. Steps report unsaved input with `useFlowDialog().setDirty`; then ✕, Esc, a tap outside and the step's own way out (`leave`) ask 「放棄已填的內容？」 first. Sections inside are inset (`InsetSections`); a step list keeps to one line. What was picked in the first step is not asked again, and the next step starts from it (自架服務 through Connect: the machine and service, then the name). A URL per step only where the page already had one. A full-screen ceremony started inside it (Connect enrolment) is a `CeremonyOverlay`, a layer of the same stack, and returns focus into the step when it closes.
+**FlowDialog** (`@ncku-hsulab/ui/flow-dialog`, 新增應用) is a task of a few steps in one Dialog: centred, one fixed size for every step, from 640 px; a full-height bottom sheet below. Header: title with its ⓘ, optional actions, ✕. The body scrolls; the footer is filled by the current step through `FlowFooter`, or by a form's `SaveBar`, which moves its buttons there by itself. A step change scrolls to the top and moves focus to the dialog; only the new step fades in. Steps report unsaved input with `useFlowDialog().setDirty`; then ✕, Esc, a tap outside and the step's own way out (`leave`) ask 「放棄已填的內容？」 first. Sections inside are inset (`InsetSections`); a step list keeps to one line. What was picked in the first step is not asked again, and the next step starts from it (自架服務 through Connect: the machine and service, then the name; from a machine's 開放成網址 the machine is in the URL, and closing returns there). A URL per step only where the page already had one. A full-screen ceremony started inside it (Connect enrolment) is a `CeremonyOverlay`, a layer of the same stack, and returns focus into the step when it closes.
 
 ## 4. Sections with sub-pages: drill-in, tabs, split view
 
@@ -199,7 +294,7 @@ Primitive: `SectionLayout` (`@ncku-hsulab/ui/section-layout`). Use it for every 
   - `"content+list"`: the root page, then the list under `listCaption`, as with a machine's 概覽 (usage and facts first, then 管理) (2026-12-06).
 - A split view's list may say each sub-page's state: `summary` (one short line, e.g. 已公開 2 個, 1 個請求待核准) and `tone` per page. The root page then does not repeat those rows.
 - Tabs and split-view items are siblings: the new sub-page rises in place. Only depth changes slide. One rule for every stage: DESIGN.md §7 of `@ncku-hsulab/ui` (2026-12-07).
-- **A page below a tab (2026-12-09)** (a machine's SSH 與終端機 › 可登入的人 › one person, 分享 › 簽署紀錄, 服務 › one service; an app's 存取 › 訪客名單; 帳號安全 › Passkey › one Passkey, 登入裝置 › 全部登入裝置; a member's 概覽 › 使用者名稱; 個人資料's NAS 帳號 › one folder; NAS 帳號 › 設定 › 單一登入) is the section's `below` page, never a `NavLevel` over the whole section:
+- **A page below a tab (2026-12-09)** (a machine's SSH 與終端機 › 可登入的人, 分享 › one person, 分享 › 簽署紀錄, 對外網址 › one service; an app's 存取 › 訪客名單; 帳號安全 › Passkey › one Passkey, 登入裝置 › 全部登入裝置; a member's 概覽 › 使用者名稱; 個人資料's NAS 帳號 › one folder; NAS 帳號 › 設定 › 單一登入) is the section's `below` page, never a `NavLevel` over the whole section:
   - pass `below={{ key, depth }}` (or `belowPath(pathname, tab.href)` when the path names the page) and render the page, with its own `PageHeader` whose breadcrumbs end at it, as the children; `value` stays the tab it sits under;
   - phones (< 768 px): its own screen, sliding in over the tab, `‹ tab` in the nav bar;
   - from 768 px: the header and the tabs (or the split view's list) stay, the tab stays selected, and only the pane changes, sliding in. The page's `PageHeader` becomes the pane's heading: `‹ tab` (or the page it was opened from), then its title at `TabIntro` size, its ⓘ (its own or its `TabIntro`'s), status, subtitle and actions. Back pops to the tab where it was scrolled; browser back and forward work the same;

@@ -23,7 +23,14 @@
  * `curl -X POST 'localhost:3012/__mock/machine-event?name=gpu1&change=offline|online|transport|update|old|applied'`
  * changes a machine and sends Portal's realtime `connect` event (GET /api/v1/events), as Connect's P8 would. MOCK_ADMINS=on
  * starts gpu1 with administrator SSH (lab, root) and services. MOCK_TAMPER_WORDS=1 serves wrong
- * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
+ * requester-device words, for the approver's refusal. MOCK_JOIN_MS=<ms> is how long after the
+ * approval the enrolled machine first comes online, as if the terminal said y (8000; 0: never, or
+ * use /__mock/machine-event?change=online). MOCK_CODE_MS=<ms> is how long the enrollment code lasts
+ * from the first look (9 min; `POST /__mock/code` starts it over), MOCK_CODE_END=unsaid leaves the
+ * end out, as Connect does today, and MOCK_SIGNERS=<n> is how many administrators a lab machine
+ * has. `POST /__mock/approve-request?ports=1` approves the viewer's newest request as another
+ * signer; without `ports` only the machine policy, as `hsulab connect machine requests approve`. MOCK_OWN=none starts without a personal machine of
+ * one's own; MOCK_EXTEND=0 refuses extending a share, as a Connect without it does. MOCK_PASSKEYS=unsigned marks every Portal
  * Passkey `canSign: false` (an algorithm Connect cannot verify). MOCK_SLOW_PASSKEYS=<ms> delays
  * the Passkey list, for the loading frames. MOCK_LATENCY_MS=<ms> slows every Portal read and
  * MOCK_WRITE_LATENCY_MS=<ms> every Portal write. MOCK_RECOVERY=1 opens the MFA-reset re-enrollment screen.
@@ -42,6 +49,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { keyWords, signerChainWords } from "../src/features/connect/signing/fingerprint";
 import { adminMock } from "./admin";
+import { routesOfService } from "./admin-routes";
 import { guestPublicMock } from "./admin-guests";
 import { announcementsMock, announcementsState } from "./announcements";
 import { canonicalize, type JsonObject } from "../src/lib/connect-jcs";
@@ -352,6 +360,7 @@ appendLink("CLI", "實驗室桌機", b64(sha("cli-2")), {
   ageMs: 3 * 24 * HOUR,
 });
 appendLink("MACHINE", "lin-mbp", b64(sha("lin-mbp machine")), { ageMs: 20 * 24 * HOUR });
+appendLink("MACHINE", "gpu-duo", b64(sha("gpu-duo machine")), { ageMs: 10 * 24 * HOUR });
 const defaultChain = [...chainState.keys];
 /** A chain started by the CLI, with no Passkey in it: its first computer and one it approved. */
 const cliChain = () => {
@@ -505,6 +514,9 @@ const machines: MockMachine[] = [
         routes: [{ routeId: randomUUID(), host: "jupyter.hsulab.net" }],
       },
       { name: "tensorboard", protocol: "HTTP", port: 6006, publicRoute: false },
+      // Public, but gpu1's Mesh policy does not let the gateway in: 還差一步.
+      { name: "ollama", protocol: "HTTP", port: 11434, publicRoute: true },
+      { name: "postgres", protocol: "TCP", port: 5432, publicRoute: false },
     ],
     grants: [
       {
@@ -635,7 +647,7 @@ const machines: MockMachine[] = [
     ssh: {
       enabled: true,
       portalCert: true,
-      accountMap: [],
+      accountMap: [{ grantee: { type: "user", id: me.id }, accounts: ["lin"] }],
       sharedServer: { enabled: false, groups: [] },
     },
     signers: [
@@ -736,7 +748,7 @@ const machines: MockMachine[] = [
         granteeName: "林小華",
         permissions: ["VIEW", "SSH"],
         sshAccounts: ["lin"],
-        expiresAt: null,
+        expiresAt: iso(20 * HOUR),
         createdAt: iso(-HOUR),
         revokedAt: null,
         policyVersion: 3,
@@ -748,6 +760,9 @@ const machines: MockMachine[] = [
 if (process.env.MOCK_ADMINS === "on")
   for (const m of machines)
     if (m.name === "gpu1") m.adminsAllowed = { tunnel: true, sshAccounts: ["lab", "root"] };
+if (process.env.MOCK_OWN === "none")
+  for (let i = machines.length - 1; i >= 0; i--)
+    if (machines[i]!.owner.id === me.id && machines[i]!.kind === "PERSONAL") machines.splice(i, 1);
 const aliases: Record<string, string> = { "old-gpu": "gpu1" };
 
 /**
@@ -830,6 +845,18 @@ function machineJson(m: MockMachine) {
     latestVersion: m.latestVersion,
   };
 }
+
+/** The SSH settings, each mapping bound to the person's chain as Connect returns it. */
+const sshJson = (m: MockMachine) => ({
+  ...m.ssh,
+  accountMap: m.ssh.accountMap.map((entry) => ({
+    ...entry,
+    grantee:
+      entry.grantee.type === "user"
+        ? { ...entry.grantee, chainRootKeyId: rootOf(entry.grantee.id) ?? "" }
+        : entry.grantee,
+  })),
+});
 
 /** A person's Portal username (the same-name account); "" for roles and strangers. */
 const usernameOf = (id: string) =>
@@ -915,9 +942,13 @@ const grantJson = (g: Grant) => ({
   ...g,
   granteeUsername: g.grantee.type === "user" ? usernameOf(g.grantee.id) : "",
   deviceLabel: g.deviceLabel ?? null,
-  grantee:
-    g.grantee.type === "user" ? { ...g.grantee, chainRootKeyId: rootOf(g.grantee.id) } : g.grantee,
-  deviceKeyId: g.deviceKey ?? null,
+  // As Connect: the list does not say which chain a person's share names.
+  grantee: g.grantee,
+  // Connect names the key's row, which only its owner can look up.
+  deviceKeyId:
+    chainState.keys.find((key) => keyIdOf(key.publicKey) === g.deviceKey)?.id ??
+    g.deviceKey ??
+    null,
   requestId: null,
 });
 
@@ -1140,7 +1171,7 @@ function detailJson(m: MockMachine) {
       ? "owner"
       : (m.grants.find((g) => g.grantee.id === me.id)?.id ?? null),
     policy: {
-      ssh: m.ssh,
+      ssh: sshJson(m),
       adminsAllowed: m.adminsAllowed,
       ownerAnyPort: true,
       signers: m.signers.map((signer) => ({
@@ -1155,11 +1186,12 @@ function detailJson(m: MockMachine) {
     addresses: m.addresses,
     services: m.services.map((service) => ({
       ...service,
-      routes: service.routes ?? [],
+      routes: attachedRoutes(m, service),
       users: m.grants.filter((g) => !g.revokedAt).length,
       mounted: service.mounted ?? null,
     })),
-    grants: m.grants.filter((g) => !g.revokedAt).map(grantJson),
+    // As Connect: the ended and revoked ones too.
+    grants: m.grants.map(grantJson),
     pendingCommand: m.pendingCommand,
     routeHealth: m.services.flatMap((service) =>
       (service.routes ?? []).map((route) => ({
@@ -1172,6 +1204,195 @@ function detailJson(m: MockMachine) {
     // GAP
     portalCertSupported: !m.os.toLowerCase().includes("windows"),
     connectedAt: m.online ? iso(-2 * HOUR) : null,
+  };
+}
+
+const attachedRoutes = (m: MockMachine, service: MockMachine["services"][number]) => [
+  ...(service.routes ?? []),
+  ...routesOfService(m.id, service.name),
+];
+
+type MeshRule = {
+  id: string;
+  grantee: { type: string; id?: string; chainRootKeyId?: string };
+  ports: "all" | { proto: string; from: number; to: number }[];
+  startsAt: string;
+  expiresAt?: string;
+  idleExpiry?: number;
+  sshAccounts?: string[];
+  deviceKey?: string;
+};
+/**
+ * Each machine's signed Mesh policy; none for lin-mbp. The first two lab
+ * machines let the gateway reach 8888. On gpu1 李老師's 所有服務 lacks ollama and
+ * 陳同學's SSH is not in the web terminal yet (both 尚未完成), and 王小明 has a port rule of its own, which only a signature stops.
+ */
+const meshPolicies = new Map<string, { version: number; hash: string; grants: MeshRule[] }>();
+const meshRule = (type: string, ports: MeshRule["ports"], more = {}): MeshRule => ({
+  id: randomUUID(),
+  grantee: { type },
+  ports,
+  // Policies carry whole seconds; the review refuses milliseconds.
+  startsAt: policyTime(new Date()),
+  ...more,
+});
+const tcp = (...ports: number[]) => ports.map((port) => ({ proto: "TCP", from: port, to: port }));
+const labs = machines.filter((m) => m.kind === "LAB");
+const personRule = (userId: string, ports: MeshRule["ports"], more = {}): MeshRule => ({
+  ...meshRule("user", ports, { idleExpiry: 30, ...more }),
+  grantee: { type: "user", id: userId, chainRootKeyId: rootOf(userId) ?? "" },
+});
+/** Grant IDs that ended for good, in either document: Connect takes none of them again. */
+const retired = new Map<string, Set<string>>();
+const retire = (m: MockMachine, id: string) =>
+  retired.set(m.id, (retired.get(m.id) ?? new Set()).add(id));
+/** The accounts Connect lets into the web terminal: given to an administrator, the owner or a share. */
+function terminalScope(m: MockMachine): string[] {
+  const { ssh, adminsAllowed } = policyDocument(m) as unknown as Pick<
+    MockMachine,
+    "ssh" | "adminsAllowed"
+  >;
+  if (!ssh.enabled || !ssh.portalCert) return [];
+  const mapped = ssh.accountMap.flatMap(({ grantee, accounts }) =>
+    accounts.filter(
+      (account) =>
+        grantee.id === m.owner.id ||
+        m.grants.some(
+          (g) =>
+            !g.revokedAt &&
+            !g.deviceKey &&
+            g.grantee.id === grantee.id &&
+            g.permissions.includes("SSH") &&
+            g.sshAccounts.includes(account),
+        ),
+    ),
+  );
+  return [...new Set([...adminsAllowed.sshAccounts, ...mapped])];
+}
+for (const m of machines)
+  if (m.name !== "lin-mbp")
+    meshPolicies.set(m.id, {
+      version: 1,
+      hash: b64(sha(`mesh ${m.name}`)),
+      grants:
+        m.kind === "LAB"
+          ? [
+              ...(labs.indexOf(m) < 2 ? [meshRule("gateway", tcp(8888))] : []),
+              ...(terminalScope(m).length && m.name !== "gpu1"
+                ? [meshRule("web-terminal", tcp(22), { sshAccounts: terminalScope(m) })]
+                : []),
+              ...(m.name === "gpu1"
+                ? [
+                    personRule(people.li.id, tcp(8888, 6006, 5432), { id: m.grants[1]!.id }),
+                    personRule(people.wang.id, [{ proto: "TCP", from: 9000, to: 9010 }], {
+                      startsAt: policyTime(new Date(Date.now() - 40 * 24 * HOUR)),
+                    }),
+                  ]
+                : []),
+              // The viewer's own share there: its services and login, as its grant says.
+              ...(m.name === "lab-a100"
+                ? [
+                    personRule(me.id, tcp(8888, 22), {
+                      id: m.grants[0]!.id,
+                      sshAccounts: ["lin"],
+                      expiresAt: policyTime(new Date(m.grants[0]!.expiresAt!)),
+                    }),
+                  ]
+                : []),
+            ]
+          : [meshRule("owner-machines", "all")],
+    });
+/** The rules for one person that reach a joined computer of theirs (the bound one, when it is). */
+const personRules = () =>
+  machines.flatMap((to) =>
+    (meshPolicies.get(to.id)?.grants ?? []).flatMap((rule) => {
+      const { type, id } = rule.grantee;
+      if (type !== "user" || !rule.ports.length) return [];
+      const members = machines
+        .filter(
+          (m) =>
+            m.kind === "PERSONAL" &&
+            m.owner.id === id &&
+            meshPolicies.has(m.id) &&
+            (!rule.deviceKey || rule.deviceKey === keyIdOf(b64(sha(`${m.name} machine`)))),
+        )
+        .map((m) => m.id);
+      const label = usernameOf(id!);
+      return members.length
+        ? [{ to: to.id, rule, selector: { id: `rule-${rule.id}`, type: "user", label, members } }]
+        : [];
+    }),
+  );
+/** The ports of services a URL may use now (reductions folded in), as Connect limits the gateway. */
+const publicPorts = (m: MockMachine) =>
+  (policyDocument(m).services as unknown as MockMachine["services"])
+    .filter((s) => s.publicRoute && s.protocol === "HTTP")
+    .map((s) => s.port);
+const gatewayPortsOf = (m: MockMachine) => {
+  const ports = meshPolicies.get(m.id)?.grants.find((g) => g.grantee.type === "gateway")?.ports;
+  return Array.isArray(ports) ? ports.map((range) => range.from) : [];
+};
+/** The next Mesh version: the signed rules, or a first proposal with the ports already public. */
+function meshDraft(m: MockMachine) {
+  const head = meshPolicies.get(m.id);
+  const open = publicPorts(m);
+  const ended = retired.get(m.id);
+  const accounts = terminalScope(m);
+  const terminal = (g: MeshRule) => {
+    const kept = (g.sshAccounts ?? []).filter((name) => accounts.includes(name));
+    return kept.length ? [{ ...g, sshAccounts: kept }] : [];
+  };
+  const grants = head
+    ? head.grants.flatMap((g) => {
+        if (ended?.has(g.id)) return [];
+        if (g.grantee.type === "web-terminal") return terminal(g);
+        if (g.grantee.type !== "gateway" || g.ports === "all") return [g];
+        const ports = g.ports.filter((range) => open.includes(range.from));
+        return ports.length ? [{ ...g, ports }] : [];
+      })
+    : [
+        ...(m.kind === "PERSONAL" ? [meshRule("owner-machines", "all")] : []),
+        ...(open.length ? [meshRule("gateway", tcp(...open))] : []),
+        ...(accounts.length ? [meshRule("web-terminal", tcp(22), { sshAccounts: accounts })] : []),
+        // The shares there already are proposed under their own IDs.
+        ...m.grants
+          .filter((g) => !g.revokedAt && (!g.expiresAt || Date.parse(g.expiresAt) > Date.now()))
+          .map((g) => ({
+            ...meshRule(
+              g.grantee.type,
+              [
+                ...(g.permissions.includes("FORWARD")
+                  ? m.services.map((s) => ({
+                      proto: s.protocol === "UDP" ? "UDP" : "TCP",
+                      from: s.port,
+                      to: s.port,
+                    }))
+                  : []),
+                ...(g.permissions.includes("SSH") ? tcp(22) : []),
+              ],
+              { id: g.id, idleExpiry: 30 },
+            ),
+            grantee: {
+              ...g.grantee,
+              ...(g.grantee.type === "user" && { chainRootKeyId: rootOf(g.grantee.id) ?? "" }),
+            },
+            ...(g.deviceKey && { deviceKey: g.deviceKey }),
+            ...(g.permissions.includes("SSH") && { sshAccounts: g.sshAccounts }),
+            ...(g.expiresAt && { expiresAt: policyTime(new Date(g.expiresAt)) }),
+          })),
+      ];
+  return {
+    type: "hsulab.machine-policy/2",
+    machine: m.id,
+    version: (head?.version ?? 0) + 1,
+    ...(head && { prevHash: head.hash }),
+    enrollment: {
+      name: m.name,
+      kind: m.kind,
+      keyId: keyIdOf(b64(sha(`${m.name} machine`))),
+      owner: m.owner.id,
+    },
+    grants,
   };
 }
 
@@ -1194,7 +1415,7 @@ function policyDocument(m: MockMachine): JsonObject {
     signers: m.signers.map((s) => ({ userId: s.userId, chainRootKeyId: rootOf(s.userId) ?? "" })),
     adminsAllowed: has("disable_admins") ? { tunnel: false, sshAccounts: [] } : m.adminsAllowed,
     ssh: {
-      ...m.ssh,
+      ...sshJson(m),
       enabled: m.ssh.enabled && !has("disable_ssh"),
       portalCert: m.ssh.portalCert && !has("disable_portal_cert"),
       sharedServer: has("disable_shared_server")
@@ -1210,21 +1431,20 @@ function policyDocument(m: MockMachine): JsonObject {
         publicRoute: s.publicRoute && !unpublished.has(s.name),
       })),
     ownerAnyPort: true,
-    grants: m.grants
-      .filter((g) => !g.revokedAt)
-      .map((g) => {
-        const out: JsonObject = {
-          id: g.id,
-          grantee: (g.grantee.type === "user"
-            ? { ...g.grantee, chainRootKeyId: rootOf(g.grantee.id) ?? "" }
-            : g.grantee) as JsonObject,
-          permissions: g.permissions,
-          sshAccounts: g.sshAccounts,
-        };
-        if (g.deviceKey) out.deviceKey = g.deviceKey;
-        if (g.expiresAt) out.expiresAt = policyTime(new Date(g.expiresAt));
-        return out;
-      }),
+    // As Connect: a share stopped without a signature, or ended, is still named here.
+    grants: m.grants.map((g) => {
+      const out: JsonObject = {
+        id: g.id,
+        grantee: (g.grantee.type === "user"
+          ? { ...g.grantee, chainRootKeyId: rootOf(g.grantee.id) ?? "" }
+          : g.grantee) as JsonObject,
+        permissions: g.permissions,
+        sshAccounts: g.sshAccounts,
+      };
+      if (g.deviceKey) out.deviceKey = g.deviceKey;
+      if (g.expiresAt) out.expiresAt = policyTime(new Date(g.expiresAt));
+      return out;
+    }),
     issuedAt: policyTime(new Date()),
   } as unknown as JsonObject;
 }
@@ -1236,7 +1456,7 @@ function signable(document: JsonObject) {
 
 const nameOf = (id: string) =>
   Object.values(people).find((p) => p.id === id)?.name ??
-  (id === memberRole.id ? "角色 member" : "成員");
+  (id === memberRole.id ? memberRole.name : "成員");
 
 /** The daemon acknowledges an online machine's new version a moment later (PolicyResult). */
 function acknowledge(m: MockMachine) {
@@ -1279,7 +1499,11 @@ function acceptPolicy(m: MockMachine, payload: string, summary = "設定變更")
     ssh: MockMachine["ssh"];
     adminsAllowed: MockMachine["adminsAllowed"];
   };
-  if (doc.version !== m.policyVersion + 1) return false;
+  if (doc.version !== m.policyVersion + 1) return "policy_version_conflict";
+  if (doc.grants.some((g) => retired.get(m.id)?.has(g.id))) return "grant_resurrected";
+  if (doc.grants.some((g) => g.expiresAt && Date.parse(g.expiresAt) <= Date.now()))
+    return "grant_expired";
+  for (const old of m.grants) if (!doc.grants.some((g) => g.id === old.id)) retire(m, old.id);
   m.policyVersion = doc.version;
   m.headHash = b64(sha(Buffer.from(payload, "base64url")));
   m.services = doc.services.map((s) => ({
@@ -1290,12 +1514,21 @@ function acceptPolicy(m: MockMachine, payload: string, summary = "設定變更")
   m.grants = doc.grants.map((g) => {
     const old = known.get(g.id);
     // A new version may change a grant's accounts (set-ssh-account) or permissions.
-    if (old) return { ...old, permissions: g.permissions, sshAccounts: g.sshAccounts };
+    if (old)
+      return {
+        ...old,
+        permissions: g.permissions,
+        sshAccounts: g.sshAccounts,
+        expiresAt: g.expiresAt ?? null,
+      };
     return {
       ...g,
       grantee: { type: g.grantee.type, id: g.grantee.id },
       granteeName: nameOf(g.grantee.id),
-      deviceLabel: g.deviceKey ? "MacBook Air" : undefined,
+      deviceLabel: g.deviceKey
+        ? (requests.find((r) => r.requesterDevice.keyId === g.deviceKey)?.requesterDevice.label ??
+          "MacBook Air")
+        : undefined,
       expiresAt: g.expiresAt ?? null,
       createdAt: iso(),
       revokedAt: null,
@@ -1308,7 +1541,7 @@ function acceptPolicy(m: MockMachine, payload: string, summary = "設定變更")
   m.reductions = [];
   (history[m.id] ??= []).unshift({ version: doc.version, summary, source: "signed", at: iso() });
   acknowledge(m);
-  return true;
+  return null;
 }
 
 type Req = {
@@ -1338,6 +1571,9 @@ const device = (publicKey: string, label: string) => ({
   publicKey,
   label,
 });
+/** A computer's own key, which its ports are opened to (never its CLI's). */
+const machineKeyOf = (name: string) => b64(sha(`${name} machine`));
+const ownDevice = chainState.keys.find((key) => key.label === "gpu-duo") ?? rootKey;
 const requests: Req[] = [
   {
     id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e51",
@@ -1351,6 +1587,26 @@ const requests: Req[] = [
     sshAccounts: ["xiaoming", "shared"],
     durationSec: 14_400,
     reason: "跑 thesis 實驗，需要 GPU 1",
+    status: "PENDING",
+    expiresAt: iso(23 * HOUR),
+    decidedAt: null,
+    grantId: null,
+    createdAt: iso(-HOUR),
+    incoming: true,
+  },
+  // Services, from a computer of theirs that joined Connect: approved in both documents.
+  {
+    id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e56",
+    machineId: machines.find((m) => m.name === "lab-a100")!.id,
+    machineName: "lab-a100",
+    requesterUserId: people.wang.id,
+    requester: people.wang,
+    deviceKeyId: randomUUID(),
+    requesterDevice: device(machineKeyOf("xiaoming-pc"), "xiaoming-pc"),
+    permissions: ["VIEW", "FORWARD"],
+    sshAccounts: [],
+    durationSec: 86_400,
+    reason: "看 A100 上的訓練結果",
     status: "PENDING",
     expiresAt: iso(23 * HOUR),
     decidedAt: null,
@@ -1384,8 +1640,8 @@ const requests: Req[] = [
     machineName: "gpu2",
     requesterUserId: me.id,
     requester: people.me,
-    deviceKeyId: rootKey.id,
-    requesterDevice: device(rootKey.publicKey, "MacBook Pro"),
+    deviceKeyId: ownDevice.id,
+    requesterDevice: device(ownDevice.publicKey, ownDevice.label),
     permissions: ["VIEW", "FORWARD"],
     sshAccounts: [],
     durationSec: 86_400,
@@ -1395,6 +1651,47 @@ const requests: Req[] = [
     decidedAt: null,
     grantId: null,
     createdAt: iso(-2 * HOUR),
+    incoming: false,
+  },
+  // Answered requests of the viewer's own: one still open, one refused.
+  {
+    id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e54",
+    machineId: machines.find((m) => m.name === "lab-a100")!.id,
+    machineName: "lab-a100",
+    requesterUserId: me.id,
+    requester: people.me,
+    deviceKeyId: rootKey.id,
+    requesterDevice: device(rootKey.publicKey, "MacBook Pro"),
+    permissions: ["VIEW", "FORWARD", "SSH"],
+    sshAccounts: ["lin"],
+    durationSec: 14_400,
+    reason: "訓練模型",
+    status: "APPROVED",
+    expiresAt: iso(20 * HOUR),
+    decidedAt: iso(-HOUR),
+    decidedBy: people.li,
+    grantId: machines.find((m) => m.name === "lab-a100")!.grants[0]!.id,
+    createdAt: iso(-2 * HOUR),
+    incoming: false,
+  },
+  {
+    id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e55",
+    machineId: machines.find((m) => m.name === "gpu-h100")!.id,
+    machineName: "gpu-h100",
+    requesterUserId: me.id,
+    requester: people.me,
+    deviceKeyId: rootKey.id,
+    requesterDevice: device(rootKey.publicKey, "MacBook Pro"),
+    permissions: ["VIEW", "SSH"],
+    sshAccounts: ["lin"],
+    durationSec: 604_800,
+    reason: "跑大模型",
+    status: "DENIED",
+    expiresAt: iso(20 * HOUR),
+    decidedAt: iso(-HOUR),
+    decidedBy: people.li,
+    grantId: null,
+    createdAt: iso(-3 * HOUR),
     incoming: false,
   },
 ];
@@ -1443,12 +1740,21 @@ const enrollment = {
   machineKey: b64(sha("gpu3 machine")),
   noiseKey: b64(sha("gpu3 noise")),
   approved: false,
+  /** The code lasts from the first look at it (MOCK_CODE_MS); null before. */
+  endsAt: null as number | null,
 };
+const CODE_MS = Number(process.env.MOCK_CODE_MS ?? 9 * 60_000);
+/** MOCK_SIGNERS: how many administrators sign a lab machine, for the length of its texts. */
+const crowd = Array.from({ length: Math.max(0, Number(process.env.MOCK_SIGNERS ?? 2) - 2) }).map(
+  (_, index) => ({ ...people.li, id: randomUUID(), name: `管理員 ${index + 3}` }),
+);
+const labSigners = () =>
+  process.env.MOCK_SIGNERS === "1" ? [people.me] : [people.me, people.li, ...crowd];
 const signersFor = (kind: "PERSONAL" | "LAB") =>
-  (kind === "LAB" ? [people.me, people.li] : [people.me]).map((person) => ({
+  (kind === "LAB" ? labSigners() : [people.me]).map((person) => ({
     userId: person.id,
     name: person.id === me.id ? me.displayName : person.name,
-    chainRootKeyId: rootOf(person.id) ?? "",
+    chainRootKeyId: rootOf(person.id) || keyId(person.id),
   }));
 
 // Shared-server account creations waiting for the person (I4). Expiry is 2 min on the real
@@ -2700,6 +3006,52 @@ createServer(async (req, res) => {
     liveMode = url.searchParams.get("mode") ?? "normal";
     return send(res, 200, { live: liveMode });
   }
+  // Another signer's CLI approves the viewer's newest request (`ports=1`: and opens its ports).
+  if (path === "/__mock/approve-request" && req.method === "POST") {
+    const request = requests.find((r) => !r.incoming && r.status === "PENDING");
+    const m = machines.find((item) => item.id === request?.machineId);
+    if (!request || !m) return problem(res, 404, "not_found");
+    const expiresAt = request.durationSec ? iso(request.durationSec * 1000) : null;
+    const grant = {
+      id: randomUUID(),
+      grantee: { type: "user" as const, id: me.id },
+      granteeName: me.displayName,
+      permissions: request.permissions,
+      sshAccounts: request.sshAccounts,
+      deviceKey: request.requesterDevice.keyId,
+      deviceLabel: request.requesterDevice.label,
+      expiresAt,
+      createdAt: iso(),
+      revokedAt: null,
+      policyVersion: m.policyVersion,
+    };
+    m.grants.push(grant as never);
+    m.permissions = request.permissions as never;
+    if (url.searchParams.get("ports") === "1") {
+      const head = meshPolicies.get(m.id);
+      meshPolicies.set(m.id, {
+        version: (head?.version ?? 0) + 1,
+        hash: b64(sha(randomUUID())),
+        grants: [
+          ...(head?.grants ?? []),
+          personRule(me.id, tcp(8888), { id: grant.id, deviceKey: grant.deviceKey }),
+        ],
+      });
+    }
+    Object.assign(request, {
+      status: "APPROVED",
+      decidedAt: iso(),
+      decidedBy: people.li,
+      grantId: grant.id,
+    });
+    machineChanged(m.id, ["access"]);
+    return send(res, 200, { id: request.id });
+  }
+  // The enrollment code starts over (`hsulab connect machine add --code` run again).
+  if (path === "/__mock/code" && req.method === "POST") {
+    enrollment.endsAt = null;
+    return send(res, 200, { code: enrollment.userCode });
+  }
   if (path === "/__mock/connect" && req.method === "POST") {
     connectDown = url.searchParams.get("state") === "down";
     return send(res, 200, { down: connectDown });
@@ -2745,33 +3097,74 @@ createServer(async (req, res) => {
   if (path === "/mesh-network") {
     const mine = machines.filter((m) => m.kind === "PERSONAL" && m.owner.id === me.id);
     const lab = machines.filter((m) => m.kind === "LAB");
+    const admin = me.roles.includes("admin");
+    // 陳同學's machine shares two ports with me and nothing else, so it has no page for me.
+    const portsOnly = "e48ab329-0b5f-4c24-8398-2f7b5a9c6e87";
     return send(res, 200, {
-      nodes: machines.map((m, i) => ({
-        id: m.id,
-        name: m.name,
-        kind: m.kind,
-        owner: m.kind === "LAB" ? "" : m.owner.name,
-        address:
-          i === machines.length - 1 || m.name === "lin-mbp"
+      nodes: [
+        {
+          id: portsOnly,
+          name: "chen-nas",
+          kind: "PERSONAL",
+          owner: "chen",
+          address: "10.77.90.14",
+          online: true,
+          canOpen: false,
+        },
+      ].concat(
+        machines.map((m, i) => ({
+          id: m.id,
+          name: m.name,
+          kind: m.kind,
+          owner: m.kind === "LAB" ? "" : m.owner.name,
+          address: !meshPolicies.has(m.id)
             ? null
             : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
-        online: m.online,
-        canOpen: true,
-      })),
+          online: m.online,
+          canOpen: admin || capabilitiesOf(m).includes("view_all"),
+        })) as never,
+      ),
       selectors: [
+        { id: "me", type: "user", label: me.username, members: mine.map((m) => m.id), mine: true },
+        ...personRules().map(({ selector }) => selector),
         { id: "mine", type: "owner-machines", label: "我的機器", members: mine.map((m) => m.id) },
         { id: "gpu", type: "group", label: "GPU 叢集", members: lab.slice(0, 3).map((m) => m.id) },
         { id: "terminal", type: "web-terminal", label: "網頁終端機", members: ["web-terminal"] },
         { id: "gateway", type: "gateway", label: "網址閘道", members: ["gateway"] },
       ],
       grants: [
-        ...mine.map((m) => ({ to: m.id, selector: "mine", ports: "all", ssh: false })),
+        {
+          to: portsOnly,
+          selector: "me",
+          ports: [
+            { proto: "TCP", from: 8080, to: 8080 },
+            { proto: "TCP", from: 9000, to: 9010 },
+          ],
+          ssh: false,
+        },
+        ...machines
+          .filter((m) => m.name === "xiaoming-pc")
+          .map((m) => ({ to: m.id, selector: "me", ports: "all", ssh: true })),
+        ...mine.flatMap((m) => {
+          const rule = meshPolicies
+            .get(m.id)
+            ?.grants.find((g) => g.grantee.type === "owner-machines");
+          return rule
+            ? [{ to: m.id, selector: "mine", ports: rule.ports, ssh: Boolean(rule.sshAccounts) }]
+            : [];
+        }),
         ...lab.slice(0, 3).map((m) => ({ to: m.id, selector: "gpu", ports: "all", ssh: false })),
-        ...lab.map((m) => ({
-          to: m.id,
-          selector: "terminal",
-          ports: [{ proto: "TCP", from: 22, to: 22 }],
-          ssh: true,
+        ...machines
+          .filter((m) =>
+            meshPolicies.get(m.id)?.grants.some((g) => g.grantee.type === "web-terminal"),
+          )
+          .map((m) => ({ to: m.id, selector: "terminal", ports: tcp(22), ssh: true })),
+        // As Connect: a rule for a person is listed once it reaches a computer of theirs.
+        ...personRules().map(({ to, selector, rule }) => ({
+          to,
+          selector: selector.id,
+          ports: rule.ports,
+          ssh: Boolean(rule.sshAccounts?.length),
         })),
         ...lab.slice(0, 1).map((m) => ({
           to: m.id,
@@ -2779,12 +3172,16 @@ createServer(async (req, res) => {
           ports: [{ proto: "TCP", from: 8888, to: 8888 }],
           ssh: false,
         })),
-        ...lab.slice(0, 2).map((m) => ({
-          to: m.id,
-          selector: "gateway",
-          ports: [{ proto: "TCP", from: 8888, to: 8888 }],
-          ssh: false,
-        })),
+        // As Connect: a gateway port is listed only while a route uses its public service.
+        ...machines.flatMap((m) => {
+          const used = m.services.filter((s) => attachedRoutes(m, s).length).map((s) => s.port);
+          const ports = gatewayPortsOf(m).filter(
+            (port) => used.includes(port) && publicPorts(m).includes(port),
+          );
+          return ports.length
+            ? [{ to: m.id, selector: "gateway", ports: tcp(...ports), ssh: false }]
+            : [];
+        }),
       ],
     });
   }
@@ -2886,32 +3283,13 @@ createServer(async (req, res) => {
     if (rest === "policy/draft") {
       if (!relation(m).canSign) return problem(res, 403, "not_a_signer");
       if (url.searchParams.get("format") === "mesh") {
-        const proposal = {
-          type: "hsulab.machine-policy/2",
-          machine: m.id,
-          version: 1,
-          enrollment: {
-            name: m.name,
-            kind: m.kind,
-            keyId: keyIdOf(b64(sha(`${m.name} machine`))),
-            owner: m.owner.id,
-          },
-          grants: [
-            {
-              id: randomUUID(),
-              grantee: { type: "owner-machines" },
-              ports: "all",
-              // Policies carry whole seconds; the review refuses milliseconds.
-              startsAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
-            },
-          ],
-        };
+        const proposal = meshDraft(m);
         return send(res, 200, {
           machineId: m.id,
-          version: 1,
-          prevHash: "",
+          version: proposal.version,
+          prevHash: proposal.prevHash ?? "",
           address: "10.77.63.20",
-          ...signable(proposal),
+          ...signable(proposal as unknown as JsonObject),
         });
       }
       const doc = policyDocument(m);
@@ -2926,8 +3304,32 @@ createServer(async (req, res) => {
     }
     if (rest === "policy" && post) {
       const envelope = await body(req);
-      if (!acceptPolicy(m, String(envelope.payload)))
-        return problem(res, 409, "policy_version_conflict", {
+      const mesh = JSON.parse(
+        Buffer.from(String(envelope.payload), "base64url").toString("utf8"),
+      ) as ReturnType<typeof meshDraft>;
+      if (mesh.type === "hsulab.machine-policy/2") {
+        if (mesh.version !== (meshPolicies.get(m.id)?.version ?? 0) + 1)
+          return problem(res, 409, "mesh_head_changed");
+        const open = publicPorts(m);
+        const asked = mesh.grants.find((g) => g.grantee.type === "gateway")?.ports ?? [];
+        // The gateway only ever reaches a service that is public already.
+        if (asked === "all" || asked.some((range) => !open.includes(range.from)))
+          return problem(res, 422, "mesh_policy_invalid");
+        const names = mesh.grants.find((g) => g.grantee.type === "web-terminal")?.sshAccounts ?? [];
+        if (names.some((name) => !terminalScope(m).includes(name)))
+          return problem(res, 422, "mesh_policy_invalid");
+        if (mesh.grants.some((g) => retired.get(m.id)?.has(g.id)))
+          return problem(res, 422, "grant_revoked");
+        for (const old of meshPolicies.get(m.id)?.grants ?? [])
+          if (!mesh.grants.some((g) => g.id === old.id)) retire(m, old.id);
+        const hash = b64(sha(Buffer.from(String(envelope.payload), "base64url")));
+        meshPolicies.set(m.id, { version: mesh.version, hash, grants: mesh.grants });
+        machineChanged(m.id, ["access"]);
+        return send(res, 201, { machineId: m.id, version: mesh.version, headHash: hash });
+      }
+      const refused = acceptPolicy(m, String(envelope.payload));
+      if (refused)
+        return problem(res, refused === "policy_version_conflict" ? 409 : 422, refused, {
           currentVersion: m.policyVersion,
           currentHeadHash: m.headHash,
         });
@@ -2993,7 +3395,9 @@ createServer(async (req, res) => {
     if (parts[2] === "grants" && parts[4] === "revoke" && post) {
       const grant = m.grants.find((g) => g.id === parts[3]);
       if (!grant) return problem(res, 404, "not_found");
+      if (grant.revokedAt) return problem(res, 409, "grant_revoked");
       grant.revokedAt = iso();
+      retire(m, grant.id);
       return send(res, 200, grantJson(grant));
     }
     if (rest === "commands" && post) {
@@ -3163,14 +3567,30 @@ createServer(async (req, res) => {
   if (path === "/requests" && post) {
     const input = await body(req);
     const m = byId(String(input.machineId));
+    // As Connect: refused only when every permission is held already for as long as asked.
+    const held = (m?.grants ?? []).filter((g) => g.grantee.id === me.id && !g.revokedAt);
+    const seconds = input.durationSec as number | null;
+    const end = seconds === null ? Infinity : Date.now() + seconds * 1000;
+    const gains = (input.permissions as string[]).some((permission) => {
+      const ends = held
+        .filter((g) => g.permissions.includes(permission as "VIEW"))
+        .map((g) => (g.expiresAt ? Date.parse(g.expiresAt) : Infinity));
+      return !ends.length || (process.env.MOCK_EXTEND !== "0" && end > Math.max(...ends));
+    });
+    if (!gains) return problem(res, 409, "already_granted");
+    if (requests.some((r) => !r.incoming && r.machineId === m?.id && r.status === "PENDING"))
+      return problem(res, 409, "request_pending");
+    const asked = chainState.keys.find((key) => key.id === input.deviceKeyId && !key.revokedAt);
+    if (!asked) return problem(res, 422, "device_key_unknown");
+    if (asked.kind === "PASSKEY") return problem(res, 422, "device_key_unsupported");
     const created: Req = {
       id: randomUUID(),
       machineId: String(input.machineId),
       machineName: m?.name ?? "",
       requesterUserId: me.id,
       requester: people.me,
-      deviceKeyId: String(input.deviceKeyId),
-      requesterDevice: device(rootKey.publicKey, "MacBook Pro"),
+      deviceKeyId: asked.id,
+      requesterDevice: device(asked.publicKey, asked.label),
       permissions: input.permissions as string[],
       sshAccounts: (input.sshAccounts as string[]) ?? [],
       durationSec: (input.durationSec as number | null) ?? null,
@@ -3201,6 +3621,7 @@ createServer(async (req, res) => {
       return send(res, 200, { ...requestJson(request), undoUntil: null });
     }
     if (request.status !== "PENDING") return problem(res, 409, "request_not_pending");
+    if (Date.parse(request.expiresAt) <= Date.now()) return problem(res, 409, "request_expired");
     if (parts[2] === "approve") {
       const policy = (await body(req)).policy as { payload: string };
       const m = byId(request.machineId)!;
@@ -3215,7 +3636,7 @@ createServer(async (req, res) => {
       if (added.length === 0) return problem(res, 422, "grant_missing");
       if (added.some((g) => g.deviceKey !== request.requesterDevice.keyId))
         return problem(res, 422, "device_key_mismatch");
-      if (!acceptPolicy(m, policy.payload, `核准 ${request.requester.name} 的請求`))
+      if (acceptPolicy(m, policy.payload, `核准 ${request.requester.name} 的請求`))
         return problem(res, 409, "policy_version_conflict", {
           currentVersion: m.policyVersion,
           currentHeadHash: m.headHash,
@@ -3568,6 +3989,18 @@ createServer(async (req, res) => {
       revokedGrants: input.alsoRevokeGrants ? 1 : 0,
     });
   }
+  if (path === "/mesh-groups")
+    return send(res, 200, {
+      items: [
+        {
+          groupId: "6d3f1b2a-5c4e-4f7a-8b9c-0d1e2f3a4b5c",
+          version: 1,
+          name: "GPU 叢集",
+          members: machines.filter((m) => m.kind === "LAB").map((m) => m.id),
+          headHash: b64(sha("group")),
+        },
+      ],
+    });
   if (path === "/people") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const hits = Object.values(people).filter(
@@ -3583,6 +4016,8 @@ createServer(async (req, res) => {
   if (parts[0] === "enrollments" && parts[1] === "by-code" && parts[2]) {
     const code = decodeURIComponent(parts[2]).replace(/-/g, "").toUpperCase();
     if (code !== enrollment.userCode || enrollment.approved) return problem(res, 404, "not_found");
+    enrollment.endsAt ??= Date.now() + CODE_MS;
+    if (enrollment.endsAt <= Date.now()) return problem(res, 404, "not_found");
     const kind = (url.searchParams.get("kind") ?? enrollment.kind) as "PERSONAL" | "LAB";
     // As Connect: a personal genesis pins the approver's chain root, so without one it is 422.
     if (kind === "PERSONAL" && !chainState.keys.length) return problem(res, 422, "no_signer_chain");
@@ -3641,12 +4076,11 @@ createServer(async (req, res) => {
         genesis,
         machineLink,
       } as unknown as JsonObject),
-      // GAP
-      expiresAt: iso(9 * 60_000),
-      hostname: "gpu3.lab",
-      os: "Ubuntu 24.04",
-      requestIp: "10.70.20.9",
-      createdAt: iso(-60_000),
+      // GAP: Connect does not say the end yet; MOCK_CODE_END=unsaid answers as it does.
+      ...(process.env.MOCK_CODE_END !== "unsaid" && {
+        expiresAt: new Date(enrollment.endsAt).toISOString(),
+      }),
+      requester: { hostname: "gpu3.lab", os: "Ubuntu 24.04", ip: "10.70.20.9" },
     });
   }
   if (parts[0] === "enrollments" && parts[2] === "approve" && post) {
@@ -3654,6 +4088,8 @@ createServer(async (req, res) => {
     const approval = input.approval as { payload: string; signatures: unknown[] } | undefined;
     if (!approval || approval.signatures?.length !== 1)
       return problem(res, 422, "enrollment_approval_invalid");
+    if (enrollment.endsAt && enrollment.endsAt <= Date.now())
+      return problem(res, 409, "enrollment_expired");
     const bundle = JSON.parse(Buffer.from(approval.payload, "base64url").toString()) as {
       genesis: { kind: "PERSONAL" | "LAB" };
       machineLink: JsonObject & { chainSeq: number; prevHash: string };
@@ -3680,7 +4116,25 @@ createServer(async (req, res) => {
       signers: signersFor(doc.kind).map(({ userId, name }) => ({ userId, name })),
       inventory: { cpu: { model: "AMD Ryzen 9 7950X", cores: 16 }, memoryBytes: 64 * GB },
     });
+    // Approved is not joined: hsulabd connects only once its terminal accepted the signer's words.
+    Object.assign(created, {
+      online: false,
+      transport: null,
+      lastOnlineAt: null,
+      appliedPolicyVersion: null,
+    });
     machines.push(created);
+    const joinMs = Number(process.env.MOCK_JOIN_MS ?? 8000);
+    if (joinMs > 0)
+      setTimeout(() => {
+        Object.assign(created, {
+          online: true,
+          transport: "quic",
+          lastOnlineAt: iso(),
+          appliedPolicyVersion: created.policyVersion,
+        });
+        machineChanged(created.id, ["state"]);
+      }, joinMs);
     const signers = signersFor(doc.kind);
     return send(res, 201, {
       ...detailJson(created),

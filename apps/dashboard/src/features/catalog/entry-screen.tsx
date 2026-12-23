@@ -114,7 +114,7 @@ function RouteStatus({ data, route }: { data: AppRoutesOverview; route: AppRoute
     <StatusText
       label={status.label}
       tone={syncTone(status)}
-      info={status.state === "waiting" ? status.hint : undefined}
+      info={status.state === "waiting" || status.state === "unfinished" ? status.hint : undefined}
     />
   ) : (
     <StatusText label="已停用" tone="quiet" />

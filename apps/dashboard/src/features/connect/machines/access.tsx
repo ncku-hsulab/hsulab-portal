@@ -1,37 +1,38 @@
-import { History, Share2, ShieldCheck } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
-import { MeshInfo } from "./mesh-info";
-import { MeshEnrollment } from "./mesh-enrollment";
+import { History, RefreshCw, Share2, ShieldCheck, UsersRound } from "lucide-react";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import {
   ActionRow,
   NavigationRow,
   ProfileRow,
-  RowButton,
+  RowIcon,
   Section,
   ValueRow,
 } from "@ncku-hsulab/ui/list";
-import { errorMessage } from "@/lib/errors";
-import { listRequests, revokeGrant } from "../api/client";
-import type { Grant } from "../api/types";
-import { grantWords, grantWordsFor, inTime, left, stopShareImpact } from "../lib/format";
-import { useConnect, useConnectRefresh } from "../lib/query";
+import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
+import { listRequests } from "../api/client";
+import type { MachineDetail } from "../api/types";
+import { grantWordsFor, inTime } from "../lib/format";
+import { useConnect } from "../lib/query";
 import { Columns } from "../lib/ui";
-import { MachineHeader, personName, type MachineProps } from "./machine-screen";
-import { adminState, adminSummary } from "./admins";
-import { effectivePolicy } from "./reductions";
-import { ShareSheet } from "./share-sheet";
 import { DocLink } from "@/features/docs/doc-link";
+import { endWords, rowWords, whoName, type AccessRow } from "./access-model";
+import { adminState, adminSummary } from "./admins";
+import { MachineHeader, type MachineProps } from "./machine-screen";
+import { NetworkRules } from "./mesh-info";
+import { canSignMesh } from "./mesh-read";
+import { GatewayPorts, MachineRules } from "./mesh-rule-sheet";
+import { effectivePolicy } from "./reductions";
+import { joinEdit } from "./share";
+import { useAccessEdit, useAccessRows, useSharing } from "./use-sharing";
 
-/** 分享 (proposal §2.4): who can do what here, until when, and who can sign. */
+/** 分享 (proposal §2.4): who can use what here, until when, and who can sign. */
 export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
-  const [sharing, setSharing] = useState(false);
-  const [ending, setEnding] = useState<Grant | null>(null);
-  const [busy, setBusy] = useState(false);
   const effective = effectivePolicy(machine);
-  const refresh = useConnectRefresh();
+  const shares = useAccessRows(machine);
+  const { rows, mesh, loading, error, retry } = shares;
+  const sharing = useSharing(machine, shares);
+  const confirming = useAccessEdit(machine);
+  const signs = access.can("sign") && canSignMesh(machine);
   const [requests] = useConnect(["requests", "incoming"], (signal) =>
     listRequests("incoming", signal),
   );
@@ -41,25 +42,11 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
           (request) => request.machineId === machine.id && request.status === "PENDING",
         )
       : [];
-  const grants = machine.grants.filter((grant) => !grant.revokedAt);
-
-  async function end() {
-    if (!ending) return;
-    setBusy(true);
-    try {
-      await revokeGrant(machine.id, ending.id);
-      toast.success("已送出停止分享的要求");
-      void refresh();
-      setEnding(null);
-    } catch (failure) {
-      toast.error(errorMessage(failure, "暫時無法停止分享。"));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   const history = { name: "machine", machine: machine.name, page: "history" } as const;
   const adminsView = { name: "machine", machine: machine.name, page: "admins" } as const;
+  const serviceView = (service: string) =>
+    ({ name: "machine", machine: machine.name, page: "service", service }) as const;
   return (
     <>
       <MachineHeader title="分享" />
@@ -86,60 +73,66 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
         </Section>
       )}
 
-      <MeshInfo key={machine.id} machineId={machine.id} nav={nav} hideAddress>
-        {access.can("sign") && (
-          <MeshEnrollment machine={machine} isAdmin={viewer.isAdmin} onSaved={refresh} />
-        )}
-      </MeshInfo>
       <Section
-        caption="服務與 SSH"
-        info="這裡可分享所有已設定的服務、SSH 或機器狀態。若只想開放部分連接埠，請使用上方的連接埠分享。"
+        caption="誰可以使用"
+        info="一個人或角色一列，包含服務、連接埠和 SSH。這裡的分享不會建立對外網址。"
       >
-        {access.can("sign") && (
+        {signs && (
           <ActionRow
             icon={Share2}
-            label="分享服務或 SSH"
+            label="分享"
             tour="machine-share"
-            onClick={() => setSharing(true)}
+            onClick={() => sharing.open()}
           />
         )}
-        {grants.length === 0 ? (
-          <ValueRow label="尚無這類授權" disabled />
-        ) : (
-          grants.map((grant) => {
-            const name = grant.granteeName ?? personName(machine, grant.grantee);
-            const waiting =
-              machine.appliedPolicyVersion !== null &&
-              grant.policyVersion > machine.appliedPolicyVersion;
-            return (
-              <ProfileRow
-                key={grant.id}
-                avatar={<InitialAvatar name={name} className="size-8 text-[13px]" />}
-                name={name}
-                subtitle={[
-                  grantWords(grant),
-                  grant.expiresAt ? left(grant.expiresAt) : "永久",
-                  grant.deviceLabel && `限 ${grant.deviceLabel}`,
-                  waiting && (machine.online ? "等待機器確認" : "等待機器上線"),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                trailing={
-                  access.can("reduce") ? (
-                    <RowButton
-                      destructive
-                      label={`停止與 ${name} 分享 ${machine.name}`}
-                      onClick={() => setEnding(grant)}
-                    >
-                      停止分享
-                    </RowButton>
-                  ) : undefined
-                }
-              />
-            );
-          })
+        {signs && mesh?.renewed && (
+          <ActionRow
+            icon={RefreshCw}
+            label="重新確認連線"
+            detail="機器資料有更新，確認後才會生效"
+            onClick={() => confirming.start({ title: "重新確認連線", edit: () => joinEdit })}
+          />
         )}
+        {error && error.code !== "mesh_review_required" && (
+          <ActionRow icon={RefreshCw} label="重新載入連線" detail={error.message} onClick={retry} />
+        )}
+        {rows.map((row) => {
+          const view = {
+            name: "machine",
+            machine: machine.name,
+            page: "person",
+            cid: row.who.id,
+          } as const;
+          return (
+            <ProfileRow
+              key={row.key}
+              avatar={<RowAvatar row={row} />}
+              name={whoName(row)}
+              subtitle={rowLine(machine, row)}
+              trailing={
+                row.missing.length > 0 ? <StatusBadge label="尚未完成" tone="warn" /> : undefined
+              }
+              href={nav.href(view)}
+              onNavigate={() => nav.go(view)}
+            />
+          );
+        })}
+        {rows.length === 0 && !loading && <ValueRow label="還沒有分享" disabled />}
       </Section>
+
+      {signs && mesh && (
+        <>
+          <MachineRules machine={machine} mesh={mesh} isAdmin={viewer.isAdmin} />
+          <GatewayPorts
+            machine={machine}
+            mesh={mesh}
+            href={(service) => nav.href(serviceView(service))}
+            onOpen={(service) => nav.go(serviceView(service))}
+          />
+        </>
+      )}
+      {/* Who may not read the rules themselves sees what the network says of them. */}
+      {!signs && <NetworkRules machineId={machine.id} />}
 
       <Columns>
         {machine.policy && (
@@ -164,7 +157,7 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
             caption="簽署者"
             info={
               <>
-                分享服務或 SSH 時，增加權限需要簽署。變更 Mesh 連接埠也需要簽署。{" "}
+                增加任何人的權限都要由簽署者簽署。{" "}
                 <DocLink topic="connect-signing" section="mechanism" variant="info" />
               </>
             }
@@ -213,27 +206,34 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
           onNavigate={() => nav.go(history)}
         />
       </Section>
-
-      <ShareSheet machine={machine} open={sharing} onOpenChange={setSharing} />
-      <ConfirmDialog
-        open={ending !== null}
-        onOpenChange={(open) => !open && setEnding(null)}
-        destructive
-        busy={busy}
-        title={
-          ending
-            ? `停止與 ${ending.granteeName ?? personName(machine, ending.grantee)} 分享 ${machine.name}？`
-            : ""
-        }
-        description={
-          ending
-            ? stopShareImpact(ending.permissions) +
-              "從這筆分享移轉的連接埠權限也會撤回。其他獨立授權和對外網址不受影響。"
-            : ""
-        }
-        confirmLabel="停止分享"
-        onConfirm={() => void end()}
-      />
+      {sharing.element}
+      {confirming.sheet}
     </>
   );
+}
+
+export function RowAvatar({ row, large = false }: { row: AccessRow; large?: boolean }) {
+  return row.who.type === "role" ? (
+    <RowIcon icon={UsersRound} />
+  ) : (
+    <InitialAvatar
+      name={row.name}
+      className={large ? "size-10 text-[15px]" : "size-8 text-[13px]"}
+    />
+  );
+}
+
+/** 「jupyter、SSH（alice） · 剩 6 天」, and whether the machine has taken it yet. */
+function rowLine(machine: MachineDetail, row: AccessRow): string {
+  const applied = machine.appliedPolicyVersion;
+  const waiting =
+    applied !== null &&
+    [...row.grants, ...row.bound].some((grant) => grant.policyVersion > applied);
+  return [
+    rowWords(row),
+    endWords(row.ends),
+    waiting && (machine.online ? "等待機器確認" : "等待機器上線"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

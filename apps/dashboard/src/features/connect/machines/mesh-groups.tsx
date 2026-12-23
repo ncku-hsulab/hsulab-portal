@@ -23,6 +23,7 @@ import {
   type MeshGroupDraft,
   type PreparedMeshGroup,
 } from "../signing/mesh-group";
+import { PasskeyGate } from "../signing/passkey-gate";
 
 function summary(value: unknown) {
   const row = obj(value);
@@ -86,12 +87,14 @@ export function MeshGroups({ machines }: { machines: Machine[] }) {
         )}
       </Section>
       {editing && (
-        <GroupEditor
-          initial={editing}
-          machines={machines}
-          close={() => setEditing(undefined)}
-          reload={reload}
-        />
+        <PasskeyGate purpose="管理機器群組" onCancel={() => setEditing(undefined)}>
+          <GroupEditor
+            initial={editing}
+            machines={machines}
+            close={() => setEditing(undefined)}
+            reload={reload}
+          />
+        </PasskeyGate>
       )}
     </>
   );

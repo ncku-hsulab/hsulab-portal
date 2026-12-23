@@ -27,6 +27,15 @@ export const sourceName = (source: MeshSource, names: ReadonlyMap<string, string
       );
   }
 };
+/** The names a machine's own detail gives for its rules' sources. */
+export function meshNames(machine: MachineDetail): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const signer of machine.policy?.signers ?? [])
+    if (signer.name) names.set("user/" + signer.userId, signer.name);
+  for (const g of machine.grants)
+    if (g.granteeName) names.set(g.grantee.type + "/" + g.grantee.id, g.granteeName);
+  return names;
+}
 export const portText = (ports: MeshPorts) =>
   ports === "all"
     ? "所有 TCP、UDP 連接埠及 ping"
@@ -95,48 +104,65 @@ export function setIngress(
   return [...other, withAccounts({ ...current, ports }, type === "gateway" ? [] : values)];
 }
 
-// Mirror the explicit account mappings in meshEdgeScope. Never infer SSH from
-// a username, an all-ports permission or a role. Connect checks again on upload.
-export function ingressChoices(machine: MachineDetail) {
-  const p = effectivePolicy(machine);
+/** The parts of a machine policy that limit the two entrances. */
+type EdgePolicy = {
+  ownerUserId?: string;
+  signers?: { userId: string; chainRootKeyId: string }[];
+  services?: { name: string; protocol: string; port: number; publicRoute: boolean }[];
+  grants?: {
+    grantee: { type: string; id: string; chainRootKeyId?: string };
+    permissions: readonly string[];
+    sshAccounts: readonly string[];
+    deviceKey?: string | null;
+    expiresAt?: string | null;
+  }[];
+  ssh?: {
+    enabled?: boolean;
+    portalCert?: boolean;
+    accountMap?: {
+      grantee: { type: string; id: string; chainRootKeyId?: string };
+      accounts: string[];
+    }[];
+  };
+  adminsAllowed?: { sshAccounts?: string[] };
+};
+
+/**
+ * The most the URL gateway and the web terminal may be given, as Connect decides it (meshEdgeScope)
+ * from the machine policy. Never infer SSH from a username, an all-ports permission or a role.
+ * Connect checks again on upload. `owner`: the owner's own mapped accounts.
+ */
+export function edgeScope(policy: EdgePolicy, now = Date.now()) {
   const gateway = new Map<string, string>();
-  for (const svc of p.services)
+  for (const svc of policy.services ?? [])
     if (svc.publicRoute && svc.protocol === "HTTP" && svc.port !== 22)
       gateway.set(String(svc.port), svc.name);
   const accounts = new Set<string>();
   const owner = new Set<string>();
-  if (p.sshEnabled && p.portalCert) {
-    for (const account of p.adminsAccounts) if (isAccountName(account)) accounts.add(account);
-    const now = Date.now();
+  const { ssh } = policy;
+  if (ssh?.enabled && ssh.portalCert) {
+    for (const account of policy.adminsAllowed?.sshAccounts ?? []) accounts.add(account);
     const allowed = new Set<string>();
-    for (const grant of machine.grants) {
+    for (const grant of policy.grants ?? [])
       if (
-        grant.grantee.type !== "user" ||
-        !isLiveGrant(grant, now) ||
-        grant.deviceKeyId ||
-        !grant.permissions.includes("SSH")
+        grant.grantee.type === "user" &&
+        !grant.deviceKey &&
+        grant.permissions.includes("SSH") &&
+        (!grant.expiresAt || Date.parse(grant.expiresAt) > now)
       )
-        continue;
-      for (const account of grant.sshAccounts)
-        allowed.add([grant.grantee.id, grant.grantee.chainRootKeyId ?? "", account].join("/"));
-    }
-    for (const { grantee: g, accounts: bound } of p.accountMap) {
+        for (const account of grant.sshAccounts)
+          allowed.add([grant.grantee.id, grant.grantee.chainRootKeyId ?? "", account].join("/"));
+    for (const { grantee: g, accounts: bound } of ssh.accountMap ?? []) {
       if (g.type !== "user" || !g.chainRootKeyId) continue;
       const pinned =
-        g.id === machine.ownerUserId &&
-        machine.policy?.signers.some(
-          (s) => s.userId === g.id && s.chainRootKeyId === g.chainRootKeyId,
-        );
+        g.id === policy.ownerUserId &&
+        policy.signers?.some((s) => s.userId === g.id && s.chainRootKeyId === g.chainRootKeyId);
       for (const account of bound) {
-        if (!isAccountName(account)) continue;
-        if (pinned) {
-          owner.add(account);
-          accounts.add(account);
-          continue;
-        }
-        // Older grant summaries omit the root. The pinned account mapping
-        // is still required and the server validates its binding on save.
+        if (pinned) owner.add(account);
+        // Older grant summaries omit the root. The pinned account mapping is still required and
+        // the server validates its binding on save.
         if (
+          pinned ||
           allowed.has([g.id, g.chainRootKeyId, account].join("/")) ||
           allowed.has([g.id, "", account].join("/"))
         )
@@ -144,8 +170,49 @@ export function ingressChoices(machine: MachineDetail) {
       }
     }
   }
-  return { gateway, accounts: [...accounts], owner: [...owner] };
+  return {
+    gateway,
+    accounts: [...accounts].filter(isAccountName),
+    owner: [...owner].filter(isAccountName),
+  };
 }
+
+/** The same for a machine as it stands now, with its unsigned reductions folded in. */
+export function ingressChoices(machine: MachineDetail) {
+  const now = effectivePolicy(machine);
+  return edgeScope({
+    ownerUserId: machine.ownerUserId,
+    signers: machine.policy?.signers,
+    services: now.services,
+    grants: machine.grants
+      .filter((grant) => isLiveGrant(grant, Date.now()))
+      .map((grant) => ({ ...grant, deviceKey: grant.deviceKeyId })),
+    ssh: { enabled: now.sshEnabled, portalCert: now.portalCert, accountMap: now.accountMap },
+    adminsAllowed: { sshAccounts: now.adminsAccounts },
+  });
+}
+
+/**
+ * The rules without what the machine policy does not allow the two entrances. Connect refuses the
+ * whole version otherwise; its own drafts are narrowed the same way.
+ */
+export function withinScope(grants: MeshGrant[], scope: ReturnType<typeof edgeScope>): MeshGrant[] {
+  return grants.flatMap((grant) => {
+    if (grant.grantee.type === "gateway" && grant.ports !== "all") {
+      const ports = grant.ports.filter((range) => scope.gateway.has(String(range.from)));
+      return ports.length ? [{ ...grant, ports }] : [];
+    }
+    if (grant.grantee.type === "web-terminal") {
+      const accounts = (grant.sshAccounts ?? []).filter((name) => scope.accounts.includes(name));
+      return accounts.length ? [{ ...grant, sshAccounts: accounts }] : [];
+    }
+    return [grant];
+  });
+}
+
+/** The accounts the web terminal may use. */
+export const terminalAccounts = (grants: readonly MeshGrant[]) =>
+  grants.find((grant) => grant.grantee.type === "web-terminal")?.sshAccounts ?? [];
 
 // Keep the protocols separate in the form. A blank field never grants access.
 export type PortInputs = Record<"TCP" | "UDP", string>;

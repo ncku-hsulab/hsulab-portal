@@ -30,11 +30,7 @@ import {
   signerChainWords,
 } from "../src/features/connect/signing/fingerprint";
 import { WORDS } from "../src/features/connect/signing/wordlist";
-import {
-  boundDeviceKey,
-  checkRequesterDevice,
-  deviceMismatchMessage,
-} from "../src/features/connect/signing/requester-device";
+import { checkRequesterDevice } from "../src/features/connect/signing/requester-device";
 import { canonicalize, parseStrict, type Json, type JsonObject } from "@/lib/connect-jcs";
 
 /*
@@ -444,7 +440,7 @@ describe("Connect drafts", () => {
     expect(review.risks).toHaveLength(2);
     expect(review.sentence.filter((phrase) => phrase.strong).map((phrase) => phrase.text)).toEqual([
       "root",
-      "永久",
+      "不限期",
     ]);
   });
 
@@ -707,7 +703,6 @@ describe("requester device (BE-1)", () => {
       keyId: device.keyId,
       words: device.words.split(" "),
     });
-    expect(await boundDeviceKey(device)).toBe(device.keyId);
   });
 
   test("server words or key ID that do not match the key are refused before signing", async () => {
@@ -715,7 +710,6 @@ describe("requester device (BE-1)", () => {
     const wrongId = { ...device, keyId: `sha256:${"ab".repeat(32)}` };
     expect(await checkRequesterDevice(wrongWords)).toEqual({ ok: false, reason: "mismatch" });
     expect(await checkRequesterDevice(wrongId)).toEqual({ ok: false, reason: "mismatch" });
-    await expect(boundDeviceKey(wrongWords)).rejects.toThrow(deviceMismatchMessage);
   });
 
   test("a key that is not 32 raw bytes is refused", async () => {

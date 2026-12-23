@@ -791,7 +791,7 @@ export function RemoveSignerSheet({
                   label={`${grant.machineName} · ${grant.granteeName}`}
                   detail={[
                     grantWordsFor(grant.permissions),
-                    grant.expiresAt ? left(grant.expiresAt) : "永久",
+                    grant.expiresAt ? left(grant.expiresAt) : "不限期",
                     grant.relation === "bound" ? "綁定這台裝置，一定會結束" : null,
                   ]
                     .filter(Boolean)

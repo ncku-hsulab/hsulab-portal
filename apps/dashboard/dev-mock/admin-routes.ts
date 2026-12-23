@@ -240,6 +240,12 @@ let routes: Route[] = [
   },
 ];
 
+/** The routes attached to a machine's service, as Portal's directory tells Connect. */
+export const routesOfService = (machineId: string, service: string) =>
+  routes
+    .filter((route) => route.machine?.machineId === machineId && route.machine.service === service)
+    .map((route) => ({ routeId: route.id, host: hostOf(route) }));
+
 let networks = [
   { id: "n-1", cidr: "10.70.0.0/16", label: "實驗室內網", routes: 2 },
   { id: "n-2", cidr: "140.116.0.0/16", label: "校內", routes: 0 },
@@ -342,6 +348,7 @@ function sync(sinceRoute?: string) {
       },
     ],
     notServed: [],
+    warnings: [],
   };
 }
 
@@ -487,6 +494,8 @@ export async function adminRoutesMock(
     if (zone !== "MEMBER" && !admin) return ok({ error: "zone_admin_only" }, 403);
     const route: Route = {
       ...(input as Route),
+      customHost: input.customHost ?? null,
+      machine: input.machine ? { ...input.machine, directCandidate: null } : null,
       zone,
       namespace: zone === "MEMBER" ? context.me.username : "",
       ...(zone === "INFRA" ? { ingress: "WAN" as const } : {}),
@@ -563,6 +572,7 @@ export async function adminRoutesMock(
       );
       if (refused) return refused;
     }
+    if (changes.machine) changes.machine = { ...changes.machine, directCandidate: null };
     save(route, changes, context);
     return ok(saved(route));
   }

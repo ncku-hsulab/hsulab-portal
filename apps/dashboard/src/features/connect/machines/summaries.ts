@@ -16,7 +16,7 @@ export function machineSummaries(
   viewerId: string,
 ): Partial<Record<MachinePage, PageSummary>> {
   const effective = effectivePolicy(machine);
-  const count = effective.services.length;
+  const count = effective.services.reduce((sum, service) => sum + service.routes.length, 0);
   const pending = machine.pendingRequestCount ?? 0;
   const people = new Set<string>();
   const roles = new Set<string>();
@@ -31,7 +31,7 @@ export function machineSummaries(
     .filter(Boolean)
     .join(" · ");
   return {
-    ...(count ? { services: { text: `已設定 ${count} 個服務` } } : {}),
+    ...(count ? { services: { text: `${count} 個網址` } } : {}),
     ssh: sshSummary(machine, effective),
     access: pending
       ? { text: `${pending} 個請求待核准`, tone: "warn" }
