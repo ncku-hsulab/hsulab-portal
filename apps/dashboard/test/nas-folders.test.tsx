@@ -142,7 +142,7 @@ test("the guide starts on the visitor's system with the address it takes", () =>
   expect(windows).not.toContain("smb://");
 
   const linux = render({ pathname: dataset, agent: "linux" });
-  expect(linux).toContain("連接伺服器");
+  expect(linux).toContain("Ctrl+L");
   expect(linux).not.toContain('href="smb:');
   for (const html of [mac, windows, linux]) expect(html).not.toContain("Connect");
 });

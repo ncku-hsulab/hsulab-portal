@@ -26,12 +26,12 @@ export type NasFolder = { name: string; description: string; access: FolderAcces
  *
  * - Their own entry decides; without one (every flag false) their groups' right does.
  * - Deny wins over everything else.
- * - A custom right (an ACL edited by hand) or a value DSM may add later is null: it does not say
- *   whether the folder opens, so it is never shown as read-write, nor listed at all.
+ * - A custom right (an ACL edited by hand) or a value DSM may add later, theirs or their groups',
+ *   is null: it may hold a deny, so the folder is not listed even beside an entry of their own.
  * - An entry that is both writable and read-only counts as read-only.
  */
 export function effectiveAccess(share: SharePermission): FolderAccess | null {
-  if (share.is_deny || share.is_custom) return null;
+  if (share.is_deny || share.is_custom || !["rw", "ro", "-"].includes(share.inherit)) return null;
   if (share.is_readonly) return "READ_ONLY";
   if (share.is_writable) return "READ_WRITE";
   if (share.inherit === "rw") return "READ_WRITE";

@@ -40,7 +40,7 @@ export function FolderList({ home, folder }: { home: SmbTarget; folder: Open<[sh
     <Section
       caption="資料夾"
       tour="nas-folders"
-      info="列出你現在能在電腦上開啟的資料夾。權限由管理員在 NAS 設定，改了之後約一分鐘更新。"
+      info="列出你現在能在電腦上開啟的資料夾。權限改了之後約一分鐘更新；少了需要的資料夾，請找管理員。"
       footer={
         <>
           {resource.status === "ready" && shared.length === 0
@@ -107,7 +107,7 @@ const guides: Record<
     open: "或在 Finder 按 ⌘K，貼上位址。",
     signIn: "選「註冊使用者」，輸入這組帳號和密碼。",
     done: "資料夾會在 Finder 打開",
-    doneDetail: "密碼存進鑰匙圈，下次不用再輸入。",
+    doneDetail: "勾選存進鑰匙圈，下次不用再輸入。",
   },
   windows: {
     open: "貼到檔案總管的網址列，按 Enter。",
@@ -118,8 +118,9 @@ const guides: Record<
     doneDetail: "勾選「記住我的認證」，下次不用再輸入。",
   },
   linux: {
-    open: "在檔案管理員的「連接伺服器」貼上位址。",
-    signIn: "選「已註冊的使用者」，輸入這組帳號和密碼。",
+    open: "在檔案管理員按 Ctrl+L，貼上位址，按 Enter。",
+    openInfo: "打不開時，先安裝 SMB 支援：GNOME 用 gvfs 的 SMB 套件，KDE 用 kio-extras。",
+    signIn: "詢問時選擇以使用者身分登入，輸入這組帳號和密碼。",
     done: "資料夾會在檔案管理員打開",
     doneDetail: "選擇記住密碼，下次不用再輸入。",
   },

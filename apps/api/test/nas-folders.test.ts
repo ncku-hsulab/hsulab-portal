@@ -7,6 +7,7 @@ import { effectiveAccess } from "../src/features/nas/folders.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
+import { shortCache, waitAtMost } from "../src/lib/short-cache.ts";
 import { startFakeDsm, type FakeDsm, type FakePermission } from "./fake-dsm.ts";
 import { fakeRateLimitBuckets } from "./fake-rate-limit.ts";
 
@@ -21,7 +22,7 @@ test("effective right: every combination of the person's entry and their groups'
           for (const is_readonly of flags) {
             const share = { inherit, is_deny, is_custom, is_writable, is_readonly };
             const expected =
-              is_deny || is_custom
+              is_deny || is_custom || !["rw", "ro", "-"].includes(inherit)
                 ? null
                 : is_readonly
                   ? "READ_ONLY"
@@ -44,6 +45,24 @@ test("effective right: the cases that matter, spelled out", () => {
   assert.equal(effectiveAccess({ ...none, inherit: "rw", is_deny: true }), null);
   assert.equal(effectiveAccess({ ...none, inherit: "rw", is_readonly: true }), "READ_ONLY");
   assert.equal(effectiveAccess({ ...none, inherit: "-", is_writable: true }), "READ_WRITE");
+  assert.equal(effectiveAccess({ ...none, inherit: "cu", is_writable: true }), null);
+  assert.equal(effectiveAccess({ ...none, inherit: "deny", is_writable: true }), null);
+});
+
+test("a slow NAS: the wait ends, and the next reader joins the same read", async () => {
+  const cached = shortCache<string>(Date.now, 60_000, 0);
+  let loads = 0;
+  let finish = (_: string) => {};
+  const read = () =>
+    cached("key", () => {
+      loads++;
+      return new Promise<string>((resolve) => (finish = resolve));
+    });
+  await assert.rejects(waitAtMost(read(), 5, new Error("nas_timeout")), /nas_timeout/);
+  const retry = waitAtMost(read(), 5_000, new Error("nas_timeout"));
+  finish("folders");
+  assert.equal(await retry, "folders");
+  assert.equal(loads, 1);
 });
 
 let dsm: FakeDsm;

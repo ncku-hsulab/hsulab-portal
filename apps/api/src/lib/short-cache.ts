@@ -1,3 +1,19 @@
+/**
+ * `value`, or `error` once `ms` have passed. The work itself goes on: with `shortCache`, the next
+ * reader joins it instead of starting it again.
+ */
+export async function waitAtMost<T>(value: Promise<T>, ms: number, error: Error): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(error), ms);
+  });
+  try {
+    return await Promise.race([value, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const CACHE_MS = 30_000;
 const FAILURE_CACHE_MS = 10_000;
 
