@@ -15,7 +15,7 @@ import type { Machine } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { grantWordsFor, hasUpdate, left, machineMeta, ownerLabel, presence } from "../lib/format";
 import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
-import { code, machineIcon } from "../lib/ui";
+import { machineIcon } from "../lib/ui";
 import { RequestSheet } from "../requests/request-sheet";
 import type { MachineScope } from "../views";
 import { filterMachines, isNarrowed, machineQueryDefaults, type MachineQuery } from "./filter";
@@ -217,13 +217,7 @@ export function MachinesPage({
     } else
       content = !inScope.length ? (
         <EmptyState
-          title="還沒有加入的機器"
-          info={
-            <>
-              在電腦上執行 <code className={code}>hsulab connect machine add</code>
-              ，或從筆電用 SSH 加入伺服器。
-            </>
-          }
+          title="加入機器後，在哪都能連線，也能把它的服務開成網址。"
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button className="rounded-full" onClick={() => nav.go({ name: "add" })}>

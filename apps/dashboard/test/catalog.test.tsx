@@ -318,6 +318,8 @@ test("新增 shows the three kinds, the picture of the chosen one, and why a rou
   const machine = markup(null, "machine");
   expect(machine).toContain('data-scene="route-machine"');
   expect(machine).toContain("網際網路");
+  // The line under the picture says what 下一步 asks for.
+  expect(machine).toContain("下一步選機器；還沒安裝 Connect 的機器，可以當場加入。");
   expect(machine).toContain('data-tour="app-new-via-machine"');
   const blocked = markup("伺服器尚未設定應用路由網域");
   expect(blocked).toContain("伺服器尚未設定應用路由網域");

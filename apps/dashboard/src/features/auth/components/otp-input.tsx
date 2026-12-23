@@ -49,7 +49,7 @@ export function OtpInput({
   invalid?: boolean;
   name?: string;
   label?: string;
-  /** Device codes (e.g. WDJB-MJHT) also take letters, upper-cased. */
+  /** Device codes (e.g. ABCDE-FGHJK) also take letters, upper-cased. */
   kind?: "numeric" | "alphanumeric";
   /** Focus the field when it appears (the step right after a code was sent). */
   focusOnMount?: boolean;

@@ -146,7 +146,7 @@ const enroll: Spec = {
     {
       path: ["e1"],
       nodes: ["m"],
-      note: "在電腦上執行 hsulab connect machine add --ssh user@host，或在機器上執行 hsulab connect machine add。",
+      note: "在機器上執行 hsulab connect machine add --code，或在電腦上執行 hsulab connect machine add --ssh user@host。",
     },
     {
       path: ["e2"],

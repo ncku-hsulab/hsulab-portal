@@ -1,6 +1,6 @@
 import { ArrowUpRight, BookOpen, Braces, Check, Copy, FileText, ListTree } from "lucide-react";
 import { CodeBlock } from "@/features/integration-docs/code-block";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { getWebsiteApiBase } from "@/api/client";
 import { InsetSelect } from "@ncku-hsulab/ui/choice-rows";
@@ -10,13 +10,12 @@ import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { useResource } from "@/hooks/use-resource";
 import { AGENT_PROMPT } from "./agent-prompt";
 import { capabilities } from "./capabilities";
-import { install, type Platform } from "./session";
+import { install, useThisPlatform, type Platform } from "./session";
 import { DocLink } from "@/features/docs/doc-link";
 
 const REPO = "https://github.com/ncku-hsulab/hsulab-cli";
 const COMMANDS = `${REPO}/blob/main/docs/commands/hsulab.md`;
 
-const noSubscribe = () => () => {};
 const websiteApiKey = ["cli-config", "website-api-base"] as const;
 
 /** The prompt without its trailing "My task:" line, which the sheet shows with a placeholder. */
@@ -107,11 +106,7 @@ export function CliPage() {
   const [websiteApi] = useResource(getWebsiteApiBase, websiteApiKey);
   const [chosenPlatform, setPlatform] = useState<Platform | null>(null);
   const [promptOpen, setPromptOpen] = useState(false);
-  const detected = useSyncExternalStore(
-    noSubscribe,
-    () => (/Windows/.test(navigator.userAgent) ? "windows" : "unix"),
-    () => "unix" as const,
-  );
+  const detected = useThisPlatform();
   const platform = chosenPlatform ?? detected;
 
   return (
