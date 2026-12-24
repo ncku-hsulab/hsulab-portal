@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ChevronRight, Laptop } from "lucide-react";
 import { Button } from "@ncku-hsulab/ui/button";
 import { ActionRow, NavigationRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
@@ -63,6 +64,9 @@ function normalize(query: ServiceQuery): ServiceQuery {
   } as ServiceQuery;
 }
 
+/** Lab machines to ask for that show at once; the rest unfold. */
+const LAB_SHOWN = 5;
+
 /** 服務: every service I can use, by machine, and the lab machines I may ask for. */
 export function ServicesListPage({ viewer, nav }: { viewer: Viewer; nav: ConnectNav }) {
   const { status, message, value, retry } = useUsable();
@@ -91,6 +95,7 @@ function Services({
   nav,
 }: Usable & { viewer: Viewer; nav: ConnectNav }) {
   const [raw, setQuery] = useListQuery(serviceQueryDefaults);
+  const [allLab, setAllLab] = useState(false);
   const query = normalize(raw);
   const request = useRequestSheet((sent) => nav.go({ name: "request", id: sent.id }));
   const ask = (id: string) => {
@@ -237,7 +242,7 @@ function Services({
       )}
       {lab.length > 0 && (
         <Section caption="其他實驗室機器">
-          {lab.map((machine) => (
+          {(allLab ? lab : lab.slice(0, LAB_SHOWN)).map((machine) => (
             <ValueRow
               key={machine.id}
               icon={machineIcon(machine.os)}
@@ -249,6 +254,12 @@ function Services({
               }
             />
           ))}
+          {lab.length > LAB_SHOWN && (
+            <ActionRow
+              label={allLab ? "收合清單" : `顯示其他 ${lab.length - LAB_SHOWN} 台`}
+              onClick={() => setAllLab(!allLab)}
+            />
+          )}
         </Section>
       )}
       {sheet.sheet}

@@ -136,7 +136,8 @@ export function ServiceRow({
   const look = {
     as: "div" as const,
     icon: type.icon,
-    title: name,
+    // A service that kept its type's own name reads as the type: 「SMB」, not 「smb」.
+    title: name === type.name ? type.short : name,
     subtitle: [
       service.closed ? "還不能登入" : serviceAddress(type, meshAddress(machine.name), port),
       // Last, so a narrow row cuts this and not the address: the icon says it too.
