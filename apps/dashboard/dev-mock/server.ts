@@ -3625,23 +3625,65 @@ createServer(async (req, res) => {
     if (parts[2] === "approve") {
       const policy = (await body(req)).policy as { payload: string };
       const m = byId(request.machineId)!;
-      // The real Connect's binding check (BE-1): the new grant must name the requested key.
+      // As Connect: SSH is answered by the person's share (PROTOCOL.md 12.32), the rest by a new
+      // grant that names the requested key (BE-1).
       const signed = JSON.parse(Buffer.from(policy.payload, "base64url").toString()) as {
-        grants?: { id: string; grantee: { id: string }; deviceKey?: string }[];
+        grants?: {
+          id: string;
+          grantee: { id: string };
+          deviceKey?: string;
+          permissions: string[];
+          sshAccounts: string[];
+          expiresAt?: string;
+        }[];
       };
+      const theirs = m.grants.filter(
+        (g) =>
+          g.grantee.id === request.requesterUserId &&
+          !g.deviceKey &&
+          !g.revokedAt &&
+          (!g.expiresAt || Date.parse(g.expiresAt) > Date.now()),
+      );
+      const ssh = request.permissions.includes("SSH");
+      const share = signed.grants?.find(
+        (g) =>
+          g.grantee.id === request.requesterUserId && !g.deviceKey && g.permissions.includes("SSH"),
+      );
+      if (ssh && !share) return problem(res, 422, "grant_missing");
+      if (ssh && share) {
+        const may = (of: string[], values: string[]) => values.every((item) => of.includes(item));
+        const limit = Math.max(
+          request.durationSec === null ? Infinity : Date.now() + request.durationSec * 1000,
+          ...theirs.map((g) => (g.expiresAt ? Date.parse(g.expiresAt) : Infinity)),
+        );
+        const accounts = [...request.sshAccounts, ...theirs.flatMap((g) => g.sshAccounts)];
+        if (
+          !share.sshAccounts.length ||
+          !may(
+            ["VIEW", ...request.permissions, ...theirs.flatMap((g) => g.permissions)],
+            share.permissions,
+          ) ||
+          (request.sshAccounts.length > 0 &&
+            (!may(accounts, share.sshAccounts) ||
+              !share.sshAccounts.some((name) => request.sshAccounts.includes(name)))) ||
+          (share.expiresAt ? Date.parse(share.expiresAt) : Infinity) > limit
+        )
+          return problem(res, 422, "grant_mismatch");
+      }
       const known = new Set(m.grants.map((g) => g.id));
       const added = (signed.grants ?? []).filter(
         (g) => !known.has(g.id) && g.grantee.id === request.requesterUserId,
       );
-      if (added.length === 0) return problem(res, 422, "grant_missing");
-      if (added.some((g) => g.deviceKey !== request.requesterDevice.keyId))
+      if (!ssh && added.length === 0) return problem(res, 422, "grant_missing");
+      if (!ssh && added.some((g) => g.deviceKey !== request.requesterDevice.keyId))
         return problem(res, 422, "device_key_mismatch");
       if (acceptPolicy(m, policy.payload, `核准 ${request.requester.name} 的請求`))
         return problem(res, 409, "policy_version_conflict", {
           currentVersion: m.policyVersion,
           currentHeadHash: m.headHash,
         });
-      const grant = m.grants[m.grants.length - 1]!;
+      const grant =
+        share && ssh ? m.grants.find((g) => g.id === share.id)! : m.grants[m.grants.length - 1]!;
       Object.assign(request, {
         status: "APPROVED",
         decidedAt: iso(),

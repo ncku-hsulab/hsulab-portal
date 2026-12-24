@@ -404,7 +404,9 @@ function Decide({
         ? request.permissions.filter((item) => item !== "FORWARD")
         : request.permissions;
     // SSH lasts as long as the share that gives it.
-    const end = byShare && row ? endWords(row.ends, now) : grantEnd(request.grantEndsAt, now);
+    // Never counted from before the approval: the page's clock moves only now and then.
+    const at = Math.max(now, Date.parse(request.decidedAt ?? "") || 0);
+    const end = byShare && row ? endWords(row.ends, at) : grantEnd(request.grantEndsAt, at);
     return state === "unknown"
       ? done(`已核准 ${who} 的請求`, `${by}。${end}。`, "quiet")
       : done(grantSentence(who, machine.name, given), `${by}。${end}。`);
