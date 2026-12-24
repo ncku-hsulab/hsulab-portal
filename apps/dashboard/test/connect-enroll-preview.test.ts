@@ -22,3 +22,8 @@ test("the enrolment preview says what the machine reported, as Connect sends it"
   ).toBeUndefined();
   expect(parseEnrollmentPreview(answer()).os).toBeUndefined();
 });
+
+test("the enrolment preview says when the code ends", () => {
+  const end = "2026-12-24T03:10:00Z";
+  expect(parseEnrollmentPreview({ ...answer(), expiresAt: end }).expiresAt).toBe(end);
+});

@@ -19,6 +19,7 @@ import { errorMessage } from "@/lib/errors";
 import { searchPeople } from "../api/client";
 import type { Grantee, MachineDetail } from "../api/types";
 import {
+  durationLabel,
   durations,
   durationsWithin,
   isAccountName,
@@ -28,13 +29,12 @@ import {
 } from "../lib/format";
 import { NoSigningDevice } from "../lib/no-signing-device";
 import { useConnect } from "../lib/query";
-import { policyTime } from "../signing/document";
 import type { MeshPorts } from "../signing/mesh";
 import { shareable, whoName, type AccessRow } from "./access-model";
 import { portInputs, readPortInputs, type PortInputs } from "./mesh-rules";
 import { PortFields } from "./port-fields";
 import { effectivePolicy } from "./reductions";
-import { shareOf, type Share } from "./share";
+import { heldBy, shareOf, type Share } from "./share";
 import { accountChoices } from "./ssh-people";
 
 type Pick = { who: Grantee; name: string; username: string };
@@ -53,8 +53,8 @@ type Draft = {
   ports: PortInputs;
   /** The end it has now, kept until another is chosen. */
   end: string | null | undefined;
-  /** "ask": nothing is chosen yet, and it has to be. */
-  duration: DurationValue | "keep" | "ask";
+  /** "ask": nothing is chosen yet, and it has to be. "asked": a time only the request names. */
+  duration: DurationValue | "keep" | "ask" | "asked";
 };
 
 function draftOf(row: AccessRow | undefined, names: readonly string[], service?: string): Draft {
@@ -109,12 +109,12 @@ export type ShareAsk = {
  */
 export function answerDraft(draft: Draft, ask: ShareAsk, shared: boolean, now = Date.now()): Draft {
   const later = ask.durationSec === null ? Infinity : now + ask.durationSec * 1000;
-  const longer = shared && (!draft.end || Date.parse(draft.end) > later);
+  const longer = shared && draft.end !== undefined && (!draft.end || Date.parse(draft.end) > later);
   const adds =
     (ask.forward && !draft.every) ||
     (ask.ssh && !draft.ssh) ||
     ask.accounts.some((account) => !draft.accounts.includes(account));
-  const oneEnd = !shared || (!draft.end && ask.durationSec === null);
+  const oneEnd = !shared || (draft.end === null && ask.durationSec === null);
   return {
     ...draft,
     every: draft.every || ask.forward,
@@ -127,8 +127,25 @@ export function answerDraft(draft: Draft, ask: ShareAsk, shared: boolean, now = 
         ? "ask"
         : longer
           ? "keep"
-          : (durationsWithin(ask.durationSec).at(-1)?.value ?? "ask"),
+          : (durationsWithin(ask.durationSec).at(-1)?.value ?? "asked"),
   };
+}
+
+/**
+ * How long an answer may last: as long as asked, or as the share already does. Connect refuses an
+ * approval that gives more (PROTOCOL.md 12.32), so the form never offers it.
+ */
+export function answerDurations(ask: ShareAsk, end: string | null | undefined, now = Date.now()) {
+  const within = durationsWithin(ask.durationSec);
+  const held = end === undefined ? 0 : end === null ? Infinity : Date.parse(end);
+  const options = durations.filter(
+    (option) =>
+      within.includes(option) ||
+      (option.seconds === null ? held === Infinity : now + option.seconds * 1000 <= held),
+  );
+  return within.length || ask.durationSec === null
+    ? options
+    : [{ value: "asked" as const, label: durationLabel(ask.durationSec) }, ...options];
 }
 
 export type ShareChoice = { share: Share; turnOn: boolean; row: AccessRow | undefined };
@@ -172,7 +189,9 @@ export function ShareForm({
   );
   const [draft, setDraft] = useState(() => {
     const start = draftOf(editing, names, service);
-    return ask ? answerDraft(start, ask, start.end !== undefined) : start;
+    if (!ask) return start;
+    const held = heldBy(editing);
+    return answerDraft({ ...start, ...held }, ask, start.end !== undefined);
   });
   const [typed, setTyped] = useState("");
   const [turnOn, setTurnOn] = useState(true);
@@ -203,16 +222,23 @@ export function ShareForm({
     !machine.sshd?.accounts.some((item) => item.username === pick.username && item.system)
       ? pick.username
       : "";
+  // An answer gives nothing beyond what was asked for and what the share already gives.
+  const only = ask?.accounts.length
+    ? [...new Set([...ask.accounts, ...heldBy(row ?? undefined).accounts])]
+    : null;
+  const mayEvery = !ask || ask.forward || Boolean(row?.every);
+  const lengths = ask ? answerDurations(ask, draft.end) : durations;
   const accountOptions = accountChoices(
     machine,
     { accounts: draft.accounts, system: "", missing: [] },
     same,
-    [],
-  );
+    only ?? [],
+  ).filter((option) => !only || only.includes(option.name));
   const chosen = draft.every || draft.services.length > 0 || ssh || draft.more !== "none";
   const valid =
     pick !== null &&
     chosen &&
+    (!ask?.ssh || (ssh && (!only || ask.accounts.some((name) => draft.accounts.includes(name))))) &&
     (!ssh || (draft.accounts.length > 0 && (!off || turnOn))) &&
     (draft.more !== "custom" || Boolean(draft.ports.TCP.trim() || draft.ports.UDP.trim()));
 
@@ -242,7 +268,10 @@ export function ShareForm({
     } catch (failure) {
       return setError(errorMessage(failure, "請檢查連接埠。"));
     }
-    const seconds = durations.find((option) => option.value === draft.duration)?.seconds;
+    const seconds =
+      draft.duration === "asked"
+        ? ask?.durationSec
+        : durations.find((option) => option.value === draft.duration)?.seconds;
     onSubmit({
       row: row ?? undefined,
       turnOn: ssh && turnOn,
@@ -253,12 +282,8 @@ export function ShareForm({
         services: draft.every ? names : draft.services,
         extra,
         accounts: ssh ? draft.accounts : [],
-        expiresAt:
-          draft.duration === "keep"
-            ? (draft.end ?? null)
-            : seconds
-              ? policyTime(new Date(Date.now() + seconds * 1000))
-              : null,
+        expiresAt: draft.duration === "keep" ? (draft.end ?? null) : null,
+        ...(seconds && { lasts: seconds }),
       },
     });
   }
@@ -269,7 +294,7 @@ export function ShareForm({
       tour="share-sheet"
       open={open}
       onOpenChange={(next) => !next && onClose()}
-      title={editing || draft.end !== undefined ? "編輯分享" : "分享"}
+      title={ask ? "核准請求" : editing || draft.end !== undefined ? "編輯分享" : "分享"}
       description={machine.name}
       submitLabel="繼續"
       disabled={!valid}
@@ -303,7 +328,7 @@ export function ShareForm({
       <Section caption="可以使用" info="對方一律看得到機器狀態。服務從已加入 Connect 的電腦連線。">
         <CheckRows
           options={[
-            ...(services.length > 1 || draft.every
+            ...(mayEvery && (services.length > 1 || draft.every)
               ? [{ key: EVERY, label: "所有服務", hint: "之後新增的服務要再確認一次" }]
               : []),
             ...services.map((item) => ({
@@ -316,7 +341,7 @@ export function ShareForm({
               key: SSH,
               label: "SSH",
               hint: noSsh ?? "在瀏覽器開啟終端機",
-              disabled: noSsh !== null,
+              disabled: noSsh !== null || Boolean(ask?.ssh),
             },
           ]}
           value={selected}
@@ -335,7 +360,13 @@ export function ShareForm({
       {ssh && (
         <Section
           caption="SSH 帳號"
-          footer={draft.accounts.length ? undefined : "選一個機器上的帳號。"}
+          footer={
+            only
+              ? "只能選對方請求的帳號。"
+              : draft.accounts.length
+                ? undefined
+                : "選一個機器上的帳號。"
+          }
         >
           {off && <ToggleRow label="一併開啟" detail={off} checked={turnOn} onChange={setTurnOn} />}
           <CheckRows
@@ -353,27 +384,29 @@ export function ShareForm({
             value={draft.accounts}
             onChange={(accounts) => patch({ accounts })}
           />
-          <FieldRow id="share-account" label="其他帳號">
-            <Input
-              id="share-account"
-              value={typed}
-              onChange={(event) => setTyped(event.target.value.toLowerCase())}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                addAccount();
-              }}
-              onBlur={addAccount}
-              placeholder="帳號名稱"
-              autoCapitalize="none"
-              autoComplete="off"
-              className={insetControl}
-            />
-          </FieldRow>
+          {!only && (
+            <FieldRow id="share-account" label="其他帳號">
+              <Input
+                id="share-account"
+                value={typed}
+                onChange={(event) => setTyped(event.target.value.toLowerCase())}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  addAccount();
+                }}
+                onBlur={addAccount}
+                placeholder="帳號名稱"
+                autoCapitalize="none"
+                autoComplete="off"
+                className={insetControl}
+              />
+            </FieldRow>
+          )}
         </Section>
       )}
 
-      <MoreAccess draft={draft} patch={patch} />
+      <MoreAccess draft={draft} patch={patch} viewOnly={!ask} />
 
       <Section
         caption="期限"
@@ -400,7 +433,7 @@ export function ShareForm({
                     hint: draft.end ? left(draft.end) : "不限期",
                   },
                 ]),
-            ...durations.map((option) => ({
+            ...lengths.map((option) => ({
               value: option.value,
               label: option.label,
             })),
@@ -412,12 +445,25 @@ export function ShareForm({
 }
 
 /** 進階: ports no service stands for, everything, or only the machine's state. */
-function MoreAccess({ draft, patch }: { draft: Draft; patch: (value: Partial<Draft>) => void }) {
+function MoreAccess({
+  draft,
+  patch,
+  viewOnly,
+}: {
+  draft: Draft;
+  patch: (value: Partial<Draft>) => void;
+  /** 只看狀態 may be chosen: it answers no request. */
+  viewOnly: boolean;
+}) {
   const [open, setOpen] = useState(draft.more !== "none");
   if (!open && draft.more === "none")
     return (
       <Section>
-        <NavigationRow title="進階" subtitle="連接埠、只看狀態" onClick={() => setOpen(true)} />
+        <NavigationRow
+          title="進階"
+          subtitle={viewOnly ? "連接埠、只看狀態" : "連接埠"}
+          onClick={() => setOpen(true)}
+        />
       </Section>
     );
   return (
@@ -429,7 +475,7 @@ function MoreAccess({ draft, patch }: { draft: Draft; patch: (value: Partial<Dra
           { value: "none", label: "只有上面選的" },
           { value: "custom", label: "加上指定連接埠" },
           { value: "all", label: "全部連接埠", hint: "所有 TCP、UDP 和 ping" },
-          { value: "view", label: "只看狀態" },
+          ...(viewOnly ? [{ value: "view" as const, label: "只看狀態" }] : []),
         ]}
         onChange={(more) =>
           patch(more === "view" ? { more, services: [], every: false, ssh: false } : { more })

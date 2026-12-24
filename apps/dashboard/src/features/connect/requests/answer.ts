@@ -1,6 +1,7 @@
 import type { AccessRequest, Machine, MachineDetail } from "../api/types";
 import { isLiveGrant } from "../lib/format";
 import { boundPorts, type AccessRow } from "../machines/access-model";
+import { heldBy } from "../machines/share";
 import type { MeshRules } from "../machines/mesh-read";
 import { effectivePolicy } from "../machines/reductions";
 import { ownComputers, portShares } from "../machines/shared-access";
@@ -10,10 +11,10 @@ import type { NetworkSnapshot } from "../network/model";
 /*
  * What an answered request really gives. Connect calls a request approved once the machine policy
  * has its grant; its ports open only when the Mesh policy has them too, and only for a computer
- * that joined Connect. A login never comes from an approval: Connect binds an approved grant to
- * the requesting computer's key, and hsulabd takes a shared login only through the web terminal,
- * whose key is another one. So SSH is answered with 分享. Everything here is derived; nothing is
- * remembered. Pure, for tests.
+ * that joined Connect. SSH is answered with the person's share (PROTOCOL.md 12.32): hsulabd takes a
+ * shared login only through the web terminal, whose key is not the requesting computer's, so a
+ * grant bound to that computer opens none. Everything here is derived; nothing is remembered. Pure,
+ * for tests.
  */
 
 type Asked = Pick<AccessRequest, "permissions" | "sshAccounts" | "durationSec" | "createdAt">;
@@ -33,20 +34,24 @@ const accountsIn = (request: Asked, accounts: readonly string[]) =>
     ? request.sshAccounts.some((account) => accounts.includes(account))
     : accounts.length > 0;
 
-/** For who manages the machine: the person's share gives what they asked for, and works. */
+/** The person's share works, and lets them log in. */
+const opensLogin = (row: AccessRow | undefined): row is AccessRow =>
+  row !== undefined && row.accounts.length > 0 && row.missing.every((item) => item === "bound");
+
+/** Still to answer: the person's share already gives what they ask for. */
 export function coveredByShare(request: Asked, row: AccessRow | undefined): boolean {
   return (
-    row !== undefined &&
-    row.missing.every((item) => item === "bound") &&
-    (!request.permissions.includes("SSH") || accountsIn(request, row.accounts)) &&
+    opensLogin(row) &&
+    // A Mesh rule alone is no login: the machine policy names the accounts.
+    accountsIn(request, heldBy(row).accounts) &&
     (!request.permissions.includes("FORWARD") || row.every) &&
     lastsAs(request, row.ends[0] ?? null)
   );
 }
 
 /**
- * An approved request, for who approves: `rest` its ports are still to sign, `share` SSH is still
- * to share, `empty` the machine has no service to open. `unknown` claims nothing: this person does
+ * An approved request, for who approves: `rest` its ports are still to sign, `share` the login
+ * is still to open, `empty` the machine has no service to open. `unknown` claims nothing: this person does
  * not read the machine's rules, or Connect does not list the grant (yet, or any more).
  */
 export function approvedState(
@@ -61,7 +66,8 @@ export function approvedState(
   const grant = machine.grants.find((item) => item.id === request.grantId);
   if (grant && !live.includes(grant)) return "ended";
   if (!mesh || !grant) return "unknown";
-  if (needsShare(request)) return coveredByShare(request, row) ? "done" : "share";
+  // The signer may have given less than was asked: what counts is that it works.
+  if (needsShare(request)) return opensLogin(row) ? "done" : "share";
   const rules = mesh.joined ? mesh.grants : [];
   const ports = boundPorts(grant, {
     grants: live,

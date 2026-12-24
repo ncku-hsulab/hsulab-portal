@@ -22,7 +22,21 @@ export type Share = {
   /** The local accounts for SSH; empty is no SSH. */
   accounts: string[];
   expiresAt: string | null;
+  /** Seconds from the signature, instead of `expiresAt`: counted on Connect's clock (`issuedAt`). */
+  lasts?: number;
 };
+
+/** The end `seconds` after Connect's own clock at this draft, which this computer's may be ahead of. */
+function endAfter({ issuedAt }: JsonObject, seconds: number) {
+  const from = typeof issuedAt === "string" ? Date.parse(issuedAt) : Date.now();
+  return policyTime(new Date(from + seconds * 1000));
+}
+
+/** An end set before, unless it passed while it waited for the signature. */
+const stillAhead = ({ issuedAt }: JsonObject, end: string | null | undefined) =>
+  end && Date.parse(end) > (typeof issuedAt === "string" ? Date.parse(issuedAt) : Date.now())
+    ? end
+    : null;
 
 /** What a row gives now, to edit it or to finish what is missing. Never longer than it lasts. */
 export function shareOf(row: AccessRow): Share {
@@ -87,6 +101,12 @@ export function shareEdit(
   const fresh = crypto.randomUUID();
   const startsAt = policyTime(new Date());
   const { who } = share;
+  // Set by the first draft and the same in both documents, also when planned again.
+  let fixed: string | null = null;
+  const endIn = (policy: JsonObject) =>
+    share.lasts === undefined
+      ? share.expiresAt
+      : (fixed = stillAhead(policy, fixed) ?? endAfter(policy, share.lasts));
   const key = `${who.type}/${who.id}`;
   // What one approved request gave one computer is its own, and stays.
   const mine = (policy: JsonObject) =>
@@ -124,7 +144,7 @@ export function shareEdit(
             ...(share.accounts.length ? (["SSH"] as const) : []),
           ],
           sshAccounts: share.accounts,
-          expiresAt: share.expiresAt ?? undefined,
+          expiresAt: endIn(policy) ?? undefined,
         },
         replaces: mine(policy)
           .map((grant) => String(grant.id))
@@ -145,13 +165,31 @@ export function shareEdit(
         },
         share.accounts,
       );
-      if (share.expiresAt) rule.expiresAt = share.expiresAt;
+      const end = endIn(policy);
+      if (end) rule.expiresAt = end;
       else delete rule.expiresAt;
       const at = mesh.findIndex((grant) => old.includes(grant));
       const next = mesh.filter((grant) => !old.includes(grant));
       next.splice(at < 0 ? next.length : at, 0, rule);
       return allowAccounts(next, share.accounts);
     },
+  };
+}
+
+/**
+ * What Connect counts as the person's when it checks an answer: the machine policy's grants. A Mesh
+ * rule alone (left from a change signed halfway) gives no account and no end to keep.
+ */
+export function heldBy(row: Pick<AccessRow, "grants"> | undefined) {
+  const ends = (row?.grants ?? []).map((grant) => grant.expiresAt ?? null);
+  const timed = ends.filter((end) => end !== null);
+  return {
+    accounts: [...new Set((row?.grants ?? []).flatMap((grant) => grant.sshAccounts))],
+    end: !ends.length
+      ? undefined
+      : timed.length
+        ? policyTime(new Date(Math.min(...timed.map((end) => Date.parse(end)))))
+        : null,
   };
 }
 
@@ -212,10 +250,9 @@ export const approveEdit = (
   durationSec: number | null = null,
 ): AccessEdit => {
   let fixed: BoundGrant | null = null;
-  const grantIn = ({ issuedAt }: JsonObject) => {
-    if (fixed || durationSec === null) return fixed ?? asked;
-    const from = typeof issuedAt === "string" ? Date.parse(issuedAt) : Date.now();
-    return (fixed = { ...asked, expiresAt: policyTime(new Date(from + durationSec * 1000)) });
+  const grantIn = (policy: JsonObject) => {
+    if (durationSec === null || stillAhead(policy, fixed?.expiresAt)) return fixed ?? asked;
+    return (fixed = { ...asked, expiresAt: endAfter(policy, durationSec) });
   };
   return {
     grantId: asked.id,

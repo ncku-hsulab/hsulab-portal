@@ -125,6 +125,8 @@ type FormSeed = {
   row?: AccessRow;
   service?: string;
   ask?: ShareAsk;
+  /** Uploads the machine policy as the answer to a request. */
+  uploadPolicy?: AccessSigningIO["uploadPolicy"];
   onDone?: () => void;
   onClose?: () => void;
 };
@@ -150,9 +152,12 @@ export function useSharing(machine: MachineDetail, shares: Shares) {
   function submit({ share, turnOn, row }: ShareChoice) {
     setSigning(true);
     access.start({
-      title: "確認分享",
+      title: form?.uploadPolicy ? "核准請求" : "確認分享",
       edit: ({ renew }) => shareEdit(share, { turnOn, renew }),
       fresh: !row,
+      uploadPolicy: form?.uploadPolicy,
+      // A request's own page says how it went.
+      quiet: Boolean(form?.ask),
       onDone: () => {
         form?.onDone?.();
         setForm(null);
@@ -230,6 +235,11 @@ export function useSharing(machine: MachineDetail, shares: Shares) {
 
   return {
     open,
+    /** Closes the form and its signature: what they were for is over. */
+    cancel: () => {
+      access.stop();
+      setForm(null);
+    },
     finish,
     renew,
     stop: (row: AccessRow, onDone?: () => void) => setEnding({ row, onDone }),
