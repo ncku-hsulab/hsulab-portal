@@ -80,7 +80,10 @@ function validGrant(value: Json, personal: boolean): value is MeshGrant {
   )
     return false;
   if (g.type === "user" || g.type === "group" || g.type === "role") {
-    if (!nonempty(g.id) || !groupIdPattern.test(g.id) || value.idleExpiry !== 30) return false;
+    if (!nonempty(g.id) || !groupIdPattern.test(g.id)) return false;
+    // Only a role grant may go without an idle expiry (hsulab-connect mesh_policy.go).
+    if (value.idleExpiry !== 30 && (g.type !== "role" || value.idleExpiry !== undefined))
+      return false;
     return g.type === "user"
       ? only(g, ["type", "id", "chainRootKeyId"]) && keyId(g.chainRootKeyId)
       : only(g, ["type", "id"]);

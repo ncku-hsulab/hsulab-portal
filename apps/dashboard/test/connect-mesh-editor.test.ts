@@ -47,6 +47,10 @@ const role = newGrant({ type: "role", id: owner });
 const terminal = setIngress([], [], "web-terminal", ["alice"])[0]!;
 const gateway = setIngress([], [], "gateway", ["8080"])[0]!;
 
+function withoutIdle({ idleExpiry: _, ...grant }: typeof role) {
+  return grant;
+}
+
 test("LAB admin can review a successor with all existing permissions, without becoming its owner", async () => {
   const grants = [terminal, user, role, group, gateway];
   const data = await draft(grants);
@@ -72,6 +76,14 @@ test("LAB admin can review a successor with all existing permissions, without be
   });
   expect(result.challengeBytes).toEqual(commitment.challengeBytes);
   expect(result.headHash).toBe(policy.challenge);
+});
+
+test("a role grant without an idle expiry opens and keeps it through an edit", async () => {
+  const lasting = withoutIdle(role);
+  const review = await openMeshPolicy(lab, await draft([lasting]), true);
+  expect(review.grants).toEqual([lasting]);
+  const result = await review.prepare([withPorts(lasting, parseRanges("TCP 445"))]);
+  expect(result.grants[0]).not.toHaveProperty("idleExpiry");
 });
 
 test("new personal/group access defaults and explicit read-only are separate from SSH accounts", () => {
@@ -110,6 +122,9 @@ test("reject hidden or invalid grants and predecessor changes before signing", a
     { ...user, grantee: { type: "user", id: owner } },
     { ...user, hidden: true },
     { ...group, idleExpiry: 0 },
+    withoutIdle(group),
+    withoutIdle(user),
+    { ...role, idleExpiry: 0 },
     { ...role, ports: [{ proto: "TCP", from: 1, to: 22, more: true }] },
     newGrant({ type: "owner-machines" }),
   ])
