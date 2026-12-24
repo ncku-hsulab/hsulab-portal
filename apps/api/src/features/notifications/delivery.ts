@@ -186,7 +186,7 @@ async function attempt(
     recipient,
     recipient.roles.map((row) => row.role.key),
   );
-  // 「IT／基礎設施人員」 switched off (or no longer an administrator) after it was queued.
+  // 「IT 通知」 switched off (or no longer an administrator) after it was queued.
   if (itTopic(rendered.topic) && !(isAdmin && recipient.itNotifications))
     return { state: "SKIPPED", code: "it_off" };
   const channel: Channel = delivery.channel === "EMAIL" ? "email" : "push";

@@ -133,13 +133,13 @@ export async function startEmailChange(
       await mailer.sendNotice(
         input.newEmail,
         "HsuLab 信箱變更驗證碼",
-        `你的 HsuLab 帳號（@${reserved.username}）要把 email 改成這個地址。\n驗證碼：${code}\n10 分鐘內有效。若不是你本人操作，請忽略此信，帳號的 email 不會變更。`,
+        `你的 HsuLab 帳號（@${reserved.username}）要把 Email 改成這個地址。\n驗證碼：${code}\n10 分鐘內有效。若不是你本人操作，請忽略此信。`,
       );
     else
       await mailer.sendNotice(
         input.newEmail,
-        "確認 HsuLab 帳號的新 email",
-        `管理員要把 HsuLab 帳號 @${reserved.username} 的 email 改成這個地址。\n請在 24 小時內開啟下方連結，確認後才會生效：\n${new URL(`/email-change#${token}`, config.PUBLIC_ORIGIN).href}\n若這不是你的帳號，請忽略此信。`,
+        "確認 HsuLab 帳號的新 Email",
+        `管理員要把 HsuLab 帳號 @${reserved.username} 的 Email 改成這個地址。\n請在 24 小時內開啟下方連結，確認後才會生效：\n${new URL(`/email-change#${token}`, config.PUBLIC_ORIGIN).href}\n若這不是你的帳號，請忽略此信。`,
       );
     return { kind: "sent", email: input.newEmail, expiresAt: reserved.expiresAt };
   } catch (error) {
@@ -343,8 +343,8 @@ export async function applyEmailChange(
     try {
       await mailer.sendNotice(
         change.oldEmail,
-        "HsuLab 帳號 email 已變更",
-        `你的 HsuLab 帳號（@${told.username}）email 已改為 ${maskEmail(change.newEmail)}。之後的登入驗證碼與通知會寄到新地址，${keepSessionId ? "其他裝置" : "所有裝置"}上的登入已結束。\n若不是你本人或管理員的操作，請立即聯絡 contact@hsulab.net。`,
+        "HsuLab 帳號 Email 已變更",
+        `你的 HsuLab 帳號（@${told.username}）Email 已改為 ${maskEmail(change.newEmail)}。之後的登入驗證碼與通知會寄到新地址，${keepSessionId ? "其他裝置" : "所有裝置"}上的登入已結束。\n若不是你本人或管理員的操作，請立即聯絡 contact@hsulab.net。`,
       );
     } catch {
       await db.auditEvent

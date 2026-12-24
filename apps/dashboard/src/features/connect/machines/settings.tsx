@@ -8,7 +8,6 @@ import {
   RefreshCcw,
   RotateCw,
   Server,
-  Share2,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -22,7 +21,6 @@ import {
   FieldRow,
   Row,
   RowButton,
-  NavigationRow,
   Section,
   ToggleRow,
   ValueRow,
@@ -36,8 +34,8 @@ import { isConnectError } from "../api/request";
 import type { CommandKind } from "../api/types";
 import { hasUpdate, isDnsLabel, meshAddress } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
+import { askReconfirm, ReconfirmAfterRename, useRenameEffect } from "./reconfirm";
 import { RemoveMachine } from "../deletion/remove-machine";
-import { allowed } from "./capabilities";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { DocLink } from "@/features/docs/doc-link";
 
@@ -56,6 +54,7 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
   const slow = useDelayedPending(busy);
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const effect = useRenameEffect(machine);
   const pending = machine.pendingCommand;
   const update = hasUpdate(machine);
   // The relay records lastOnlineAt on both transitions. Older responses lack connectedAt.
@@ -93,7 +92,7 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
       <MachineHeader title="設定" />
       <div className="@container mb-6">
         <div className="grid items-start gap-6 @2xl:grid-cols-2 [&>section]:mb-0">
-          <Section caption="機器" info="機器名稱也是 Mesh 內部名稱的一部分。">
+          <Section caption="機器">
             <Row
               icon={Tag}
               label="名稱"
@@ -108,22 +107,9 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
               value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"}
             />
             <CopyRow label="機器 ID" value={machine.id} />
-            {allowed("access", access) && (
-              <NavigationRow
-                icon={Share2}
-                title="分享與連接埠"
-                href={nav.href({ name: "machine", machine: machine.name, page: "access" })}
-                onNavigate={() =>
-                  nav.go({ name: "machine", machine: machine.name, page: "access" })
-                }
-              />
-            )}
           </Section>
 
-          <Section
-            caption="Connect 服務"
-            info="hsulabd 會驗證版本簽章。開啟自動更新後，閒置 10 分鐘就會安裝，最晚 24 小時後更新。"
-          >
+          <Section caption="Connect 服務">
             <ValueRow
               icon={Cpu}
               label="版本"
@@ -165,6 +151,7 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
               <ToggleRow
                 icon={RefreshCcw}
                 label="自動更新"
+                info="閒置 10 分鐘後安裝新版 hsulabd，最晚 24 小時內。"
                 checked={machine.autoUpdate ?? true}
                 busy={busy}
                 onChange={(value) => {
@@ -198,7 +185,7 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
               value={machine.online ? (transportText(machine.transport) ?? "已連線") : "離線"}
               info={
                 <>
-                  機器透過中繼伺服器接收設定。機器之間也能直連，實際路徑請看網路地圖。{" "}
+                  機器透過這條連線接收設定。機器之間的連線路徑在網路地圖。{" "}
                   <DocLink topic="connect-paths" section="transports" variant="info" />
                 </>
               }
@@ -241,20 +228,31 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
         }
         description={
           confirm === "update"
-            ? `安裝 ${machine.latestVersion ?? "最新版"}，驗證發行簽章後重新連線。開著的連線會中斷。`
+            ? `安裝 ${machine.latestVersion ?? "最新版"} 並重新連線。開著的連線會中斷。`
             : "開著的 SSH 與轉發連線會中斷，幾秒後可以重新連線。"
         }
         confirmLabel={confirm === "update" ? "更新" : "重新啟動"}
         onConfirm={() => confirm && void run(confirm)}
       />
+      <ReconfirmAfterRename machine={machine} />
       <RenameSheet
         open={renaming}
         onOpenChange={setRenaming}
         current={machine.name}
         machineId={machine.id}
+        // Nothing to say for a machine that nothing connects to yet.
+        effect={
+          effect === "sign"
+            ? "內部名稱會一起變更，用 Passkey 確認後恢復連線。"
+            : effect === "wait"
+              ? `內部名稱會一起變更，${machine.kind === "LAB" ? "管理員" : "擁有者"}用 Passkey 確認後恢復連線。`
+              : undefined
+        }
         onRenamed={(name) => {
           void refresh();
           nav.replace({ name: "machine", machine: name, page: "settings" });
+          // The new name is a new page: the signature opens there.
+          if (effect === "sign") askReconfirm(machine.id, name);
         }}
       />
       <RemoveMachine
@@ -276,12 +274,15 @@ function RenameSheet({
   onOpenChange,
   current,
   machineId,
+  effect,
   onRenamed,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   current: string;
   machineId: string;
+  /** What it does to the connections, in one line. */
+  effect?: string;
   onRenamed: (name: string) => void;
 }) {
   const [name, setName] = useState(current);
@@ -293,7 +294,8 @@ function RenameSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="改名"
-      info="變更後，請確認新的 Mesh 內部名稱。"
+      info="其他電腦要改用新名稱連線。"
+      description={effect}
       submitLabel="改名"
       busy={busy}
       disabled={!valid}

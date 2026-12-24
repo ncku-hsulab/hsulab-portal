@@ -8,7 +8,7 @@ import { visibleCategories, type Category } from "./topics.ts";
 
 const PAGE = 30;
 
-/** `it`: an administrator with 「IT／基礎設施人員」 on, who receives IT notifications. */
+/** `it`: an administrator with 「IT 通知」 on, who receives IT notifications. */
 export type Viewer = { userId: string; isAdmin: boolean; it: boolean };
 
 /** The inbox (收件匣) or what the viewer archived (封存). */

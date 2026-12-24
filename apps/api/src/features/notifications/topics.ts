@@ -31,7 +31,7 @@ export type CategoryInfo = {
   /** Channels this category never uses, whatever is saved (e.g. no email copies of mail). */
   unavailable?: readonly Channel[];
   /**
-   * IT notifications: they exist only for administrators who turned on 「IT／基礎設施人員」
+   * IT notifications: they exist only for administrators who turned on 「IT 通知」
    * (User.itNotifications), and only they see the category's switches.
    */
   it?: boolean;
@@ -94,7 +94,7 @@ export const categories: Record<Category, CategoryInfo> = {
 export const isCategory = (value: string): value is Category =>
   Object.prototype.hasOwnProperty.call(categories, value);
 
-/** Categories a person may receive: IT categories only with 「IT／基礎設施人員」 on (`it`). */
+/** Categories a person may receive: IT categories only with 「IT 通知」 on (`it`). */
 export const visibleCategories = (it: boolean): Category[] =>
   categoryKeys.filter((key) => it || !categories[key].it);
 
@@ -172,7 +172,7 @@ export type Topic<Data = unknown> = TopicDefinition<Data>;
 
 /**
  * Whether a topic is an IT notification: it exists only for administrators with
- * 「IT／基礎設施人員」 on (User.itNotifications), never for anyone else.
+ * 「IT 通知」 on (User.itNotifications), never for anyone else.
  */
 export const itTopic = (topic: Pick<Topic<unknown>, "it" | "category">) =>
   Boolean(topic.it || categories[topic.category].it);

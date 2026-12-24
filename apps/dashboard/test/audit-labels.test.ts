@@ -50,8 +50,8 @@ test("every audit action the API writes has its own zh-Hant words", () => {
 });
 
 test("unknown keys, targets and outcomes fall back to words, never the raw key", () => {
-  expect(auditActionLabel("app_route.teleport")).toBe("應用路由 · 其他操作");
-  expect(auditActionLabel("app_route.ingress.remove")).toBe("應用路由 · 移除");
+  expect(auditActionLabel("app_route.teleport")).toBe("自架服務 · 其他操作");
+  expect(auditActionLabel("app_route.ingress.remove")).toBe("自架服務 · 移除");
   expect(auditActionLabel("quantum.thing")).toBe("其他操作");
   expect(auditActionLabel("quantum.create")).toBe("建立（其他項目）");
   expect(auditTargetLabel("widget")).toBe("其他項目");

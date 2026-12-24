@@ -42,8 +42,8 @@ export const snapshotFieldLabel: Record<string, string> = {
   access: "誰可以開啟",
   accessRoles: "可開啟的角色",
   sourceAllowlist: "來源 IP 限制",
-  listed: "顯示在入口",
-  directoryRoles: "入口可見範圍",
+  listed: "顯示在「應用」頁",
+  directoryRoles: "誰看得到",
   category: "類別",
   rules: "路徑規則",
   tokenHeader: "權杖標頭",
@@ -131,7 +131,7 @@ export function RouteHistory({
         setNext(page.nextCursor);
       })
       .catch((failure: unknown) => {
-        if (!stop.signal.aborted) setFailed(routeErrorMessage(failure, "暫時無法讀取變更紀錄。"));
+        if (!stop.signal.aborted) setFailed(routeErrorMessage(failure, "暫時無法讀取版本。"));
       });
     return () => stop.abort();
   }, [route.id, route.revision, attempt]);
@@ -168,7 +168,7 @@ export function RouteHistory({
     } catch (failure) {
       toast.error(
         failure instanceof ApiError && failure.code === "route_revision_conflict"
-          ? "這條路由剛被修改，請重新開啟變更紀錄再試。"
+          ? "設定剛被修改，請重新整理後再試。"
           : routeErrorMessage(failure, "暫時無法還原。"),
       );
     } finally {
@@ -188,7 +188,7 @@ export function RouteHistory({
   const what = (revision: RouteRevision) => {
     const fields = revision.changed.filter((field) => snapshotFieldLabel[field]);
     if (revision.source === "MIGRATION") return "開始記錄時的設定";
-    if (fields.length === 0) return "建立路由";
+    if (fields.length === 0) return "建立";
     return fields
       .map((field) =>
         revision.snapshot
@@ -216,7 +216,7 @@ export function RouteHistory({
         skeleton={<ListSkeleton variant="two-line" caption rows={3} />}
       >
         {!revisions ? null : (
-          <Section caption="版本" info="保留最近 50 個版本。還原會成為一次新的變更，立即生效。">
+          <Section caption="版本" info="保留最近 50 個版本。還原後立即生效。">
             {revisions.map((revision) => {
               const current = revision.revision === route.revision;
               return (

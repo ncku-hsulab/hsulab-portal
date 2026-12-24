@@ -31,7 +31,7 @@ const kinds: Spec = {
     { id: "g2", from: "g", to: "r" },
   ],
   phases: [
-    { path: ["b1"], nodes: ["b"], note: "書籤：只決定誰在應用目錄看得到，網址本身不受保護。" },
+    { path: ["b1"], nodes: ["b"], note: "書籤：「應用」頁上的連結，網址本身不受保護。" },
     {
       path: ["s1", "s2"],
       nodes: ["s"],
@@ -71,12 +71,12 @@ const connections: Spec = {
     {
       path: ["in", "direct"],
       nodes: ["lab"],
-      note: "直接連線：入口直接連到實驗室網路上的位址與連接埠，機器上不必安裝任何東西。",
+      note: "直接連線：入口直接連到實驗室網路上的位址與連接埠。",
     },
     {
       path: ["dial"],
       nodes: ["m"],
-      note: "HsuLab Connect：機器上的 hsulabd 先主動連到 HsuLab，所以不需要公開 IP 或改防火牆。",
+      note: "HsuLab Connect：機器上的 hsulabd 主動連到 HsuLab，不需要公開 IP 或改防火牆。",
     },
     {
       path: ["in", "connect"],
@@ -117,12 +117,12 @@ const paths: Spec = {
     {
       path: ["direct"],
       blocked: "direct",
-      note: "機器在宿舍或家裡、入口連不到時……",
+      note: "機器在宿舍或家裡時，入口無法直接連到它。",
     },
     {
       path: ["up", "down"],
       nodes: ["relay", "m"],
-      note: "……改經 relay.hsulab.net 轉送。預設的「自動」就是這樣選。",
+      note: "「自動」會改經 relay.hsulab.net 轉送。",
     },
   ],
 };
@@ -180,17 +180,17 @@ const signing: Spec = {
     {
       path: ["login"],
       nodes: ["acct"],
-      note: "① 登入帳號：證明你是誰。電腦可以讀取你的應用與機器，但還不能改變機器。",
+      note: "① 登入帳號：電腦可以讀取你的應用與機器。改變機器要先授權。",
     },
     {
       path: ["auth"],
       nodes: ["keys"],
-      note: "② 授權這台電腦：把它的金鑰加入你的簽署裝置。按「簽署」，每台電腦一次。",
+      note: "② 授權這台電腦：把它的金鑰加入你的簽署裝置，每台電腦一次。",
     },
     {
       path: ["obey"],
       nodes: ["m"],
-      note: "機器只接受簽署裝置的變更；入口無法代替你核准，被入侵也冒用不了。",
+      note: "機器只接受簽署裝置的變更，入口無法代替你核准。",
     },
   ],
 };
@@ -236,7 +236,7 @@ const reach: Spec = {
     { id: "closed", from: "g", to: "adm" },
   ],
   phases: [
-    { path: ["direct"], nodes: ["lab"], note: "直接連線：核准網段裡任何機器的任何連接埠。" },
+    { path: ["direct"], nodes: ["lab"], note: "直接連線：可轉送網段裡任何機器的任何連接埠。" },
     { path: ["open"], nodes: ["svc"], note: "Connect：只有機器開放的服務。" },
     { path: ["closed"], blocked: "closed", note: "機器沒開放的，例如管理介面，連不到。" },
   ],
@@ -272,7 +272,7 @@ const kindLanes: Record<NewKind, Spec> = {
       { id: "b", x: 250, y: 35, width: 112, label: "網站", sub: "不經 HsuLab" },
     ],
     edges: [{ id: "e", from: "v", to: "b", label: "知道網址就能開" }],
-    phases: [{ path: ["e"], nodes: ["b"], note: "書籤只是應用目錄裡的連結。" }],
+    phases: [{ path: ["e"], nodes: ["b"], note: "書籤是「應用」頁上的連結。" }],
   },
   sso: {
     label: "單一登入應用：服務向 HsuLab 確認身分",

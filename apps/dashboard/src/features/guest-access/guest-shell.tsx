@@ -76,7 +76,7 @@ export function StepHeading({ title, line }: { title: ReactNode; line?: ReactNod
   );
 }
 
-/** A quiet text action under a step (返回, 換一個 email). */
+/** A quiet text action under a step (返回, 換一個 Email). */
 export function TextAction({
   children,
   onClick,

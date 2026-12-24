@@ -117,7 +117,7 @@ export function registerMfaRoutes({ app, db, config, mailer, protection }: Route
             .sendNotice(
               challenge.user.email,
               "登入驗證碼輸錯太多次",
-              "這個帳號的第二步驗證輸錯太多次，一小時內暫時無法再驗證。如果不是你本人，請更改密碼並檢查已登入的裝置。",
+              "你的帳號在登入的第二步輸錯代碼太多次，一小時內無法再驗證。若不是你本人操作，請到「帳號安全」檢查登入方式與登入裝置。",
             )
             .catch(() => undefined);
         return c.json({ error: "invalid_code" }, 401);

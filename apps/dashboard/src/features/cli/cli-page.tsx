@@ -44,7 +44,7 @@ function PromptSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="提示詞"
-      info="英文，貼給 agent 後在最後寫下任務。"
+      info="貼給 agent，再在最後寫下任務。"
       submitLabel="複製"
       onSubmit={() =>
         void copyText(AGENT_PROMPT).then((done) => {
@@ -115,9 +115,8 @@ export function CliPage() {
         caption="安裝與登入"
         info={
           <>
-            安裝最新版本，之後用 hsulab update
-            更新；安裝時會核對校驗碼與簽章。登入會在瀏覽器核准這台電腦，30 天有效；沒有瀏覽器時加上
-            --device。 <DocLink topic="cli" variant="info" />
+            登入會在瀏覽器核准，30 天有效；沒有瀏覽器時加上 --device。用 hsulab update 更新。{" "}
+            <DocLink topic="cli" variant="info" />
           </>
         }
       >

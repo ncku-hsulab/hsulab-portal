@@ -64,7 +64,7 @@ const filters: { value: Filter; label: string; admin?: boolean }[] = [
   { value: "mailbox", label: "信箱" },
   { value: "connect", label: "Connect" },
   { value: "announcements", label: "公告" },
-  // IT categories: only administrators with 「IT／基礎設施人員」 on receive them.
+  // IT categories: only administrators with 「IT 通知」 on receive them.
   { value: "alerts", label: "系統告警", admin: true },
   { value: "system", label: "背景工作", admin: true },
 ];
@@ -298,7 +298,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
                 <EmptyState
                   icon={<BellOff />}
                   title="找不到這則通知"
-                  info="可能已移到別處，或超過 30 天。"
+                  info="通知保留 30 天。"
                   action={
                     <Button
                       variant="ghost"
@@ -321,7 +321,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
       <PageHeader
         phoneTitle="bar"
         title="通知"
-        info="帳號、安全、權限與服務狀態的變更，保留 30 天。"
+        info="保留 30 天。"
         refreshing={list.status === "ready" && list.refreshing}
         actions={
           editing ? (
@@ -412,7 +412,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
               }
               info={
                 words.length > 0 && list.hasMore
-                  ? "只搜尋已載入的通知；往下捲動會載入更早的。"
+                  ? "搜尋範圍是已載入的通知，往下捲動可載入更早的。"
                   : undefined
               }
               action={
@@ -428,11 +428,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
           ) : archived ? (
             <EmptyState icon={<Archive />} title="沒有封存的通知" info="封存的通知保留 30 天。" />
           ) : (
-            <EmptyState
-              icon={<BellOff />}
-              title="目前沒有通知"
-              info="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
-            />
+            <EmptyState icon={<BellOff />} title="沒有通知" />
           )
         ) : (
           <div ref={listRef}>

@@ -191,7 +191,7 @@ try {
       subjectType: "nas_account",
       subjectId: member.id,
       data: { username: "notify-member" },
-      url: "/account/nas",
+      url: "/nas",
       dedupeKey: `test:delivery:${randomUUID()}`,
       createdAt: new Date(now.getTime() - 60_000),
       deliveries: {
@@ -628,7 +628,7 @@ try {
       subjectType: "user",
       subjectId: member.id,
       data: { username: "kept" },
-      url: "/account/nas",
+      url: "/nas",
       dedupeKey: `test:unread-kept:${randomUUID()}`,
     },
   });

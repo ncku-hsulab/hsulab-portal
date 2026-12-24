@@ -1,5 +1,5 @@
 import { Network } from "lucide-react";
-import { ActionRow } from "@ncku-hsulab/ui/list";
+import { ActionRow, ValueRow } from "@ncku-hsulab/ui/list";
 import type { MachineDetail } from "../api/types";
 import { portsOf } from "./access-model";
 import { joinEdit } from "./share";
@@ -18,6 +18,8 @@ export function useFirstAccess(machine: MachineDetail) {
   return {
     /** The machine's rules are signed; null while that is not known. */
     decided: shares.mesh && shares.mesh.joined && !shares.mesh.renewed,
+    /** Signed for the machine's old data: 重新確認連線 asks for it, not this. */
+    renewed: Boolean(shares.mesh?.renewed),
     /** Someone may connect. */
     open: Boolean(shares.mesh && portsOf(shares.mesh.grants).length),
     start: () =>
@@ -34,6 +36,7 @@ export function useFirstAccess(machine: MachineDetail) {
 /** The same on 概覽, for who left before deciding. */
 export function FirstAccessRow({ machine }: { machine: MachineDetail }) {
   const first = useFirstAccess(machine);
+  if (first.renewed) return <ValueRow label="還不能連線" detail="等你重新確認" />;
   return (
     <>
       <ActionRow

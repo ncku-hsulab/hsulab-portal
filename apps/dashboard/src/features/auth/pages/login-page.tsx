@@ -199,7 +199,7 @@ export function LoginPage({
         setCode("");
         setMessage({
           error: false,
-          text: "已重新寄送。若仍未收到，可能是嘗試太多次，請稍後再試。",
+          text: "已重新寄送。沒收到時，請稍後再試。",
         });
         refocusCode("login-code");
       }
@@ -475,7 +475,7 @@ export function LoginPage({
                     <form onSubmit={start} className="grid gap-4">
                       <div className="grid gap-2">
                         <Label htmlFor="login-identity" className="sr-only">
-                          帳號或電子郵件
+                          帳號或 Email
                         </Label>
                         <div className="relative">
                           <Mail
@@ -483,7 +483,7 @@ export function LoginPage({
                             className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
                           />
                           <Input
-                            placeholder="帳號或電子郵件"
+                            placeholder="帳號或 Email"
                             id="login-identity"
                             required
                             minLength={2}
@@ -541,7 +541,7 @@ export function LoginPage({
                   <form onSubmit={(event) => void verify(event)}>
                     <StepTitle
                       title="輸入驗證碼"
-                      line={`若 ${identity.trim()} 可用電子郵件登入，驗證碼已寄出。`}
+                      line={`若 ${identity.trim()} 可用 Email 登入，驗證碼已寄出。`}
                     />
                     <div className="mt-7 grid gap-4">
                       <OtpInput

@@ -122,20 +122,18 @@ export function MachineScreen({
   // 管理主控台: a personal machine whose owner is no longer an active account says so on every page.
   const ownerOffOf = useOwnerDisabled(machine ? [machine] : [], nav.scope === "console");
   const ownerOff = machine ? ownerOffOf(machine) : false;
-  const list: ConnectView = {
-    name: "machines",
-    scope: machine && !machine.mine ? "shared" : "mine",
-  };
   const at = (target: MachinePage): ConnectView => ({
     name: "machine",
     machine: current,
     page: target,
   });
-  // The route table titles a machine by its name; one shared with you sits under 分享給我.
+  // The route table titles a machine by its name; one shared with you sits under 服務.
   useRouteName(
     nav.href(at("overview")),
     current,
-    nav.scope === "workspace" && machine && !machine.mine ? nav.href(list) : undefined,
+    nav.scope === "workspace" && machine && !machine.mine
+      ? nav.href({ name: "services" })
+      : undefined,
   );
   // Pages below a tab (簽署紀錄 under 存取, a confirmation under 本機帳號, a service).
   const deep =
@@ -232,7 +230,7 @@ export function MachineScreen({
     <>
       {ownerOff && (
         <Notice className="mb-4" tone="warning">
-          擁有者已停用。把它移交給其他人，或由機器本身重設，才能繼續管理。
+          擁有者已停用。移交給其他人或在機器上重設後，才能繼續管理。
         </Notice>
       )}
       {access.administering && (

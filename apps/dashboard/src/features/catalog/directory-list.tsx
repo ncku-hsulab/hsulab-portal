@@ -41,7 +41,7 @@ export function entryRow(
   if (options.unfinished) status.push({ label: "還差一步", tone: "warn" });
   if (app.maintenance) status.push({ label: "維護中", tone: "warn" });
   if (!app.enabled) status.push({ label: "未啟用" });
-  else if (!app.listed) status.push({ label: "不顯示於列表" });
+  else if (!app.listed) status.push({ label: "不在「應用」頁" });
   return {
     id: app.id,
     href: options.href,
@@ -79,7 +79,7 @@ function normalize(
 const ssoOptions = [
   { value: "all", label: "所有登入方式" },
   { value: "yes", label: "用 HsuLab 登入" },
-  { value: "no", label: "不經登入" },
+  { value: "no", label: "不用 HsuLab 登入" },
 ];
 
 /**
@@ -134,7 +134,6 @@ export function DirectoryList({
         <EmptyState
           icon={<AppWindow />}
           title={viewer.isAdmin ? "還沒有應用" : "你還沒有建立應用"}
-          info="書籤和單一登入應用建立後是草稿，啟用後才會出現；自架服務建立後立即生效。"
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button className="rounded-full" onClick={create}>
@@ -196,13 +195,6 @@ export function DirectoryList({
       {shown.length === 0 ? (
         <EmptyState
           title={term ? `找不到「${term}」` : "沒有符合的應用"}
-          info={
-            query.owner === "mine"
-              ? "你建立的應用裡沒有符合的。"
-              : term && !isFiltered({ ...query, q: "" })
-                ? "名稱和網址都沒有這幾個字。"
-                : "換個關鍵字或篩選條件看看。"
-          }
           action={
             isFiltered(query) && (
               <Button

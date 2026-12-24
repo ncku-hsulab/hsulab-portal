@@ -71,7 +71,7 @@ function People({
         title={
           value.observedAt
             ? "還沒有人。成員綁定 GitHub 後會出現在這裡。"
-            : "還沒有同步過，成員狀態會在第一次同步後出現。"
+            : "尚未同步。第一次同步後會列出成員。"
         }
       />
     );
@@ -110,8 +110,8 @@ function People({
       )}
       <Footnote>
         {value.mode === "membership"
-          ? "本人綁定 GitHub 後由 Portal 邀請；停用或解除綁定時只撤除 Portal 加入的資格。"
-          : "目前只讀取名單，Portal 不會邀請或移除任何人。"}
+          ? "成員綁定 GitHub 後由 Portal 邀請。停用或解除綁定時，撤除 Portal 加入的資格。"
+          : "唯讀：Portal 只讀取名單。"}
       </Footnote>
     </>
   );

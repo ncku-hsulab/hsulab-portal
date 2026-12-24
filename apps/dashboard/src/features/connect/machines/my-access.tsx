@@ -1,15 +1,10 @@
 import { CalendarPlus, KeyRound } from "lucide-react";
-import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
-import { ActionRow, CopyRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { ActionRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import type { Grant, MachineDetail } from "../api/types";
 import type { Viewer } from "../connect-page";
-import { grantWords, isLiveGrant, left, meshAddress } from "../lib/format";
-import { useConnect } from "../lib/query";
-import { portLabel, sshRule, sshRuleWords, useNetwork } from "../network/model";
+import { grantWords, isLiveGrant, left } from "../lib/format";
 import { extendDraft, newDraft } from "../requests/draft";
 import type { useRequestSheet } from "../requests/request-sheet";
-import { loadMachines, machinesKey } from "./machines-query";
-import { portShares, type PortShare, type SharedMachine } from "./shared-access";
 
 type Ask = ReturnType<typeof useRequestSheet>["ask"];
 
@@ -115,56 +110,5 @@ export function MemberAccess({
         />
       )}
     </Section>
-  );
-}
-
-/** The ports of this machine that the viewer's own computers may reach; undefined while unknown. */
-export function useMyPorts(machineId: string): PortShare | undefined {
-  const [network] = useNetwork();
-  const [machines] = useConnect(machinesKey("mine"), loadMachines("mine"));
-  if (network.status !== "ready" || machines.status !== "ready") return undefined;
-  return portShares(network.value, machines.value.items).get(machineId);
-}
-
-/** Which ports, through which share; with `address`, also where to connect. */
-export function PortRules({ share, address = false }: { share: PortShare; address?: boolean }) {
-  return (
-    <Section
-      caption="開放給你的連接埠"
-      info="從你已加入 Connect 的電腦連線。能不能連上，還要看機器是否在線、服務是否已啟動。"
-    >
-      {address && share.node.address && (
-        <>
-          <CopyRow label="內部名稱" value={meshAddress(share.node.name)} />
-          <CopyRow label="位址" value={share.node.address} stack={false} />
-        </>
-      )}
-      {share.rules.map((rule, index) => {
-        const ssh = sshRule(rule);
-        return (
-          <ValueRow
-            key={index}
-            label={portLabel(rule.ports)}
-            detail={[rule.source, ssh && sshRuleWords[ssh]].filter(Boolean).join(" · ")}
-          />
-        );
-      })}
-    </Section>
-  );
-}
-
-/** A machine with no page for the viewer (only its ports are shared): what its page would say. */
-export function PortsSheet({ row, onClose }: { row: SharedMachine; onClose: () => void }) {
-  return (
-    <EditSheet
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={row.name}
-      description={[row.kind === "LAB" ? "實驗室" : row.owner, row.online ? "線上" : "離線"]
-        .filter(Boolean)
-        .join(" · ")}
-    >
-      {row.share && <PortRules share={row.share} address />}
-    </EditSheet>
   );
 }

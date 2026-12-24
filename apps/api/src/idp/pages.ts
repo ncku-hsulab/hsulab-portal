@@ -65,7 +65,7 @@ export function consentPage(options: {
   const action = escapeHtml(options.action);
   return htmlPage(
     `登入 ${name}`,
-    `<h1>登入 ${name}</h1><p>${escapeHtml(options.owner)} 建立的應用。${shared ? "它會取得：" : "它只會知道是你登入。"}</p>${shared}<style>.shared{margin:12px 0 0;padding-left:20px;line-height:1.9}</style><form method="post" action="${action}"><input type="hidden" name="decision" value="allow">${submitButton("允許")}</form><form method="post" action="${action}" class="actions" style="margin-top:10px"><input type="hidden" name="decision" value="deny"><button class="secondary" type="submit" style="border:0;background:none;font:inherit;font-size:14px;cursor:pointer">取消</button></form><p class="note">之後可在「個人資料 › 授權的應用」撤銷。</p>`,
+    `<h1>登入 ${name}</h1><p>${escapeHtml(options.owner)} 建立的應用。${shared ? "它會取得：" : "它只會知道是你登入。"}</p>${shared}<style>.shared{margin:12px 0 0;padding-left:20px;line-height:1.9}</style><form method="post" action="${action}"><input type="hidden" name="decision" value="allow">${submitButton("允許")}</form><form method="post" action="${action}" class="actions" style="margin-top:10px"><input type="hidden" name="decision" value="deny"><button class="secondary" type="submit" style="border:0;background:none;font:inherit;font-size:14px;cursor:pointer">取消</button></form><p class="note">之後可在「帳號安全 › 授權的應用」撤銷。</p>`,
   );
 }
 

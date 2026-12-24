@@ -218,7 +218,7 @@ export function createSamlServer(config: Config, db: Db) {
         include: { roles: { include: { role: true } } },
       });
       if (!app || !app.enabled || app.type !== "SAML")
-        return fail(res, 403, "這個應用目前未開放單一登入，請聯絡管理員。");
+        return fail(res, 403, "這個應用未開放單一登入，請聯絡管理員。");
       requested = app;
       let rawSearch: string;
       let requestId: string;
@@ -374,7 +374,7 @@ export function createSamlServer(config: Config, db: Db) {
             SAMLResponse: response.context,
             ...(relayState ? { RelayState: relayState } : {}),
           },
-          note: "登入已完成，按下按鈕把登入結果送回應用。",
+          note: "登入已完成，按下按鈕返回應用。",
         }),
         new URL(acs).origin,
       );

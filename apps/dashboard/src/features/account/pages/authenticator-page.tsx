@@ -143,7 +143,7 @@ export function AuthenticatorPage({
       <>
         <Section
           label="驗證器"
-          footer="用 Email 或 GitHub／Discord 登入時，再輸入一次代碼；Passkey 登入不受影響。"
+          footer="開啟後，用 Email、GitHub 或 Discord 登入時要再輸入驗證器的代碼。"
         >
           <ValueRow icon={Smartphone} label="驗證器" value="未開啟" />
           <ActionRow
@@ -233,7 +233,9 @@ export function AuthenticatorPage({
         onConfirm={() => void confirmAction()}
         title={confirming === "disable" ? "停用驗證器？" : "重新產生復原碼？"}
         description={
-          confirming === "disable" ? "登入只剩第一步，復原碼也會失效。" : "舊的會全部失效。"
+          confirming === "disable"
+            ? "登入時不再需要驗證器的代碼，復原碼也會失效。"
+            : "舊的復原碼會全部失效。"
         }
         confirmLabel={confirming === "disable" ? "停用" : "重新產生"}
       />

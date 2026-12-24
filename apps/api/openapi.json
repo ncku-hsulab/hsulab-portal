@@ -3,7 +3,7 @@
   "info": {
     "title": "HsuLab Portal API",
     "version": "1.0.0",
-    "description": "HsuLab Portal 的 HTTP API。所有路徑都在 `/api/v1` 之下，回應是 JSON。\n\n## 呼叫方式\n\n| 方式 | 適合 | 怎麼帶 |\n|---|---|---|\n| 瀏覽器 | Portal 自己的頁面 | 登入後的 session cookie；寫入需同源 |\n| CLI | `hsulab` 指令 | OAuth（授權碼＋PKCE 或裝置碼）取得的 `Authorization: Bearer …`；權限與網頁相同 |\n| API 權杖 | 自己寫的腳本 | 在「帳號安全 › 權杖」建立的 `hsp_…`，以 `Authorization: Bearer hsp_…` 帶上；只能呼叫標有該 scope 的操作，永遠沒有管理員權限 |\n| 服務權杖 | 自架服務讀應用目錄 | 路由的服務權杖 `hsl_…`（DIRECTORY） |\n\n每個操作的說明最後一行寫著它接受哪些方式、需要哪個 scope 與它的限流。API 權杖呼叫未列出 scope 的操作會得到 `403 api_token_not_allowed`，缺 scope 得到 `403 insufficient_scope`。\n\n## 限流\n\n只有會寄信、推播或發站內通知的操作有限流（公告、邀請、登入與驗證碼、存取申請，以及會通知當事人的管理操作），其他操作不限次數。各操作的限額寫在它的說明裡，由所有副本共用計算。\n\n被限流時回應 `429`，標頭 `Retry-After`（秒），內容至少有 `{ \"error\": \"rate_limited\", \"retryAfter\": 秒 }`。同一個呼叫者反覆被這些限額擋下，會留下稽核紀錄並通知管理員。\n\n## API 權杖的 scope\n\n- `profile:read`：讀取個人資料（我的帳號資料與登入裝置清單）\n- `apps:read`：讀取應用（我能開啟與我負責的應用、路由）\n- `apps:write`：管理我負責的應用（修改我負責的應用與它們的路由、連結、圖示；不含 SSO 密鑰與服務權杖）\n- `guests:write`：管理外部人員（訪客名單、邀請、申請與規則；邀請會寄信給對方）\n- `notifications:read`：讀取通知（通知清單、未讀數與通知紀錄）\n- `notifications:write`：標示通知（標為已讀、封存、移回收件匣）\n- `announcements:read`：讀取公告（公告清單與內容）\n- `announcements:write`：發佈公告（發佈、修改、刪除公告；仍需有發佈權限）\n- `status:read`：讀取服務狀態（監控項目與事件）\n"
+    "description": "HsuLab Portal 的 HTTP API。所有路徑都在 `/api/v1` 之下，回應是 JSON。\n\n## 呼叫方式\n\n| 方式 | 適合 | 怎麼帶 |\n|---|---|---|\n| 瀏覽器 | Portal 自己的頁面 | 登入後的 session cookie；寫入需同源 |\n| CLI | `hsulab` 指令 | OAuth（授權碼＋PKCE 或裝置碼）取得的 `Authorization: Bearer …`；權限與網頁相同 |\n| API 權杖 | 自己寫的腳本 | 在「帳號安全 › 權杖」或用 `hsulab token create` 建立的 `hsp_…`，以 `Authorization: Bearer hsp_…` 帶上；只能呼叫標有該 scope 的操作，永遠沒有管理員權限 |\n| 服務權杖 | 自架服務查詢誰能使用它 | 自架服務的服務權杖 `hsl_…`（用途含「讀取使用者」，即 DIRECTORY），以 `Authorization: Bearer hsl_…` 帶上；只能讀取所屬服務的資料、能使用它的人，以及最近 90 天用過它的人 |\n\n每個操作的說明最後一行寫著它接受哪些方式、需要哪個 scope 與它的限流。API 權杖呼叫未列出 scope 的操作會得到 `403 api_token_not_allowed`，缺 scope 得到 `403 insufficient_scope`。\n\n## 限流\n\n只有會寄信、推播或發站內通知的操作有限流（公告、邀請、登入與驗證碼、存取申請，以及會通知當事人的管理操作），其他操作不限次數。各操作的限額寫在它的說明裡，由所有副本共用計算。\n\n被限流時回應 `429`，標頭 `Retry-After`（秒），內容至少有 `{ \"error\": \"rate_limited\", \"retryAfter\": 秒 }`。同一個呼叫者反覆被這些限額擋下，會留下稽核紀錄並通知管理員。\n\n## API 權杖的 scope\n\n- `profile:read`：讀取個人資料（我的帳號資料與登入裝置清單）\n- `apps:read`：讀取應用（我能開啟與我負責的應用，包含自架服務）\n- `apps:write`：管理我負責的應用（修改我負責的應用、自架服務、連結與圖示；不含 SSO 密鑰與服務權杖）\n- `guests:write`：管理外部人員（訪客名單、邀請、申請與規則；邀請會寄信給對方）\n- `notifications:read`：讀取通知（通知清單、未讀數與通知紀錄）\n- `notifications:write`：標示通知（標為已讀、封存、移回收件匣）\n- `announcements:read`：讀取公告（公告清單與內容）\n- `announcements:write`：發佈公告（發佈、修改、刪除公告；仍需有發佈權限）\n- `status:read`：讀取服務狀態（監控項目與事件）\n"
   },
   "components": {
     "securitySchemes": {
@@ -22,13 +22,13 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "hsp_…",
-        "description": "個人 API 權杖，在「帳號安全 › 權杖」建立。"
+        "description": "個人 API 權杖，在「帳號安全 › 權杖」或用 `hsulab token create` 建立。"
       },
       "routeServiceToken": {
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "hsl_…",
-        "description": "路由的服務權杖（DIRECTORY）。"
+        "description": "自架服務的服務權杖（用途含「讀取使用者」，即 DIRECTORY）：讀取這個服務的資料、能使用它的人，以及最近 90 天用過它的人。"
       }
     },
     "schemas": {
@@ -758,6 +758,7 @@
                 "/mailbox",
                 "/announcements",
                 "/services/apps",
+                "/nas",
                 "/connect",
                 "/cli",
                 "/status",
@@ -4959,6 +4960,7 @@
                     "/mailbox",
                     "/announcements",
                     "/services/apps",
+                    "/nas",
                     "/connect",
                     "/cli",
                     "/status",
@@ -8543,6 +8545,53 @@
           "name",
           "description",
           "access"
+        ]
+      },
+      "MachineAccounts": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineAccount"
+            }
+          }
+        },
+        "required": [
+          "accounts"
+        ]
+      },
+      "MachineAccount": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "smb"
+            ]
+          },
+          "username": {
+            "type": "string"
+          },
+          "passwordUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "folders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NasFolder"
+            }
+          }
+        },
+        "required": [
+          "service",
+          "username",
+          "passwordUrl",
+          "folders"
         ]
       },
       "NasPasswordStrength": {
@@ -16153,9 +16202,8 @@
                     "enum": [
                       "/mailbox",
                       "/account",
-                      "/account/nas",
                       "/account/notifications",
-                      "/account/apps",
+                      "/nas",
                       "/notifications",
                       "/announcements",
                       "/security",
@@ -16165,6 +16213,7 @@
                       "/security/sessions",
                       "/security/cli-sessions",
                       "/security/tokens",
+                      "/security/apps",
                       "/admin/users",
                       "/admin/administrators",
                       "/admin/apps",
@@ -18331,7 +18380,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -18446,7 +18495,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -18578,7 +18627,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -18720,7 +18769,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -18810,7 +18859,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -18910,7 +18959,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -19008,7 +19057,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -19082,7 +19131,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -19165,7 +19214,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -19238,7 +19287,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -19430,7 +19479,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -19510,7 +19559,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -19601,7 +19650,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -19735,7 +19784,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -19808,7 +19857,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -20433,7 +20482,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -20513,7 +20562,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -21073,7 +21122,7 @@
         "x-hsulab-scope": "guests:write"
       },
       "post": {
-        "description": "Adds people to the guest list, or invites them (`notify`: an email with the app's address). Someone already listed keeps their entry; a revoked one stays revoked until restored.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：每小時 20 次（每人）；每天 50 次（每個路由）",
+        "description": "Adds people to the guest list, or invites them (`notify`: an email with the app's address). Someone already listed keeps their entry; a revoked one stays revoked until restored.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：每小時 20 次（每人）；每天 50 次（每個自架服務）",
         "parameters": [
           {
             "schema": {
@@ -22278,7 +22327,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -22351,7 +22400,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -25540,7 +25589,7 @@
     },
     "/api/v1/admin/apps/{id}/position": {
       "put": {
-        "description": "Places the app in its 應用目錄 section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
+        "description": "Places the app in its 「應用」 page section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -28082,6 +28131,150 @@
           }
         ],
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
+      }
+    },
+    "/api/v1/me/machine-accounts/{machineId}": {
+      "get": {
+        "description": "The caller's own accounts on a HsuLab Connect machine that Portal manages. Empty for any other machine, known or not, and when the caller has no active account there. `folders` is null when the machine does not answer.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "machineId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAccounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
       }
     },
     "/api/v1/me/nas/password-strength": {
@@ -31305,7 +31498,7 @@
           }
         },
         "tags": [
-          "應用目錄 API"
+          "目錄 API"
         ],
         "security": [
           {
@@ -31388,7 +31581,7 @@
           }
         },
         "tags": [
-          "應用目錄 API"
+          "目錄 API"
         ],
         "security": [
           {
@@ -31467,7 +31660,7 @@
           }
         },
         "tags": [
-          "應用目錄 API"
+          "目錄 API"
         ],
         "security": [
           {
@@ -31570,7 +31763,7 @@
           }
         },
         "tags": [
-          "應用目錄 API"
+          "目錄 API"
         ],
         "security": [
           {
@@ -33080,7 +33273,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -33142,7 +33335,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -33229,7 +33422,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -33328,7 +33521,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -33438,7 +33631,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -39687,20 +39880,20 @@
       "description": "我能開啟的應用，以及我負責的應用的設定。"
     },
     {
-      "name": "路由與閘道",
-      "description": "自架服務的路由：建立、修改、發佈、探測與歷史。"
+      "name": "自架服務與閘道",
+      "description": "自架服務：建立、修改、發佈、探測與歷史。"
     },
     {
       "name": "外部人員",
-      "description": "讓 HsuLab 以外的人登入路由：名單、邀請、申請與規則。"
+      "description": "讓 HsuLab 以外的人登入自架服務：名單、邀請、申請與規則。"
     },
     {
       "name": "權杖",
-      "description": "API 權杖讓腳本呼叫這份 API；路由存取權杖讓程式通過路由的登入保護。兩者都只能在瀏覽器裡建立。"
+      "description": "API 權杖讓腳本呼叫這份 API；路由存取權杖讓程式使用需要登入的自架服務。兩者都可以在瀏覽器或用 CLI 建立。"
     },
     {
-      "name": "應用目錄 API",
-      "description": "自架服務以服務權杖讀取「誰能開啟這個應用」。"
+      "name": "目錄 API",
+      "description": "自架服務以服務權杖查詢誰能使用它。"
     },
     {
       "name": "通知",

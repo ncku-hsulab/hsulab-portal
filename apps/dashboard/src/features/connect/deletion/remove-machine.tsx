@@ -41,7 +41,7 @@ export function removalLines(
   const removed = [
     `機器 ${machine.name}，hsulabd 停止並解除安裝`,
     ...(preview.routes.length
-      ? [`自架服務 ${preview.routes.map((route) => route.host).join("、")}，立即停止`]
+      ? [`對外網址 ${preview.routes.map((route) => route.host).join("、")}，立即停止`]
       : []),
     ...(grants.length
       ? [
@@ -180,9 +180,7 @@ export function RemoveMachine({
         done={{
           tone: result.ok ? "good" : "stop",
           title: result.text,
-          line: result.ok
-            ? "自架服務、分享與連線已一起停止。"
-            : "機器還在，沒有其他變更。可以稍後再試。",
+          line: result.ok ? "對外網址、分享與連線已一起停止。" : "沒有任何變更，請稍後再試。",
           onDone: finish,
         }}
       />
@@ -286,9 +284,7 @@ export function RemoveMachine({
         }
         notice={
           stage === "hold" && early ? (
-            <p className="text-center text-[14px] text-destructive">
-              放開了，沒有移除。要按住到填滿。
-            </p>
+            <p className="text-center text-[14px] text-destructive">還沒移除，請按住到填滿。</p>
           ) : undefined
         }
         exit={busy ? undefined : exit}
@@ -342,12 +338,12 @@ function Cascade({
         heading="一起移除"
         tone="remove"
         lines={lines.removed.filter(
-          (line) => !line.startsWith("自架服務") && !/^\d+ 項存取/.test(line),
+          (line) => !line.startsWith("對外網址") && !/^\d+ 項存取/.test(line),
         )}
       />
       {preview.routes.length > 0 && (
         <CascadeList
-          heading="停止的自架服務"
+          heading="停止的對外網址"
           tone="detail"
           lines={preview.routes.map((route) => `${route.host}（${route.service}）`)}
         />
@@ -358,7 +354,7 @@ function Cascade({
           tone="detail"
           lines={grants.map(
             (grant) =>
-              `${grant.granteeName ?? (grant.grantee.type === "role" ? "角色" : "成員")} · ${grantWordsFor(grant.permissions)}${grant.deviceLabel ? ` · ${grant.deviceLabel}` : ""}${grant.expiresAt ? ` · ${left(grant.expiresAt)}` : " · 長期"}`,
+              `${grant.granteeName ?? (grant.grantee.type === "role" ? "角色" : "成員")} · ${grantWordsFor(grant.permissions)}${grant.deviceLabel ? ` · ${grant.deviceLabel}` : ""}${grant.expiresAt ? ` · ${left(grant.expiresAt)}` : " · 不限期"}`,
           )}
         />
       )}

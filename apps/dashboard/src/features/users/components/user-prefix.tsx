@@ -67,7 +67,7 @@ export function UserPrefixSection({
           <>
             <Section
               label="目前"
-              footer="更改後，舊網址立即失效；應用的網址會一起搬到新名稱下。"
+              footer="更改後，應用改用新網址，舊網址立即失效。"
               className="mb-0"
             >
               <ValueRow

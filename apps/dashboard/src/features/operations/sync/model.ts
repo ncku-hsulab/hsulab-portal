@@ -11,7 +11,7 @@ export const shownTone = (tone: SyncTone): StatusTone => (tone === "good" ? "qui
 export const failureText: Record<string, string> = {
   authentication_failed: "憑證已失效，請更新伺服器上的專用憑證。",
   permission_denied: "同步憑證缺少所需的權限。",
-  provider_unavailable: "暫時連不上，會自動重試；仍保留上次的資料。",
+  provider_unavailable: "暫時連不上，會自動重試。",
   rate_limited: "對方要求稍後再試，冷卻後會自動重試。",
   invalid_provider_response: "回應格式不符，沒有覆寫原有資料。",
   account_mismatch: "組織或帳號設定與既有資料不符。",
@@ -155,7 +155,7 @@ export function describePerson(
       return {
         label: "需管理員確認",
         tone: "bad",
-        detail: "GitHub 上的權限不是 Portal 建立的方式，Portal 不會自動處理。",
+        detail: "GitHub 上的權限不是由 Portal 建立，請到 GitHub 確認。",
       };
     case "unfinished":
       return {

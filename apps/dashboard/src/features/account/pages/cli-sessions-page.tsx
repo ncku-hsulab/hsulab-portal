@@ -76,14 +76,14 @@ export function CliSessionsPage() {
       <EmptyState
         icon={<SquareTerminal className="size-5" aria-hidden />}
         title="沒有 CLI 登入"
-        info="用 hsulab CLI 登入後，會出現在這裡。"
+        info="用 hsulab CLI 登入的電腦會列在這裡。"
       />
     );
 
   return (
     <>
       {error && <Notice tone="error">{error}</Notice>}
-      <Section footer="只保留 Connect 的登入不能管理帳號或發佈內容，適合共用伺服器。">
+      <Section footer="共用的伺服器建議設為「只保留 Connect」：它不能管理帳號或發佈內容。">
         {sessions.value.map((session) => {
           const machine = session.machineId ? (names.get(session.machineId) ?? "其他機器") : null;
           const used = session.lastUsedAt ? formatShortDate(session.lastUsedAt) : "尚未使用";
@@ -107,7 +107,7 @@ export function CliSessionsPage() {
                         onSelect={() =>
                           void act(
                             () => keepCliConnectOnly(session.id),
-                            "暫時無法調整權限，這個登入沒有任何變更。",
+                            "暫時無法調整權限，請稍後再試。",
                           )
                         }
                       >
@@ -130,7 +130,7 @@ export function CliSessionsPage() {
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}
         title={`登出 ${pending ? deviceName(pending) : ""}？`}
-        description="登出後，這台電腦的 hsulab CLI 需要重新登入才能使用。"
+        description="這台電腦的 hsulab CLI 要重新登入才能使用。"
         confirmLabel="登出"
         destructive
         busy={working}
@@ -140,7 +140,7 @@ export function CliSessionsPage() {
           void act(async () => {
             await revokeCliSession(target.id);
             setPending(null);
-          }, "暫時無法登出，這個登入沒有任何變更。");
+          }, "暫時無法登出，請稍後再試。");
         }}
       />
     </>

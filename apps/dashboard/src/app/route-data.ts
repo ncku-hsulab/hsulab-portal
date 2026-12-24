@@ -72,7 +72,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
   if ((route.startsWith("/admin") || route === "/status") && !canManage) return;
   const reads: Promise<void>[] = [];
   switch (route) {
-    case "/account/nas":
+    case "/nas":
       reads.push(prepare(["nas", "me"], getMyNas));
       break;
     case "/admin/nas":
@@ -85,15 +85,12 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
         prepare(["me", "directory-settings"], getDirectorySettings),
       );
       break;
-    case "/account/apps":
+    case "/security/apps":
       reads.push(prepare(["account", "app-consents"], getAppConsents));
       break;
     case "/account":
     case "/account/notifications":
-      reads.push(
-        prepare(notificationSettingsKey, getNotificationSettings),
-        prepare(["nas", "me"], getMyNas),
-      );
+      reads.push(prepare(notificationSettingsKey, getNotificationSettings));
       break;
     case "/announcements":
       reads.push(

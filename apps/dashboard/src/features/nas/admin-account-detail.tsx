@@ -48,7 +48,7 @@ export function NasAccountDetail({
         caption="帳號"
         footer={
           !item.passwordSetAt && item.status === "ACTIVE"
-            ? "本人在「NAS 帳號」設定密碼後，才能用 SMB 或 DSM 登入。"
+            ? "本人在 Portal 的「NAS」設定密碼後，才能用這個帳號登入。"
             : undefined
         }
       >
@@ -155,7 +155,7 @@ function AccessRows({
         : "";
   return (
     <>
-      <Section caption="權限" info="與 Portal 角色分開設定；變更後系統自動同步到 NAS。">
+      <Section caption="權限" info="變更後自動同步到 NAS。">
         <ToggleRow
           icon={Power}
           label="NAS 存取"

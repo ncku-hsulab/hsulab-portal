@@ -564,7 +564,7 @@ export function registerAppRouteRoutes(
 
   /**
    * What removing a network changes. Routes whose address no other approved network covers are
-   * kept but no longer served (their sync status says 目的地不在核准網段) until a network covers
+   * kept but no longer served (their sync status says 目的地不在可轉送網段) until a network covers
    * them again or their address changes; machine routes whose direct address it covered keep
    * working through the relay.
    */

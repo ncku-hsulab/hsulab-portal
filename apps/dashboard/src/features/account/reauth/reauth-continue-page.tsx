@@ -21,9 +21,7 @@ export function ReauthContinuePage({ userId, returnTo }: { userId: string; retur
       </p>
       {!asking && (
         <>
-          <output className="mt-4 block text-sm leading-6">
-            已取消重新驗證，裝置沒有取得任何權限。
-          </output>
+          <output className="mt-4 block text-sm leading-6">已取消驗證，裝置沒有取得權限。</output>
           <Button className="mt-5 rounded-full" onClick={() => setAsking(true)}>
             <RotateCcw />
             重新驗證

@@ -221,10 +221,7 @@ export function PasskeysPage() {
               : undefined
           }
         />
-        <Section
-          caption="資訊"
-          info="來源依註冊時回報的型號辨識，只供辨識。「已備份」是保存它的服務（例如 iCloud 鑰匙圈）回報的狀態。"
-        >
+        <Section caption="資訊" info="備份狀態由保存它的服務（例如 iCloud 鑰匙圈）回報。">
           <ValueRow
             icon={passkey.deviceType === "multiDevice" ? Cloud : Smartphone}
             label="類型"
@@ -288,9 +285,7 @@ export function PasskeysPage() {
         )}
         <Section
           label="Passkey"
-          footer={
-            items.length > 0 ? "撤銷不會登出已登入的裝置。" : "用 Passkey 登入，不必等驗證碼。"
-          }
+          footer={items.length > 0 ? undefined : "用 Passkey 登入，不必等驗證碼。"}
         >
           {items.map((item) => (
             <NavigationRow
@@ -349,8 +344,8 @@ export function PasskeysPage() {
         title={revoking ? `撤銷「${passkeyTitle(revoking)}」？` : "撤銷這把 Passkey？"}
         description={
           !revokingSigner
-            ? "之後不能再用它登入；已登入的裝置不受影響。"
-            : `之後不能再用它登入或簽署；已登入的裝置不受影響。${PASSKEY_STOP_WARNING}${
+            ? "之後不能再用它登入；已登入的裝置會保持登入。"
+            : `之後不能再用它登入或簽署；已登入的裝置會保持登入。${PASSKEY_STOP_WARNING}${
                 chain.status === "ready" && leavesNoSigner(chain.value, [revokingSigner.id])
                   ? LAST_SIGNER_WARNING
                   : ""
@@ -397,7 +392,7 @@ function RenameView({
       <PageHeader
         phoneTitle="bar"
         title={created ? "幫它取個名字" : "名稱"}
-        info="只給你自己辨識。留空會用來源名稱。"
+        info="留空會用來源名稱。"
       />
       <Section label="名稱">
         <FieldRow

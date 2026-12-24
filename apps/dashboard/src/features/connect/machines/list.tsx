@@ -1,9 +1,8 @@
 import { MeshGroups } from "./mesh-groups";
-import { Laptop, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { TourLink } from "@/features/tours";
-import { useMemo, useState } from "react";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
-import { ActionRow, NavigationRow, Section, RowButton, ValueRow } from "@ncku-hsulab/ui/list";
+import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
 import { EmptyState, Notice, PageState } from "@ncku-hsulab/ui/page-layout";
 import { useRememberedCount } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
@@ -15,20 +14,9 @@ import type { ConnectNav, Viewer } from "../connect-page";
 import { hasUpdate, machineMeta, ownerLabel, presence } from "../lib/format";
 import { STREAM_DOWN_REFRESH_MS, useConnect } from "../lib/query";
 import { machineIcon } from "../lib/ui";
-import { useNetwork } from "../network/model";
-import { useRequestSheet } from "../requests/request-sheet";
 import type { MachineScope } from "../views";
 import { filterMachines, isNarrowed, machineQueryDefaults, type MachineQuery } from "./filter";
 import { loadMachines, machinesKey } from "./machines-query";
-import { PortsSheet } from "./my-access";
-import {
-  filterShared,
-  ownComputers,
-  portShares,
-  sharedDetail,
-  sharedMachines,
-  type SharedMachine,
-} from "./shared-access";
 import { useOwnerDisabled } from "./owner-status";
 import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 
@@ -64,23 +52,6 @@ export function MachinesPage({
   });
   const [raw, setQuery] = useListQuery(machineQueryDefaults);
   const query = normalize(raw);
-  const shared = scope === "shared";
-  const request = useRequestSheet((sent) => nav.go({ name: "request", id: sent.id }));
-  const [ports, setPorts] = useState<SharedMachine | null>(null);
-  // A port share lives in the network, not in the machine list: 分享給我 reads both.
-  const [network, reloadNetwork] = useNetwork({ enabled: shared });
-  const listed = machines.status === "ready" ? machines.value.items : null;
-  const sharedWithMe = useMemo(
-    () =>
-      sharedMachines(
-        shared ? (listed ?? []) : [],
-        shared && listed && network.status === "ready"
-          ? portShares(network.value, listed)
-          : new Map(),
-      ),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the snapshot, not its wrapper
-    [shared, listed, network.status === "ready" ? network.value : null],
-  );
   const ownerDisabled = useOwnerDisabled(
     machines.status === "ready" ? machines.value.items : [],
     all,
@@ -93,12 +64,7 @@ export function MachinesPage({
   );
   return (
     <PageState
-      // Not before the ports are known: a machine would move from 請求存取 to the shared ones.
-      status={
-        machines.status === "ready" && shared && network.status === "loading"
-          ? "loading"
-          : machines.status
-      }
+      status={machines.status}
       message={machines.status === "error" ? machines.message : undefined}
       onRetry={reload}
       skeleton={<ListSkeleton variant="navigation" rows={count} />}
@@ -109,26 +75,14 @@ export function MachinesPage({
 
   function renderMachines(value: Awaited<ReturnType<typeof listMachines>>) {
     const items = value.items;
-    const inScope = all ? items : shared ? [] : items.filter((machine) => machine.mine);
+    const inScope = all ? items : items.filter((machine) => machine.mine);
     const shown = filterMachines(inScope, query);
-    const sharedRows = filterShared(sharedWithMe, query);
-    const withAccess = new Set(sharedWithMe.map((row) => row.id));
-    const lab = shared
-      ? filterMachines(
-          items.filter((m) => !m.mine && m.kind === "LAB" && !withAccess.has(m.id)),
-          query,
-        )
-      : [];
-    const toolbar = (inScope.length > 0 || (shared && (items.length > 0 || isNarrowed(query)))) && (
+    const toolbar = inScope.length > 0 && (
       <ListToolbar
         search={{
           value: query.q,
           onChange: (q) => setQuery({ q }),
-          placeholder: shared
-            ? "搜尋機器、擁有者或連接埠"
-            : all
-              ? "搜尋名稱、主機或擁有者"
-              : "搜尋名稱或主機",
+          placeholder: all ? "搜尋名稱、主機或擁有者" : "搜尋名稱或主機",
         }}
         filters={[
           {
@@ -178,7 +132,6 @@ export function MachinesPage({
     const noMatch = (
       <EmptyState
         title={query.q.trim() ? `找不到「${query.q.trim()}」` : "沒有符合的機器"}
-        info="換個關鍵字、狀態或種類看看。"
         action={
           isNarrowed(query) && (
             <Button
@@ -196,74 +149,17 @@ export function MachinesPage({
     let content;
     if (all)
       content = !inScope.length ? (
-        <EmptyState title="還沒有任何機器" info="成員加入機器後會列在這裡。" />
+        <EmptyState title="還沒有任何機器" />
       ) : !shown.length ? (
         noMatch
       ) : (
         <ByOwner machines={shown} nav={nav} />
       );
-    else if (shared) {
-      const nothing = !sharedRows.length && !lab.length;
-      content = (
-        <>
-          {network.status === "error" && (
-            <Section label="連接埠">
-              <ActionRow
-                label="重新載入分享的連接埠"
-                detail={network.message}
-                onClick={reloadNetwork}
-              />
-            </Section>
-          )}
-          {nothing && isNarrowed(query)
-            ? noMatch
-            : !sharedWithMe.length
-              ? // Unread ports are not 「沒有」: the row above says so.
-                network.status !== "error" && (
-                  <EmptyState title="還沒有分享給你的機器" info="其他成員分享的機器會列在這裡。" />
-                )
-              : sharedRows.length > 0 && (
-                  <Section label="分享給我的機器">
-                    {sharedRows.map((row) => (
-                      <SharedRow key={row.id} row={row} nav={nav} onPorts={setPorts} />
-                    ))}
-                  </Section>
-                )}
-          {!ownComputers(items).length && !isNarrowed(query) && (
-            <Section label="你的電腦">
-              <ActionRow
-                icon={Laptop}
-                label="加入你的電腦"
-                detail="分享給你的連接埠，要從自己的電腦連線"
-                onClick={() => nav.go({ name: "add" })}
-              />
-            </Section>
-          )}
-          {lab.length > 0 && (
-            <Section caption="其他實驗室機器">
-              {lab.map((machine) => (
-                <ValueRow
-                  key={machine.id}
-                  icon={machineIcon(machine.os)}
-                  label={machine.name}
-                  trailing={
-                    <RowButton
-                      label={`請求使用 ${machine.name}`}
-                      onClick={() => request.ask(machine)}
-                    >
-                      請求存取
-                    </RowButton>
-                  }
-                />
-              ))}
-            </Section>
-          )}
-        </>
-      );
-    } else
+    else
       content = !inScope.length ? (
         <EmptyState
-          title="加入機器後，在哪都能連線，也能把它的服務開成網址。"
+          title="還沒有機器"
+          info="加入後，可以從其他電腦連線，也能把服務開成網址。"
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button className="rounded-full" onClick={() => nav.go({ name: "add" })}>
@@ -290,8 +186,6 @@ export function MachinesPage({
         {toolbar}
         {all && import.meta.env.VITE_CONNECT2 === "1" && <MeshGroups machines={items} />}
         {content}
-        {request.sheet}
-        {ports && <PortsSheet row={ports} onClose={() => setPorts(null)} />}
       </>
     );
   }
@@ -330,31 +224,6 @@ function MachineRow({
       onNavigate={() => nav.go(view)}
       tour="connect-machine"
     />
-  );
-}
-
-/** One machine of 分享給我: it opens its page, or its ports when there is no page for me. */
-function SharedRow({
-  row,
-  nav,
-  onPorts,
-}: {
-  row: SharedMachine;
-  nav: ConnectNav;
-  onPorts: (row: SharedMachine) => void;
-}) {
-  const view = { name: "machine", machine: row.name, page: "overview" } as const;
-  const look = {
-    icon: machineIcon(row.os),
-    title: row.name,
-    subtitle: sharedDetail(row),
-    value: row.online ? "線上" : "離線",
-    tone: row.online ? ("default" as const) : ("muted" as const),
-  };
-  return row.canOpen ? (
-    <NavigationRow {...look} href={nav.href(view)} onNavigate={() => nav.go(view)} />
-  ) : (
-    <NavigationRow {...look} onClick={() => onPorts(row)} />
   );
 }
 

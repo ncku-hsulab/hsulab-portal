@@ -39,7 +39,8 @@
  * M2CE8-VBAQR (expired). The CLI sign-in hand-off finds K7QM3-XPDAB by its key:
  * /security/devices/link?key=<GET /__mock/handoff-key>. Method A enrollment code: WDJBM-JHTQA.
  *
- * MOCK_NAS=password|none|disabled|home|down changes 個人資料 › NAS 帳號: the SMB password already set, no
+ * MOCK_CROWD=on is a network of 60 machines, for the map and the lists.
+ * MOCK_NAS=password|none|disabled|home|down changes NAS: the password already set, no
  * account, a disabled one, no shared folder besides home, or a NAS that does not answer.
  *
  * All names and machines below are made up for the review; passkey signatures are accepted
@@ -49,6 +50,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { keyWords, signerChainWords } from "../src/features/connect/signing/fingerprint";
 import { adminMock } from "./admin";
+import { roleId } from "./admin-roles";
 import { routesOfService } from "./admin-routes";
 import { guestPublicMock } from "./admin-guests";
 import { announcementsMock, announcementsState } from "./announcements";
@@ -701,6 +703,8 @@ const machines: MockMachine[] = [
   machine({
     id: "d37fa218-9a4e-4b13-b287-1e6a4f8b5d76",
     name: "gpu-duo",
+    // A stream server of one's own: 「RTMP」 on a personal machine.
+    services: [{ name: "obs", protocol: "TCP", port: 1935, publicRoute: false }],
     inventory: {
       cpu: { vendor: "Intel", model: "Intel(R) Core(TM) i9-14900K", cores: 24, threads: 32 },
       memory: { totalBytes: 64 * GB, type: "DDR5", speedMTs: 5600 },
@@ -721,6 +725,30 @@ const machines: MockMachine[] = [
     owner: people.li as typeof people.me,
     permissions: [],
     signers: [{ userId: people.li.id, name: "李老師" }],
+  }),
+  // The lab's file server, shared with a role: one SMB row for every member.
+  machine({
+    id: "f1a8c3e2-4b7d-4e59-a6c0-3d9b2e7f5a18",
+    name: "lab-nas",
+    kind: "LAB",
+    owner: people.li as typeof people.me,
+    permissions: ["VIEW"],
+    os: "DSM 7.2",
+    signers: [{ userId: people.li.id, name: "李老師" }],
+    services: [{ name: "smb", protocol: "TCP", port: 445, publicRoute: false }],
+    grants: [
+      {
+        id: "11111111-2222-4333-8444-555555555510",
+        grantee: { type: "role", id: roleId(10) },
+        granteeName: "成員",
+        permissions: ["VIEW"],
+        sshAccounts: [],
+        expiresAt: null,
+        createdAt: iso(-30 * 24 * HOUR),
+        revokedAt: null,
+        policyVersion: 2,
+      },
+    ],
   }),
   // 王小明's own personal machine, shared with the mock administrator (lin): opened from 分享給我
   // it is the member view (no management, no other people); opened from 管理主控台 it is the
@@ -760,6 +788,51 @@ const machines: MockMachine[] = [
 if (process.env.MOCK_ADMINS === "on")
   for (const m of machines)
     if (m.name === "gpu1") m.adminsAllowed = { tunnel: true, sshAccounts: ["lab", "root"] };
+/**
+ * MOCK_CROWD=on: a lab of 60 machines. The other members' own are only in the network, as Connect
+ * lists them; a few lend me a port. The lab's are in the machine list too.
+ */
+const crowdNodes: {
+  id: string;
+  name: string;
+  owner: string;
+  online: boolean;
+  ports: { proto: string; from: number; to: number }[];
+}[] = [];
+if (process.env.MOCK_CROWD === "on") {
+  const uuid = (n: number) => `0c0c0c0c-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const port = (n: number) => [{ proto: "TCP", from: n, to: n }];
+  const lent: Record<number, { proto: string; from: number; to: number }[]> = {
+    3: port(3389),
+    11: port(5900),
+    20: port(5432),
+    27: [...port(445), ...port(554)],
+  };
+  const owners = "amy ben chiahao doris eric fiona gary hsinyi ivan jason kelly".split(" ");
+  const kinds = ["mbp", "desktop", "ws", "mini"];
+  for (let n = 0; n < 36; n++) {
+    const owner = owners[(n * 7) % owners.length]!;
+    crowdNodes.push({
+      id: uuid(n),
+      name: `${owner}-${kinds[Math.floor(n / owners.length)]}`,
+      owner,
+      online: n % 4 !== 1,
+      ports: lent[n] ?? [],
+    });
+  }
+  for (let n = 0; n < 14; n++)
+    machines.push(
+      machine({
+        id: uuid(100 + n),
+        name: `lab-node-${String(n + 1).padStart(2, "0")}`,
+        kind: "LAB",
+        owner: people.li as typeof people.me,
+        online: n % 5 !== 3,
+        permissions: [],
+        signers: [{ userId: people.li.id, name: "李老師" }],
+      }),
+    );
+}
 if (process.env.MOCK_OWN === "none")
   for (let i = machines.length - 1; i >= 0; i--)
     if (machines[i]!.owner.id === me.id && machines[i]!.kind === "PERSONAL") machines.splice(i, 1);
@@ -1227,7 +1300,12 @@ type MeshRule = {
  * machines let the gateway reach 8888. On gpu1 李老師's 所有服務 lacks ollama and
  * 陳同學's SSH is not in the web terminal yet (both 尚未完成), and 王小明 has a port rule of its own, which only a signature stops.
  */
-const meshPolicies = new Map<string, { version: number; hash: string; grants: MeshRule[] }>();
+/** `name`: the one it was signed for. After a rename it opens nothing until it is signed again. */
+const meshPolicies = new Map<
+  string,
+  { version: number; hash: string; name: string; grants: MeshRule[] }
+>();
+const inMesh = (m: MockMachine) => meshPolicies.get(m.id)?.name === m.name;
 const meshRule = (type: string, ports: MeshRule["ports"], more = {}): MeshRule => ({
   id: randomUUID(),
   grantee: { type },
@@ -1273,6 +1351,7 @@ for (const m of machines)
   if (m.name !== "lin-mbp")
     meshPolicies.set(m.id, {
       version: 1,
+      name: m.name,
       hash: b64(sha(`mesh ${m.name}`)),
       grants:
         m.kind === "LAB"
@@ -1289,6 +1368,21 @@ for (const m of machines)
                     }),
                   ]
                 : []),
+              ...(m.name === "lab-nas"
+                ? [
+                    {
+                      ...meshRule("role", tcp(445), { id: m.grants[0]!.id }),
+                      grantee: { type: "role", id: roleId(10) },
+                    },
+                  ]
+                : []),
+              // Two roles only the rules name (as the CLI opens a port): no grant, so no name.
+              ...(m.name === "gpu-h100"
+                ? [10, 11].map((n) => ({
+                    ...meshRule("role", tcp(445)),
+                    grantee: { type: "role", id: roleId(n) },
+                  }))
+                : []),
               // The viewer's own share there: its services and login, as its grant says.
               ...(m.name === "lab-a100"
                 ? [
@@ -1302,24 +1396,35 @@ for (const m of machines)
             ]
           : [meshRule("owner-machines", "all")],
     });
-/** The rules for one person that reach a joined computer of theirs (the bound one, when it is). */
+/** The rules for one person or role that reach a joined computer of theirs (the bound one, when it is). */
 const personRules = () =>
   machines.flatMap((to) =>
     (meshPolicies.get(to.id)?.grants ?? []).flatMap((rule) => {
       const { type, id } = rule.grantee;
-      if (type !== "user" || !rule.ports.length) return [];
+      if ((type !== "user" && type !== "role") || !rule.ports.length) return [];
+      // 成員 is everyone here, 管理員 me: as Connect, a rule also counts for me without a computer.
+      const holds = (userId: string) =>
+        type === "user" ? userId === id : id === roleId(10) || userId === me.id;
       const members = machines
         .filter(
           (m) =>
             m.kind === "PERSONAL" &&
-            m.owner.id === id &&
-            meshPolicies.has(m.id) &&
+            holds(m.owner.id) &&
+            inMesh(m) &&
             (!rule.deviceKey || rule.deviceKey === keyIdOf(b64(sha(`${m.name} machine`)))),
         )
         .map((m) => m.id);
-      const label = usernameOf(id!);
-      return members.length
-        ? [{ to: to.id, rule, selector: { id: `rule-${rule.id}`, type: "user", label, members } }]
+      const label =
+        type === "user"
+          ? usernameOf(id!)
+          : id === roleId(10)
+            ? "成員"
+            : id === roleId(11)
+              ? "管理員"
+              : "";
+      const mine = holds(me.id);
+      return label && inMesh(to) && (members.length || mine)
+        ? [{ to: to.id, rule, selector: { id: `rule-${rule.id}`, type, label, members, mine } }]
         : [];
     }),
   );
@@ -2020,7 +2125,7 @@ const pushDevices: {
   failing: boolean;
 }[] = [];
 
-/** 個人資料 › 通知設定's 「IT／基礎設施人員」 (MOCK_IT=off starts it off). */
+/** 個人設定 › 通知設定's 「IT／基礎設施人員」 (MOCK_IT=off starts it off). */
 let mockIt = process.env.MOCK_IT !== "off";
 const mockArchived = new Set<string>(["9e8d7c6b-0000-4000-8000-000000000004"]);
 const logChannel = (channel: string, result: string, reason: string | null = null) => ({
@@ -2301,7 +2406,7 @@ createServer(async (req, res) => {
     tabBar[input.context] = tabs;
     return send(res, 200, tabBar);
   }
-  // 個人資料 › 授權的應用 (MOCK_CONSENTS=0: none yet).
+  // 帳號安全 › 授權的應用 (MOCK_CONSENTS=0: none yet).
   if (path === "/me/app-consents" && req.method === "GET") return send(res, 200, appConsents);
   const revokeConsent = /^\/me\/app-consents\/([^/]+)\/revoke$/.exec(path);
   if (revokeConsent && req.method === "POST") {
@@ -2350,7 +2455,7 @@ createServer(async (req, res) => {
         use: "sig",
       })),
     });
-  // 個人資料 › NAS 帳號: an active member account with the SMB password not set yet (see MOCK_NAS).
+  // NAS: an active member account with the password not set yet (see MOCK_NAS).
   const nas = process.env.MOCK_NAS;
   if (path === "/me/nas/folders" && req.method === "GET") {
     if (nas === "none") return send(res, 404, { error: "not_found" });
@@ -2371,6 +2476,9 @@ createServer(async (req, res) => {
               folder("example-assets", "對外發布的資料集與模型"),
               folder("example-datasets", "資料集與影片，不同步、不建索引", "READ_ONLY"),
               folder("example-scratch", ""),
+              folder("docker", ""),
+              folder("photo", "System default shared folder"),
+              folder("web_packages", ""),
             ]),
       ],
     });
@@ -2393,7 +2501,7 @@ createServer(async (req, res) => {
               errorCode: null,
             },
     });
-  // Setting the SMB password (no vault): any password of 16+ characters is accepted.
+  // Setting the NAS password (no vault): any password of 16+ characters is accepted.
   if (path === "/me/nas/password-strength" && req.method === "POST") {
     const password = String((await body(req)).password ?? "");
     return send(res, 200, {
@@ -3031,6 +3139,7 @@ createServer(async (req, res) => {
       const head = meshPolicies.get(m.id);
       meshPolicies.set(m.id, {
         version: (head?.version ?? 0) + 1,
+        name: m.name,
         hash: b64(sha(randomUUID())),
         grants: [
           ...(head?.grants ?? []),
@@ -3111,15 +3220,20 @@ createServer(async (req, res) => {
           online: true,
           canOpen: false,
         },
+        ...crowdNodes.map(({ ports: _, ...node }, n) => ({
+          ...node,
+          kind: "PERSONAL",
+          address: `10.77.${3 + n}.${20 + n}`,
+          canOpen: admin,
+        })),
       ].concat(
         machines.map((m, i) => ({
           id: m.id,
           name: m.name,
           kind: m.kind,
-          owner: m.kind === "LAB" ? "" : m.owner.name,
-          address: !meshPolicies.has(m.id)
-            ? null
-            : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
+          // As Connect: the username, not the name.
+          owner: m.kind === "LAB" ? "" : m.owner.username,
+          address: !inMesh(m) ? null : `10.77.${37 + ((i * 53) % 190)}.${11 + ((i * 97) % 230)}`,
           online: m.online,
           canOpen: admin || capabilitiesOf(m).includes("view_all"),
         })) as never,
@@ -3142,10 +3256,13 @@ createServer(async (req, res) => {
           ],
           ssh: false,
         },
+        ...crowdNodes.flatMap(({ id, ports }) =>
+          ports.length ? [{ to: id, selector: "me", ports, ssh: false }] : [],
+        ),
         ...machines
           .filter((m) => m.name === "xiaoming-pc")
           .map((m) => ({ to: m.id, selector: "me", ports: "all", ssh: true })),
-        ...mine.flatMap((m) => {
+        ...mine.filter(inMesh).flatMap((m) => {
           const rule = meshPolicies
             .get(m.id)
             ?.grants.find((g) => g.grantee.type === "owner-machines");
@@ -3188,25 +3305,29 @@ createServer(async (req, res) => {
   if (path === "/mesh-network/live") {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
     res.flushHeaders();
-    const lab = machines.filter((m) => m.kind === "LAB" && m.online);
+    const named = (name: string) => machines.find((m) => m.name === name && m.online)?.id;
+    // Between two lab machines, from the file server to me, and from my desktop to a friend's.
+    const pairs = [
+      ["gpu1", "lab-a100", "lan", 36_000_000, 900_000],
+      ["gpu-duo", "lab-nas", "lan", 400_000, 88_000_000],
+      ["gpu-duo", "xiaoming-pc", "relay", 1_200_000, 30_000],
+    ].flatMap(([a, b, path, tx, rx]) => {
+      const [from, to] = [named(a as string), named(b as string)];
+      return from && to ? [{ from, to, path, tx: tx as number, rx: rx as number }] : [];
+    });
     let id = 0;
     const write = () => {
       const at = new Date().toISOString();
-      const items =
-        lab.length > 1
-          ? [
-              {
-                from: lab[0].id,
-                to: lab[1].id,
-                path: "lan",
-                txBytes: 48_000_000_000 + id * 9_000_000,
-                rxBytes: 1_200_000_000,
-                txBps: 36_000_000 + (id % 5) * 2_000_000,
-                rxBps: 900_000,
-                at,
-              },
-            ]
-          : [];
+      const items = pairs.map(({ from, to, path, tx, rx }) => ({
+        from,
+        to,
+        path,
+        txBytes: 1_200 * tx + id * 2 * tx,
+        rxBytes: 1_200 * rx + id * 2 * rx,
+        txBps: tx * (1 + (id % 5) / 20),
+        rxBps: rx,
+        at,
+      }));
       res.write(`id: ${++id}\nevent: traffic\ndata: ${JSON.stringify({ items })}\n\n`);
     };
     write();
@@ -3289,6 +3410,7 @@ createServer(async (req, res) => {
           version: proposal.version,
           prevHash: proposal.prevHash ?? "",
           address: "10.77.63.20",
+          enrollmentChanged: meshPolicies.has(m.id) && !inMesh(m),
           ...signable(proposal as unknown as JsonObject),
         });
       }
@@ -3323,7 +3445,7 @@ createServer(async (req, res) => {
         for (const old of meshPolicies.get(m.id)?.grants ?? [])
           if (!mesh.grants.some((g) => g.id === old.id)) retire(m, old.id);
         const hash = b64(sha(Buffer.from(String(envelope.payload), "base64url")));
-        meshPolicies.set(m.id, { version: mesh.version, hash, grants: mesh.grants });
+        meshPolicies.set(m.id, { version: mesh.version, hash, name: m.name, grants: mesh.grants });
         machineChanged(m.id, ["access"]);
         return send(res, 201, { machineId: m.id, version: mesh.version, headHash: hash });
       }
@@ -3424,6 +3546,7 @@ createServer(async (req, res) => {
       aliases[m.name] = next;
       const previousName = m.name;
       m.name = next;
+      machineChanged(m.id, ["access"]);
       return send(res, 200, { id: m.id, name: next, previousName });
     }
     if (rest === "deletion")

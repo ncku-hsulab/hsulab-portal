@@ -16,13 +16,13 @@ import { list, obj, str } from "../api/parse";
 import { connectRequest } from "../api/request";
 import type { MachineDetail } from "../api/types";
 import { useConnect } from "../lib/query";
+import { portText } from "../services/types";
 import { groupIdPattern, type MeshGrant } from "../signing/mesh";
 import type { MeshState } from "./mesh-read";
 import {
   ingressChoices,
   newGrant,
   portInputs,
-  portText,
   readPortInputs,
   withAccounts,
   withPorts,
@@ -82,10 +82,7 @@ export function MachineRules({
   };
   return (
     <>
-      <Section
-        caption="進階"
-        info="我的其他機器是你自己加入 Connect 的電腦。機器群組裡的兩台機器都開放後，才能互連。"
-      >
+      <Section caption="進階" info="群組裡的兩台機器都開放後，才能互連。">
         {machine.kind === "PERSONAL" && (
           <NavigationRow
             icon={Network}
@@ -304,7 +301,7 @@ export function GatewayPorts({
   if (!ports || ports === "all") return null;
   const { gateway } = ingressChoices(machine);
   return (
-    <Section caption="網址閘道" info="每個服務的「允許使用對外網址」決定這裡有哪些連接埠。">
+    <Section caption="網址閘道" info="由各服務的「允許使用對外網址」決定。">
       {ports.map(({ from }) => {
         const service = gateway.get(String(from));
         return service ? (

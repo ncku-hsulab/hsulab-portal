@@ -142,7 +142,7 @@ export async function request(
         code === "invalid_origin"
           ? "目前開啟的網址與入口設定不符，請從入口的正式網址重新開啟此頁。"
           : code === "recent_login_required"
-            ? "此操作需要重新驗證身分。你仍保持登入。"
+            ? "這項操作需要重新驗證。"
             : code === "last_sign_in_method"
               ? "請先驗證信箱或新增另一種可用的登入方式，才能解除最後一種登入方式。"
               : code === "step_up_required"
@@ -159,29 +159,29 @@ export async function request(
       nas_timeout: "NAS 回應逾時。請重新載入帳號狀態後再試。",
       nas_password_too_weak: "密碼強度不足或包含個人資訊，請改用更長的隨機密碼。",
       nas_password_result_unknown:
-        "NAS 密碼可能已更新，但未收到確認。請保留新密碼，先用它確認登入；也可重新設定密碼。",
+        "沒有收到 NAS 的確認，密碼可能已更新。請先用新密碼登入，無法登入時再重新設定。",
       nas_version_conflict: "NAS 帳號設定已更新，請重新載入後再操作。",
-      nas_account_not_owned: "此 NAS 帳號的身分紀錄不符，為保護既有帳號已停止修改。",
+      nas_account_not_owned: "NAS 上的帳號和 Portal 的紀錄不符，無法修改。請聯絡管理員。",
       nas_user_not_active: "請先啟用 Portal 帳號，再開通 NAS 存取。",
       nas_account_disabled: "NAS 帳號尚未啟用，請聯絡管理員。",
       nas_api_402: "NAS 拒絕服務帳號登入，請管理員檢查連線權限。",
       nas_api_105: "NAS 服務帳號沒有執行此操作的權限。",
-      sso_version_conflict: "SSO 設定已被更新，請重新載入後再操作。",
+      sso_version_conflict: "登入設定已被更新，請重新載入後再操作。",
       sso_storage_not_configured: "伺服器尚未設定 SSO 憑證加密金鑰。",
       oidc_not_configured: "伺服器尚未啟用 OIDC 身份服務。",
       saml_not_configured: "伺服器尚未啟用 SAML 身份服務。",
       signing_algorithm_unavailable: "身份服務未配置此簽章演算法，請選擇其他演算法。",
-      invalid_sp_metadata: "SP metadata XML 無效，請從目的應用重新匯出。",
+      invalid_sp_metadata: "SP metadata XML 無效，請從服務重新匯出。",
       signed_sp_with_one_https_acs_required:
         "SP 必須簽署登入要求，並提供單一安全的 HTTP-POST ACS。",
       sp_signing_certificate_required: "SP metadata 必須包含簽章憑證。",
       sp_rsa_certificate_required: "SP 簽章憑證須使用至少 2048 位元的 RSA 金鑰。",
       sp_encryption_certificate_required: "請提供 SP 加密憑證，或關閉 assertion 加密。",
       certificate_generation_unavailable: "暫時無法產生簽章憑證，請稍後再試。",
-      sso_not_configured: "請先儲存此應用的 SSO 接入設定。",
-      sso_credentials_revoked: "憑證已撤銷；請重新產生並配置目的應用後再啟用。",
+      sso_not_configured: "請先儲存這個應用的登入設定。",
+      sso_credentials_revoked: "憑證已撤銷。重新產生憑證並填進服務後，再啟用。",
       secret_unavailable: "此應用目前沒有可查看的 OIDC secret。",
-      protocol_type_mismatch: "SSO 設定與應用的接入類型不符。",
+      protocol_type_mismatch: "登入設定和應用的類型不符。",
       invalid_application_url: "網址需使用 HTTPS（本機可用 HTTP），且不可含帳密、查詢參數或片段。",
       invalid_link_url: "請填 http(s) 網址或 IP:連接埠；HTTP 只限區網位址，不可含帳密。",
       too_many_links: "每個應用最多 10 個連結。",
@@ -191,7 +191,7 @@ export async function request(
       oidc_client_not_configured: "伺服器尚未配置對應的 OIDC client，無法啟用。",
       saml_sp_not_configured: "伺服器尚未配置對應的 SAML SP 與 issuer，無法啟用。",
       gateway_not_configured: "伺服器尚未配置 ForwardAuth gateway，無法啟用。",
-      protocol_not_configured: "伺服器尚未配置此接入類型，無法啟用。",
+      protocol_not_configured: "伺服器尚未設定這種登入方式，無法啟用。",
       application_exists: "應用 slug 或 OIDC client ID 已存在。",
       invalid_icon: "圖片無法讀取，請選擇完整的 PNG、JPEG 或 WebP。",
       unsupported_icon: "只接受靜態 PNG、JPEG 或 WebP；不接受 SVG 或動畫。",
@@ -200,10 +200,10 @@ export async function request(
       monitoring_unavailable: "暫時無法讀取監控資料，請稍後再試。",
       monitoring_not_configured: "伺服器尚未設定監控（Prometheus）。",
       icon_version_conflict: "圖示已被其他操作更新，請重新載入後再操作。",
-      identity_exists: "帳號或電子郵件已存在。",
+      identity_exists: "帳號或 Email 已存在。",
       last_admin: "這是最後一位管理員，請先新增另一位管理員。",
       cannot_delete_self: "不能刪除自己的帳號。",
-      email_unverified: "此帳號的 email 尚未驗證，伺服器拒絕啟用。",
+      email_unverified: "此帳號的 Email 尚未驗證，伺服器拒絕啟用。",
       not_found: "資料不存在或已移除，請重新載入列表。",
       planner_not_configured: "伺服器尚未設定核准的網域尾碼與上游清單，暫時無法儲存草稿。",
       suffix_not_approved: "所選網域尾碼不在伺服器核准清單中。",
@@ -238,8 +238,8 @@ export async function request(
       too_many_devices: "最多 10 個裝置可接收推播，請先移除不用的裝置。",
       required_channel: "安全通知的 Email 不能關閉。",
       invalid_quiet_hours: "勿擾時段的開始與結束時間需不同，並以 15 分鐘為單位。",
-      email_in_use: "這個 email 已被其他帳號使用，請改用另一個地址。",
-      email_unchanged: "這已經是目前的 email。",
+      email_in_use: "這個 Email 已被其他帳號使用，請改用另一個地址。",
+      email_unchanged: "這已經是目前的 Email。",
       gone: "這個連結已失效、已使用過，或已被較新的變更取代。",
       invalid_public_key: "公鑰格式不對。請貼上 hsulab automation keygen 印出的公鑰。",
       key_in_use: "這把金鑰已經屬於另一個自動化帳號，請產生新的金鑰。",
@@ -272,7 +272,7 @@ export async function request(
   // `application/json` or a JSON subtype such as `application/jwk-set+json` (the stream keys).
   if (!/^application\/(?:[\w.-]+\+)?json\b/.test(response.headers.get("content-type") ?? "")) {
     finish();
-    throw new ApiError(response.status, "API 未回傳 JSON。請確認 /api/v1 代理設定。");
+    throw new ApiError(response.status, "入口服務的回應不正確，請稍後再試。");
   }
   return (response.json() as Promise<unknown>).finally(finish);
 }
@@ -447,7 +447,7 @@ export async function getIdentities(signal?: AbortSignal): Promise<LinkedIdentit
   return parseIdentities(await request("/me/identities", { signal }));
 }
 
-/** 個人資料 › 授權的應用: member-made apps this person let in. */
+/** 帳號安全 › 授權的應用: member-made apps this person let in. */
 export async function getAppConsents(signal?: AbortSignal) {
   return parseAppConsents(await request("/me/app-consents", { signal }));
 }
@@ -739,7 +739,7 @@ export const appOwnerErrors: Record<string, string> = {
   owner_not_member: "只能交給已啟用的實驗室成員。",
   unknown_owner: "找不到這個人或角色，請重新選擇。",
   role_not_held: "只能交給你所在的角色。",
-  infra_owner_admin_only: "INFRA 路由只能由管理員或「管理員」角色負責。",
+  infra_owner_admin_only: "基礎建設只能由管理員負責。",
 };
 
 export type AppOwnerCandidates = components["schemas"]["AppOwnerCandidates"];

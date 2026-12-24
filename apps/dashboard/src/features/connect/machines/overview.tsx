@@ -13,7 +13,10 @@ import { effectivePolicy, reductionLabel } from "./reductions";
 import { canSignMesh } from "./mesh-read";
 import { FirstAccessRow } from "./first-access";
 import { MeshInfo } from "./mesh-info";
-import { MemberAccess, PortRules, useMyPorts } from "./my-access";
+import { ReconfirmSection } from "./reconfirm";
+import { MachineServices } from "../services/machine-services";
+import { useMachineServices } from "../services/use-usable";
+import { MemberAccess } from "./my-access";
 import { AddressRow } from "./addresses";
 import { UsagePanel } from "./usage";
 import { SpecSection } from "./hardware";
@@ -24,7 +27,7 @@ import { SpecSection } from "./hardware";
  */
 export function OverviewPage({ machine, access, viewer, reload, nav }: MachineProps) {
   const request = useRequestSheet((sent) => nav.go({ name: "request", id: sent.id }));
-  const ports = useMyPorts(machine.id);
+  const usable = useMachineServices(machine);
   // The old 硬體 address (…/hardware) is 規格 on this page: show that address, and scroll to it.
   useEffect(() => {
     if (!/\/hardware\/?$/.test(window.location.pathname)) return;
@@ -41,9 +44,9 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
   if (!access.can("reduce") && !access.can("view_all"))
     return (
       <>
-        {ports ? (
+        {usable?.services.length ? (
           <>
-            <PortRules share={ports} address />
+            <MachineServices machine={usable} nav={nav} />
             <Section label="存取">
               <ActionRow
                 icon={KeyRound}
@@ -55,7 +58,6 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
         ) : (
           <EmptyState
             title="你還沒有這台機器的存取權"
-            info="核准後，存取到你選的時間自動結束。"
             action={
               <Button className="h-10 rounded-full" onClick={() => request.ask(machine)}>
                 請求存取
@@ -78,19 +80,18 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
           暫時收不到機器回報，狀態可能不是最新的。
         </Notice>
       )}
+      <ReconfirmSection machine={machine} />
       <HandoverStatus machine={machine} access={access} reload={reload} />
       {reductions.length > 0 && (
         <Notice className="mb-5">
-          {`已送出、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
+          {`已送出：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "" : machine.kind === "LAB" ? "管理員" : "擁有者"}下次簽署時寫入設定。`}
         </Notice>
       )}
       {access.can("sign") && <JoinPending machine={machine} nav={nav} />}
       {!access.can("reduce") && (
-        <>
-          <MemberAccess machine={machine} viewer={viewer} ask={request.ask} />
-          {ports && <PortRules share={ports} />}
-        </>
+        <MemberAccess machine={machine} viewer={viewer} ask={request.ask} />
       )}
+      {usable && <MachineServices machine={usable} nav={nav} />}
       <div className="@container mb-6">
         <div className="grid items-start gap-6 @2xl:grid-cols-2 [&>section]:mb-0">
           {/* A machine that has not joined yet has one thing to do: 等待加入 above. */}

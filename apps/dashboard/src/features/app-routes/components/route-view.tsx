@@ -121,10 +121,7 @@ function UrlPermission({
   return (
     <>
       {state === "unfinished" ? (
-        <Section
-          caption="還差一步"
-          info={`網址要經過閘道連到 ${machine.name}，機器必須先允許這個連接埠。`}
-        >
+        <Section caption="還差一步">
           {canSign ? (
             <ActionRow
               icon={ShieldCheck}
@@ -139,14 +136,11 @@ function UrlPermission({
         </Section>
       ) : (
         canSign && (
-          <Section
-            caption="備援"
-            info="閘道會先直接連到機器；連不到時才經由 HsuLab 轉送，機器必須先允許。"
-          >
+          <Section caption="備援" info="直接連不到機器時，改經 HsuLab 轉送。">
             <ActionRow
               icon={ShieldCheck}
               label="允許經中繼連線"
-              detail="目前只靠直連"
+              detail="現在只走直連"
               busy={allowing.busy}
               onClick={start}
             />
@@ -225,7 +219,7 @@ export function RouteOverview({
       recordEdit(route.id, saved.receipt, route.revision);
       reload();
     } catch (failure) {
-      toast.error(routeErrorMessage(failure, "暫時無法更新這條路由。"));
+      toast.error(routeErrorMessage(failure, "暫時無法更新，請再試一次。"));
       reload();
     } finally {
       setBusy(false);
@@ -246,14 +240,14 @@ export function RouteOverview({
       <UrlPermission route={route} sync={sync} pickService={() => sheets.open("target")} />
       <Section
         caption="連線"
-        info="儲存後立即生效，10 秒內可以復原；較早的版本在「活動」還原。"
+        info="儲存後立即生效。要回到之前的設定，在「活動」還原。"
         footer={
           !save && status.tone === "warn" && status.state !== "unfinished"
             ? status.hint
             : locked
-              ? "網址只有管理員能改。"
+              ? "網址與入口只有管理員能改。"
               : route.machine && (url === "ready" || url === "unknown")
-                ? `目前${machinePath(route.machine)}`
+                ? machinePath(route.machine)
                 : undefined
         }
       >
@@ -298,7 +292,7 @@ export function RouteOverview({
         {route.lease && (
           <ValueRow
             icon={Timer}
-            label="租約"
+            label="由 CLI 開啟"
             value={[leaseLabel(route.lease, now), route.lease.device].filter(Boolean).join(" · ")}
           />
         )}
@@ -341,7 +335,7 @@ export function RouteAccessSettings({
   return (
     <>
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
-      <Section caption="誰可以開啟" info="「規則」可以讓個別路徑不同。儲存後立即生效。">
+      <Section caption="誰可以開啟" info="要讓個別路徑不同，在「規則」設定。">
         <AccessRows route={route} hrefOf={pageHref} go={goPage} externals={externals} />
         <NavigationRow
           icon={Shield}
@@ -379,7 +373,7 @@ export function RouteAccessSettings({
           try {
             const { members, guests } = await revokeRouteSessions(route.id);
             toast.success(
-              members + guests ? `已登出 ${members + guests} 個工作階段` : "目前沒有人登入",
+              members + guests ? `已登出 ${members + guests} 個登入` : "目前沒有人登入",
             );
             setConfirmSignOut(false);
           } catch (failure) {
@@ -422,8 +416,7 @@ export function RouteSync({
         caption="同步狀態"
         info={
           <>
-            每台閘道從 Portal
-            取得路由與存取設定，載入後回報版本；連線中的閘道都回報新版本，才算已生效。{" "}
+            連線中的閘道都載入最新設定後，才算已生效。{" "}
             <DocLink topic="access-protection" section="sync" variant="info" />
           </>
         }
@@ -438,7 +431,7 @@ export function RouteSync({
           }
         />
       </Section>
-      <Section caption="閘道" info="改設定後會自動套用，不需重新啟動閘道。">
+      <Section caption="閘道">
         {sync.agents.length === 0 ? (
           <ValueRow icon={Server} label="還沒有閘道連線過" />
         ) : (
@@ -476,8 +469,8 @@ function GatewayRow({
       : failing
         ? ["無法套用", "warn", `${errors.length} 個問題`]
         : behind
-          ? ["同步中", "muted", "正在套用設定"]
-          : ["已同步", "default", `設定已同步 · ${seen}`];
+          ? ["同步中", "muted", `最後連線 ${seen}`]
+          : ["已同步", "default", `最後連線 ${seen}`];
   return (
     <ValueRow
       icon={Server}
@@ -521,7 +514,7 @@ export function DeleteRoute({
       const { removalPending } = await deleteAppRoute(route.id, deleteSso);
       toast.success(
         removalPending
-          ? `已刪除 ${route.hostname}，閘道將在 30 秒內停止提供`
+          ? `已刪除 ${route.hostname}，網址在 30 秒內停止運作`
           : `已刪除 ${route.hostname}`,
       );
       onDeleted();
@@ -536,10 +529,10 @@ export function DeleteRoute({
 
   const ssoName = `單一登入「${linkedSso?.name ?? route.name}」`;
   return (
-    <Section label="刪除路由">
+    <Section label="刪除自架服務">
       <ActionRow
         icon={Trash2}
-        label="刪除路由"
+        label="刪除自架服務"
         destructive
         onClick={() => {
           setWithSso(false);
@@ -552,14 +545,14 @@ export function DeleteRoute({
           onOpenChange={setConfirm}
           title={`刪除 ${route.hostname}？`}
           removed={[
-            `路由 ${route.hostname}，立即從閘道移除`,
-            `入口項目「${route.name}」`,
+            `網址 ${route.hostname}，立即停止運作`,
+            `「應用」頁上的「${route.name}」`,
             ...(withSso ? [`${ssoName}和它的憑證，服務無法再用 HsuLab 登入`] : []),
           ]}
-          kept={withSso ? [] : [`${ssoName}：變回應用目錄裡的獨立項目，設定與憑證不變`]}
+          kept={withSso ? [] : [`${ssoName}：變回獨立的應用，設定與憑證不變`]}
           hold={withSso}
-          summary={`${route.hostname}、入口項目和${ssoName}會一起刪除。`}
-          confirmLabel="刪除路由"
+          summary={`${route.hostname}、「應用」頁上的項目和${ssoName}會一起刪除。`}
+          confirmLabel="刪除自架服務"
           onDelete={() => remove(withSso)}
         >
           {linkedSso.manageable && (
@@ -575,8 +568,8 @@ export function DeleteRoute({
           destructive
           busy={busy}
           title={`刪除 ${route.hostname}？`}
-          description="入口項目一併移除，這個網址立即停止運作。"
-          confirmLabel="刪除路由"
+          description="網址立即停止運作，「應用」頁也不再列出它。"
+          confirmLabel="刪除自架服務"
           onConfirm={async () => {
             await remove(false);
             setConfirm(false);

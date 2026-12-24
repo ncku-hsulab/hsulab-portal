@@ -88,7 +88,7 @@ export function SyncPage() {
             phoneTitle="bar"
             title="同步中心"
             status={overview ? <Overall overview={overview} now={now} /> : undefined}
-            info="GitHub 與 Cloudflare 的同步狀態、資源與工作紀錄。"
+            info="從 GitHub 與 Cloudflare 同步資料。"
             refreshing={refreshing && overview !== null}
             className="lg:mb-6"
           />

@@ -58,12 +58,12 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
     );
   else {
     const data = resource.value;
-    // 設定 › 單一登入 (› 接入設定): pages below the 設定 tab, in the section's pane on wide
+    // 設定 › 單一登入 (› 登入設定): pages below the 設定 tab, in the section's pane on wide
     // screens and their own screens on phones (DESIGN.md §7).
     const sso = view.name === "sso" || view.name === "sso-edit";
     const ssoPage = sso && (
       <>
-        <PageHeader phoneTitle="bar" title={view.name === "sso-edit" ? "接入設定" : "單一登入"} />
+        <PageHeader phoneTitle="bar" title={view.name === "sso-edit" ? "登入設定" : "單一登入"} />
         {data.app ? (
           <NasSso
             appId={data.app.id}

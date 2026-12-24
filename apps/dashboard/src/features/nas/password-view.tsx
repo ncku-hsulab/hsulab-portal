@@ -39,7 +39,7 @@ type Applied = {
 };
 
 const failureMessage = (failure: unknown) =>
-  errorMessage(failure, "SMB 密碼暫時無法更新，NAS 上的密碼沒有變更。");
+  errorMessage(failure, "NAS 密碼暫時無法更新，NAS 上的密碼沒有變更。");
 
 export function PasswordView({
   account,
@@ -59,7 +59,7 @@ export function PasswordView({
   const [error, setError] = useState("");
   const [applied, setApplied] = useState<Applied | null>(null);
   const active = account.status === "ACTIVE";
-  // The first SMB password: the done screen also points to where files go (not on a change).
+  // The first password: the done screen also points to where files go (not on a change).
   const [firstTime] = useState(!account.passwordSetAt);
 
   // Fetched ahead, so the Passkey request starts inside the click (WebKit). Without a Passkey
@@ -158,17 +158,17 @@ export function PasswordView({
     <div>
       <PageHeader
         phoneTitle="bar"
-        title="SMB 密碼"
-        info="只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入 DSM，所以要和其他服務的密碼不同。"
+        title="NAS 密碼"
+        info="這組密碼能直接登入 NAS，請勿和其他服務共用。"
       />
 
       {account.errorCode === "nas_password_result_unknown" && (
         <Notice tone="warning" className="mb-6">
-          上次更新沒有確認結果。先用當時的新密碼試試，不行就重新設定。
+          上次更新沒有收到結果。請先用當時的新密碼登入，無法登入時再重新設定。
         </Notice>
       )}
 
-      <Section label="新密碼" footer="這組密碼能直接登入 NAS，建議用隨機密碼並存進密碼管理器。">
+      <Section label="新密碼" footer="建議用隨機密碼，並存進密碼管理器。">
         <ActionRow
           icon={Sparkles}
           label="產生並設定新密碼"
@@ -195,7 +195,7 @@ export function PasswordView({
         open={confirming}
         onOpenChange={setConfirming}
         title="產生並設定新密碼？"
-        description="舊密碼立刻失效，電腦要用新密碼重新連線。"
+        description="舊密碼立刻失效，電腦和 Synology App 要用新密碼重新登入。"
         confirmLabel="產生並設定"
         onConfirm={() => {
           // Close first: re-verification may need its own dialog.
@@ -256,17 +256,17 @@ function AppliedView({
             tabIndex={-1}
             className="mt-6 text-[22px] font-semibold tracking-tight outline-none"
           >
-            新密碼已就緒
+            已設定新密碼
           </h1>
           <p className="mt-1.5 text-[14px] text-muted-foreground">
-            現在可以用這組帳號密碼掛載 NAS；電腦上儲存的舊密碼要更新。
+            請更新電腦和 Synology App 存的密碼。
           </p>
         </m.div>
       </div>
       <m.div {...reveal(0.6)}>
         <Section label="NAS 登入資料" className="mb-0">
           <CopyRow label="使用者名稱" value={applied.username} />
-          <CopyRow label="SMB 密碼" value={applied.password} />
+          <CopyRow label="NAS 密碼" value={applied.password} />
         </Section>
         <p
           className="mt-3 flex items-center gap-2 px-1 text-[13px] text-muted-foreground"
@@ -280,7 +280,7 @@ function AppliedView({
           ) : applied.vault === "saved" ? (
             <>
               <Check className="size-3.5 text-success" aria-hidden />
-              已用 Passkey 加密保存，之後可在 NAS 帳號頁再次查看。
+              已用 Passkey 加密保存，之後可在 NAS 頁再次查看。
             </>
           ) : (
             <span>
@@ -299,11 +299,7 @@ function AppliedView({
         </p>
         {firstTime && (
           // A full-screen step: the docs open in a new tab and never leave it.
-          <Section
-            caption="檔案放哪裡"
-            footer="每個共用資料夾放的東西不一樣，花一分鐘看一下。"
-            className="mt-8 mb-0"
-          >
+          <Section caption="檔案放哪裡" className="mt-8 mb-0">
             <DocLink topic="file-placement" variant="row">
               看檔案放哪裡
             </DocLink>

@@ -32,7 +32,7 @@ test("an offer names the machine and links to the requests inbox", () => {
     previousOwner: "keep",
   });
   const rendered = offered.render(data, context);
-  assert.equal(rendered.title, "gpu1 要轉交給你");
+  assert.equal(rendered.title, "gpu1 要移交給你");
   assert.equal(rendered.body, "請到 Connect 檢視，接受或拒絕。");
   assert.equal(offered.url(subject, data), "/connect/requests");
   assert.equal(offered.tag?.(subject, data), `connect.authority:${changeId}`);
@@ -42,10 +42,10 @@ test("a decision tells the proposer what happened, and links to the machine", ()
   const decided = topic("connect.authority_decided");
   const base = { changeId, machineId, machineName: "gpu1", targetUserId: machineId };
   const accepted = decided.data.parse({ ...base, status: "ACCEPTED" });
-  assert.equal(decided.render(accepted, context).title, "gpu1 的轉交已被接受");
+  assert.equal(decided.render(accepted, context).title, "gpu1 的移交已被接受");
   assert.equal(decided.url(subject, accepted), "/connect/m/gpu1");
   const declined = decided.data.parse({ ...base, status: "DECLINED" });
-  assert.equal(decided.render(declined, context).title, "gpu1 的轉交已被拒絕");
+  assert.equal(decided.render(declined, context).title, "gpu1 的移交已被拒絕");
   assert.throws(() => decided.data.parse({ ...base, status: "APPLIED" }));
 });
 

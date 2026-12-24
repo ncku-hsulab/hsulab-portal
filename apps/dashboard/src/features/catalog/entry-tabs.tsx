@@ -75,11 +75,15 @@ export function AppOverview({
       {hasOwnSwitch(app) && (
         <Section
           caption="狀態"
-          info="停用後不出現在我的應用，也不能經入口登入。"
+          info={
+            kind === "bookmark"
+              ? "停用後，「應用」頁不再列出它。"
+              : "停用後，「應用」頁不再列出它，也不能用 HsuLab 登入。"
+          }
           footer={
             kind === "sso" && !app.enabled ? (
               <>
-                草稿。先完成
+                先完成
                 <AppLink
                   {...link(entryView(app.id, "sso"))}
                   className="text-link underline-offset-4 hover:underline"
@@ -94,7 +98,6 @@ export function AppOverview({
           <ToggleRow
             icon={Power}
             label="啟用"
-            detail={app.enabled ? undefined : "草稿"}
             checked={app.enabled}
             busy={busy && confirm === null}
             disabled={slow}
@@ -156,7 +159,11 @@ export function AppOverview({
         busy={busy}
         title={confirm === "enable" ? `啟用「${app.name}」？` : `停用「${app.name}」？`}
         description={
-          confirm === "enable" ? typeNote(app) : "它會從我的應用消失，也不能經入口登入。"
+          confirm === "enable"
+            ? typeNote(app)
+            : kind === "bookmark"
+              ? "「應用」頁不再列出它。"
+              : "「應用」頁不再列出它，也不能用 HsuLab 登入。"
         }
         confirmLabel={confirm === "enable" ? "啟用" : "停用"}
         onConfirm={async () => {
@@ -171,7 +178,10 @@ export function AppOverview({
 /** The NAS app's sign-in, switch and accounts live in NAS 帳號 (管理主控台). */
 export function NasNotice({ console }: { console: boolean }) {
   return (
-    <Section label="NAS" footer="NAS 的單一登入、啟用和帳號都在 NAS 帳號設定。">
+    <Section
+      label="NAS"
+      footer={console ? "單一登入、啟用與帳號都在「NAS 帳號」設定。" : undefined}
+    >
       {console ? (
         <NavigationRow icon={HardDrive} title="NAS 帳號" href="/admin/nas" />
       ) : (
@@ -191,18 +201,18 @@ export function AppRoutesTab({ app, newRouteHref }: { app: AdminApp; newRouteHre
     return (
       <EmptyState
         icon={<RouteIcon />}
-        title="已附加在另一個自架服務"
-        info="在那個自架服務的「存取」解除連結。"
+        title="已附加在自架服務"
+        info="要解除連結，到那個自架服務的「存取」。"
       />
     );
   return (
     <EmptyState
       icon={<RouteIcon />}
-      title="還沒有附加"
+      title="還沒有自架服務"
       info={
         kind === "sso"
           ? "建立自架服務後，在它的「存取」附加這個應用。"
-          : "要有實驗室網址並要求登入，就建立自架服務。"
+          : "自架服務有實驗室網址，也可以要求登入。"
       }
       action={
         <Button asChild className="rounded-full">
@@ -246,7 +256,7 @@ export function EntrySettings({
   };
   return (
     <>
-      <Section caption="入口顯示">
+      <Section caption="基本資料">
         <NavigationRow
           icon={Tag}
           title={kind === "route" ? "名稱與類別" : "名稱與網址"}
@@ -276,7 +286,7 @@ export function EntrySettings({
 
       <AppLinks app={app} busy={busy} run={run} />
 
-      <Section caption="識別資訊" info="建立後不能更改；需要時建立新的應用。">
+      <Section caption="識別資訊" info="建立後不能更改。">
         <CopyRow label="識別碼" value={app.slug} />
         {app.oidcClientId && <CopyRow label="OIDC client ID" value={app.oidcClientId} />}
       </Section>

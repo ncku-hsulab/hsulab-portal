@@ -56,7 +56,7 @@ export const accountActivated = defineTopic({
     title: "帳號已啟用",
     body:
       data.by === "self"
-        ? "你的 HsuLab 帳號已完成信箱驗證並啟用，可以開始使用獲准的應用。"
+        ? "信箱驗證完成，可以開始使用 HsuLab 的應用。"
         : `${by(context)}已重新啟用你的 HsuLab 帳號。`,
   }),
 });
@@ -70,7 +70,7 @@ export const accountRolesChanged = defineTopic({
   render: (data, context) => ({
     title: "你的角色已變更",
     body: [
-      `${by(context)}調整了你的角色，可使用的應用可能不同。`,
+      `${by(context)}調整了你的角色。`,
       data.added.length ? `新增：${data.added.join("、")}。` : "",
       data.removed.length ? `移除：${data.removed.join("、")}。` : "",
     ].join(""),
@@ -82,10 +82,10 @@ export const nasEnabled = defineTopic({
   label: "NAS 開通",
   category: "account",
   data: z.object({ username: label }),
-  url: () => "/account/nas",
+  url: () => "/nas",
   render: (data) => ({
     title: "NAS 帳號已開通",
-    body: `NAS 帳號 ${data.username} 已可使用；第一次使用前請在入口設定 SMB 密碼。`,
+    body: `NAS 帳號 ${data.username} 已可使用；第一次使用前請先設定 NAS 密碼。`,
   }),
 });
 
@@ -94,10 +94,10 @@ export const nasDisabled = defineTopic({
   label: "NAS 停用",
   category: "account",
   data: z.object({ username: label }),
-  url: () => "/account/nas",
+  url: () => "/nas",
   render: (data) => ({
     title: "NAS 帳號已停用",
-    body: `NAS 帳號 ${data.username} 已停用，無法再登入或連線 SMB。`,
+    body: `NAS 帳號 ${data.username} 已停用，無法再登入或開啟資料夾。`,
   }),
 });
 
@@ -117,7 +117,7 @@ export const newSignIn = defineTopic({
   render: (data, context) => {
     // Latin names get spaces around them, as elsewhere in the dashboard's copy.
     const method = {
-      EMAIL: "電子郵件",
+      EMAIL: " Email 驗證碼",
       PASSKEY: " Passkey ",
       GITHUB: " GitHub ",
       DISCORD: " Discord ",
@@ -174,7 +174,7 @@ export const mfaChanged = defineTopic({
   url: () => "/security/authenticator",
   render: (data) => ({
     title: "驗證方式已變更",
-    body: `${mfaChangeText[data.change]}${data.reason ? `原因：${data.reason}。` : ""}若您不知情，請立即聯絡實驗室管理員。`,
+    body: `${mfaChangeText[data.change]}${data.reason ? `原因：${data.reason}。` : ""}若不是你本人操作，請立即聯絡管理員。`,
   }),
 });
 
@@ -233,7 +233,7 @@ export const apiTokenExpiring = defineTopic({
 export const apiRateLimited = defineTopic({
   key: "security.api_rate_limited",
   label: "API 限流",
-  // An IT notification (administrators with 「IT／基礎設施人員」 on), muted with 背景工作.
+  // An IT notification (administrators with 「IT 通知」 on), muted with 背景工作.
   category: "system",
   data: z.object({
     /** Who: a person's name, an API token's prefix, or an address. */
@@ -254,7 +254,7 @@ export const apiRateLimited = defineTopic({
 export const signInBlockedRepeat = defineTopic({
   key: "security.sign_in_blocked_repeat",
   label: "登入一再被擋",
-  // An IT notification (administrators with 「IT／基礎設施人員」 on), muted with 背景工作.
+  // An IT notification (administrators with 「IT 通知」 on), muted with 背景工作.
   category: "system",
   data: z.object({ address: label, blocks: z.number().int().min(1) }),
   url: () => "/admin/system/sign-in",
@@ -268,13 +268,13 @@ export const signInBlockedRepeat = defineTopic({
 export const trustedNetworkBusy = defineTopic({
   key: "security.trusted_network_busy",
   label: "信任網段登入量",
-  // An IT notification (administrators with 「IT／基礎設施人員」 on), muted with 背景工作.
+  // An IT notification (administrators with 「IT 通知」 on), muted with 背景工作.
   category: "system",
   data: z.object({ address: label, network: label }),
   url: () => "/admin/system/sign-in",
   render: (data) => ({
     title: "信任網段的登入量偏高",
-    body: `${data.network} 的 ${data.address} 超過了一般來源的登入限額。因為是信任網段所以沒有擋；若這個網段不該被信任，請到登入防護調整。`,
+    body: `${data.network} 的 ${data.address} 超過了一般來源的登入限額。信任網段不會被擋，需要時請到「登入防護」移除。`,
   }),
 });
 // 成員與應用
@@ -374,8 +374,8 @@ export const appOwnerTransferred = defineTopic({
   render: (data, context) => ({
     title: "你成為應用負責人",
     body: data.team
-      ? `${by(context)}把「${data.name}」交給「${data.team}」管理，你在這個角色裡，可以在應用目錄調整它的設定與存取。`
-      : `${by(context)}把「${data.name}」交給你管理，你可以在應用目錄調整它的設定與存取。`,
+      ? `${by(context)}把「${data.name}」交給「${data.team}」管理，你在這個角色裡，可以在「我的應用」調整它的設定與存取。`
+      : `${by(context)}把「${data.name}」交給你管理，你可以在「我的應用」調整它的設定與存取。`,
   }),
 });
 
@@ -507,7 +507,7 @@ export const backgroundJobFailing = defineTopic({
   url: () => "/admin/system",
   render: () => ({
     title: "背景工作持續失敗",
-    body: "資料保留清理已連續失敗數次，舊紀錄暫時不會被移除。",
+    body: "資料保留清理已連續失敗數次，過期的紀錄還沒有移除。",
   }),
 });
 
@@ -839,7 +839,7 @@ const authorityStatus = z.enum(["ACCEPTED", "DECLINED"]);
 
 export const connectAuthorityOffered = defineTopic({
   key: "connect.authority_offered",
-  label: "機器轉交",
+  label: "機器移交",
   category: "connect",
   data: z.object({
     changeId: z.uuid(),
@@ -852,14 +852,14 @@ export const connectAuthorityOffered = defineTopic({
   url: () => "/connect/requests",
   tag: (_subject, data) => `connect.authority:${data.changeId}`,
   render: (data) => ({
-    title: `${data.machineName} 要轉交給你`,
+    title: `${data.machineName} 要移交給你`,
     body: "請到 Connect 檢視，接受或拒絕。",
   }),
 });
 
 export const connectAuthorityDecided = defineTopic({
   key: "connect.authority_decided",
-  label: "轉交結果",
+  label: "移交結果",
   category: "connect",
   data: z.object({
     changeId: z.uuid(),
@@ -872,9 +872,9 @@ export const connectAuthorityDecided = defineTopic({
   tag: (_subject, data) => `connect.authority:${data.changeId}`,
   render: (data) =>
     data.status === "ACCEPTED"
-      ? { title: `${data.machineName} 的轉交已被接受`, body: "請由目前的簽署者完成簽署。" }
+      ? { title: `${data.machineName} 的移交已被接受`, body: "請由目前的簽署者完成簽署。" }
       : {
-          title: `${data.machineName} 的轉交已被拒絕`,
+          title: `${data.machineName} 的移交已被拒絕`,
           body: "機器的擁有者沒有變更。",
         },
 });

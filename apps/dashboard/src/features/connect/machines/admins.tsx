@@ -41,8 +41,8 @@ export function AdminsPage({ machine, access }: MachineProps) {
     state.rootLogin === "allowed"
       ? null
       : state.rootLogin === "refused"
-        ? "這台設備的 sshd 不允許 root 登入"
-        : "設備還沒回報 sshd 是否允許 root";
+        ? "這台機器的 sshd 不允許 root 登入"
+        : "機器還沒回報 sshd 是否允許 root";
   // Root through someone's own share stays after the administrators' root is closed: name them.
   const rootByShare = machine.grants
     .filter(
@@ -70,7 +70,7 @@ export function AdminsPage({ machine, access }: MachineProps) {
       <MachineHeader title="Portal 管理員" />
       <Section
         caption="SSH"
-        info="所有現任 Portal 管理員都能用 HsuLab 帳號登入下列本機帳號。管理員登入要用 Passkey，每次登入都記在「活動」，包括用哪個帳號。不限期，直到關閉。"
+        info="所有現任 Portal 管理員都能用 Passkey 登入開啟的本機帳號，直到關閉為止。每次登入和使用的帳號都記在「活動」。"
         footer={footerOf(machine, effective.sshEnabled, state.pending)}
       >
         {canSign ? (
@@ -149,8 +149,8 @@ export function AdminsPage({ machine, access }: MachineProps) {
         caption="root"
         info={
           state.rootLogin === null
-            ? "較舊的 hsulabd 不會回報 sshd 是否允許 root。在設備上執行 hsulab update，更新後就能開啟。hsulabd 不會更改 sshd 的設定。"
-            : "依設備 sshd 的 PermitRootLogin。hsulabd 不會更改這個設定。"
+            ? "在機器上執行 hsulab update，讓 hsulabd 回報 sshd 的設定。"
+            : "由機器 sshd 的 PermitRootLogin 決定能否開啟。"
         }
       >
         {canSign ? (
@@ -158,7 +158,7 @@ export function AdminsPage({ machine, access }: MachineProps) {
             icon={ShieldAlert}
             label="允許管理員以 root 登入"
             detail={
-              state.root ? "管理員可以操作整台設備" : (rootReason ?? "管理員可以操作整台設備")
+              state.root ? "管理員可以操作整台機器" : (rootReason ?? "管理員可以操作整台機器")
             }
             checked={state.root}
             disabled={!state.root && rootReason !== null}
@@ -173,7 +173,7 @@ export function AdminsPage({ machine, access }: MachineProps) {
         )}
       </Section>
 
-      <Section caption="服務" info="透過 Mesh 存取服務仍須開放對應連接埠。SSH 登入帳號需另外授權。">
+      <Section caption="服務" info="對應的連接埠也要開放，管理員才能連線。">
         {canSign ? (
           <ToggleRow
             icon={Boxes}
@@ -196,7 +196,7 @@ export function AdminsPage({ machine, access }: MachineProps) {
       </Section>
 
       {access.can("reduce") && (sshOn || state.forward) && (
-        <Section label="立即停止" footer="不需簽署。設備收到後中斷管理員的連線。">
+        <Section label="立即停止" footer="機器收到後會中斷管理員的連線。">
           <ActionRow
             icon={ShieldOff}
             destructive
@@ -210,7 +210,7 @@ export function AdminsPage({ machine, access }: MachineProps) {
       <ConfirmDialog
         open={addingRoot}
         onOpenChange={setAddingRoot}
-        title="所有現任 Portal 管理員可用 root 操作整台設備"
+        title="所有現任 Portal 管理員可用 root 操作整台機器"
         description="不限期，直到關閉。每次登入都記在「活動」。"
         confirmLabel="簽署"
         onConfirm={() => {
@@ -275,6 +275,6 @@ function footerOf(
   pending: boolean,
 ): string | undefined {
   if (!sshEnabled) return "SSH 登入已關閉，管理員也不能登入。";
-  if (pending) return machine.online ? "已送出，設備尚未確認。" : "設備離線，上線後生效。";
+  if (pending) return machine.online ? "已送出，機器尚未確認。" : "機器離線，上線後生效。";
   return undefined;
 }

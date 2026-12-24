@@ -189,7 +189,7 @@ function setSshAccounts(next: JsonObject, userId: string, accounts: string[]) {
   if (!roots.size)
     throw new SigningError(
       "grantee_no_chain",
-      "這個人在這台機器上沒有 SSH 權限，所以沒有帳號可以設定。",
+      "這個人沒有這台機器的 SSH 權限，請先在「分享」開放。",
     );
   const ssh = object(next, "ssh");
   const kept = (Array.isArray(ssh.accountMap) ? ssh.accountMap : []).filter(
@@ -283,7 +283,7 @@ const str = (value: Json | undefined) => (typeof value === "string" ? value : ""
 const noChain = () =>
   new SigningError(
     "grantee_no_chain",
-    "對方還沒開啟簽署，所以還不能分享。對方可以在網頁的「帳號安全 › Passkey」開啟，或在電腦上執行 hsulab auth login。",
+    "對方還沒開啟簽署。請對方在「帳號安全 › Passkey」開啟，或在電腦上執行 hsulab auth login。",
   );
 
 /**

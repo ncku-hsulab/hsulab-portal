@@ -1,7 +1,8 @@
 import { CopyRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { canonicalize } from "@/lib/connect-jcs";
 import type { MeshGrant } from "../signing/mesh";
-import { portText, sourceName } from "./mesh-rules";
+import { portName, portNumber, portText } from "../services/types";
+import { sourceName } from "./mesh-rules";
 
 /** Every rule of the version about to be signed: what changes first, then what stays, in full. */
 export function MeshReview({
@@ -61,8 +62,16 @@ export function MeshReview({
               g.ports.map((p, i) => (
                 <ValueRow
                   key={i}
-                  label={p.proto + (added(p) ? " · 新增" : "")}
-                  value={p.from === p.to ? String(p.from) : p.from + "–" + p.to}
+                  label={
+                    // 「SMB」 with its port, else the protocol and the numbers.
+                    (portName(p) === portNumber(p) ? p.proto : portName(p)) +
+                    (added(p) ? " · 新增" : "")
+                  }
+                  value={
+                    portName(p) === portNumber(p)
+                      ? portNumber(p).slice(p.proto.length + 1)
+                      : portNumber(p)
+                  }
                 />
               ))
             )}

@@ -46,11 +46,11 @@ export function NasSettingsView({
     <>
       <Section
         caption="連線"
-        info="由伺服器設定。Portal 用連線帳號建立 NAS 帳號、調整群組與設定密碼，只在伺服器端使用。"
+        info="Portal 用連線帳號建立 NAS 帳號、調整群組與設定密碼。連線在伺服器設定。"
         footer={
           data.automaticSync
             ? "待啟用帳號驗證 Email 後，自動開通 NAS。"
-            : "已儲存的 NAS 權限暫不會自動套用。"
+            : "自動同步未啟用，已儲存的 NAS 權限不會套用。"
         }
       >
         <ValueRow
@@ -135,7 +135,7 @@ function NasSsoGroup({
     setBusy(true);
     try {
       await (enabled ? enableApplication(data.app.id) : disableApplication(data.app.id));
-      toast.success(enabled ? "NAS 已出現在帳號持有人的我的應用" : "已停用 NAS 單一登入");
+      toast.success(enabled ? "有 NAS 帳號的人可以在「應用」頁看到 NAS" : "已停用 NAS 單一登入");
     } catch (failure) {
       toast.error(errorMessage(failure, "暫時無法更新，請稍後再試。"));
     } finally {
@@ -146,7 +146,7 @@ function NasSsoGroup({
   return (
     <Section
       caption="單一登入"
-      info={data.app ? "啟用後，NAS 出現在有 NAS 帳號者的我的應用。" : undefined}
+      info={data.app ? "啟用後，NAS 會列在有 NAS 帳號者的「應用」頁。" : undefined}
     >
       <AppLaunchRow
         icon={ArrowUpRight}

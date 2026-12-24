@@ -214,9 +214,9 @@ export function ComposeView({
         title={title}
         info={
           step === "review"
-            ? "對象會在收件匣看到這則公告；推播與 Email 依下面的設定。"
+            ? undefined
             : editing
-              ? "修改不會再通知一次。"
+              ? "儲存後不會再次通知。"
               : `一天最多發佈 ${poster.dailyLimit} 則。`
         }
       />
@@ -334,7 +334,7 @@ export function ComposeView({
                 <ToggleRow
                   icon={Send}
                   label="推播"
-                  info="依每個人的推播設定，關掉公告推播的人不會收到。"
+                  info="開啟公告推播的人會收到。"
                   detail={
                     reach.data?.pushOff ? `${reach.data.pushOff} 人關閉了公告推播` : undefined
                   }

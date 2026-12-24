@@ -1,7 +1,8 @@
 import type { Grant, Grantee, MachineDetail, Service } from "../api/types";
 import { grantWords, isLiveGrant, left } from "../lib/format";
 import type { MeshGrant, MeshPorts, MeshRange } from "../signing/mesh";
-import { portText, terminalAccounts } from "./mesh-rules";
+import { portText } from "../services/types";
+import { terminalAccounts } from "./mesh-rules";
 import { effectivePolicy, granteeAccount } from "./reductions";
 
 /*
@@ -22,8 +23,7 @@ export type Missing =
   | "join" // the machine has no Mesh policy, so nothing connects
   | "ports" // 所有服務, but not every service's port is open
   | "terminal" // the account is not allowed in the web terminal
-  | "bound" // an approved request whose ports are not open yet
-  | "view"; // ports are open, but the person does not see the machine
+  | "bound"; // an approved request whose ports are not open yet
 
 export type AccessRow = {
   /** `user/<id>` or `role/<id>`. */
@@ -217,7 +217,6 @@ export function mergeAccess(
         missing.push("ports");
       if (ssh && accounts.length && !accounts.every((name) => inTerminal.includes(name)))
         missing.push("terminal");
-      if (open.length && !row.grants.length) missing.push("view");
     }
     if (mesh !== "unknown") {
       const rules = mesh === "none" ? [] : mesh;
@@ -309,16 +308,19 @@ export const missingWords: Record<Missing, string> = {
   ports: "有服務還沒開放給對方",
   terminal: "終端機尚未允許這個帳號",
   bound: "核准的請求還沒開放連線",
-  view: "對方還看不到這台機器",
 };
 
 /** Only the form can finish these: something has to be chosen. */
 export const needsForm = (row: Pick<AccessRow, "missing">) =>
   row.missing.some((item) => item === "account" || item === "identity");
 
-/** A share without an end stops after this many days without use. */
+/** A rule with an idle expiry stops after this many days without use; a role's may go without. */
 export const IDLE_DAYS = 30;
-/** Whether that may have happened: only the machine knows, so until then nothing is claimed. */
+/** Whether a rule may have stopped so: when it was last used, only the machine knows. */
+export const maybeIdle = (
+  rule: Pick<MeshGrant, "idleExpiry" | "startsAt">,
+  now = Date.now(),
+): boolean => Boolean(rule.idleExpiry) && now - Date.parse(rule.startsAt) > IDLE_DAYS * 86_400_000;
+/** Whether that may have happened to a share without an end. */
 export const mayHaveLapsed = (row: Pick<AccessRow, "ends" | "mesh">, now = Date.now()) =>
-  row.ends.includes(null) &&
-  row.mesh.some((rule) => now - Date.parse(rule.startsAt) > IDLE_DAYS * 86_400_000);
+  row.ends.includes(null) && row.mesh.some((rule) => maybeIdle(rule, now));

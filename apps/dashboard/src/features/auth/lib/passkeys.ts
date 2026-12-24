@@ -22,14 +22,13 @@ function ensureWebAuthn(): void {
     typeof PublicKeyCredential.parseRequestOptionsFromJSON !== "function" ||
     typeof PublicKeyCredential.parseCreationOptionsFromJSON !== "function"
   ) {
-    throw new UserFacingError(
-      "此瀏覽器尚未支援所需的 Passkey 功能；請改用電子郵件登入或更新瀏覽器。",
-    );
+    throw new UserFacingError("這個瀏覽器不支援 Passkey。請更新瀏覽器，或改用 Email 登入。");
   }
 }
 
 function credentialJSON(value: Credential | null): PublicKeyCredentialJSON {
-  if (!(value instanceof PublicKeyCredential)) throw new UserFacingError("未取得 Passkey 憑證。");
+  if (!(value instanceof PublicKeyCredential))
+    throw new UserFacingError("沒有取得 Passkey，請再試一次。");
   return value.toJSON();
 }
 
@@ -173,15 +172,14 @@ export const PRESS_AGAIN = "Passkey 視窗沒有開啟，請再按一次。";
 const passkeyFailures: Record<string, string> = {
   NotAllowedError: "Passkey 操作已取消或逾時。",
   AbortError: "Passkey 操作已中止。",
-  SecurityError:
-    "目前的網址無法使用 Passkey。Passkey 需要以網域名稱開啟入口（本機開發請用 localhost，不能用 127.0.0.1 等 IP 位址）。",
+  SecurityError: "這個網址不能使用 Passkey。請用網域名稱開啟單一入口；本機開發用 localhost。",
   InvalidStateError: "這個裝置或密碼管理器已經註冊過此帳號的 Passkey。",
   NotSupportedError: "此裝置或瀏覽器不支援入口要求的 Passkey 類型。",
-  ConstraintError: "此裝置無法完成使用者驗證；請確認已設定螢幕鎖定或生物辨識。",
+  ConstraintError: "這台裝置無法驗證使用者。請先設定螢幕鎖定。",
 };
 
 export function passkeyError(error: unknown): string {
   if (error instanceof DOMException && passkeyFailures[error.name])
     return passkeyFailures[error.name];
-  return errorMessage(error, "Passkey 操作暫時無法完成，請稍後再試或改用電子郵件登入。");
+  return errorMessage(error, "Passkey 暫時無法使用，請稍後再試，或改用 Email 登入。");
 }

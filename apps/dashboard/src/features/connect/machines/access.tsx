@@ -15,15 +15,15 @@ import { grantWordsFor, inTime } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { Columns } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
-import { endWords, rowWords, whoName, type AccessRow } from "./access-model";
+import { endWords, missingWords, rowWords, whoName, type AccessRow } from "./access-model";
 import { adminState, adminSummary } from "./admins";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { NetworkRules } from "./mesh-info";
 import { canSignMesh } from "./mesh-read";
 import { GatewayPorts, MachineRules } from "./mesh-rule-sheet";
 import { effectivePolicy } from "./reductions";
-import { joinEdit } from "./share";
-import { useAccessEdit, useAccessRows, useSharing } from "./use-sharing";
+import { ReconfirmSection } from "./reconfirm";
+import { useAccessRows, useSharing } from "./use-sharing";
 
 /** 分享 (proposal §2.4): who can use what here, until when, and who can sign. */
 export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
@@ -31,7 +31,6 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
   const shares = useAccessRows(machine);
   const { rows, mesh, loading, error, retry } = shares;
   const sharing = useSharing(machine, shares);
-  const confirming = useAccessEdit(machine);
   const signs = access.can("sign") && canSignMesh(machine);
   const [requests] = useConnect(["requests", "incoming"], (signal) =>
     listRequests("incoming", signal),
@@ -50,6 +49,7 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
   return (
     <>
       <MachineHeader title="分享" />
+      <ReconfirmSection machine={machine} />
       {pending.length > 0 && (
         <Section caption="待核准">
           {pending.map((request) => {
@@ -73,24 +73,13 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
         </Section>
       )}
 
-      <Section
-        caption="誰可以使用"
-        info="一個人或角色一列，包含服務、連接埠和 SSH。這裡的分享不會建立對外網址。"
-      >
+      <Section caption="誰可以使用">
         {signs && (
           <ActionRow
             icon={Share2}
             label="分享"
             tour="machine-share"
             onClick={() => sharing.open()}
-          />
-        )}
-        {signs && mesh?.renewed && (
-          <ActionRow
-            icon={RefreshCw}
-            label="重新確認連線"
-            detail="機器資料有更新，確認後才會生效"
-            onClick={() => confirming.start({ title: "重新確認連線", edit: () => joinEdit })}
           />
         )}
         {error && error.code !== "mesh_review_required" && (
@@ -132,13 +121,13 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
         </>
       )}
       {/* Who may not read the rules themselves sees what the network says of them. */}
-      {!signs && <NetworkRules machineId={machine.id} />}
+      {!signs && <NetworkRules machineId={machine.id} lab={machine.kind === "LAB"} />}
 
       <Columns>
         {machine.policy && (
           <Section
             caption="Portal 管理員"
-            info="管理員可以查看機器狀態。SSH、root 和服務存取可分別設定，直到關閉為止。"
+            info="管理員可以查看機器狀態。SSH、root 和服務存取分別開啟，直到關閉為止。"
           >
             <NavigationRow
               icon={ShieldCheck}
@@ -207,7 +196,6 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
         />
       </Section>
       {sharing.element}
-      {confirming.sheet}
     </>
   );
 }
@@ -232,6 +220,8 @@ function rowLine(machine: MachineDetail, row: AccessRow): string {
   return [
     rowWords(row),
     endWords(row.ends),
+    // The first thing in the way; the row's own page lists them all.
+    row.missing[0] && missingWords[row.missing[0]],
     waiting && (machine.online ? "等待機器確認" : "等待機器上線"),
   ]
     .filter(Boolean)

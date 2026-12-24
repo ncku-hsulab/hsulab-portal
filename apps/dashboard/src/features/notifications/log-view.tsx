@@ -25,7 +25,7 @@ import {
 /**
  * 通知紀錄: what was sent, to whom, on which channel, and how each channel ended, newest first,
  * grouped by day. `all` is 管理主控台's (everyone, filtered by person, topic and channel); `mine`
- * is 個人資料 › 通知設定 › 紀錄. Both keep 30 days, as the notifications do.
+ * is 個人設定 › 通知設定 › 紀錄. Both keep 30 days, as the notifications do.
  */
 
 type Scope = "mine" | "all";
@@ -157,11 +157,7 @@ export function NotificationLogPage({ scope }: { scope: Scope }) {
       <PageHeader
         phoneTitle="bar"
         title={all ? "通知紀錄" : "紀錄"}
-        info={
-          all
-            ? "每則通知寄給了誰、走哪個管道、結果如何。保留 30 天。"
-            : "寄給你的通知走了哪些管道、結果如何。保留 30 天。"
-        }
+        info="保留 30 天。"
         refreshing={list.status === "ready" && list.refreshing}
       />
       <ListToolbar
@@ -215,7 +211,6 @@ export function NotificationLogPage({ scope }: { scope: Scope }) {
             <EmptyState
               icon={<History />}
               title={narrowed ? "沒有符合的紀錄" : "沒有通知紀錄"}
-              info={narrowed ? undefined : "寄出的通知會記錄在這裡，保留 30 天。"}
               action={
                 narrowed && (
                   <Button

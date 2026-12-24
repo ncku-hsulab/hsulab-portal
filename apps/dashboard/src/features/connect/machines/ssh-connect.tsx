@@ -155,7 +155,7 @@ export function SshConnect({
         onClick={() => nav.go({ name: "add" })}
       />
     ),
-    browser: <ValueRow label="目前只能在瀏覽器開啟終端機" tone="muted" />,
+    browser: <ValueRow label="只能用網頁終端機登入" tone="muted" />,
     address: allow("開啟連線", () => joinEdit) ?? (
       <ValueRow label={`等${owner}開啟連線`} tone="muted" />
     ),
@@ -169,13 +169,13 @@ export function SshConnect({
       info={
         commands ? (
           <>
-            第一個指令寫入 ~/.ssh/config，並檢查這台電腦還缺什麼，可以重複執行。VS Code 用
-            Remote-SSH 連到 {meshAddress(machine.name)}
+            第一個指令會設定 ~/.ssh/config 並檢查這台電腦。VS Code 用 Remote-SSH 連到{" "}
+            {meshAddress(machine.name)}
             {browserOnWindows() ? "，並把 remote.SSH.useLocalServer 設為 false。" : "。"}{" "}
             <DocLink topic="connect-machines" section="ssh-accounts" variant="info" />
           </>
         ) : (
-          "目前只有個人機器的擁有者，能從自己的電腦登入。"
+          "個人機器的擁有者可以從自己的電腦登入。"
         )
       }
       footer={commands ? "在你自己的電腦執行。" : undefined}

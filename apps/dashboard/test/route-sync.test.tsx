@@ -87,7 +87,7 @@ test("routes a gateway cannot serve say so, whatever the versions", () => {
     now,
   );
   expect(wan.state).toBe("unserved");
-  expect(wan.label).toBe("這個閘道無法提供此路由");
+  expect(wan.label).toBe("這個閘道無法提供這個網址");
   expect(wan.hint).toContain("WAN");
   expect(state(sync({ notServed: [{ routeId, code: "invalid_config" }] }))).toBe("unserved");
   const outside = syncStatus(
@@ -97,7 +97,7 @@ test("routes a gateway cannot serve say so, whatever the versions", () => {
     now,
   );
   expect(outside.state).toBe("unserved");
-  expect(outside.label).toBe("目的地不在核准網段");
+  expect(outside.label).toBe("目的地不在可轉送網段");
   expect(
     syncStatus(sync(), { configVersion: null, generation: null, since: now }, routeId, now).state,
   ).toBe("unconfigured");

@@ -234,7 +234,7 @@ function GroupEditor({
         footer={
           removed
             ? "移除 " + removed + " 台機器後，會中斷這些機器透過群組建立的連線。"
-            : "加入群組不會自動開放連接埠。"
+            : "加入後，到各機器的「分享」開放連接埠。"
         }
       >
         {Array.from(ids, (id) => (

@@ -2,9 +2,9 @@ import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { getOAuthProviders } from "@/api/client";
-import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import {
+  AppWindow,
   Bot,
   SquareTerminal,
   LayoutList,
@@ -19,6 +19,7 @@ import { belowPath, SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { MyTokensPage } from "@/features/access-tokens/tokens-page";
 import { DeviceLinkRoutes } from "@/features/connect/signing-devices/device-link-routes";
 import { usePathname } from "@/hooks/use-pathname";
+import { AppConsentsPage } from "./pages/app-consents-page";
 import { AuthenticatorPage } from "./pages/authenticator-page";
 import { LinkedAccountsPage } from "./pages/linked-accounts-page";
 import { PasskeysPage } from "./pages/passkeys-page";
@@ -35,6 +36,7 @@ type SecurityTab =
   | "sessions"
   | "tokens"
   | "cli"
+  | "apps"
   | "devices";
 
 /** The sub-pages; `tour` keeps the guided tour's anchors on the tabs themselves. */
@@ -81,6 +83,7 @@ const tabs: {
     icon: SquareTerminal,
   },
   { value: "tokens", label: "權杖", href: "/security/tokens", icon: Bot },
+  { value: "apps", label: "授權的應用", href: "/security/apps", icon: AppWindow },
   // 核准新電腦 (/security/devices/link/…): a ceremony below 登入裝置, never a tab of its own.
   { value: "devices", label: "核准新電腦", href: "/security/devices", icon: MonitorSmartphone },
 ];
@@ -96,15 +99,7 @@ const tabOf = (route: RoutePath): SecurityTab =>
  *
  * Every tab's read starts when the section opens, so switching tabs never waits.
  */
-export function SecuritySection({
-  route,
-  me,
-  onLogout,
-}: {
-  route: RoutePath;
-  me: Me;
-  onLogout: () => void;
-}) {
+export function SecuritySection({ route, onLogout }: { route: RoutePath; onLogout: () => void }) {
   const pathname = usePathname();
   const tab = tabOf(route);
   const current = tabs.find((item) => item.value === tab)!;
@@ -144,6 +139,9 @@ export function SecuritySection({
     case "tokens":
       content = <MyTokensPage />;
       break;
+    case "apps":
+      content = <AppConsentsPage />;
+      break;
     case "devices":
       content = <DeviceLinkRoutes />;
       break;
@@ -156,14 +154,7 @@ export function SecuritySection({
     <SectionLayout
       label="帳號安全頁面"
       title="帳號安全"
-      header={
-        <PageHeader
-          phoneTitle="large"
-          title="帳號安全"
-          info={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
-          refreshing={refreshing}
-        />
-      }
+      header={<PageHeader phoneTitle="large" title="帳號安全" refreshing={refreshing} />}
       pages={shown.map((item) => ({
         ...item,
         badge: item.value === "overview" ? <TabCount value={pendingChecks(checks)} /> : undefined,

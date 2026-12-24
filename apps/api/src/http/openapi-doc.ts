@@ -37,8 +37,8 @@ const INTRO = `HsuLab Portal 的 HTTP API。所有路徑都在 \`/api/v1\` 之�
 |---|---|---|
 | 瀏覽器 | Portal 自己的頁面 | 登入後的 session cookie；寫入需同源 |
 | CLI | \`hsulab\` 指令 | OAuth（授權碼＋PKCE 或裝置碼）取得的 \`Authorization: Bearer …\`；權限與網頁相同 |
-| API 權杖 | 自己寫的腳本 | 在「帳號安全 › 權杖」建立的 \`hsp_…\`，以 \`Authorization: Bearer hsp_…\` 帶上；只能呼叫標有該 scope 的操作，永遠沒有管理員權限 |
-| 服務權杖 | 自架服務讀應用目錄 | 路由的服務權杖 \`hsl_…\`（DIRECTORY） |
+| API 權杖 | 自己寫的腳本 | 在「帳號安全 › 權杖」或用 \`hsulab token create\` 建立的 \`hsp_…\`，以 \`Authorization: Bearer hsp_…\` 帶上；只能呼叫標有該 scope 的操作，永遠沒有管理員權限 |
+| 服務權杖 | 自架服務查詢誰能使用它 | 自架服務的服務權杖 \`hsl_…\`（用途含「讀取使用者」，即 DIRECTORY），以 \`Authorization: Bearer hsl_…\` 帶上；只能讀取所屬服務的資料、能使用它的人，以及最近 90 天用過它的人 |
 
 每個操作的說明最後一行寫著它接受哪些方式、需要哪個 scope 與它的限流。API 權杖呼叫未列出 scope 的操作會得到 \`403 api_token_not_allowed\`，缺 scope 得到 \`403 insufficient_scope\`。
 
@@ -69,13 +69,14 @@ const SECURITY_SCHEMES = {
     type: "http",
     scheme: "bearer",
     bearerFormat: "hsp_…",
-    description: "個人 API 權杖，在「帳號安全 › 權杖」建立。",
+    description: "個人 API 權杖，在「帳號安全 › 權杖」或用 `hsulab token create` 建立。",
   },
   routeServiceToken: {
     type: "http",
     scheme: "bearer",
     bearerFormat: "hsl_…",
-    description: "路由的服務權杖（DIRECTORY）。",
+    description:
+      "自架服務的服務權杖（用途含「讀取使用者」，即 DIRECTORY）：讀取這個服務的資料、能使用它的人，以及最近 90 天用過它的人。",
   },
 } as const;
 

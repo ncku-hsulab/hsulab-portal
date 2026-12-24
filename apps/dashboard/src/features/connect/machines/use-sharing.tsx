@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
+import { loadRoles } from "@/features/operations/roles/client";
 import { getMachine, revokeGrant } from "../api/client";
 import { isConnectError } from "../api/request";
 import type { MachineDetail } from "../api/types";
@@ -24,10 +26,32 @@ import {
   type MeshView,
 } from "./access-model";
 import { canSignMesh, readMesh, useMesh } from "./mesh-read";
-import { meshNames, portText, sourceKey } from "./mesh-rules";
+import { portText } from "../services/types";
+import { meshNames, sourceKey } from "./mesh-rules";
 import { namesFor } from "./names";
 import { finishBoundEdit, shareEdit, shareOf, stopEdit } from "./share";
 import { ShareForm, type ShareAsk, type ShareChoice } from "./share-form";
+
+/**
+ * The rules name a role by its ID alone, and Connect names only those of its own shares. A lab
+ * machine's rules are read by administrators, who may read Portal's roles too.
+ */
+export function useRuleNames(machine: MachineDetail, view: MeshView) {
+  const names = meshNames(machine);
+  const unnamed =
+    Array.isArray(view) &&
+    (view as readonly MeshGrant[]).some(
+      ({ grantee }) => grantee.type === "role" && !names.has(sourceKey(grantee)),
+    );
+  const roles = useQuery({
+    queryKey: ["admin", "roles"],
+    queryFn: ({ signal }) => loadRoles(signal),
+    enabled: unnamed && machine.kind === "LAB",
+  });
+  for (const role of roles.data ?? [])
+    if (!names.has(`role/${role.id}`)) names.set(`role/${role.id}`, role.name);
+  return names;
+}
 
 /** The rows of 「誰可以使用」, and how much of the Mesh policy this person may read. */
 export function useAccessRows(machine: MachineDetail) {
@@ -37,7 +61,7 @@ export function useAccessRows(machine: MachineDetail) {
   // An old SSH share keeps the first Mesh policy from being proposed: then there are no rules yet.
   const unproposed = mesh.status === "error" && mesh.code === "mesh_review_required";
   return {
-    rows: mergeAccess(machine, view, meshNames(machine)),
+    rows: mergeAccess(machine, view, useRuleNames(machine, view)),
     mesh: state,
     loading: mesh.status === "loading",
     error: mesh.status === "error" ? mesh : null,
@@ -271,12 +295,12 @@ export function useSharing(machine: MachineDetail, shares: Shares) {
             ending
               ? [
                   `「${rowWords(ending.row)}」會停止，進行中的連線會中斷。`,
-                  signedRest && "舊的連接埠授權需要 Passkey。",
+                  signedRest && "停止連接埠需要用 Passkey 確認。",
                   // Who does not read the Mesh rules cannot see, or stop, what is only there.
                   hidden &&
                     `只寫在連線規則裡的連接埠，要由${machine.kind === "LAB" ? "能簽署的管理員" : "擁有者"}停止。`,
                   ending.row.who.type === "user" && others && "透過角色或群組的存取不受影響。",
-                  signer(ending.row) && "對方也是簽署者，那部分不受影響。",
+                  signer(ending.row) && "對方仍是這台機器的簽署者。",
                 ]
                   .filter(Boolean)
                   .join("")

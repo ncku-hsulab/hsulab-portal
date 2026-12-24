@@ -206,10 +206,7 @@ function RequestSheet({
       onSubmit={() => void submit()}
     >
       {deviceFirst && deviceStep}
-      <Section
-        caption="需要"
-        info="服務只開放給你選的一台電腦。SSH 在瀏覽器開啟終端機，由對方用「分享」開放。"
-      >
+      <Section caption="需要">
         <CheckRows
           options={[
             { key: "forward", label: "使用服務" },
@@ -258,7 +255,7 @@ function RequestSheet({
             value={reason}
             maxLength={MAX_REASON}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="跑 thesis 實驗，需要 GPU 1"
+            placeholder="例如：跑論文實驗，需要 GPU"
             className={cn(insetControl, "h-auto min-h-24 resize-none py-1")}
           />
         </FieldRow>
@@ -284,7 +281,7 @@ export function requestFailure(failure: unknown, extending: boolean): string {
   // Only later ends than this share's are offered: another share already lasts as long, or this
   // Connect does not extend shares yet.
   if (extending && isConnectError(failure) && failure.code === "already_granted")
-    return "目前不能延長。你可能已有更長的存取，否則請在到期後重新請求。";
+    return "無法延長。你可能已有更長的存取；沒有的話，請在到期後重新請求。";
   return errorMessage(failure, "暫時無法送出請求。");
 }
 
@@ -318,7 +315,7 @@ export function RequestDevice({
   const { ready, waiting, any } = devices.value;
   if (!ssh && ready.length > 0)
     return (
-      <Section caption={caption} info="核准的存取只給你選的那台電腦，其他電腦不變。">
+      <Section caption={caption} info="服務只開放給你選的電腦。">
         <ChoiceRows
           name="request-device"
           value={chosen}
@@ -329,11 +326,7 @@ export function RequestDevice({
     );
   if (!ssh)
     return (
-      <Section
-        caption={caption}
-        info="服務只開放給已加入 Connect 的電腦。"
-        footer="在新分頁完成後，會自動出現在這裡。"
-      >
+      <Section caption={caption} footer="在新分頁完成後，會自動出現在這裡。">
         {waiting.map((name) => (
           <NavigationRow
             key={name}

@@ -2,9 +2,11 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { LIMITS } from "../../lib/api-policy.ts";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
+import type { NasAccount } from "../../generated/prisma/client.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import { accountView, acceptablePassword, nasTierGroups, setNasPassword } from "./accounts.ts";
 import {
+  machineAccountsSchema,
   nasAccountSchema,
   nasFoldersSchema,
   nasLinksSchema,
@@ -50,6 +52,17 @@ export function registerNasRoutes({
   /** A folder list is several DSM calls of up to 10 s each; nobody waits for their sum. */
   const FOLDERS_WAIT_MS = 15_000;
   const budget = async (actorId: string, rule = requests) => !(await overLimit(db, rule, actorId));
+  /** The folders of an ACTIVE binding, from memory when recent; throws NasError or ZodError. */
+  const readFolders = (account: NasAccount) =>
+    waitAtMost(
+      folderLists(`${account.userId}:${account.username}:${account.version}`, async () => {
+        // Only a read that reaches DSM counts; one answered from memory costs nothing.
+        if (!(await budget(account.userId))) throw new NasError("rate_limited");
+        return withDsm(config, (sid) => listNasFolders(config, sid, account));
+      }),
+      FOLDERS_WAIT_MS,
+      new NasError("nas_timeout"),
+    );
   app.openapi(
     createRoute({
       method: "get",
@@ -145,29 +158,62 @@ export function registerNasRoutes({
     async (c) => {
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      const userId = auth.user.id;
       // Read on every request, before the cache: a disabled account gets no remembered list.
-      const account = await db.nasAccount.findUnique({ where: { userId } });
+      const account = await db.nasAccount.findUnique({ where: { userId: auth.user.id } });
       if (!account) return c.json({ error: "not_found" }, 404);
       if (account.status !== "ACTIVE" || auth.user.nasTier !== account.tier)
         return c.json({ error: "nas_account_disabled" }, 403);
       try {
-        const folders = await waitAtMost(
-          folderLists(`${userId}:${account.username}:${account.version}`, async () => {
-            // Only a read that reaches DSM counts; one answered from memory costs nothing.
-            if (!(await budget(userId))) throw new NasError("rate_limited");
-            return withDsm(config, (sid) => listNasFolders(config, sid, account));
-          }),
-          FOLDERS_WAIT_MS,
-          new NasError("nas_timeout"),
-        );
-        return c.json({ folders }, 200);
+        return c.json({ folders: await readFolders(account) }, 200);
       } catch (error) {
         if (!(error instanceof NasError || error instanceof z.ZodError)) throw error;
         const code = error instanceof NasError ? error.message : "nas_invalid_response";
         if (code === "rate_limited") return c.json({ error: code }, 429);
         return c.json({ error: code }, code === "nas_account_disabled" ? 403 : 503);
       }
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/me/machine-accounts/{machineId}",
+      description:
+        "The caller's own accounts on a HsuLab Connect machine that Portal manages. Empty for any other machine, known or not, and when the caller has no active account there. `folders` is null when the machine does not answer.",
+      request: { params: z.object({ machineId: z.uuid() }) },
+      responses: { 200: json(machineAccountsSchema), ...errors },
+    }),
+    async (c) => {
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const none = { accounts: [] };
+      // One provider today: the lab NAS.
+      if (c.req.valid("param").machineId.toLowerCase() !== config.NAS_CONNECT_MACHINE_ID)
+        return c.json(none, 200);
+      const account = await db.nasAccount.findUnique({ where: { userId: auth.user.id } });
+      if (account?.status !== "ACTIVE" || auth.user.nasTier !== account.tier)
+        return c.json(none, 200);
+      let folders: NasFolder[] | null = null;
+      try {
+        folders = await readFolders(account);
+      } catch (error) {
+        if (!(error instanceof NasError || error instanceof z.ZodError)) throw error;
+        // The NAS answered that this account is switched off or is not the bound one.
+        if (["nas_account_disabled", "nas_account_not_owned"].includes(error.message))
+          return c.json(none, 200);
+      }
+      return c.json(
+        {
+          accounts: [
+            {
+              service: "smb" as const,
+              username: account.username,
+              passwordUrl: new URL("/nas", config.PUBLIC_ORIGIN).href,
+              folders,
+            },
+          ],
+        },
+        200,
+      );
     },
   );
   app.openapi(

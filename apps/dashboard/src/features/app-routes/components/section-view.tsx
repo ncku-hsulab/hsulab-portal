@@ -194,11 +194,13 @@ export function SectionSheet({
         title={
           pending?.kind === "probe"
             ? `目的服務沒有回應（${pending.reason}），仍要儲存？`
-            : "這項變更會開放更多存取"
+            : (pending?.reasons ?? []).every((reason) => reason === "hostname")
+              ? "更改網址？"
+              : "開放更多存取？"
         }
         description={
           pending?.kind === "probe"
-            ? [pending.hint ?? "服務開始監聽前，網址會回應錯誤。", ...lines].join(" ")
+            ? [pending.hint ?? "服務啟動前，網址會顯示錯誤。", ...lines].join(" ")
             : `${lines.join(" ")} 儲存後立即生效。`
         }
         confirmLabel={pending?.kind === "probe" ? "仍要儲存" : "儲存"}

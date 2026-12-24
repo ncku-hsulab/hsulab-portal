@@ -7,7 +7,6 @@ import {
   withPorts,
   withAccounts,
   setIngress,
-  portText,
 } from "../src/features/connect/machines/mesh-rules";
 import type { Json } from "@/lib/connect-jcs";
 
@@ -142,7 +141,9 @@ test("reject hidden or invalid grants and predecessor changes before signing", a
 
 test("typed port ranges round-trip and malformed input cannot imply unrestricted access", () => {
   const ports = parseRanges("TCP 1，udp:65535, TCP 18080-18089");
-  expect(parseRanges(portText(ports))).toEqual(ports);
+  const typed = readPortInputs(portInputs(ports), []);
+  expect(typed).toHaveLength(ports.length);
+  for (const range of ports) expect(typed).toContainEqual(range);
   for (const bad of [
     "",
     "TCP",

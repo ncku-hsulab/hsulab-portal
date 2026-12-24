@@ -45,7 +45,7 @@ type Step = {
 /** What is set after creation: whether it is listed, and the app it follows (null: first). */
 export type DirectoryPlacement = { listed: boolean; after: string | null };
 
-const urlInfo = "HTTPS（本機可用 HTTP），不含帳密、查詢或片段。";
+const urlInfo = "用 HTTPS（本機可用 HTTP），不能含帳號密碼、查詢參數或 #。";
 
 /** A sign-in app for a route: prefilled from the route, never listed on its own. */
 export type RouteSsoDraft = {
@@ -115,7 +115,6 @@ export function NewAppView({
           {
             key: "sso" as const,
             title: "登入設定",
-            info: "建立後還能修改；只影響這個應用的登入。",
           },
         ]
       : []),
@@ -124,15 +123,12 @@ export function NewAppView({
           {
             key: "access" as const,
             title: "誰能登入",
-            info: forRoute
-              ? "應用目錄只顯示自架服務；誰看得到在它的設定。"
-              : "和誰在應用目錄看得到分開設定。",
           },
         ]
       : []),
     // A route's sign-in app is never listed on its own.
-    ...(forRoute ? [] : [{ key: "directory" as const, title: "應用目錄" }]),
-    { key: "confirm", title: "確認", info: "建立後是未啟用的草稿，確認後再啟用。" },
+    ...(forRoute ? [] : [{ key: "directory" as const, title: "列表顯示" }]),
+    { key: "confirm", title: "確認", info: "建立後是草稿，啟用後才能使用。" },
   ];
   const current = steps[Math.min(step, steps.length - 1)]!;
   const moveTo = (next: number) => {
@@ -223,7 +219,7 @@ export function NewAppView({
                   maxLength={120}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder="例如：NAS"
+                  placeholder="NAS"
                   className={insetControl}
                 />
               </FieldRow>
@@ -345,11 +341,11 @@ export function NewAppView({
                   ? [["類別", category.trim()]]
                   : listed
                     ? [
-                        ["應用目錄", roleText(directoryRoles)],
+                        ["誰看得到", roleText(directoryRoles)],
                         ["類別", category.trim()],
                       ]
-                    : [["應用目錄", "不顯示"]]),
-                ...(type === "BOOKMARK" ? [] : [["能登入", roleText(roles)]]),
+                    : [["列表顯示", "不顯示"]]),
+                ...(type === "BOOKMARK" ? [] : [["誰能登入", roleText(roles)]]),
               ] as [string, string][]
             ).map(([label, value]) => (
               <ValueRow key={label} label={label} value={value} />

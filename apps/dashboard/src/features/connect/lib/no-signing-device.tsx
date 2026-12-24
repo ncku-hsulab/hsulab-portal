@@ -20,7 +20,6 @@ export function NoSigningDevice({ name, after }: { name: string; after: string }
         <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{url}</span>
         <CopyButton value={url} label="Passkey 頁面連結" />
       </div>
-      <p className="text-muted-foreground">把連結傳給對方，建立後就能直接分享。</p>
     </div>
   );
 }

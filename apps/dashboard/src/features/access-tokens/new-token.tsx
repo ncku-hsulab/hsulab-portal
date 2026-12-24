@@ -103,8 +103,8 @@ export function NewTokenView({
           step === "review"
             ? "建立後權杖只會顯示一次。"
             : admin
-              ? "服務權杖不屬於任何人，給實驗室的服務或排程使用。"
-              : "權杖能以你的身分使用選定的應用，只交給你信任的工具。"
+              ? "給實驗室的服務或排程使用，不屬於任何人。"
+              : "以你的身分使用選定的應用，只交給你信任的工具。"
         }
         actions={
           <>
@@ -174,7 +174,7 @@ export function NewTokenView({
             </Section>
             <Section
               caption="有效期限"
-              footer={lifetime === "never" ? "永不過期的權杖外洩時只能手動撤銷。" : undefined}
+              footer={lifetime === "never" ? "外洩時要手動撤銷才會失效。" : undefined}
             >
               <ChoiceRows
                 name="token-lifetime"
@@ -184,7 +184,7 @@ export function NewTokenView({
               />
             </Section>
             {admin && (
-              <Section caption="限流" info="超過上限的請求收到 429，不影響其他權杖與瀏覽器的使用。">
+              <Section caption="限流" info="超過上限的請求會收到 429。">
                 <ToggleRow label="每分鐘上限" checked={limited} onChange={setLimited} />
                 {limited && (
                   <FieldRow id={`${formId}-limit`} label="上限">
@@ -246,7 +246,7 @@ export function CreatedView({
       </Section>
       <Section
         caption="用法"
-        info="在工具的「API key」欄位貼上權杖；路由設了自訂標頭時，改用那個標頭。"
+        info="把權杖貼到工具的「API key」欄位。應用設了自訂標頭時，改用那個標頭。"
       >
         <CodeBlock code={example} label="範例指令" className="my-0 rounded-none" />
       </Section>

@@ -131,9 +131,21 @@ const workspaceTree: NavGroup[] = [
         connect: true,
         children: [
           { href: "/connect", label: "機器" },
-          { href: "/connect/shared", label: "分享給我" },
+          { href: "/connect/services", label: "服務" },
           { href: "/connect/network", label: "網路" },
           { href: "/connect/requests", label: "存取請求" },
+        ],
+      },
+      { path: "/nas", label: "NAS", short: "NAS", icon: HardDrive },
+      {
+        path: "/cli",
+        label: "hsulab-cli",
+        ownNav: true,
+        short: "CLI",
+        icon: SquareTerminal,
+        children: [
+          { href: "/cli", label: "安裝與登入" },
+          { href: "/cli/devices", label: "裝置" },
         ],
       },
     ],
@@ -143,7 +155,7 @@ const workspaceTree: NavGroup[] = [
     items: [
       {
         path: "/account",
-        label: "個人資料",
+        label: "個人設定",
         ownNav: true,
         short: "個人",
         icon: UserRound,
@@ -151,8 +163,6 @@ const workspaceTree: NavGroup[] = [
         children: [
           { href: "/account", label: "個人資料" },
           { href: "/account/notifications", label: "通知設定" },
-          { href: "/account/nas", label: "NAS 帳號" },
-          { href: "/account/apps", label: "授權的應用" },
         ],
       },
       {
@@ -168,22 +178,14 @@ const workspaceTree: NavGroup[] = [
           { href: "/security/linked", label: "連結帳號" },
           { href: "/security/sessions", label: "登入裝置" },
           { href: "/security/tokens", label: "權杖" },
+          { href: "/security/apps", label: "授權的應用" },
         ],
       },
-      {
-        path: "/cli",
-        label: "hsulab-cli",
-        ownNav: true,
-        short: "CLI",
-        icon: SquareTerminal,
-        children: [
-          { href: "/cli", label: "安裝與登入" },
-          { href: "/cli/devices", label: "裝置" },
-        ],
-      },
-      { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
-      docsNode,
     ],
+  },
+  {
+    title: "支援",
+    items: [{ path: "/status", label: "服務狀態", short: "狀態", icon: Activity }, docsNode],
   },
 ];
 
@@ -339,7 +341,7 @@ const equivalents: [workspace: string, console: string][] = [
   ["/connect", "/admin/connect"],
   ["/services/apps", "/admin/apps"],
   ["/security/tokens", "/admin/tokens"],
-  ["/account/nas", "/admin/nas"],
+  ["/nas", "/admin/nas"],
   ["/status", "/status"],
 ];
 

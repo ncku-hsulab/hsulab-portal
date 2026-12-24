@@ -63,7 +63,7 @@ export function AudiencePicker({
       )}
       {!value.all && (
         <>
-          <Section caption="角色" info="有這個角色的人都看得到，之後加入角色的人也看得到。">
+          <Section caption="角色" info="包含之後加入這個角色的人。">
             <CheckRows
               options={options.roles.map((role) => ({
                 key: role.id,

@@ -1,5 +1,5 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { Inbox, Plus, Server, Share2, Network, type LucideIcon } from "lucide-react";
+import { Boxes, Inbox, Network, Plus, Server, ShieldQuestion, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/contract";
 import { NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
@@ -8,7 +8,9 @@ import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { listRequests } from "./api/client";
+import { CheckPage } from "./network/check-page";
 import { NetworkPage } from "./network/page";
+import { ServicesListPage } from "./services/page";
 import { ConnectGate } from "./connect-gate";
 import { AddMachinePage } from "./enroll/add-page";
 import { EnrollPage } from "./enroll/enroll-page";
@@ -45,12 +47,7 @@ export type ConnectNav = {
 
 const listTabs = [
   { value: "mine", label: "機器", icon: Server, view: { name: "machines", scope: "mine" } },
-  {
-    value: "shared",
-    label: "分享給我",
-    icon: Share2,
-    view: { name: "machines", scope: "shared" },
-  },
+  { value: "services", label: "服務", icon: Boxes, view: { name: "services" } },
   {
     value: "network",
     label: "網路",
@@ -63,6 +60,7 @@ const listTabs = [
     icon: Inbox,
     view: { name: "requests", box: "incoming" },
   },
+  { value: "check", label: "檢查存取", icon: ShieldQuestion, view: { name: "check" } },
 ] as const satisfies readonly {
   value: string;
   label: string;
@@ -73,8 +71,9 @@ type ListTab = (typeof listTabs)[number]["value"] | "signing";
 
 /** The tab a list-level view belongs to; null for pages below a list (a machine, 加入機器). */
 function tabOf(view: ConnectView): ListTab | null {
-  if (view.name === "machines") return view.scope === "shared" ? "shared" : "mine";
-  if (view.name === "network") return "network";
+  if (view.name === "machines") return "mine";
+  if (view.name === "network" || view.name === "services" || view.name === "check")
+    return view.name;
   if (view.name === "requests") return "requests";
   return null;
 }
@@ -119,6 +118,12 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
   switch (view.name) {
     case "network":
       content = <NetworkPage nav={nav} />;
+      break;
+    case "services":
+      content = <ServicesListPage viewer={viewer} nav={nav} />;
+      break;
+    case "check":
+      content = <CheckPage nav={nav} />;
       break;
     case "machines":
       content = <MachinesPage scope={view.scope} viewer={viewer} nav={nav} />;
@@ -215,7 +220,7 @@ function ConnectSection({
       title="HsuLab Connect"
       navTitle="Connect"
       refreshing={refreshing}
-      info={adminScope ? "實驗室所有成員的機器。" : "你的電腦與伺服器，誰可以用、現在的狀態。"}
+      info={adminScope ? undefined : "從其他地方連到你的電腦和伺服器，也能分享給成員。"}
       actions={
         // In words from 640 px; phones show the ＋ alone.
         <NavButton icon={Plus} collapse tour="connect-add" onClick={() => nav.go({ name: "add" })}>
@@ -224,10 +229,10 @@ function ConnectSection({
       }
     />
   );
-  // Both scopes share the network. The console has a single machine list.
+  // Both scopes share the network. The console has a single machine list, and 檢查存取.
   const tabs = adminScope
-    ? listTabs.filter((item) => item.value === "mine" || item.value === "network")
-    : listTabs;
+    ? listTabs.filter((item) => ["mine", "network", "check"].includes(item.value))
+    : listTabs.filter((item) => item.value !== "check");
   return (
     <SectionLayout
       label="HsuLab Connect 頁面"

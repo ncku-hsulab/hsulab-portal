@@ -75,11 +75,11 @@ export function EmailChangeConfirmPage() {
         )}
         {state.name === "ready" && (
           <>
-            <h1 className="mt-6 text-[22px] font-semibold tracking-tight">確認新的 email</h1>
+            <h1 className="mt-6 text-[22px] font-semibold tracking-tight">確認新的 Email</h1>
             <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
               管理員要把 HsuLab 帳號{" "}
               <span className="font-medium text-foreground">@{state.preview.username}</span> 的
-              email 改成
+              Email 改成
             </p>
             <p className="mt-2 text-[17px] font-medium wrap-anywhere">{state.preview.email}</p>
             <Button
@@ -90,7 +90,7 @@ export function EmailChangeConfirmPage() {
               確認變更
             </Button>
             <p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">
-              不是你的帳號就不用處理，帳號不會變更。
+              不是你的帳號，請直接關閉這一頁。
             </p>
             <BackToPortal quiet className="mt-2" />
           </>

@@ -41,7 +41,7 @@ const privileged = ["sudo", "wheel", "admin", "root"];
 
 const failures: Record<string, string> = {
   account_not_mapped: "你的存取沒有對應這個帳號。",
-  shared_server_disabled: "這台機器已關閉共用伺服器模式。",
+  shared_server_disabled: "這台機器已關閉自動建立帳號。",
   account_invalid: "帳號名稱不符合規則，或是系統帳號。",
 };
 
@@ -115,8 +115,8 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
     <>
       {back}
       <Section
-        caption="hsulabd 只會執行這一步"
-        info={`之後要復原：在 SSH 的「由 HsuLab 建立的帳號」刪除 ${value.account}，簽署後連同家目錄一起刪除；或在機器上執行 hsulab connect machine accounts remove ${machine.name} ${value.account}。`}
+        caption="要建立的帳號"
+        info={`要刪除這個帳號和家目錄，在機器上執行 hsulab connect machine accounts remove ${machine.name} ${value.account}。`}
       >
         <ValueRow icon={Server} label="機器" value={machine.name} />
         <ValueRow icon={UserRound} label="帳號" value={value.account} mono />
@@ -133,7 +133,7 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
         footer={
           groups.some((group) => privileged.includes(group))
             ? `群組 ${groups.filter((group) => privileged.includes(group)).join("、")} 有管理權限。`
-            : "不給管理權限，也不改動其他帳號。"
+            : "這個帳號沒有管理權限。"
         }
       >
         <Terminal lines={operations} />
@@ -152,7 +152,7 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
                   !busy && nav.back({ name: "machine", machine: machine.name, page: "ssh" })
                 }
               >
-                不要建立
+                取消
               </Button>
               <Button
                 className="h-11 min-w-36 rounded-full"
@@ -189,7 +189,7 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
         )}
         {state === "expired" && (
           <Notice tone="warning">
-            這個請求已過期，沒有建立帳號。在 VS Code 重新連線會再問一次。
+            這個請求已過期，沒有建立帳號。在 VS Code 重新連線，再確認一次。
           </Notice>
         )}
       </div>

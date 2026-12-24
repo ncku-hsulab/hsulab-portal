@@ -24,7 +24,7 @@ export function UrlAccessSheet({
     <AccessSheet
       title="開放網址"
       purpose="開放網址"
-      info="機器只接受你簽署的變更。允許後，網址閘道才能連到這個連接埠；誰能開啟網址在應用的「存取」設定。"
+      info="允許後，網址閘道可以連到這個連接埠；誰能開啟網址由應用的「存取」決定。"
       description={describe}
       load={load}
       onClose={onClose}

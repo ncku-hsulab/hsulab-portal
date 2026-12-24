@@ -77,7 +77,7 @@ export function SecondStep({
           <p className="mt-2 text-sm text-muted-foreground">
             {mode === "totp"
               ? "開啟驗證器 App，輸入目前的 6 位數代碼。"
-              : "輸入一組保存的復原碼；用過的復原碼會失效。"}
+              : "輸入一組復原碼。每組只能用一次。"}
           </p>
           <div className="mt-7">
             {mode === "totp" ? (

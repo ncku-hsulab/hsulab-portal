@@ -105,6 +105,7 @@ import {
   MailboxLivePage,
   AccountSection,
   NasAdminPage,
+  NasPage,
   InboxPage,
   AnnouncementsPage,
   AdminTokensPage,
@@ -212,10 +213,10 @@ function Screen({
       return <MailboxLivePage />;
     // One element per section, so moving between its tabs keeps it mounted.
     case "/account":
-    case "/account/nas":
     case "/account/notifications":
-    case "/account/apps":
       return <AccountSection route={route} me={me} onMeChanged={onMeChanged} />;
+    case "/nas":
+      return <NasPage />;
     case "/notifications":
       return <InboxPage me={me} navigate={navigate} />;
     case "/announcements":
@@ -231,8 +232,9 @@ function Screen({
     case "/security/sessions":
     case "/security/cli-sessions":
     case "/security/tokens":
+    case "/security/apps":
     case "/security/devices":
-      return <SecuritySection route={route} me={me} onLogout={onLogout} />;
+      return <SecuritySection route={route} onLogout={onLogout} />;
     case "/cli":
     case "/cli/devices":
       return <CliSection route={route} />;
@@ -280,9 +282,8 @@ const ownHeader = new Set<RoutePath>([
   "/connect",
   "/admin/connect",
   "/account",
-  "/account/nas",
   "/account/notifications",
-  "/account/apps",
+  "/nas",
   "/notifications",
   "/announcements",
   "/security",
@@ -292,6 +293,7 @@ const ownHeader = new Set<RoutePath>([
   "/security/sessions",
   "/security/tokens",
   "/security/cli-sessions",
+  "/security/apps",
   "/security/devices",
   "/cli",
   "/cli/devices",
@@ -639,7 +641,6 @@ export function App() {
         if (current.status === "ready")
           toast.info("登入已結束，請重新登入。", {
             id: "session-ended",
-            description: "可能已逾期、在其他裝置登出，或帳號狀態已變更。",
           });
         return { status: "guest" };
       });

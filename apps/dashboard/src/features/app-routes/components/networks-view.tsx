@@ -101,10 +101,10 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
         caption="可轉送網段"
         info={
           data.allowAnyUpstream
-            ? "目前可直接指定 IPv4／IPv6，不需登錄網段，這些網段可以移除。本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。"
-            : "直接連線只能連到這些網段內的 IP（公網或私網 IPv4／IPv6）。本機、叢集內部、metadata 與封鎖的位址永遠不允許。"
+            ? "直接連線可以填任何 IPv4／IPv6 位址。本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖的位址一律禁止。"
+            : "直接連線只能連到這些網段內的 IP。本機、叢集內部、metadata 與封鎖的位址一律禁止。"
         }
-        footer={data.allowAnyUpstream ? "目前不限制目的地。" : undefined}
+        footer={data.allowAnyUpstream ? "不限制目的地，這些網段可以移除。" : undefined}
       >
         {data.networks.map((network) => (
           <ValueRow
@@ -136,7 +136,6 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
         open={adding}
         onOpenChange={openAdd}
         title="新增網段"
-        info="公網或私網 IPv4／IPv6 CIDR，網段位址不可帶主機位元。"
         submitLabel="新增"
         busy={busy}
         disabled={!cidr || !label.trim()}
@@ -185,7 +184,7 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
 
 /**
  * Removing a network is never blocked. Routes only it covered stay saved but the gateway stops
- * serving them (their status says 目的地不在核准網段) until a network covers them again; machine
+ * serving them (their status says 目的地不在可轉送網段) until a network covers them again; machine
  * routes it gave a direct path keep working through the tunnel. When routes stop being served,
  * the deletion takes the hold step too.
  */
@@ -193,16 +192,16 @@ export function networkDeletionLines({ network, unserved, relayed }: NetworkDele
   return {
     removed: [
       `網段 ${network.cidr}（${network.label}）`,
-      ...unserved.map((route) => `${route.hostname}：閘道停止提供（設定保留）`),
+      ...unserved.map((route) => `${route.hostname}：停止運作，設定保留`),
     ],
     kept: [
-      ...relayed.map((route) => `${route.hostname}：改經中繼，照常運作`),
+      ...relayed.map((route) => `${route.hostname}：改經中繼連線`),
       unserved.length
-        ? "暫停的自架服務標示「目的地不在核准網段」，補上網段後恢復"
-        : "沒有自架服務只靠這個網段，全部照常運作",
+        ? "暫停的自架服務會標示「目的地不在可轉送網段」，加回網段後恢復"
+        : "所有自架服務",
     ],
     hold: unserved.length > 0,
-    summary: `${network.cidr} 會移除，${unserved.length}\u00a0個自架服務會停止提供。`,
+    summary: `${network.cidr} 會移除，${unserved.length}\u00a0個自架服務會停止運作。`,
   };
 }
 

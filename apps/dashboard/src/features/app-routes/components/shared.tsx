@@ -87,8 +87,8 @@ const conflictFieldLabel: Record<string, string> = {
   access: "誰可以開啟",
   accessRoles: "角色",
   sourceAllowlist: "來源 IP 限制",
-  listed: "入口顯示",
-  directoryRoles: "入口可見範圍",
+  listed: "顯示在「應用」頁",
+  directoryRoles: "誰看得到",
   category: "類別",
   rules: "路徑規則",
   tokenHeader: "權杖標頭",
@@ -108,7 +108,7 @@ function conflictMessage(body: unknown): string | null {
       )
     : [];
   if (!name && !fields.length) return null;
-  return `${name ?? "其他人"}剛修改了${fields.length ? `「${fields.join("、")}」` : "這條路由"}，請重新整理後再編輯。`;
+  return `${name ?? "其他人"}剛修改了${fields.length ? `「${fields.join("、")}」` : "這個服務"}，請重新整理後再編輯。`;
 }
 
 export function routeErrorMessage(failure: unknown, fallback: string): string {

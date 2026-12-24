@@ -20,8 +20,8 @@ const statusLabels: Record<Me["status"], string> = {
 };
 
 /**
- * 個人資料 › 個人資料 (a tab of the account section): profile, identifiers and platform roles.
- * 通知設定 and NAS 帳號 are the section's other tabs.
+ * 個人設定 › 個人資料 (a tab of the account section): profile, identifiers and platform roles.
+ * 通知設定 is the section's other tab.
  */
 export function AccountPage({
   me,
@@ -60,10 +60,7 @@ export function AccountPage({
             tone="warn"
           />
         </Section>
-        <Section
-          caption="帳號"
-          info="帳號 ID 不會變；使用者名稱與 Email 改了，登入方式和 SSO 關聯照舊。"
-        >
+        <Section caption="帳號">
           <NavigationRow
             icon={UserRound}
             title="使用者名稱"
@@ -80,7 +77,7 @@ export function AccountPage({
           />
           <CopyRow icon={Hash} label="帳號 ID" value={me.id} />
         </Section>
-        <Section caption="網址" info="個人網址是你的應用的網址開頭；更改後，舊網址立即失效。">
+        <Section caption="網址" info="你的自架服務使用這個網址。更改後，舊網址立即失效。">
           <NavigationRow
             icon={Globe}
             title="個人網址"
@@ -93,7 +90,7 @@ export function AccountPage({
             onNavigate={() => setEditing("prefix")}
           />
         </Section>
-        <Section caption="權限" info="角色由入口平台管理；各應用內的資料權限依該應用設定。">
+        <Section caption="權限" info="角色由管理員設定。">
           <ValueRow
             icon={BadgeCheck}
             label="角色"

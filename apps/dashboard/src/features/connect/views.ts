@@ -3,7 +3,7 @@
  * DNS label people can read and share; an old name keeps working for 30 days (D9).
  */
 
-export type MachineScope = "mine" | "shared" | "all";
+export type MachineScope = "mine" | "all";
 export type MachinePage =
   | "overview"
   | "services"
@@ -21,6 +21,9 @@ export type MachinePage =
 
 export type ConnectView =
   | { name: "network" }
+  | { name: "services" }
+  /** 檢查存取, for administrators in the console. */
+  | { name: "check" }
   | { name: "machines"; scope: MachineScope }
   | { name: "add" }
   | { name: "enroll"; code: string }
@@ -45,9 +48,10 @@ export function parseConnectView(
 ): ConnectView {
   const parts = pathname.slice(base.length).split("/").filter(Boolean);
   if (parts[0] === "network") return { name: "network" };
+  if (base === CONSOLE && parts[0] === "check") return { name: "check" };
   // The console has the lab-wide list and the machines' pages; the rest is the workspace's.
   if (base === CONSOLE && parts[0] !== "m") return { name: "machines", scope: "all" };
-  if (parts[0] === "shared") return { name: "machines", scope: "shared" };
+  if (parts[0] === "services") return { name: "services" };
   if (parts[0] === "add") return { name: "add" };
   if (parts[0] === "enroll")
     return { name: "enroll", code: new URLSearchParams(search).get("code") ?? "" };
@@ -88,9 +92,12 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
   switch (view.name) {
     case "network":
       return base + "/network";
+    case "check":
+      return `${CONSOLE}/check`;
+    case "services":
+      return `${BASE}/services`;
     case "machines":
-      if (view.scope === "all") return CONSOLE;
-      return view.scope === "mine" ? BASE : `${BASE}/${view.scope}`;
+      return view.scope === "all" ? CONSOLE : BASE;
     case "add":
       return `${BASE}/add`;
     case "enroll":
@@ -121,7 +128,7 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
  * are stages of their own inside it) and 加入機器 1, a request 2.
  */
 export function connectDepth(view: ConnectView): number {
-  if (view.name === "network" || view.name === "machines" || view.name === "requests") return 0;
+  if (["network", "services", "check", "machines", "requests"].includes(view.name)) return 0;
   if (view.name === "request" || view.name === "approve") return 2;
   return 1;
 }
@@ -129,6 +136,7 @@ export function connectDepth(view: ConnectView): number {
 /** Views a section renders itself; others (enrollment, requests) belong to the workspace. */
 export const inConsole = (view: ConnectView) =>
   view.name === "network" ||
+  view.name === "check" ||
   view.name === "machine" ||
   (view.name === "machines" && view.scope === "all");
 

@@ -99,7 +99,7 @@ function AccountMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => navigate("/account")}>
           <UserRound />
-          個人資料
+          個人設定
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => navigate("/security")}>
           <Shield />

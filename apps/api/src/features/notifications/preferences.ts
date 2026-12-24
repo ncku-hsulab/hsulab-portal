@@ -58,7 +58,7 @@ export async function notificationSettings(db: Db, config: Config, viewer: Viewe
         ) as Record<Channel, boolean>,
       };
     }),
-    // 「IT／基礎設施人員」: offered to administrators; the stored switch is shown as it is.
+    // 「IT 通知」: offered to administrators; the stored switch is shown as it is.
     it: { available: viewer.isAdmin, enabled: Boolean(user?.itNotifications) },
     quietHours:
       settings?.quietStart != null && settings.quietEnd != null
@@ -90,7 +90,7 @@ export async function saveNotificationSettings(
   input: {
     preferences?: readonly PreferenceChange[] | undefined;
     quietHours?: QuietHours | null | undefined;
-    /** 「IT／基礎設施人員」; administrators only. */
+    /** 「IT 通知」; administrators only. */
     it?: boolean | undefined;
   },
 ): Promise<

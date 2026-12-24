@@ -16,7 +16,7 @@ type Previous = "keep" | "remove";
 
 const previousOptions = [
   { value: "keep" as const, label: "保留為成員", hint: "保留目前的存取與 SSH 帳號" },
-  { value: "remove" as const, label: "移除存取", hint: "取消所有分享與 SSH 帳號" },
+  { value: "remove" as const, label: "移除存取", hint: "移除所有分享與 SSH 帳號" },
 ];
 
 /**
@@ -87,14 +87,13 @@ export function HandoverPage({ machine, nav, reload }: MachineProps) {
               setError("");
             }}
             options={[
-              { value: "user", label: "成員", hint: "交給一位成員", icon: UserRound },
+              { value: "user", label: "成員", icon: UserRound },
               ...(fromLab
                 ? []
                 : [
                     {
                       value: "lab" as const,
                       label: "實驗室",
-                      hint: "成為實驗室機器",
                       icon: Building2,
                     },
                   ]),
@@ -106,7 +105,6 @@ export function HandoverPage({ machine, nav, reload }: MachineProps) {
       {target === "user" && (
         <Section
           caption={fromLab ? "移交給成員" : "成員"}
-          info="用帳號或名字搜尋。"
           footer={fromLab ? "對方接受後，由一位管理員用 Passkey 完成移交。" : undefined}
         >
           <FieldRow id="handover-search" label="搜尋">
@@ -141,14 +139,7 @@ export function HandoverPage({ machine, nav, reload }: MachineProps) {
       )}
 
       {!fromLab && (
-        <Section
-          caption="原擁有者"
-          footer={
-            previous === "keep"
-              ? "原擁有者仍能用它，權限與 SSH 帳號不變。"
-              : "原擁有者的所有分享與 SSH 帳號會被移除。"
-          }
-        >
+        <Section caption="原擁有者">
           <ChoiceRows
             name="handover-previous"
             value={previous}

@@ -80,7 +80,7 @@ export function ConsoleOverview() {
 
   return (
     <>
-      <PageHeader phoneTitle="bar" title="管理總覽" info="實驗室的服務、成員與需要處理的問題。" />
+      <PageHeader phoneTitle="bar" title="管理總覽" />
       <div className="grid gap-8">
         {waiting || attention.length > 0 ? (
           <OverviewSection title="需要處理">
@@ -95,7 +95,7 @@ export function ConsoleOverview() {
         ) : (
           <p className="flex items-center gap-2 px-4 text-[15px] text-muted-foreground">
             <CircleCheck className="size-4 shrink-0" aria-hidden />
-            目前沒有需要處理的事。
+            沒有需要處理的事。
           </p>
         )}
         <HealthTiles

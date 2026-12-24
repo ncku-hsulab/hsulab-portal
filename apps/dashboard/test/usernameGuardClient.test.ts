@@ -20,8 +20,8 @@ test("SAML username identity guard explains migration first and never retries th
       () => changeUsername({ username: "renamed", expectedUsername: "member" }, id),
       async () => (reauths++, true),
     ).catch((error: unknown) => error);
-    expect(errorMessage(failure, "fallback")).toContain("應用與 SP 的既有身分遷移");
-    expect(errorMessage(failure, "fallback")).toContain("不可只切換 NameID 設定");
+    expect(errorMessage(failure, "fallback")).toContain("應用與 SP 的身分遷移");
+    expect(errorMessage(failure, "fallback")).toContain("只切換 NameID 設定");
     expect(calls).toBe(1);
     expect(reauths).toBe(0);
   }

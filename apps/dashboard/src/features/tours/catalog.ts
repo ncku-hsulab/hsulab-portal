@@ -157,7 +157,7 @@ export const tours: readonly TourDef<TourId>[] = [
   {
     id: "guest.invite",
     title: "邀請外部人員",
-    summary: "讓沒有帳號的人用 email 開啟你的服務",
+    summary: "讓沒有帳號的人用 Email 開啟你的服務",
     start: "/services/apps",
     available: services,
     steps: [
@@ -189,8 +189,8 @@ export const tours: readonly TourDef<TourId>[] = [
       },
       {
         anchor: "externals-sheet",
-        title: "填 email，按邀請",
-        body: "對方收信後用 email 驗證碼開啟。",
+        title: "填 Email，按邀請",
+        body: "對方收信後用 Email 驗證碼開啟。",
         until: { kind: "gone" },
       },
     ],

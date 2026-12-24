@@ -57,10 +57,10 @@ export function emailText(message: OutgoingMessage): string {
     `查看：${message.url}`,
     "",
     message.required === "security"
-      ? "這是安全通知，為了保護帳號會一律寄送。"
+      ? "安全通知一律寄送。"
       : message.required === "forced"
         ? "這則公告由管理員設為一定寄出。"
-        : "可以在單一入口的「我的帳號 › 通知」調整通知方式。",
+        : "在單一入口的「個人設定 › 通知設定」調整通知方式。",
   ].join("\n");
 }
 

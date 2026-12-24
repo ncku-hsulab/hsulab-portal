@@ -1,6 +1,7 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  AppWindow,
   Bot,
   CircleAlert,
   Link2,
@@ -12,7 +13,13 @@ import {
 import { listCliSessions } from "@/features/cli/cli-sessions";
 import { useState } from "react";
 import { toast } from "sonner";
-import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/client";
+import {
+  getAppConsents,
+  getIdentities,
+  getMfaStatus,
+  getPasskeys,
+  getSessions,
+} from "@/api/client";
 import { ActionRow, NavigationRow, Section } from "@ncku-hsulab/ui/list";
 import { PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
@@ -23,6 +30,7 @@ import { useSigningState } from "@/features/connect/signing-devices/signers";
 import { DeviceApprovalRow } from "@/features/auth/device-approval/setting-rows";
 import { useResource } from "@/hooks/use-resource";
 import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
+import { appConsentsKey } from "./app-consents-page";
 import { ReauthCancelled, useReauth } from "../reauth/reauth-context";
 import { securityChecks, type SecurityCheck } from "../security-checks";
 
@@ -65,6 +73,7 @@ const actionable = (check: SecurityCheck) =>
  */
 export function SecurityOverviewPage() {
   const { checks, loading, input, liveApiTokens } = useSecurityChecks();
+  const [consents] = useResource(getAppConsents, appConsentsKey);
   const reauth = useReauth();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -161,7 +170,7 @@ export function SecurityOverviewPage() {
         />
         <DeviceApprovalRow />
       </Section>
-      <Section caption="裝置與權杖">
+      <Section caption="裝置與存取">
         <NavigationRow
           icon={MonitorSmartphone}
           title="登入裝置"
@@ -181,6 +190,18 @@ export function SecurityOverviewPage() {
           value={liveTokens === undefined ? undefined : liveTokens ? `${liveTokens} 個` : "無"}
           tone={toneOf("tokens")}
           href="/security/tokens"
+        />
+        <NavigationRow
+          icon={AppWindow}
+          title="授權的應用"
+          value={
+            consents.status === "ready"
+              ? consents.value.length
+                ? `${consents.value.length} 個`
+                : "無"
+              : undefined
+          }
+          href="/security/apps"
         />
       </Section>
     </PageState>

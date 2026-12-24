@@ -102,12 +102,12 @@ export function AddMachineBody({
               caption="2 · 用 SSH 加入機器"
               info={
                 <>
-                  經 SSH 在伺服器上安裝 hsulabd，由你電腦上的 hsulab
-                  直接簽署加入，不經過入口，也不必比對代碼。第一次會先請你登入，並授權這台電腦。{" "}
+                  經 SSH 在機器上安裝
+                  hsulabd，並由你的電腦簽署加入。第一次執行時，會請你登入並授權這台電腦。{" "}
                   <DocLink topic="connect-machines" section="methods" variant="info" />
                 </>
               }
-              footer="在你的電腦上執行；機器不必先裝 hsulab。"
+              footer="在你的電腦上執行。"
             >
               <Terminal lines={[cliCommands.addOverSsh]} copy={cliCommands.addOverSsh} />
             </Section>
@@ -123,7 +123,7 @@ export function AddMachineBody({
             />
             <Section
               caption="2 · 在你的電腦簽署權杖"
-              info="權杖由你的電腦簽署，入口無法偽造。用 --count 與 --expires 調整台數與期限（最長 168h）。"
+              info="用 --count 與 --expires 調整台數與期限（最長 168h）。"
               footer="權杖只顯示一次。"
             >
               <Terminal lines={[cliCommands.joinToken]} copy={cliCommands.joinToken} />
@@ -192,7 +192,7 @@ export function AddMachineBody({
                     error ? "text-destructive" : "text-muted-foreground",
                   )}
                 >
-                  {error || "下一步會顯示要求加入的機器。"}
+                  {error}
                 </p>
                 <button
                   type={form ? "submit" : "button"}

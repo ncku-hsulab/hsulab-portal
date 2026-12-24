@@ -146,7 +146,7 @@ export async function notify<Data>(
   return created.length;
 }
 
-/** IT notifications go to the person: 「IT／基礎設施人員」 on, an active administrator (2026-12-09). */
+/** IT notifications go to the person: 「IT 通知」 on, an active administrator (2026-12-09). */
 export function itStaffWhere(): Prisma.UserWhereInput {
   return {
     ...administratorWhere(),
@@ -158,7 +158,7 @@ export function itStaffWhere(): Prisma.UserWhereInput {
 
 /**
  * The recipients of IT notifications (alerts, background jobs, automation accounts, onboarding,
- * admin security): administrators who turned on 「IT／基礎設施人員」. Being an administrator alone
+ * admin security): administrators who turned on 「IT 通知」. Being an administrator alone
  * brings none. `among` narrows to these people.
  */
 export async function itRecipients(

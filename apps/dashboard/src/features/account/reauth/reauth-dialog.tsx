@@ -316,7 +316,7 @@ export function ReauthDialog({
         <DialogHeader className="gap-1.5 text-left">
           <DialogTitle className="text-[17px] leading-snug">確認是你本人</DialogTitle>
           <DialogDescription className="text-[15px] leading-relaxed">
-            再驗證一次就繼續，不會登出。
+            驗證後會繼續剛才的操作。
           </DialogDescription>
         </DialogHeader>
 

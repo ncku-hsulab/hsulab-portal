@@ -22,7 +22,7 @@ const actionLabels: Record<string, string> = {
   "application.link.update": "修改連結",
   "application.link.delete": "刪除連結",
   "application.link.reorder": "調整連結順序",
-  "application.sso.save": "儲存 SSO 接入設定",
+  "application.sso.save": "儲存登入設定",
   "application.sso.secret": "查看 client secret",
   "application.sso.rotate": "重新產生憑證",
   "application.sso.revoke": "撤銷登入憑證",

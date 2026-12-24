@@ -11,18 +11,23 @@ export const typeMeta: Record<
   AdminApp["type"],
   { label: string; short: string; hint: string; icon: LucideIcon }
 > = {
-  BOOKMARK: { label: "書籤", short: "書籤", hint: "只在入口顯示連結", icon: Bookmark },
-  OIDC: { label: "OIDC 單一登入", short: "OIDC", hint: "應用以 OIDC 向入口登入", icon: KeyRound },
+  BOOKMARK: { label: "書籤", short: "書籤", hint: "只放連結", icon: Bookmark },
+  OIDC: {
+    label: "OIDC 單一登入",
+    short: "OIDC",
+    hint: "服務用 OpenID Connect 登入",
+    icon: KeyRound,
+  },
   SAML: {
     label: "SAML 單一登入",
     short: "SAML",
-    hint: "應用以 SAML 向入口登入",
+    hint: "服務用 SAML 2.0 登入",
     icon: ShieldCheck,
   },
   FORWARD_AUTH: {
     label: "前置驗證",
     short: "前置驗證",
-    hint: "gateway 先驗證再轉送",
+    hint: "入口先驗證再轉送",
     icon: Waypoints,
   },
 };
@@ -31,13 +36,13 @@ export const typeMeta: Record<
 export function typeNote(app: Pick<AdminApp, "type">): string {
   switch (app.type) {
     case "BOOKMARK":
-      return "書籤只決定誰在入口看得到它，不保護目的網址。";
+      return "「應用」頁會列出它。知道網址的人都能直接開啟。";
     case "OIDC":
-      return "請先在「SSO 設定」配置回呼網址，並把 Client ID 與 secret 填入目的應用。";
+      return "允許的人可以開始登入。先在「登入設定」填好回呼網址，並把 Client ID 與 secret 填進服務。";
     case "SAML":
-      return "請先在「SSO 設定」匯入 SP metadata，並把 IdP metadata 或公開憑證填入目的應用。";
+      return "允許的人可以開始登入。先在「登入設定」匯入 SP metadata，並把 IdP metadata 或公開憑證填進服務。";
     case "FORWARD_AUTH":
-      return "需要伺服器已配置 ForwardAuth gateway 與金鑰；啟用不代表代理路由已部署。";
+      return "伺服器要先設定 ForwardAuth 與金鑰，並另外部署代理路由。";
   }
 }
 
@@ -146,7 +151,7 @@ export function CategoryRows({
   categories,
   onChange,
   labelOf = (category) => category,
-  info = "同類別的項目在列表中排在一起。",
+  info,
   footer,
 }: {
   id: string;
@@ -180,7 +185,7 @@ export function CategoryRows({
             value={value}
             required
             maxLength={80}
-            placeholder="例如：研究工具"
+            placeholder="研究工具"
             onChange={(event) => onChange(event.target.value)}
             onBlur={(event) => onChange(event.target.value.trim())}
             className={insetControl}

@@ -1,13 +1,6 @@
 import { expect, test } from "bun:test";
-import { machineQueryDefaults } from "../src/features/connect/machines/filter";
 import { myGrants } from "../src/features/connect/machines/my-access";
-import {
-  accessWords,
-  filterShared,
-  portShares,
-  sharedDetail,
-  sharedMachines,
-} from "../src/features/connect/machines/shared-access";
+import { portShares, sharedMachines } from "../src/features/connect/machines/shared-access";
 import type { Grant, Machine } from "../src/features/connect/api/types";
 import type { NetworkSnapshot } from "../src/features/connect/network/model";
 
@@ -90,7 +83,7 @@ test("a source Connect marks as mine counts without a machine of my own", () => 
   expect(shares.get("nas")?.rules[0]?.source).toBe("直接分享");
 });
 
-test("a machine shared both ways is one row that says everything it allows", () => {
+test("a machine shared both ways is one row", () => {
   const items = [
     laptop,
     machine("gpu", { kind: "LAB", permissions: ["VIEW", "FORWARD"], ownerName: "李老師" }),
@@ -98,33 +91,8 @@ test("a machine shared both ways is one row that says everything it allows", () 
   ];
   const rows = sharedMachines(items, portShares(graph, items));
   expect(rows.map((row) => row.id)).toEqual(["gpu", "nas"]);
-  expect(sharedDetail(rows[0]!)).toBe("實驗室 · 可用 SSH、使用服務、連接埠 9000–9010、22");
-  expect(sharedDetail(rows[1]!)).toBe("chen · 可用連接埠 8080");
   // Only ports are shared: there is no page to open.
   expect(rows.map((row) => row.canOpen)).toEqual([true, false]);
-});
-
-test("a row says whose it is, that I sign for it, and when my access ends", () => {
-  const detail = sharedDetail({
-    kind: "PERSONAL",
-    owner: "李老師",
-    machine: machine("pc", {
-      permissions: ["VIEW", "SSH"],
-      canSign: true,
-      myGrantExpiresAt: new Date(Date.now() + 2.5 * 3_600_000).toISOString(),
-    }),
-  });
-  expect(detail).toBe("李老師 · 可用 SSH · 你是簽署者 · 剩 3 小時");
-  expect(accessWords({ machine: machine("pc", { permissions: ["VIEW"] }) })).toBe("可查看狀態");
-});
-
-test("the list is searched by address, port and source, and filtered by kind and presence", () => {
-  const rows = sharedMachines([laptop], portShares(graph, [laptop]));
-  const find = (query: object) =>
-    filterShared(rows, { ...machineQueryDefaults, ...query }).map((row) => row.id);
-  expect(find({ q: "10.77.1.5 同學 9000" })).toEqual(["gpu"]);
-  expect(find({ kind: "PERSONAL" })).toEqual(["nas"]);
-  expect(find({ state: "offline" })).toEqual([]);
 });
 
 test("my shares leave out other people's, ended ones and one an extension replaced", () => {
@@ -175,5 +143,4 @@ test("a lab machine moves out of 請求存取 only when I can use or manage it",
     [id, { node: node(id), rules: [{ source: "直接分享", ports, ssh: false }] }] as const;
   const rows = sharedMachines(machines, new Map([share("nas", [tcp(445)]), share("status", [])]));
   expect(rows.map((row) => row.id)).toEqual(["nas", "ssh", "signer"]);
-  expect(accessWords(rows[2]!)).toBe("可管理");
 });

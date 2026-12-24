@@ -11,6 +11,6 @@ export const securityCrumbs = (...levels: Crumb[]): Crumb[] => [
 
 export const accountCrumbs = (...levels: Crumb[]): Crumb[] => [
   workspace,
-  { label: "個人資料", href: "/account" },
+  { label: "個人設定", href: "/account" },
   ...levels,
 ];

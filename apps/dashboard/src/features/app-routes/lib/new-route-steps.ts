@@ -14,9 +14,9 @@ export type RouteStep = {
 
 const later: readonly RouteStep[] = [
   { key: "basics", label: "基本資料" },
-  { key: "access", label: "存取保護", info: "誰可以開啟這個網址；之後隨時能改。" },
-  { key: "directory", label: "應用目錄" },
-  { key: "confirm", label: "確認", info: "建立後網址立即開始運作；10 秒內可以復原。" },
+  { key: "access", label: "存取保護" },
+  { key: "directory", label: "列表顯示" },
+  { key: "confirm", label: "確認", info: "建立後立即生效，10 秒內可以復原。" },
 ];
 
 /** The steps for a connection: the first one's heading says what it asks for. */
@@ -27,13 +27,11 @@ export function routeSteps(machine: boolean): readonly RouteStep[] {
           key: "connect",
           label: "連線",
           title: "選機器與服務",
-          info: "入口經 HsuLab Connect 連到這台機器上的服務。",
         }
       : {
           key: "connect",
           label: "連線",
           title: "服務位址",
-          info: "入口直接連到這個位址。",
         },
     ...later,
   ];

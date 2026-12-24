@@ -54,21 +54,35 @@ export const nasOverviewSchema = z
   })
   .openapi("NasOverview");
 /** GET /me/nas/folders: only what the caller can open, their own `home` first. */
-export const nasFoldersSchema = z
+const nasFolderSchema = z
   .object({
-    folders: z.array(
+    /** The SMB share name. */
+    name: z.string(),
+    /** The folder's description in DSM; empty when it has none. */
+    description: z.string(),
+    access: z.enum(["READ_WRITE", "READ_ONLY"]),
+  })
+  .openapi("NasFolder");
+export const nasFoldersSchema = z
+  .object({ folders: z.array(nasFolderSchema) })
+  .openapi("NasFolders");
+/** GET /me/machine-accounts/{machineId}: the caller's accounts there that Portal manages. */
+export const machineAccountsSchema = z
+  .object({
+    accounts: z.array(
       z
         .object({
-          /** The SMB share name. */
-          name: z.string(),
-          /** The folder's description in DSM; empty when it has none. */
-          description: z.string(),
-          access: z.enum(["READ_WRITE", "READ_ONLY"]),
+          service: z.enum(["smb"]),
+          username: z.string(),
+          /** The Portal page where the caller sets this account's password. */
+          passwordUrl: z.url(),
+          /** What the caller can open; null while the machine does not answer. */
+          folders: z.array(nasFolderSchema).nullable(),
         })
-        .openapi("NasFolder"),
+        .openapi("MachineAccount"),
     ),
   })
-  .openapi("NasFolders");
+  .openapi("MachineAccounts");
 export const nasPasswordValue = z
   .string()
   .min(16)

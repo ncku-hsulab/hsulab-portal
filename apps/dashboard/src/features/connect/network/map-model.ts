@@ -1,23 +1,122 @@
-/** Policy describes who may initiate a connection. A peer report only describes
- * bytes observed on a path. Neither is inferred from the other. */
+import type { NetworkSnapshot } from "./model";
+import { serviceLabels, type UsableMachine } from "../services/usable";
+
+/*
+ * The network as I see it: my computers in the middle, the machines I can use around them, everyone
+ * else's in the background. Pure, for the drawing and its tests.
+ */
+
 export type MapNode = {
   id: string;
   name: string;
-  kind: "LAB" | "PERSONAL" | "GATEWAY" | "TERMINAL";
   owner: string;
-  address: string | null;
   online: boolean;
-  canOpen?: boolean;
+  /** What I can use there: 「SMB」, 「SSH」. Empty: nothing. */
+  labels: string[];
+  /** My computers that reach it. */
+  from: string[];
+};
+export type MapGroup = { owner: string; nodes: MapNode[] };
+export type MapView = {
+  /** My computers. */
+  mine: MapNode[];
+  /** The machines I can use, on the two sides of mine. */
+  sides: [MapGroup[], MapGroup[]];
+  /** Every other machine, by owner. */
+  rest: MapGroup[];
 };
 
-export type MapLink = {
-  from: string;
-  to: string;
-  /** Who the rule names (a role, a group); "" when the row already says it. */
-  via: string;
-  ports: string;
-  /** Whether the rule lets its sources log in with SSH; null when it does not reach port 22. */
-  ssh: "open" | "closed" | null;
+const LAB = "實驗室";
+const collator = new Intl.Collator("zh-TW", { numeric: true });
+
+/** The laboratory first, then people by name; in a group, machines by name. */
+export function byOwner(nodes: readonly MapNode[]): MapGroup[] {
+  const groups = new Map<string, MapNode[]>();
+  for (const node of nodes) groups.set(node.owner, [...(groups.get(node.owner) ?? []), node]);
+  return [...groups]
+    .map(([owner, list]) => ({
+      owner,
+      nodes: list.sort((a, b) => collator.compare(a.name, b.name)),
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.owner === LAB) - Number(a.owner === LAB) || collator.compare(a.owner, b.owner),
+    );
+}
+
+/** A caption is worth about half a machine. */
+const weight = (group: MapGroup) => group.nodes.length + 0.5;
+
+/** Two sides of about the same height, in order. One long group is shared between them. */
+export function twoSides(groups: readonly MapGroup[]): [MapGroup[], MapGroup[]] {
+  const [only] = groups;
+  if (groups.length === 1 && only && only.nodes.length > 1) {
+    const half = Math.ceil(only.nodes.length / 2);
+    return [
+      [{ ...only, nodes: only.nodes.slice(0, half) }],
+      [{ ...only, nodes: only.nodes.slice(half) }],
+    ];
+  }
+  const sides: [MapGroup[], MapGroup[]] = [[], []];
+  const height = [0, 0];
+  for (const group of groups) {
+    const side = height[0]! <= height[1]! ? 0 : 1;
+    sides[side].push(group);
+    height[side]! += weight(group);
+  }
+  return sides;
+}
+
+export function mapView(network: NetworkSnapshot, usable: readonly UsableMachine[]): MapView {
+  const known = new Map(usable.map((machine) => [machine.id, machine]));
+  const mine: MapNode[] = [];
+  const lit: MapNode[] = [];
+  const rest: MapNode[] = [];
+  for (const node of network.nodes) {
+    const machine = known.get(node.id);
+    const labels = serviceLabels(machine?.services ?? []);
+    const item = {
+      id: node.id,
+      name: node.name,
+      owner: node.kind === "LAB" ? LAB : node.owner || "其他成員",
+      online: node.online,
+      labels,
+      from: machine?.from ?? [],
+    };
+    (machine?.mine && node.kind === "PERSONAL" ? mine : labels.length ? lit : rest).push(item);
+  }
+  mine.sort((a, b) => collator.compare(a.name, b.name));
+  return { mine, sides: twoSides(byOwner(lit)), rest: byOwner(rest) };
+}
+
+/** Only the machines a search names, by name or owner; my own computers always stay. */
+export function searchMap(view: MapView, text: string): MapView {
+  const q = text.trim().toLowerCase();
+  if (!q) return view;
+  const keep = (groups: readonly MapGroup[]) =>
+    groups.flatMap((group) => {
+      const nodes = group.owner.toLowerCase().includes(q)
+        ? group.nodes
+        : group.nodes.filter((node) =>
+            [node.name, ...node.labels].some((part) => part.toLowerCase().includes(q)),
+          );
+      return nodes.length ? [{ ...group, nodes }] : [];
+    });
+  return {
+    mine: view.mine,
+    sides: [keep(view.sides[0]), keep(view.sides[1])],
+    rest: keep(view.rest),
+  };
+}
+
+/** Whether the search names anything on the map, my own computers included. */
+export const foundInMap = (view: MapView, text: string) => {
+  const q = text.trim().toLowerCase();
+  return (
+    view.rest.length > 0 ||
+    view.sides.some((side) => side.length > 0) ||
+    view.mine.some((node) => [node.name, ...node.labels].some((p) => p.toLowerCase().includes(q)))
+  );
 };
 
 export type MapTraffic = {
@@ -31,135 +130,73 @@ export type MapTraffic = {
   at: string;
 };
 
-export type Pair = { from: string; to: string };
-export type Connection = Pair & {
-  forward: MapLink[];
-  reverse: MapLink[];
-  sent?: MapTraffic;
-  received?: MapTraffic;
+/** Traffic between one of my computers and a machine, as my computer sees it. */
+export type Flow = {
+  computer: string;
+  path: MapTraffic["path"];
+  /** To the machine, and from it, in bytes a second. */
+  out: number;
+  in: number;
+  bytes: number;
 };
 
-export const entrance = (node: MapNode) => node.kind === "GATEWAY" || node.kind === "TERMINAL";
-export const groupLabel = (node: MapNode) =>
-  entrance(node) ? "入口" : node.kind === "LAB" ? "實驗室" : node.owner || "個人機器";
-
-export const pairKey = (a: string, b: string) => (a < b ? a + "/" + b : b + "/" + a);
-
-/** One line per pair, regardless of the number of rules or reporting peers. */
-export function visibleConnections(
-  nodes: MapNode[],
-  links: MapLink[],
-  traffic: MapTraffic[],
-  focus?: string,
-) {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const pairs = new Map<string, Connection>();
-  function connection(from: string, to: string) {
-    const id = pairKey(from, to);
-    let pair = pairs.get(id);
-    if (!pair) {
-      pair = { from, to, forward: [], reverse: [] };
-      pairs.set(id, pair);
-    }
-    return pair;
-  }
-  function visible(from: string, to: string) {
-    return (
-      from !== to && (!focus || focus === from || focus === to) && byId.has(from) && byId.has(to)
-    );
-  }
-  for (const grant of links) {
-    if (!visible(grant.from, grant.to)) continue;
-    const pair = connection(grant.from, grant.to);
-    (pair.from === grant.from ? pair.forward : pair.reverse).push(grant);
-  }
-  for (const sample of traffic) {
-    if (
-      !visible(sample.from, sample.to) ||
-      !byId.get(sample.from)?.online ||
-      !byId.get(sample.to)?.online
-    )
-      continue;
-    const pair = connection(sample.from, sample.to);
-    const side = pair.from === sample.from ? "sent" : "received";
-    const prior = pair[side];
-    if (!prior || Date.parse(prior.at) < Date.parse(sample.at)) pair[side] = sample;
-  }
-  return pairs;
-}
-
-/** Each sender can use a different path. If only one machine reports, its
- * received count covers the other direction, but cannot identify its path. */
-export function direction(pair: Connection | undefined, from: string) {
-  const forward = pair?.from === from;
-  const local = forward ? pair?.sent : pair?.received;
-  const remote = forward ? pair?.received : pair?.sent;
-  return {
-    grants: (forward ? pair?.forward : pair?.reverse) ?? [],
-    path: local?.path ?? "unknown",
-    bps: local?.txBps ?? remote?.rxBps,
-    bytes: local?.txBytes ?? remote?.rxBytes,
-    at: local?.at ?? remote?.at,
+/** Each machine's traffic with my computers. Both ends may report a pair: my computer's counts. */
+export function flowsOf(
+  traffic: readonly MapTraffic[],
+  mine: ReadonlySet<string>,
+): Map<string, Flow[]> {
+  const flows = new Map<string, Flow[]>();
+  const add = (machine: string, flow: Flow) => {
+    const list = flows.get(machine) ?? [];
+    if (list.some((item) => item.computer === flow.computer)) return;
+    flows.set(machine, [...list, flow]);
   };
+  for (const { from, to, path, txBps, rxBps, txBytes, rxBytes } of traffic)
+    if (mine.has(from))
+      add(to, { computer: from, path, out: txBps, in: rxBps, bytes: txBytes + rxBytes });
+  for (const { from, to, path, txBps, rxBps, txBytes, rxBytes } of traffic)
+    if (mine.has(to) && !mine.has(from))
+      add(from, { computer: to, path, out: rxBps, in: txBps, bytes: txBytes + rxBytes });
+  return flows;
 }
 
-const groupOrder = (n: MapNode) => (entrance(n) ? 0 : n.kind === "LAB" ? 1 : 2);
-const collator = new Intl.Collator("zh-TW", { numeric: true });
-export function orderedNodes(nodes: MapNode[]) {
-  return [...nodes].sort(
-    (a, b) =>
-      groupOrder(a) - groupOrder(b) ||
-      collator.compare(groupLabel(a), groupLabel(b)) ||
-      collator.compare(a.name, b.name) ||
-      a.id.localeCompare(b.id),
-  );
+/** Which way the larger share goes: 1 to the machine, -1 from it, 0 for none. */
+export function direction(flows: readonly Flow[] | undefined): 1 | -1 | 0 {
+  const out = flows?.reduce((sum, flow) => sum + flow.out, 0) ?? 0;
+  const back = flows?.reduce((sum, flow) => sum + flow.in, 0) ?? 0;
+  return out || back ? (out >= back ? 1 : -1) : 0;
 }
 
-// This is a viewport size, not an inventory limit. Keep selected endpoints on
-// screen even when the person pages to a different part of the network.
-export const pageSize = 10;
-export function pageNodes(nodes: MapNode[], page: number, pinned: MapNode[]) {
-  const visible = nodes.slice(page * pageSize, (page + 1) * pageSize);
-  for (const pin of pinned) {
-    if (!visible.some((node) => node.id === pin.id)) visible.push(pin);
-  }
-  return orderedNodes(visible);
-}
+export type Box = { left: number; right: number; top: number; bottom: number };
 
-export type Position = { node: MapNode; right: boolean; y: number; label?: string };
-
-/** Keep groups together, with the lab facing gateways and personal devices.
- * Split a single long group across banks so both sides remain usable. */
-export function arrange(nodes: MapNode[]) {
-  const groups = new Map<string, MapNode[]>();
-  for (const node of nodes) {
-    const key = groupOrder(node) + "/" + groupLabel(node);
-    const list = groups.get(key) ?? [];
-    list.push(node);
-    groups.set(key, list);
+/**
+ * The line from my computers to a machine, `order` of `count` on its side. Beside them it is one
+ * curve through the gap; below them (a phone) a branch off a trunk along the left edge. `flow` is
+ * the part traffic moves on: only the branch, since the trunk is everybody's.
+ */
+export function linePath(
+  hub: Box,
+  box: Box,
+  order: number,
+  count: number,
+): { line: string; flow: string } {
+  const y = (box.top + box.bottom) / 2;
+  const right = box.left >= hub.right;
+  if (right || box.right <= hub.left) {
+    // Leaving from a short stretch of the edge, lines to neighbours never lie on each other.
+    const spread = Math.min(9, (hub.bottom - hub.top) / 2 / count);
+    const y0 = (hub.top + hub.bottom) / 2 + (order - (count - 1) / 2) * spread;
+    const x0 = right ? hub.right : hub.left;
+    const x1 = right ? box.left : box.right;
+    const mid = (x0 + x1) / 2;
+    const line = `M${x0},${y0} C${mid},${y0} ${mid},${y} ${x1},${y}`;
+    return { line, flow: line };
   }
-  const height = [0, 0];
-  const points = new Map<string, Position>();
-  function place(list: MapNode[], bank: number) {
-    height[bank] += 28;
-    for (const [i, node] of list.entries()) {
-      points.set(node.id, {
-        node,
-        right: bank === 1,
-        y: height[bank] + 32,
-        label: i === 0 ? groupLabel(node) : undefined,
-      });
-      height[bank] += 76;
-    }
-  }
-  for (const list of groups.values()) {
-    const bank =
-      height[0] === height[1] ? (list[0].kind === "LAB" ? 1 : 0) : Number(height[0] > height[1]);
-    const balanced = Math.ceil((list.length + (height[1 - bank] - height[bank]) / 76) / 2);
-    if (list.length > balanced + 1 || (groups.size === 1 && list.length > 1)) {
-      place(list.slice(0, balanced), bank);
-      place(list.slice(balanced), 1 - bank);
-    } else place(list, bank);
-  }
-  return { points, height: Math.max(...height) };
+  const trunk = hub.left + 14;
+  const r = Math.min(12, box.left - trunk);
+  const branch = `V${y - r} Q${trunk},${y} ${trunk + r},${y} H${box.left}`;
+  return {
+    line: `M${trunk},${hub.bottom} ${branch}`,
+    flow: `M${trunk},${Math.max(hub.bottom, y - 40)} ${branch}`,
+  };
 }

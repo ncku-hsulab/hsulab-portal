@@ -1,4 +1,4 @@
-import type { AccessRequest, Grant, Permission } from "../api/types";
+import type { AccessRequest, Grant, Machine, Permission } from "../api/types";
 import { durations, type DurationValue } from "../lib/format";
 
 /** What a request sheet starts with; everything stays editable. */
@@ -73,3 +73,16 @@ export function repeatDraft(
     device: request.deviceKeyId ?? "",
   };
 }
+
+/**
+ * The machine, when access to it may be asked for: a lab machine I do not sign for and still lack
+ * something on. Connect takes no request for someone's own machine.
+ */
+export const requestable = (machines: readonly Machine[], id: string): Machine | undefined =>
+  machines.find(
+    (machine) =>
+      machine.id === id &&
+      machine.kind === "LAB" &&
+      !machine.canSign &&
+      !(machine.permissions.includes("SSH") && machine.permissions.includes("FORWARD")),
+  );

@@ -632,7 +632,7 @@ export function registerAdminAppRoutes({
       method: "put",
       path: "/api/v1/admin/apps/{id}/position",
       description:
-        "Places the app in its 應用目錄 section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.",
+        "Places the app in its 「應用」 page section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.",
       request: { params: z.object({ id: z.uuid() }), body: json(appPositionSchema) },
       responses: {
         200: json(okSchema),

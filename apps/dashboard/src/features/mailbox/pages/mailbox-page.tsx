@@ -377,7 +377,7 @@ export function MailboxPage({
         <EmptyState
           icon={<MailSearch />}
           title="沒有符合的信件"
-          info="目前只比對寄件者、收件地址與主旨。"
+          info="搜尋範圍是寄件者、收件地址與主旨。"
           action={
             <Button
               variant="outline"
@@ -392,11 +392,7 @@ export function MailboxPage({
           }
         />
       ) : (
-        <EmptyState
-          icon={<Inbox />}
-          title={`${folderLabel[folder]}沒有信件`}
-          info={`${mailboxName(mailboxId)}目前沒有這個資料夾的信。`}
-        />
+        <EmptyState icon={<Inbox />} title={`${folderLabel[folder]}沒有信件`} />
       )
     ) : (
       <>
@@ -479,7 +475,6 @@ export function MailboxPage({
   const readerSwap = useContentSwap(!desktop && selectedId !== null && !reader);
 
   // Where the page sits and its name; compact, so the panes keep the height.
-  const unreadTotal = unread("all");
   const currentBox = mailboxes.find((box) => box.id === mailboxId);
   const heading = (
     <PageHeader
@@ -495,13 +490,6 @@ export function MailboxPage({
         roomy || !currentBox || currentBox.kind === "quarantine" ? undefined : (
           <SelectedMailboxAddress mailbox={currentBox} />
         )
-      }
-      info={
-        scenario === "ready" || scenario === "empty"
-          ? unreadTotal
-            ? `${unreadTotal} 封未讀`
-            : "沒有未讀的信"
-          : "Portal 信箱裡你可以讀的信。"
       }
       className={desktop ? undefined : "mb-0 lg:mb-0"}
     />

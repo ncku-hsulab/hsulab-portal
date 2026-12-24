@@ -49,7 +49,6 @@ export const statusTone: Record<AdminUser["status"], Tone> = {
   ACTIVE: "neutral",
   DISABLED: "neutral",
 };
-export const sessionsInfo = "儲存後會登出此人的所有裝置；改的是你自己，你也要重新登入。";
 export const nasChoices = [
   { value: "NONE", label: "不開通", hint: "既有帳號與檔案保留" },
   { value: "MEMBER", label: "NAS 一般成員", hint: "依成員群組的資料夾權限" },
@@ -99,7 +98,7 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
   const row = (view: View) => ({ href: viewPath(view), onNavigate: () => go(view) });
   return (
     <>
-      <Section caption="帳號" info={sessionsInfo}>
+      <Section caption="帳號">
         <NavigationRow
           icon={UsersRound}
           title="使用者名稱"
@@ -141,14 +140,14 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
         </Section>
       )}
       {user.roles.includes("admin") && user.itNotifications !== undefined && (
-        // Read-only: each administrator sets it in 個人資料 › 通知設定.
+        // Read-only: each administrator sets it in 個人設定 › 通知設定.
         <Section label="通知">
           <ValueRow
             icon={Server}
-            label="IT／基礎設施人員"
+            label="IT 通知"
             value={user.itNotifications ? "開啟" : "關閉"}
             tone={user.itNotifications ? "default" : "muted"}
-            info="開啟的管理員才會收到系統告警、背景工作與管理通知；由本人在通知設定切換。"
+            info="開啟後會收到系統告警、背景工作與管理通知。由本人在「通知設定」切換。"
           />
         </Section>
       )}
@@ -201,7 +200,6 @@ export function UserSecurityTab({
     <>
       <Section
         caption="登入方式"
-        info="只顯示數量與狀態，不顯示驗證因素本身。"
         footer={noPasskey ? "沒有 Passkey 時，只能用 Email 驗證碼登入。" : undefined}
       >
         <ValueRow
@@ -370,7 +368,7 @@ export function UserChangeForm({
         {change === "nas" && (
           <Section
             caption="NAS 權限"
-            info={`與 Portal 角色分開設定；停用的帳號不會取得 NAS 存取。${sessionsInfo}`}
+            info="停用的帳號沒有 NAS 存取。"
             footer="待啟用帳號先保留權限，驗證 Email 後開通。"
           >
             <NasChoiceList value={nasTier} onChange={setNasTier} />
@@ -379,7 +377,7 @@ export function UserChangeForm({
         {change === "status" && (
           <Section
             caption="帳號狀態"
-            info={`驗證 Email 後才能啟用；誤停用且未驗證的帳號可改回待啟用，再重寄通知。最後一位管理員不能停用。${sessionsInfo}`}
+            info="驗證 Email 後才能啟用。未驗證的帳號請改為待啟用，再重寄通知。最後一位管理員不能停用。"
           >
             <ChoiceRows
               name="user-status"
@@ -396,7 +394,7 @@ export function UserChangeForm({
         {change === "roles" && (
           <Section
             caption="Portal 角色"
-            info={`至少保留一個角色；最後一位管理員不能移除管理員。${sessionsInfo}`}
+            info="至少保留一個角色。最後一位管理員不能移除管理員角色。"
             footer={otherRoles ? "另有這裡不能改的角色，請由主機管理者調整。" : undefined}
           >
             <CheckRows options={choices} value={roles} onChange={setRoles} />
@@ -405,7 +403,7 @@ export function UserChangeForm({
         {change === "mfa" && (
           <Section
             caption="原因"
-            info="系統會寄通知信給此人並記錄原因；此人重新登入後自行設定。"
+            info="原因會寫在寄給此人的通知信裡，並留下紀錄。"
             footer="會移除驗證器與復原碼，並登出此人的所有裝置。"
           >
             <li className="px-4 py-1.5">

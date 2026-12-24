@@ -165,6 +165,9 @@ const IncidentLog = z.looseObject({ "checkedAt": z.string(), "since": z.string()
 const InventorySnapshot = z.nullable(z.looseObject({ "members": z.array(z.looseObject({ "id": z.string(), "login": z.string(), "profileUrl": z.string(), "teams": z.array(z.string()) })), "resources": z.array(z.looseObject({ "id": z.string(), "kind": z.enum(["zone", "tunnel", "worker"]), "name": z.string(), "status": z.string() })), "membership": z.optional(z.looseObject({ "invited": z.int(), "addedTeams": z.int(), "removed": z.int(), "reviews": z.int() })) }));
 const LinkIconPreset = z.looseObject({ "icon": z.string(), "color": z.nullable(z.string()), "glyphColor": z.optional(z.nullable(z.string())) });
 const LinkedIdentity = z.looseObject({ "provider": z.enum(["github", "discord"]), "username": z.string(), "createdAt": z.string(), "lastUsedAt": z.nullable(z.string()) });
+const NasFolder = z.looseObject({ "name": z.string(), "description": z.string(), "access": z.enum(["READ_WRITE", "READ_ONLY"]) });
+const MachineAccount = z.looseObject({ "service": z.enum(["smb"]), "username": z.string(), "passwordUrl": z.string(), "folders": z.nullable(z.array(NasFolder)) });
+const MachineAccounts = z.looseObject({ "accounts": z.array(MachineAccount) });
 const MailAttachment = z.looseObject({ "id": z.string(), "filename": z.string(), "mimeType": z.string(), "sizeBytes": z.int(), "available": z.boolean() });
 const MailDeletePending = z.looseObject({ "pending": z.literal(true) });
 const MailMessage = z.looseObject({ "id": z.string(), "mailboxId": z.string(), "recipient": z.string(), "from": z.looseObject({ "name": z.string(), "address": z.string() }), "subject": z.string(), "receivedAt": z.string(), "body": z.string(), "html": z.nullable(z.string()), "attachments": z.array(MailAttachment), "remoteContentBlocked": z.boolean(), "read": z.boolean(), "starred": z.boolean(), "archived": z.boolean(), "trashedAt": z.nullable(z.string()), "version": z.int(), "stateVersion": z.int(), "parseStatus": z.enum(["parsed", "raw_only"]) });
@@ -172,13 +175,12 @@ const MailPage = z.looseObject({ "items": z.array(MailMessage), "nextCursor": z.
 const Mailbox = z.looseObject({ "id": z.string(), "label": z.string(), "address": z.string(), "kind": z.enum(["personal", "shared", "quarantine"]), "canManage": z.boolean(), "unread": z.int() });
 const MailboxPerson = z.looseObject({ "id": z.string(), "username": z.string(), "displayName": z.string(), "status": z.enum(["PENDING", "ACTIVE", "DISABLED"]) });
 const MailboxAdminOverview = z.looseObject({ "domain": z.string(), "mailboxes": z.array(AdminMailbox), "people": z.array(MailboxPerson), "roles": z.array(z.looseObject({ "key": z.string(), "label": z.string() })) });
-const TabBar = z.looseObject({ "workspace": z.array(z.enum(["/account", "/", "/mailbox", "/announcements", "/services/apps", "/connect", "/cli", "/status", "/docs"])), "console": z.array(z.enum(["/admin", "/", "/admin/users", "/admin/apps", "/admin/connect", "/admin/mailboxes", "/admin/nas", "/admin/tokens", "/admin/sync", "/admin/audit", "/admin/notifications", "/admin/system", "/status", "/docs"])) });
+const TabBar = z.looseObject({ "workspace": z.array(z.enum(["/account", "/", "/mailbox", "/announcements", "/services/apps", "/nas", "/connect", "/cli", "/status", "/docs"])), "console": z.array(z.enum(["/admin", "/", "/admin/users", "/admin/apps", "/admin/connect", "/admin/mailboxes", "/admin/nas", "/admin/tokens", "/admin/sync", "/admin/audit", "/admin/notifications", "/admin/system", "/status", "/docs"])) });
 const Me = z.intersection(User, z.looseObject({ "tabBar": TabBar, "adminStepUp": z.boolean() }));
 const MfaRequired = z.looseObject({ "mfa": z.enum(["required"]) });
 const MfaStatus = z.looseObject({ "available": z.boolean(), "totpEnabled": z.boolean(), "confirmedAt": z.nullable(z.string()), "recoveryCodesRemaining": z.int() });
 const MfaVerify = z.looseObject({ "code": z.optional(z.string()), "recoveryCode": z.optional(z.string()) });
 const NasAccount = z.looseObject({ "userId": z.string(), "username": z.string(), "tier": z.enum(["MEMBER", "ADMIN"]), "status": z.enum(["APPLYING", "ACTIVE", "DISABLED", "ERROR"]), "version": z.int(), "passwordSetAt": z.nullable(z.string()), "errorCode": z.nullable(z.string()) });
-const NasFolder = z.looseObject({ "name": z.string(), "description": z.string(), "access": z.enum(["READ_WRITE", "READ_ONLY"]) });
 const NasFolders = z.looseObject({ "folders": z.array(NasFolder) });
 const NasOverview = z.looseObject({ "configured": z.boolean(), "automaticSync": z.boolean(), "dsmUrl": z.string(), "smbPath": z.nullable(z.string()), "clientId": z.string(), "app": z.nullable(z.looseObject({ "id": z.string(), "enabled": z.boolean(), "clientId": z.string(), "roles": z.array(z.looseObject({ "key": z.string(), "label": z.string() })) })), "groups": z.array(z.looseObject({ "tier": z.enum(["MEMBER", "ADMIN"]), "groups": z.array(z.string()), "accounts": z.int() })), "connector": z.nullable(z.string()), "items": z.array(z.intersection(NasAccount, z.looseObject({ "displayName": z.string(), "portalUsername": z.string(), "userStatus": z.enum(["PENDING", "ACTIVE", "DISABLED"]) }))) });
 const NasPasswordSealed = z.looseObject({ "ciphertext": z.string(), "iv": z.string(), "prfSalt": z.string(), "wrappedKey": z.string(), "wrapIv": z.string() });
@@ -272,7 +274,7 @@ const StartOAuth = z.looseObject({ "purpose": z.enum(["login", "link", "reauth"]
 const SyncJob = z.looseObject({ "id": z.string(), "provider": z.enum(["github", "cloudflare"]), "target": z.string(), "status": z.enum(["queued", "running", "succeeded", "failed"]), "updatedAt": z.string(), "summary": z.nullable(z.string()), "errorCode": z.nullable(z.string()) });
 const SyncOverview = z.looseObject({ "intervalMinutes": z.int(), "sources": z.array(z.looseObject({ "provider": z.enum(["github", "cloudflare"]), "target": z.nullable(z.string()), "configured": z.boolean(), "mode": z.enum(["inventory", "membership"]), "observedAt": z.nullable(z.string()), "nextAttemptAt": z.nullable(z.string()), "snapshot": InventorySnapshot })), "jobs": z.array(SyncJob) });
 const SyncStarted = z.looseObject({ "id": z.string() });
-const TabBarUpdate = z.union([z.looseObject({ "context": z.enum(["workspace"]), "tabs": z.array(z.enum(["/account", "/", "/mailbox", "/announcements", "/services/apps", "/connect", "/cli", "/status", "/docs"])) }), z.looseObject({ "context": z.enum(["console"]), "tabs": z.array(z.enum(["/admin", "/", "/admin/users", "/admin/apps", "/admin/connect", "/admin/mailboxes", "/admin/nas", "/admin/tokens", "/admin/sync", "/admin/audit", "/admin/notifications", "/admin/system", "/status", "/docs"])) })]);
+const TabBarUpdate = z.union([z.looseObject({ "context": z.enum(["workspace"]), "tabs": z.array(z.enum(["/account", "/", "/mailbox", "/announcements", "/services/apps", "/nas", "/connect", "/cli", "/status", "/docs"])) }), z.looseObject({ "context": z.enum(["console"]), "tabs": z.array(z.enum(["/admin", "/", "/admin/users", "/admin/apps", "/admin/connect", "/admin/mailboxes", "/admin/nas", "/admin/tokens", "/admin/sync", "/admin/audit", "/admin/notifications", "/admin/system", "/status", "/docs"])) })]);
 const TotpCode = z.looseObject({ "code": z.string() });
 const TotpSetup = z.looseObject({ "secret": z.string(), "uri": z.string() });
 const UpdateAdminMailbox = z.looseObject({ "expectedRevision": z.int(), "label": z.optional(z.string()), "enabled": z.optional(z.boolean()), "members": z.optional(z.array(z.looseObject({ "userId": z.string(), "canManage": z.boolean() }))), "roles": z.optional(z.array(z.looseObject({ "key": z.string(), "canManage": z.boolean() }))) });
@@ -452,6 +454,8 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   InventorySnapshot,
   LinkIconPreset,
   LinkedIdentity,
+  MachineAccount,
+  MachineAccounts,
   MailAttachment,
   MailDeletePending,
   MailMessage,

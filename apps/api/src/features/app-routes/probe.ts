@@ -83,7 +83,7 @@ export function probeStatus(
 /** Pod and Service addresses; with a Service name, the targets a NetworkPolicy can guard. */
 const CLUSTER_RANGES = ["10.42.0.0/16", "10.43.0.0/16"].map((cidr) => parseCidr(cidr)!);
 
-export const CLUSTER_REFUSED_HINT = "叢集內服務只允許入口連入時，測試會被拒絕；路由本身可能正常";
+export const CLUSTER_REFUSED_HINT = "叢集內服務只允許入口連入時，測試會被拒絕；網址本身可能正常";
 
 /**
  * A line for the person reading the results, or null. A cluster target that every gateway

@@ -65,8 +65,8 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
   const index = editing ? links.findIndex((link) => link.id === editing.id) : -1;
   return (
     <Section
-      caption="連結"
-      info="我的應用卡片上，主要網址之外的入口（例如區網位址）。只決定顯示，不保護目的網址。"
+      caption="其他連結"
+      info="「應用」頁上，主要網址以外的連結，例如區網位址。「誰看得到」不限制誰能開啟。"
       footer={links.length >= MAX_LINKS ? `最多 ${MAX_LINKS} 個。` : undefined}
     >
       {links.map((link) => (
@@ -237,7 +237,7 @@ function LinkSheet({
               value={label}
               maxLength={40}
               required
-              placeholder="例如：區網"
+              placeholder="區網"
               onChange={(event) => setLabel(event.target.value)}
               className={insetControl}
             />
@@ -306,7 +306,7 @@ function LinkSheet({
           destructive
           busy={busy}
           title={`刪除連結「${link.label}」？`}
-          description="我的應用不再顯示它；目的網址不受影響。"
+          description="「應用」頁不再顯示這個連結。"
           confirmLabel="刪除連結"
           onConfirm={() => {
             void run(

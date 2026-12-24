@@ -7,7 +7,7 @@ import { ok, type MockContext, type MockReply, type MockRequest } from "./admin-
 type MockRole = { id: string; key: string; name: string; team: boolean; people: string[] };
 
 let roles: MockRole[] | null = null;
-const roleId = (n: number) => `7e1f0c2a-4b3d-4e5f-8a6b-${String(n).padStart(12, "0")}`;
+export const roleId = (n: number) => `7e1f0c2a-4b3d-4e5f-8a6b-${String(n).padStart(12, "0")}`;
 
 function seed(context: MockContext): MockRole[] {
   const wang = context.people.wang!.id;

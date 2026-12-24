@@ -14,7 +14,7 @@ import { errorMessage } from "@/lib/errors";
 export const appConsentsKey = ["account", "app-consents"] as const;
 
 /**
- * 個人資料 › 授權的應用: apps made by members that this person let sign them in (2026-12-09). The
+ * 帳號安全 › 授權的應用: apps made by members that this person let sign them in (2026-12-09). The
  * lab's own apps never ask, so they are not here. 撤銷 ends the app's access at once; the next
  * sign-in asks again.
  */
@@ -58,10 +58,10 @@ export function AppConsentsPage() {
             <EmptyState
               icon={<AppWindow aria-hidden />}
               title="沒有授權的應用"
-              info="成員建立的應用第一次登入時會先問你；實驗室的應用不需要。"
+              info="第一次登入成員建立的應用時，會先徵求你同意。"
             />
           ) : (
-            <Section label="授權的應用" footer="撤銷後，下次登入會再問一次。">
+            <Section label="授權的應用" footer="撤銷後，下次登入會再徵求同意。">
               {consents.value.map((consent) => (
                 <ProfileRow
                   key={consent.applicationId}
@@ -86,7 +86,7 @@ export function AppConsentsPage() {
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}
         title={`撤銷 ${pending?.name ?? ""}？`}
-        description="它會立刻無法再取得你的資料。"
+        description="這個應用立即無法再取得你的資料，下次登入會再徵求同意。"
         confirmLabel="撤銷"
         destructive
         busy={working}

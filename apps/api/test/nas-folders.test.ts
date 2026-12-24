@@ -98,12 +98,14 @@ const share = (name: string, desc = "", hidden = false) => ({
   vol_path: "/volume1",
 });
 
-function fixture() {
+const MACHINE: string = randomUUID();
+function fixture(env: Record<string, string> = { NAS_CONNECT_MACHINE_ID: MACHINE }) {
   const config = readConfig({
     DATABASE_URL: "postgresql://localhost/unused",
     PUBLIC_ORIGIN: "http://localhost:5174",
     OTP_SECRET: "0".repeat(32),
     ...dsm.env,
+    ...env,
   });
   const user = {
     id: randomUUID(),
@@ -168,15 +170,17 @@ function fixture() {
     mailer: { async sendCode() {}, async sendNotice() {} },
     oauthProviders: new Map(),
   });
-  const get = (signedIn = true) =>
-    app.request(`/api/v1/me/nas/folders?userId=${randomUUID()}`, {
+  const read = (path: string, signedIn: boolean) =>
+    app.request(`/api/v1/me/${path}?userId=${randomUUID()}`, {
       headers: signedIn
         ? { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=fake-session` }
         : {},
     });
+  const get = (signedIn = true) => read("nas/folders", signedIn);
+  const machine = (id = MACHINE, signedIn = true) => read(`machine-accounts/${id}`, signedIn);
   const logins = () =>
     dsm.calls.filter((call) => call.api === "SYNO.API.Auth" && call.method === "login").length;
-  return { user, state, get, logins };
+  return { user, state, get, machine, logins };
 }
 const NAME = "hsu_member_deadbeef";
 
@@ -304,4 +308,73 @@ test("reads that reach the NAS count toward the person's NAS limit", async () =>
   const limited = await f.get();
   assert.equal(limited.status, 429);
   assert.equal(((await limited.json()) as { error: string }).error, "rate_limited");
+});
+
+const EMPTY = { accounts: [] };
+const managed = (folders: unknown) => ({
+  accounts: [{ service: "smb", username: NAME, passwordUrl: "http://localhost:5174/nas", folders }],
+});
+
+test("machine accounts: the caller's own NAS account, with the folder list's memory", async () => {
+  const f = fixture();
+  dsm.shares.push(share("assets", "Published"));
+  dsm.permissions.set(NAME, [permission("assets", { inherit: "ro" })]);
+  const response = await f.machine(MACHINE.toUpperCase());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(
+    await response.json(),
+    managed([
+      { name: "home", description: "", access: "READ_WRITE" },
+      { name: "assets", description: "Published", access: "READ_ONLY" },
+    ]),
+  );
+  assert.deepEqual(f.state.asked, [{ userId: f.user.id }]);
+  assert.equal((await f.get()).status, 200);
+  assert.equal(f.logins(), 1);
+  assert.deepEqual(dsm.writes(), []);
+});
+
+test("machine accounts: empty for another machine, unset config or no active binding", async () => {
+  const f = fixture();
+  assert.equal((await f.machine(MACHINE, false)).status, 401);
+  const empty = async (response: Response | Promise<Response>) => {
+    const answer = await response;
+    assert.equal(answer.status, 200);
+    assert.deepEqual(await answer.json(), EMPTY);
+  };
+  await empty(f.machine(randomUUID()));
+  await empty(fixture({}).machine());
+  const active = f.state.account;
+  for (const status of ["APPLYING", "DISABLED", "ERROR"]) {
+    f.state.account = { ...active, status };
+    await empty(f.machine());
+  }
+  f.state.account = null;
+  await empty(f.machine());
+  f.state.account = active;
+  f.user.nasTier = null;
+  await empty(f.machine());
+  assert.equal(f.logins(), 0);
+  // The NAS itself says the account is off, or is somebody else's.
+  f.user.nasTier = "MEMBER";
+  dsm.users.get(NAME)!.expired = "now";
+  await empty(f.machine());
+  Object.assign(dsm.users.get(NAME)!, { expired: "normal", uid: 1099 });
+  await empty(f.machine());
+});
+
+test("machine accounts: a NAS that does not answer, or the limit, leaves folders null", async () => {
+  const f = fixture();
+  dsm.state.down = true;
+  // 12 failed reads use the limit up; the 13th never reaches the NAS.
+  for (let i = 0; i < 13; i++) {
+    const response = await f.machine();
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), managed(null));
+  }
+});
+
+test("NAS_CONNECT_MACHINE_ID must be a UUID", () => {
+  assert.throws(() => fixture({ NAS_CONNECT_MACHINE_ID: "nas" }));
 });

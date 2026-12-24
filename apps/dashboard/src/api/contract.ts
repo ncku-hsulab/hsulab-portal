@@ -56,7 +56,7 @@ export function isAssignedRole(role: string): role is AssignedRole {
 export type SyncJob = components["schemas"]["SyncJob"];
 export type SyncOverview = components["schemas"]["SyncOverview"];
 
-const mismatch = () => new UserFacingError("API 回應格式不符。請確認前後端契約。");
+const mismatch = () => new UserFacingError("收到的資料格式不符，請重新整理頁面。");
 
 /** A parser for one response shape; a reply that does not match is an error the person sees. */
 export function parseAs<T>(schema: z.ZodMiniType<T>): (value: unknown) => T {

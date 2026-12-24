@@ -57,10 +57,10 @@ export function SsoSettingsForm({
 }) {
   return (
     <fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">
-      <legend className="sr-only">{value.type} 接入設定</legend>
+      <legend className="sr-only">{value.type} 登入設定</legend>
       {value.type === "OIDC" ? (
         <>
-          <Section caption="回呼網址" info="每行一個，必須完全相符，不接受萬用字元。">
+          <Section caption="回呼網址" info="每行一個，要和服務送出的網址完全相同，不能用萬用字元。">
             <FieldRow id="sso-redirect" label="Redirect URI" stacked>
               <Textarea
                 id="sso-redirect"
@@ -88,7 +88,7 @@ export function SsoSettingsForm({
           </Section>
           <Section
             caption="Client 驗證"
-            info="機密 client 用 secret 換 token；公開 client（手機或前端應用）沒有 secret，也拿不到 refresh token。PKCE 防止授權碼被攔截，公開 client 必須開啟。"
+            info="手機或前端應用選公開 client：沒有 secret 與 refresh token，必須使用 PKCE。其他服務選機密 client。"
           >
             <SelectRows
               name="sso-auth"
@@ -118,7 +118,7 @@ export function SsoSettingsForm({
               onChange={(pkceRequired) => onChange({ ...value, pkceRequired })}
             />
           </Section>
-          <Section caption="ID token 簽章" info="目的應用不支援 ES256 時改用 RS256。">
+          <Section caption="ID token 簽章" info="服務不支援 ES256 時改用 RS256。">
             <SelectRows
               name="sso-alg"
               value={value.signingAlgorithm}
@@ -154,7 +154,7 @@ export function SsoSettingsForm({
         <>
           <Section
             caption="SP metadata"
-            info="從目的應用匯出；須含簽章憑證與單一 HTTP-POST ACS，登入要求必須簽署。"
+            info="從服務匯出。要有簽章憑證與單一 HTTP-POST ACS，登入要求必須簽署。"
           >
             <FieldRow id="sso-sp-metadata" label="XML" stacked>
               <Textarea
@@ -169,7 +169,7 @@ export function SsoSettingsForm({
               />
             </FieldRow>
           </Section>
-          <Section caption="NameID" info="目的應用用來對應帳號的欄位。">
+          <Section caption="NameID" info="服務用來對應帳號的欄位。">
             <SelectRows
               name="sso-nameid"
               value={value.nameId}

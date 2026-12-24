@@ -417,7 +417,7 @@ function Decide({
   }
 
   const blocked: ReactNode = !request.requesterChainRootKeyId ? (
-    <NoSigningDevice name={who} after="建立後請對方重新請求；這個請求可以先拒絕。" />
+    <NoSigningDevice name={who} after="開啟後，請對方重新請求。這個請求可以先拒絕。" />
   ) : !signs ? (
     <Notice tone="info">
       {machine.kind === "LAB"
@@ -427,7 +427,7 @@ function Decide({
   ) : byShare ? null : shares.unproposed ? (
     // Signed now, only half of it would go in: the machine cannot get its first rules yet.
     <Notice tone="warning">
-      有一筆舊的 SSH 分享沒有選帳號。先到 {machine.name} 的「分享」選好，再核准。
+      有一筆 SSH 分享還沒選帳號。先到 {machine.name} 的「分享」選好，再核准。
     </Notice>
   ) : !request.requesterDevice ? (
     <Notice tone="warning">請求沒有電腦資訊。拒絕後請對方重新請求。</Notice>
@@ -497,7 +497,7 @@ function Decide({
               找不到已加入 Connect 的 {computer}，核准後可能還不能連線。
             </Notice>
           ) : !byShare && nothing ? (
-            <Notice tone="warning">{machine.name} 還沒有服務，核准後也連不到東西。</Notice>
+            <Notice tone="warning">{machine.name} 還沒有服務，新增後對方才能連線。</Notice>
           ) : undefined)
         }
         action={
@@ -535,7 +535,7 @@ function Decide({
   );
 }
 
-const shareReason = "SSH 不能只限一台電腦，核准後對方的每台裝置都能登入。";
+const shareReason = "核准後，對方的每台裝置都能用 SSH 登入。";
 
 /** The person's own share with what they ask for added; signed, it is the answer. */
 function useAnswer(

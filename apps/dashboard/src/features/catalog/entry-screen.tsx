@@ -44,6 +44,7 @@ import {
   RequestsPage,
   SignInSettingsPage,
 } from "@/features/app-routes/components/externals-pages";
+import { DocLink } from "@/features/docs/doc-link";
 import type { AppChanges } from "@/features/applications/components/app-shared";
 import { roleText } from "@/features/applications/components/app-shared";
 import {
@@ -263,8 +264,7 @@ export function EntryScreen({
   } else if (view.name === "sso-edit") {
     const target = isRoute ? linkedSso : app;
     sub = {
-      title: "接入設定",
-      info: "只影響這個應用的登入，不會變更 NAS 帳號或檔案。",
+      title: "登入設定",
       content: target ? (
         <SsoPage
           key={target.id}
@@ -282,7 +282,6 @@ export function EntryScreen({
   } else if (view.name === "sso-access") {
     sub = {
       title: "誰能登入",
-      info: "誰看得到入口項目在「存取」另外設定。",
       content: linkedSso ? (
         <AppSectionView
           key={`${linkedSso.id}:sign-in`}
@@ -305,7 +304,7 @@ export function EntryScreen({
   } else if (view.name === "sso-new") {
     sub = {
       title: "新增單一登入",
-      info: "名稱與網址從這個自架服務帶入；建立後附加在它上面，我的應用只顯示自架服務。",
+      info: "建立後附加在這個自架服務上，「應用」頁只列出自架服務。",
       content:
         ready && !app.ssoApplicationId ? (
           <NewAppView
@@ -325,8 +324,7 @@ export function EntryScreen({
     };
   } else if (view.name === "item" && view.tab === "sso" && isRoute) {
     sub = {
-      title: "SSO 設定",
-      info: "把這些值填入服務；只影響這個服務的登入。",
+      title: "登入設定",
       content: linkedSso ? (
         <SsoPage
           key={linkedSso.id}
@@ -346,17 +344,24 @@ export function EntryScreen({
   if (view.name === "access") {
     const page = view.page;
     const props = ready && { data: ready.data, route: ready.route, reload };
-    const titles: Partial<Record<AccessPage, [string, string | undefined]>> = {
-      mode: ["存取方式", "免登入、需要登入，或限角色。"],
-      members: ["HsuLab 成員", "所有成員，或限角色。"],
-      externals: ["外部人員", "實驗室以外的人用 email 收驗證碼登入。"],
+    const titles: Partial<Record<AccessPage, [string, ReactNode]>> = {
+      mode: [
+        "存取方式",
+        <>
+          要限角色，在「HsuLab
+          成員」設定。免登入時，已登入的人仍會帶著身分；服務可以放「登入」連結（/_hsulab/login）。{" "}
+          <DocLink topic="access-protection" variant="info" />
+        </>,
+      ],
+      members: ["HsuLab 成員", undefined],
+      externals: ["外部人員", "實驗室以外的人用 Email 收驗證碼登入。"],
       patterns: ["可以登入的信箱", "允許整個網域，或排除特定信箱。"],
       guests: ["訪客名單", undefined],
       guest: ["訪客", undefined],
       requests: ["申請", undefined],
       "sign-in": ["登入頁與期限", undefined],
-      preview: ["存取預覽", "輸入信箱與路徑，看閘道會怎麼決定。"],
-      tokens: ["服務權杖", undefined],
+      preview: ["存取預覽", "輸入信箱與路徑，看入口會不會放行。"],
+      tokens: ["服務權杖", "給應用自己的伺服器用，只對這個應用有效。"],
     };
     const [title, info] = titles[page] ?? ["存取", undefined];
     const body = !props ? (
@@ -441,7 +446,7 @@ export function EntryScreen({
               run={run}
               reload={reload}
             />
-            <Section caption="入口顯示" info="只決定會不會出現在我的應用，不影響誰能開啟。">
+            <Section caption="列表顯示" info="只決定「應用」頁列給誰看，不限制誰能開啟。">
               <NavigationRow
                 icon={UsersRound}
                 title="誰看得到"
@@ -661,7 +666,7 @@ export function EntryScreen({
     sub?.title,
     sub ? nav.hrefOf(sub.parents?.at(-1)?.view ?? at(tab)) : undefined,
   );
-  // A route's SSO 設定 sits under 存取, and its 接入設定 under that.
+  // A route's 單一登入 sits under 存取, and its 登入設定 under that.
   const subDepth = view.name === "sso-edit" && isRoute ? 2 : Math.max(1, catalogDepth(view) - 1);
   return section(
     sub ? (

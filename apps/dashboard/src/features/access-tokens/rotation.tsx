@@ -27,17 +27,15 @@ export function RotationSection({
     <>
       <Section
         caption="輪替"
-        info={`輪替會產生新的密鑰，只顯示一次。舊密鑰再用 ${ROTATION_OVERLAP_HOURS} 小時，讓工具有時間換上新的；再輪替一次，更早的那把會立即失效。`}
-        footer={previous ? undefined : `輪替後，舊密鑰還能用 ${ROTATION_OVERLAP_HOURS} 小時。`}
+        footer={
+          previous
+            ? "再輪替一次，這把舊密鑰會立即失效。"
+            : `產生新密鑰，舊密鑰還能用 ${ROTATION_OVERLAP_HOURS} 小時。`
+        }
       >
         {previous && (
           <>
-            <ValueRow
-              icon={History}
-              label="舊密鑰"
-              value={`${previousEnds(previous)} 失效`}
-              tone="warn"
-            />
+            <ValueRow icon={History} label="舊密鑰" value={`${previousEnds(previous)} 失效`} />
             <ActionRow
               icon={XCircle}
               label="立即撤銷舊密鑰"

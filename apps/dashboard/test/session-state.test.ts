@@ -52,7 +52,7 @@ test("needing a recent verification, a server error or no connection is not a si
   respond(403, { error: "recent_login_required" });
   const recent = await revokePasskey("key-1").catch((error: unknown) => error);
   expect(isRecentLoginRequired(recent)).toBe(true);
-  expect((recent as Error).message).toBe("此操作需要重新驗證身分。你仍保持登入。");
+  expect((recent as Error).message).toBe("這項操作需要重新驗證。");
   respond(503, { error: "internal_error" });
   await expect(getPasskeys()).rejects.toMatchObject({ status: 503 });
   globalThis.fetch = async () => {

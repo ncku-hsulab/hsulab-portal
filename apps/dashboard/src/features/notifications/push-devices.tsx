@@ -114,7 +114,7 @@ export function PushDevices({
         caption="推播裝置"
         footer={
           !publicKey
-            ? "伺服器沒有設定推播，暫時只有站內通知與 Email。"
+            ? "伺服器沒有設定推播，通知只在站內與 Email。"
             : state === "prompt" || state === "granted"
               ? undefined
               : stateText[state]
@@ -178,8 +178,8 @@ export function PushDevices({
         title="移除這個裝置？"
         description={
           removing?.endpoint === here
-            ? "這個瀏覽器不會再收到推播，之後可以再開啟。"
-            : "該裝置不會再收到推播；要再收到，需在該裝置上重新開啟。"
+            ? "這個瀏覽器不會再收到推播。"
+            : "該裝置不會再收到推播。要恢復，請在該裝置重新開啟。"
         }
         confirmLabel="移除"
       />
