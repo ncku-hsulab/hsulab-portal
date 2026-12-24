@@ -45,11 +45,6 @@ export type AccessRow = {
   /** Each distinct end of its parts, the earliest first; null is no end. */
   ends: (string | null)[];
   missing: Missing[];
-  /**
-   * Only the Mesh rules name them: they connect by the machine's address, and it is not in their
-   * machine list. That works as it is, so it is said, not counted as missing.
-   */
-  unlisted: boolean;
 };
 
 export const rangesOf = (service: Pick<Service, "protocol" | "port">): MeshRange => ({
@@ -258,7 +253,6 @@ export function mergeAccess(
       ssh,
       ends,
       missing,
-      unlisted: open.length > 0 && !row.grants.length,
     };
   });
 }

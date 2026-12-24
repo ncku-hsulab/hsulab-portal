@@ -140,6 +140,8 @@ test("home shows while the rest loads, and alone when it is all there is", () =>
 
 test("no account, and one that is not active, list no folders", () => {
   expect(render({ account: null })).toContain("還沒有 NAS 帳號");
+  // A page below that cannot open keeps its own name in the header.
+  expect(render({ account: null, pathname: dataset })).toMatch(/<h1[^>]*>(<[^>]+>)*資料 集/);
   const disabled = { ...base, status: "DISABLED" } as const;
   expect(render({ account: disabled })).not.toContain("/nas/folders/");
   const deep = render({ account: disabled, pathname: dataset });

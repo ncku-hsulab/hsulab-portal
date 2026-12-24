@@ -25,6 +25,9 @@ export function parseView(pathname: string): View {
     }
   return { name: "overview" };
 }
+/** The header names the page of the URL, also while it loads or cannot open. */
+const titleOf = (view: View) =>
+  view.name === "password" ? "NAS 密碼" : view.name === "folder" ? view.share : "NAS";
 export const viewPath = (view: View) =>
   view.name === "password"
     ? `${BASE}/password`
@@ -42,7 +45,7 @@ export function NasPage() {
   // Kept here, so the next folder opens on the system chosen for the last one.
   const [os, setOs] = useState(visitorDesktopOs);
   const refreshing = useIsFetching({ queryKey: ["nas", "me"] }) > 0;
-  const header = <PageHeader phoneTitle="bar" title="NAS" refreshing={refreshing} />;
+  const header = <PageHeader phoneTitle="bar" title={titleOf(view)} refreshing={refreshing} />;
   const skeleton = (
     <>
       <ListSkeleton variant="value" rows={3} />

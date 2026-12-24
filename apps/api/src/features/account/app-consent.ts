@@ -10,7 +10,7 @@ import { LAB_OWNER_ROLE } from "../admin/app-access.ts";
  * One-time consent for OIDC apps a member owns (2026-12-09). Lab apps (owned by the `admin` role or
  * by an administrator) and first-party clients sign in silently; an app a member made shows, once per
  * person, its name, its owner and what it learns, and remembers the yes until the person revokes it
- * in 個人資料 › 授權的應用 or the app changes owner. Tokens follow the consent: without it the app's
+ * in 帳號安全 › 授權的應用 or the app changes owner. Tokens follow the consent: without it the app's
  * existing tokens stop resolving (findAccount), so revoking takes effect at once.
  */
 
@@ -120,7 +120,7 @@ const consentSchema = z
   })
   .openapi("AppConsent");
 
-/** 個人資料 › 授權的應用: the member-owned apps this person let in, and revoking one. */
+/** 帳號安全 › 授權的應用: the member-owned apps this person let in, and revoking one. */
 export function registerAppConsentRoutes({ app, db, authenticateRequest }: RouteContext): void {
   app.openapi(
     createRoute({

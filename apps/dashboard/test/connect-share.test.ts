@@ -362,9 +362,8 @@ describe("one row per person, whichever document gives it", () => {
   test("the Mesh policy alone: services by name, the rest as ports", () => {
     const only = row([rule({ ports: tcp(8888, 9000) })])!;
     expect(accessWords(only)).toBe("jupyter、TCP 9000");
-    // It works by address: only the machine list does not show it, and nothing is unfinished.
+    // It works, and 分享給我 lists the machine from the network: nothing is unfinished.
     expect(only.missing).toEqual([]);
-    expect(only.unlisted).toBe(true);
     expect(only.grants).toEqual([]);
     const all = row([rule({ ports: "all" })])!;
     expect(all.extra).toBe("all");
@@ -380,7 +379,7 @@ describe("one row per person, whichever document gives it", () => {
     ]);
     const merged = mergeAccess(detail(), roles, names);
     expect(merged.map(whoName)).toEqual(["角色 Member", "角色 Administrator"]);
-    expect(merged.every((item) => item.missing.length === 0 && item.unlisted)).toBe(true);
+    expect(merged.every((item) => item.missing.length === 0)).toBe(true);
     // Still told apart before the names arrive.
     expect(mergeAccess(detail(), roles).map(whoName)).toEqual(["角色 d3a8f196", "角色 4139b21c"]);
   });

@@ -639,7 +639,7 @@ try {
   // Asked once: the next sign-in goes straight through.
   memberAuthorize.searchParams.set("state", "member-consent-again");
   await authorizationCode(memberAuthorize.href);
-  // 個人資料 › 授權的應用 lists it; 撤銷 ends its access and the next sign-in asks again.
+  // 帳號安全 › 授權的應用 lists it; 撤銷 ends its access and the next sign-in asks again.
   const listed = (await (await admin("/me/app-consents")).json()) as {
     applicationId: string;
     owner: string;

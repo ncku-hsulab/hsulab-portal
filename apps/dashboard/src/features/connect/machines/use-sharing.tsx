@@ -193,13 +193,13 @@ export function useSharing(machine: MachineDetail, shares: Shares) {
   function finish(row: AccessRow) {
     if (needsForm(row) || !known) return open({ row });
     // An approved request is a grant of its own, which the share does not touch.
-    if (row.missing.length && row.missing.every((item) => item === "bound"))
+    if (row.missing.every((item) => item === "bound"))
       return access.start({
         title: "完成核准",
         edit: () => finishBoundEdit(row.bound.map((grant) => grant.id)),
       });
     access.start({
-      title: row.missing.length ? "完成分享" : "顯示在對方的機器清單",
+      title: "完成分享",
       edit: ({ renew }) => shareEdit(shareOf(row), { turnOn: true, renew }),
     });
   }
