@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TooltipProvider } from "@ncku-hsulab/ui/tooltip";
 import { routeTrail } from "../src/app/route-table";
 import { ReauthProvider } from "../src/features/account/reauth/reauth-context";
-import { NasAccountPage, parseView, viewPath } from "../src/features/nas/account-page";
+import { NasPage, parseView, viewPath } from "../src/features/nas/nas-page";
 import type { NasAccount, NasFolder } from "../src/features/nas/client";
 
 const saved = ["window", "navigator"].map(
@@ -41,7 +41,7 @@ const folders: NasFolder[] = [
 ];
 
 function render({
-  pathname = "/account/nas",
+  pathname = "/nas",
   account = base,
   list = folders,
   agent = "mac",
@@ -69,7 +69,7 @@ function render({
       <QueryClientProvider client={client}>
         <TooltipProvider>
           <ReauthProvider userId={id}>
-            <NasAccountPage />
+            <NasPage />
           </ReauthProvider>
         </TooltipProvider>
       </QueryClientProvider>,
@@ -85,12 +85,11 @@ test("each folder has its own URL, whatever its name", () => {
     const view = { name: "folder", share } as const;
     expect(parseView(viewPath(view))).toEqual(view);
   }
-  expect(parseView("/account/nas/folders/%E0%A4%A")).toEqual({ name: "overview" });
-  expect(parseView("/account/nas/folders")).toEqual({ name: "overview" });
+  expect(parseView("/nas/folders/%E0%A4%A")).toEqual({ name: "overview" });
+  expect(parseView("/nas/folders")).toEqual({ name: "overview" });
   expect(routeTrail(dataset, "workspace").map((crumb) => crumb.label)).toEqual([
     "我的工作區",
-    "個人資料",
-    "NAS 帳號",
+    "NAS",
     "資料 集",
   ]);
   const odd = viewPath({ name: "folder", share: "100%25" });
@@ -99,7 +98,7 @@ test("each folder has its own URL, whatever its name", () => {
 
 test("the page lists home and the folders one can open; only read-only ones say so", () => {
   const html = render();
-  expect(html).toContain('href="/account/nas/folders/home"');
+  expect(html).toContain('href="/nas/folders/home"');
   expect(html).toContain(`href="${dataset}"`);
   expect(html).toContain("資料集與影片");
   const row = (href: string) => html.split("<li").find((item) => item.includes(`href="${href}"`))!;
@@ -112,15 +111,37 @@ test("the page lists home and the folders one can open; only read-only ones say 
   expect(html).toContain("尚未設定");
 });
 
+test("DSM's own folders are folded behind one row, never in the way", () => {
+  const html = render({
+    list: [
+      ...folders,
+      { name: "web_packages", description: "", access: "READ_WRITE" },
+      { name: "NetBackup", description: "System default shared folder", access: "READ_WRITE" },
+    ],
+  });
+  expect(html).toContain("顯示系統資料夾（2 個）");
+  expect(html).not.toContain("web_packages");
+  expect(html).not.toContain("NetBackup");
+  expect(html).toContain('href="/nas/folders/assets"');
+  expect(render()).not.toContain("系統資料夾");
+});
+
+test("the account and its password come before the folders", () => {
+  const html = render({ account: { ...base, passwordSetAt: "2026-12-17T00:00:00Z" } });
+  expect(html.indexOf("更換密碼")).toBeGreaterThan(0);
+  expect(html.indexOf("更換密碼")).toBeLessThan(html.indexOf('href="/nas/folders/home"'));
+  expect(html).not.toContain("SMB 密碼");
+});
+
 test("home shows while the rest loads, and alone when it is all there is", () => {
-  expect(render({ list: null })).toContain('href="/account/nas/folders/home"');
+  expect(render({ list: null })).toContain('href="/nas/folders/home"');
   expect(render({ list: folders.slice(0, 1) })).toContain("目前沒有其他能開啟的資料夾。");
 });
 
 test("no account, and one that is not active, list no folders", () => {
   expect(render({ account: null })).toContain("還沒有 NAS 帳號");
   const disabled = { ...base, status: "DISABLED" } as const;
-  expect(render({ account: disabled })).not.toContain("/account/nas/folders/");
+  expect(render({ account: disabled })).not.toContain("/nas/folders/");
   const deep = render({ account: disabled, pathname: dataset });
   expect(deep).toContain("帳號已停用，暫時不能開啟資料夾");
   expect(deep).not.toContain("smb://");
@@ -133,7 +154,7 @@ test("the guide starts on the visitor's system with the address it takes", () =>
   expect(mac).not.toContain(`href="${smb}" target`);
   expect(mac).toContain("唯讀 · 資料集與影片");
   expect(mac).toContain("hsu_member_1a2b3c4d");
-  expect(mac).toContain('href="/account/nas/password"');
+  expect(mac).toContain('href="/nas/password"');
   expect(mac).toContain("/t/warp-setup");
 
   const windows = render({ pathname: dataset, agent: "windows" });
@@ -159,10 +180,10 @@ test("a phone gets the addresses and no desktop steps", () => {
 });
 
 test("home's guide needs no answer from the NAS; a folder one cannot open shows no address", () => {
-  const home = render({ pathname: "/account/nas/folders/home", list: null });
+  const home = render({ pathname: "/nas/folders/home", list: null });
   expect(home).toContain('href="smb://nas.example.test/home"');
-  const other = render({ pathname: "/account/nas/folders/secret" });
+  const other = render({ pathname: "/nas/folders/secret" });
   expect(other).toContain("你不能開啟這個資料夾");
   expect(other).not.toContain("smb://");
-  expect(render({ pathname: "/account/nas/folders/bad%2Fname" })).not.toContain("smb://");
+  expect(render({ pathname: "/nas/folders/bad%2Fname" })).not.toContain("smb://");
 });

@@ -39,7 +39,7 @@
  * M2CE8-VBAQR (expired). The CLI sign-in hand-off finds K7QM3-XPDAB by its key:
  * /security/devices/link?key=<GET /__mock/handoff-key>. Method A enrollment code: WDJBM-JHTQA.
  *
- * MOCK_NAS=password|none|disabled|home|down changes 個人資料 › NAS 帳號: the SMB password already set, no
+ * MOCK_NAS=password|none|disabled|home|down changes NAS: the password already set, no
  * account, a disabled one, no shared folder besides home, or a NAS that does not answer.
  *
  * All names and machines below are made up for the review; passkey signatures are accepted
@@ -49,6 +49,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { keyWords, signerChainWords } from "../src/features/connect/signing/fingerprint";
 import { adminMock } from "./admin";
+import { roleId } from "./admin-roles";
 import { routesOfService } from "./admin-routes";
 import { guestPublicMock } from "./admin-guests";
 import { announcementsMock, announcementsState } from "./announcements";
@@ -1289,6 +1290,13 @@ for (const m of machines)
                     }),
                   ]
                 : []),
+              // Two roles only the rules name (as the CLI opens a port): no grant, so no name.
+              ...(m.name === "gpu-h100"
+                ? [10, 11].map((n) => ({
+                    ...meshRule("role", tcp(445)),
+                    grantee: { type: "role", id: roleId(n) },
+                  }))
+                : []),
               // The viewer's own share there: its services and login, as its grant says.
               ...(m.name === "lab-a100"
                 ? [
@@ -2020,7 +2028,7 @@ const pushDevices: {
   failing: boolean;
 }[] = [];
 
-/** 個人資料 › 通知設定's 「IT／基礎設施人員」 (MOCK_IT=off starts it off). */
+/** 個人設定 › 通知設定's 「IT／基礎設施人員」 (MOCK_IT=off starts it off). */
 let mockIt = process.env.MOCK_IT !== "off";
 const mockArchived = new Set<string>(["9e8d7c6b-0000-4000-8000-000000000004"]);
 const logChannel = (channel: string, result: string, reason: string | null = null) => ({
@@ -2301,7 +2309,7 @@ createServer(async (req, res) => {
     tabBar[input.context] = tabs;
     return send(res, 200, tabBar);
   }
-  // 個人資料 › 授權的應用 (MOCK_CONSENTS=0: none yet).
+  // 帳號安全 › 授權的應用 (MOCK_CONSENTS=0: none yet).
   if (path === "/me/app-consents" && req.method === "GET") return send(res, 200, appConsents);
   const revokeConsent = /^\/me\/app-consents\/([^/]+)\/revoke$/.exec(path);
   if (revokeConsent && req.method === "POST") {
@@ -2350,7 +2358,7 @@ createServer(async (req, res) => {
         use: "sig",
       })),
     });
-  // 個人資料 › NAS 帳號: an active member account with the SMB password not set yet (see MOCK_NAS).
+  // NAS: an active member account with the password not set yet (see MOCK_NAS).
   const nas = process.env.MOCK_NAS;
   if (path === "/me/nas/folders" && req.method === "GET") {
     if (nas === "none") return send(res, 404, { error: "not_found" });
@@ -2371,6 +2379,9 @@ createServer(async (req, res) => {
               folder("example-assets", "對外發布的資料集與模型"),
               folder("example-datasets", "資料集與影片，不同步、不建索引", "READ_ONLY"),
               folder("example-scratch", ""),
+              folder("docker", ""),
+              folder("photo", "System default shared folder"),
+              folder("web_packages", ""),
             ]),
       ],
     });
@@ -2393,7 +2404,7 @@ createServer(async (req, res) => {
               errorCode: null,
             },
     });
-  // Setting the SMB password (no vault): any password of 16+ characters is accepted.
+  // Setting the NAS password (no vault): any password of 16+ characters is accepted.
   if (path === "/me/nas/password-strength" && req.method === "POST") {
     const password = String((await body(req)).password ?? "");
     return send(res, 200, {

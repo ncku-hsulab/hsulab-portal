@@ -2547,7 +2547,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        route: "/mailbox" | "/account" | "/account/nas" | "/account/notifications" | "/account/apps" | "/notifications" | "/announcements" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/cli-sessions" | "/security/tokens" | "/admin/users" | "/admin/administrators" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/status" | "/cli" | "/cli/devices" | "/admin/audit" | "/admin/notifications" | "/connect" | "/security/devices" | "/" | "/services/apps" | "/services/routes" | "/admin" | "/admin/connect";
+                        route: "/mailbox" | "/account" | "/account/notifications" | "/nas" | "/notifications" | "/announcements" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/cli-sessions" | "/security/tokens" | "/security/apps" | "/admin/users" | "/admin/administrators" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/status" | "/cli" | "/cli/devices" | "/admin/audit" | "/admin/notifications" | "/connect" | "/security/devices" | "/" | "/services/apps" | "/services/routes" | "/admin" | "/admin/connect";
                         /** @enum {string} */
                         code: "chunk_fetch_failed" | "syntax_error" | "uninitialized_binding" | "undefined_reference" | "render_failed";
                         /** @enum {string} */
@@ -21741,7 +21741,7 @@ export interface components {
             adminStepUp: boolean;
         };
         TabBar: {
-            workspace: ("/account" | "/" | "/mailbox" | "/announcements" | "/services/apps" | "/connect" | "/cli" | "/status" | "/docs")[];
+            workspace: ("/account" | "/" | "/mailbox" | "/announcements" | "/services/apps" | "/nas" | "/connect" | "/cli" | "/status" | "/docs")[];
             console: ("/admin" | "/" | "/admin/users" | "/admin/apps" | "/admin/connect" | "/admin/mailboxes" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/audit" | "/admin/notifications" | "/admin/system" | "/status" | "/docs")[];
         };
         Session: {
@@ -22709,7 +22709,7 @@ export interface components {
         TabBarUpdate: {
             /** @enum {string} */
             context: "workspace";
-            tabs: ("/account" | "/" | "/mailbox" | "/announcements" | "/services/apps" | "/connect" | "/cli" | "/status" | "/docs")[];
+            tabs: ("/account" | "/" | "/mailbox" | "/announcements" | "/services/apps" | "/nas" | "/connect" | "/cli" | "/status" | "/docs")[];
         } | {
             /** @enum {string} */
             context: "console";

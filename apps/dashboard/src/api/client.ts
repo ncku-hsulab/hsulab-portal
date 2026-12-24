@@ -447,7 +447,7 @@ export async function getIdentities(signal?: AbortSignal): Promise<LinkedIdentit
   return parseIdentities(await request("/me/identities", { signal }));
 }
 
-/** 個人資料 › 授權的應用: member-made apps this person let in. */
+/** 帳號安全 › 授權的應用: member-made apps this person let in. */
 export async function getAppConsents(signal?: AbortSignal) {
   return parseAppConsents(await request("/me/app-consents", { signal }));
 }

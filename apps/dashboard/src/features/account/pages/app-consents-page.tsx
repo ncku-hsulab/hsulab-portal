@@ -14,7 +14,7 @@ import { errorMessage } from "@/lib/errors";
 export const appConsentsKey = ["account", "app-consents"] as const;
 
 /**
- * 個人資料 › 授權的應用: apps made by members that this person let sign them in (2026-12-09). The
+ * 帳號安全 › 授權的應用: apps made by members that this person let sign them in (2026-12-09). The
  * lab's own apps never ask, so they are not here. 撤銷 ends the app's access at once; the next
  * sign-in asks again.
  */

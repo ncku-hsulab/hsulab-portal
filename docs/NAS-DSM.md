@@ -65,9 +65,9 @@ Deleting a Portal member (成員 › 刪除成員, `POST /api/v1/admin/users/{id
 
 The File Station calls (`List.getinfo`, `CreateFolder.create`, `CopyMove.start/status`, `Delete.start/status`, version 1) and `SYNO.Core.User delete` with `name=["<name>"]` are tested against a mock DSM only. Before enabling, verify them on an explicitly approved isolated account, including that the connector account can read `homes` and write the backup folder.
 
-## Folder list (個人資料 › NAS 帳號)
+## Folder list (NAS)
 
-`GET /api/v1/me/nas/folders` lists what the caller can open over SMB, for the folder list and the per-folder guide (`/account/nas/folders/<name>`). It needs the caller's own `ACTIVE` binding with a matching tier, answers for nobody else and writes nothing to the NAS.
+`GET /api/v1/me/nas/folders` lists what the caller can open over SMB, for the folder list and the per-folder guide (`/nas/folders/<name>`). It needs the caller's own `ACTIVE` binding with a matching tier, answers for nobody else and writes nothing to the NAS.
 
 - After the same ownership check as a password change, the server reads `SYNO.Core.Share.Permission` `list_by_user` v1 (`name`, `user_group_type=local_user`, `offset`, `limit`; all pages) and `SYNO.Core.Share` `list` v1 (`shareType=all`, `additional=["hidden"]`) for the descriptions. Both were read on DSM 7.3.2.
 - The right (`effectiveAccess` in `folders.ts`): deny wins; then the person's own entry; without one (every flag false) `inherit`, the groups' right (`rw`, `ro`, `-` for none). An entry that is both writable and read-only counts as read-only. Not checked on the NAS: a person's own entry that disagrees with a group's (own read-only with a read-write group, or own read-write with a denied group), where DSM may combine the two differently.
@@ -75,10 +75,11 @@ The File Station calls (`List.getinfo`, `CreateFolder.create`, `CopyMove.start/s
 - `homes` is never listed. The person's own `home` always comes first, read-write. Hidden shares, shares without details and folders the person cannot open are dropped on the server, so their names never reach the browser. The answer holds only name, description and `READ_WRITE` or `READ_ONLY`.
 - An answer is kept in memory for one minute per binding and API process, so a change in DSM shows within about a minute. The binding is read from the database before the cache, so a disabled account gets 403 at once. Failures are not kept. A reader waits at most 15 seconds, then gets `nas_timeout`; the read goes on and a retry joins it. A read that reaches DSM counts toward the `nas-request` limit (12 a minute per person).
 - The address is the host of `NAS_API_ORIGIN`, reachable from the laboratory network or VPN only. The dashboard builds `smb://` and `\\host\share` in `features/nas/smb.ts`, which gives no address for a name with separators, reserved or control characters. The folder description in DSM is the text members read, so keep it short.
+- Folders that DSM and its packages make (`docker`, `web`, `web_packages`, `photo`, `NetBackup` and the like; `PACKAGE_FOLDERS` in `features/nas/folders.tsx`) are listed last, behind 「顯示系統資料夾」.
 
 ## Passwords and transport
 
-**My account → NAS account** displays the current NAS username and personal SMB password setting. The username follows Portal renames while its suffix and NAS UID remain bound to the same account. Password changes require recent identity verification, an active owned binding, a matching version and a per-user database-backed request budget. Only the account owner can set this password.
+**NAS** (`/nas`) displays the current NAS username and personal NAS password setting (the same password signs in to SMB, DSM and Synology apps without single sign-on). The username follows Portal renames while its suffix and NAS UID remain bound to the same account. Password changes require recent identity verification, an active owned binding, a matching version and a per-user database-backed request budget. Only the account owner can set this password.
 
 Passwords require at least 16 characters, at most 127 UTF-8 bytes, no control characters, DSM strength score 4, at least 60 bits of estimated entropy, no matching account/name/email components, and the NAS's own password policy. Estimates cannot prove a password is unguessable. The browser can generate 256 random bits using Web Crypto; store the result in a password manager. Estimates are checked again on the server, including when the UI is bypassed. Global DSM password policy is unchanged.
 

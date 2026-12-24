@@ -14,6 +14,7 @@ import {
   endWords,
   mayHaveLapsed,
   mergeAccess,
+  whoName,
   needsForm,
   rowWords,
   type AccessRow,
@@ -361,11 +362,27 @@ describe("one row per person, whichever document gives it", () => {
   test("the Mesh policy alone: services by name, the rest as ports", () => {
     const only = row([rule({ ports: tcp(8888, 9000) })])!;
     expect(accessWords(only)).toBe("jupyter、TCP 9000");
-    expect(only.missing).toEqual(["view"]);
+    // It works by address: only the machine list does not show it, and nothing is unfinished.
+    expect(only.missing).toEqual([]);
+    expect(only.unlisted).toBe(true);
     expect(only.grants).toEqual([]);
     const all = row([rule({ ports: "all" })])!;
     expect(all.extra).toBe("all");
     expect(accessWords(all)).toBe("全部連接埠");
+  });
+
+  test("two roles the rules name by ID alone are told apart by their names", () => {
+    const ids = ["d3a8f196-0000-4000-8000-000000000001", "4139b21c-0000-4000-8000-000000000002"];
+    const roles = ids.map((id) => rule({ grantee: { type: "role", id }, ports: tcp(445) }));
+    const names = new Map([
+      [`role/${ids[0]}`, "Member"],
+      [`role/${ids[1]}`, "Administrator"],
+    ]);
+    const merged = mergeAccess(detail(), roles, names);
+    expect(merged.map(whoName)).toEqual(["角色 Member", "角色 Administrator"]);
+    expect(merged.every((item) => item.missing.length === 0 && item.unlisted)).toBe(true);
+    // Still told apart before the names arrive.
+    expect(mergeAccess(detail(), roles).map(whoName)).toEqual(["角色 d3a8f196", "角色 4139b21c"]);
   });
 
   test("both, under one ID or two, are one row with every right", () => {

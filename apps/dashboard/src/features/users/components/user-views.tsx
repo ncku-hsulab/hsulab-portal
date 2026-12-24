@@ -141,7 +141,7 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
         </Section>
       )}
       {user.roles.includes("admin") && user.itNotifications !== undefined && (
-        // Read-only: each administrator sets it in 個人資料 › 通知設定.
+        // Read-only: each administrator sets it in 個人設定 › 通知設定.
         <Section label="通知">
           <ValueRow
             icon={Server}

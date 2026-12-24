@@ -83,6 +83,15 @@ describe("routes and redirects", () => {
     expect(routeOf("/security/devices/link/K7QM-3XPD")).toBe("/security/devices");
   });
 
+  test("NAS and 授權的應用 left 個人設定 (2026-12-25): links in old notifications still open", () => {
+    expect(redirectFor("/account/nas", member)).toBe("/nas");
+    expect(redirectFor("/account/nas/folders/home", member)).toBe("/nas/folders/home");
+    expect(redirectFor("/account/apps", member)).toBe("/security/apps");
+    expect(redirectFor("/account/notifications", member)).toBeNull();
+    expect(routeOf("/nas/folders/home")).toBe("/nas");
+    expect(switchTarget("/nas/password", "console")).toBe("/admin/nas");
+  });
+
   test("members' old 應用目錄 paths move to 實驗室服務, sub-path kept", () => {
     expect(redirectFor("/admin/apps", member)).toBe("/services/apps");
     expect(redirectFor("/admin/apps/a/123/sso", member)).toBe("/services/apps/a/123/sso");
@@ -153,7 +162,8 @@ describe("routes and redirects", () => {
     const nodes = navTree("workspace", { roles: member, connect: "up" }).flatMap((g) => g.items);
     const personal = nodes.find((node) => node.path === "/account")!;
     expect(tabHolds(personal, "/security/passkeys")).toBe(true);
-    expect(tabHolds(personal, "/account/nas")).toBe(true);
+    expect(tabHolds(personal, "/account/notifications")).toBe(true);
+    expect(tabHolds(personal, "/nas")).toBe(false);
     expect(tabHolds(personal, "/cli")).toBe(false);
   });
 

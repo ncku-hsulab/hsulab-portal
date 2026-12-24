@@ -1,10 +1,9 @@
-import { AppLaunchRow } from "@/components/app-launch-link";
-import { ArrowUpRight, HardDrive, RefreshCcw } from "lucide-react";
+import { useIsFetching } from "@tanstack/react-query";
+import { HardDrive } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { CopyRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { CopyRow, Section } from "@ncku-hsulab/ui/list";
 import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
-import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
@@ -13,7 +12,7 @@ import { PasswordView } from "./password-view";
 import { FolderList, FolderPage, PasswordRows } from "./folders";
 import { parseSmbPath, visitorDesktopOs } from "./smb";
 
-const BASE = "/account/nas";
+const BASE = "/nas";
 type View = { name: "overview" } | { name: "password" } | { name: "folder"; share: string };
 export function parseView(pathname: string): View {
   const [page, name] = pathname.slice(BASE.length).split("/").filter(Boolean);
@@ -34,16 +33,16 @@ export const viewPath = (view: View) =>
       : BASE;
 
 /**
- * 個人資料 › NAS 帳號 (a tab of the account section, whose header names it). The account and the
- * normal way in (single sign-on) first; then the folders this person can open, each with its own
- * page (its address and the steps); then the separate SMB password, which has its own page too
- * because it signs in on its own.
+ * NAS (/nas): the NAS account and its password first, since every way in but the web one needs
+ * them; then the folders this person can open, each with its own page (its address and the steps).
  */
-export function NasAccountPage() {
+export function NasPage() {
   const [resource, reload] = useResource(getMyNas, ["nas", "me"], false, true);
   const { view, go, back } = useNestedPages(parseView, viewPath);
   // Kept here, so the next folder opens on the system chosen for the last one.
   const [os, setOs] = useState(visitorDesktopOs);
+  const refreshing = useIsFetching({ queryKey: ["nas", "me"] }) > 0;
+  const header = <PageHeader phoneTitle="bar" title="NAS" refreshing={refreshing} />;
   const skeleton = (
     <>
       <ListSkeleton variant="value" rows={3} />
@@ -53,12 +52,15 @@ export function NasAccountPage() {
   // Both returns are one PageState, so a placeholder that appeared keeps its minimum and fades.
   if (resource.status !== "ready")
     return (
-      <PageState
-        status={resource.status}
-        message={resource.status === "error" ? resource.message : undefined}
-        onRetry={reload}
-        skeleton={skeleton}
-      />
+      <>
+        {header}
+        <PageState
+          status={resource.status}
+          message={resource.status === "error" ? resource.message : undefined}
+          onRetry={reload}
+          skeleton={skeleton}
+        />
+      </>
     );
   const data = resource.value;
   const account = data.account;
@@ -98,6 +100,7 @@ export function NasAccountPage() {
           />
         ) : (
           <>
+            {header}
             {!data.configured ? (
               <EmptyState icon={<HardDrive />} title="NAS 帳號服務尚未啟用" />
             ) : !account ? (
@@ -109,7 +112,6 @@ export function NasAccountPage() {
             ) : (
               <Overview
                 account={account}
-                dsmUrl={data.dsmUrl}
                 folders={
                   home && account.status === "ACTIVE" ? (
                     <FolderList
@@ -131,73 +133,40 @@ export function NasAccountPage() {
   );
 }
 
-const tiers = {
-  MEMBER: {
-    label: "實驗室成員",
-    info: "在 NAS 上屬於 hsulab_members 群組：可以使用個人的 home 與共享資料夾，實際權限由管理員在 NAS 設定。",
-  },
-  ADMIN: {
-    label: "NAS 管理員",
-    info: "在 NAS 上屬於 administrators 群組：可以管理 DSM 與所有共享資料夾。",
-  },
-} as const;
-
-const sync = {
-  ACTIVE: { label: "可以使用", tone: "default" },
-  APPLYING: { label: "同步中", tone: "default" },
-  DISABLED: { label: "已停用", tone: "muted" },
-  ERROR: { label: "同步沒完成", tone: "bad" },
-} as const;
+const tiers = { MEMBER: "實驗室成員", ADMIN: "NAS 管理員" } as const;
 
 function Overview({
   account,
-  dsmUrl,
   folders,
   password,
 }: {
   account: NasAccount;
-  dsmUrl: string;
   /** Only for an account that can sign in; the line under the account says why not. */
   folders: ReactNode;
   password: ComponentProps<typeof PasswordRows>["password"];
 }) {
   const active = account.status === "ACTIVE";
-  const tier = tiers[account.tier];
   return (
     <>
-      <TabIntro info={tier.info} />
       <Section
-        label="NAS 帳號"
+        caption="登入資料"
+        info="和 HsuLab 登入分開。NAS 網頁版用 HsuLab 帳號登入，不用這組密碼。"
         footer={
           active
-            ? "網頁版用 HsuLab 帳號直接登入。"
+            ? "在電腦上開啟資料夾，和不支援單一登入的 Synology App，都用這組登入。"
             : `帳號${nasStatus[account.status]}，暫時無法登入 NAS。`
         }
+        tour="nas-account"
       >
-        <CopyRow icon={HardDrive} label="NAS 帳號" value={account.username} detail={tier.label} />
-        <ValueRow
-          icon={RefreshCcw}
-          label="狀態"
-          value={sync[account.status].label}
-          tone={sync[account.status].tone}
+        <CopyRow
+          icon={HardDrive}
+          label="NAS 帳號"
+          value={account.username}
+          detail={tiers[account.tier]}
         />
-        <AppLaunchRow
-          icon={ArrowUpRight}
-          title="開啟 NAS 網頁版"
-          action
-          href={dsmUrl}
-          tour="nas-account"
-        />
-      </Section>
-
-      {folders}
-
-      <Section
-        caption="SMB 密碼"
-        info="在電腦上開啟資料夾時，用 NAS 帳號和這組密碼登入。和 HsuLab 登入分開。"
-      >
         <PasswordRows account={account} password={password} />
       </Section>
+      {folders}
     </>
   );
 }

@@ -22,8 +22,7 @@ export type Missing =
   | "join" // the machine has no Mesh policy, so nothing connects
   | "ports" // 所有服務, but not every service's port is open
   | "terminal" // the account is not allowed in the web terminal
-  | "bound" // an approved request whose ports are not open yet
-  | "view"; // ports are open, but the person does not see the machine
+  | "bound"; // an approved request whose ports are not open yet
 
 export type AccessRow = {
   /** `user/<id>` or `role/<id>`. */
@@ -46,6 +45,11 @@ export type AccessRow = {
   /** Each distinct end of its parts, the earliest first; null is no end. */
   ends: (string | null)[];
   missing: Missing[];
+  /**
+   * Only the Mesh rules name them: they connect by the machine's address, and it is not in their
+   * machine list. That works as it is, so it is said, not counted as missing.
+   */
+  unlisted: boolean;
 };
 
 export const rangesOf = (service: Pick<Service, "protocol" | "port">): MeshRange => ({
@@ -217,7 +221,6 @@ export function mergeAccess(
         missing.push("ports");
       if (ssh && accounts.length && !accounts.every((name) => inTerminal.includes(name)))
         missing.push("terminal");
-      if (open.length && !row.grants.length) missing.push("view");
     }
     if (mesh !== "unknown") {
       const rules = mesh === "none" ? [] : mesh;
@@ -255,6 +258,7 @@ export function mergeAccess(
       ssh,
       ends,
       missing,
+      unlisted: open.length > 0 && !row.grants.length,
     };
   });
 }
@@ -309,7 +313,6 @@ export const missingWords: Record<Missing, string> = {
   ports: "有服務還沒開放給對方",
   terminal: "終端機尚未允許這個帳號",
   bound: "核准的請求還沒開放連線",
-  view: "對方還看不到這台機器",
 };
 
 /** Only the form can finish these: something has to be chosen. */

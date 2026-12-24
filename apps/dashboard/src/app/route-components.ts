@@ -12,12 +12,15 @@ const loadMailboxLivePage = () =>
   }));
 export const MailboxLivePage = lazy(timedImport("MailboxLivePage", loadMailboxLivePage));
 
-// 個人資料 › 個人資料 · 通知設定 · NAS 帳號: one section, so its tabs never reload.
+// 個人設定 › 個人資料 · 通知設定: one section, so its tabs never reload.
 const loadAccountSection = () =>
   import("@/features/account/account-section").then((module) => ({
     default: module.AccountSection,
   }));
 export const AccountSection = lazy(timedImport("AccountSection", loadAccountSection));
+const loadNasPage = () =>
+  import("@/features/nas/nas-page").then((module) => ({ default: module.NasPage }));
+export const NasPage = lazy(timedImport("NasPage", loadNasPage));
 const loadNasAdminPage = () =>
   import("@/features/nas/admin-page").then((module) => ({ default: module.NasAdminPage }));
 export const NasAdminPage = lazy(timedImport("NasAdminPage", loadNasAdminPage));
@@ -119,13 +122,13 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/connect": loadConnectPage,
   "/mailbox": loadMailboxLivePage,
   "/account": loadAccountSection,
-  "/account/nas": loadAccountSection,
   "/account/notifications": loadAccountSection,
-  "/account/apps": loadAccountSection,
+  "/nas": loadNasPage,
   "/notifications": loadInboxPage,
   "/announcements": loadAnnouncementsPage,
   "/admin/nas": loadNasAdminPage,
   "/security/tokens": loadSecuritySection,
+  "/security/apps": loadSecuritySection,
   "/security/cli-sessions": loadSecuritySection,
   "/admin/tokens": loadAdminTokensPage,
   "/security": loadSecuritySection,

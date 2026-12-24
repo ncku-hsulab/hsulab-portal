@@ -1,7 +1,16 @@
-import { CircleCheck, Folder, FolderOpen, HardDrive, House, KeyRound, Network } from "lucide-react";
+import {
+  CircleCheck,
+  Folder,
+  FolderOpen,
+  HardDrive,
+  House,
+  KeyRound,
+  Network,
+  RefreshCcw,
+} from "lucide-react";
 import { useState } from "react";
 import { Button } from "@ncku-hsulab/ui/button";
-import { CopyRow, NavigationRow, Row, Section } from "@ncku-hsulab/ui/list";
+import { ActionRow, CopyRow, NavigationRow, Row, Section } from "@ncku-hsulab/ui/list";
 import { PageState } from "@ncku-hsulab/ui/loading";
 import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
@@ -15,6 +24,19 @@ import { smbUrl, uncPath, visitorHandheld, type DesktopOs, type SmbTarget } from
 /** Under ["nas", "me"], so the section's refresh spinner covers it. */
 const useFolders = () => useResource(getMyNasFolders, ["nas", "me", "folders"]);
 const HOME_TEXT = "你的個人資料夾";
+/** What DSM and its packages make for themselves: rarely wanted, so listed last and folded. */
+const PACKAGE_FOLDERS = new Set([
+  "docker",
+  "music",
+  "netbackup",
+  "photo",
+  "surveillance",
+  "video",
+  "web",
+  "web_packages",
+]);
+const isPackageFolder = ({ name }: Pick<NasFolder, "name">) =>
+  PACKAGE_FOLDERS.has(name.toLowerCase());
 
 type Open<T extends unknown[] = []> = { href: (...args: T) => string; open: (...args: T) => void };
 
@@ -31,6 +53,9 @@ export function FolderList({ home, folder }: { home: SmbTarget; folder: Open<[sh
           ({ name }) => name !== home.share && smbUrl({ host: home.host, share: name }),
         )
       : [];
+  const [unfolded, setUnfolded] = useState(false);
+  const lab = shared.filter((item) => !isPackageFolder(item));
+  const system = shared.filter(isPackageFolder);
   const row = (name: string) => ({
     title: name,
     href: folder.href(name),
@@ -59,7 +84,7 @@ export function FolderList({ home, folder }: { home: SmbTarget; folder: Open<[sh
           <RowSkeleton key={index} index={index} leading="icon" detail chevron />
         ))}
       >
-        {shared.map((item) => (
+        {[...lab, ...(unfolded ? system : [])].map((item) => (
           <NavigationRow
             key={item.name}
             icon={Folder}
@@ -68,12 +93,18 @@ export function FolderList({ home, folder }: { home: SmbTarget; folder: Open<[sh
             {...row(item.name)}
           />
         ))}
+        {system.length > 0 && (
+          <ActionRow
+            label={unfolded ? "收合系統資料夾" : `顯示系統資料夾（${system.length} 個）`}
+            onClick={() => setUnfolded(!unfolded)}
+          />
+        )}
       </PageState>
     </Section>
   );
 }
 
-/** The SMB password: shown when its encrypted copy opens here, and set or changed on its own page. */
+/** The NAS password: shown when its encrypted copy opens here, and set or changed on its own page. */
 export function PasswordRows({ account, password }: { account: NasAccount; password: Open }) {
   return (
     <>
@@ -81,8 +112,8 @@ export function PasswordRows({ account, password }: { account: NasAccount; passw
         <SavedPassword userId={account.userId} setAt={account.passwordSetAt} />
       )}
       <NavigationRow
-        icon={KeyRound}
-        title={account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
+        icon={account.passwordSetAt ? RefreshCcw : KeyRound}
+        title={account.passwordSetAt ? "更換密碼" : "設定 NAS 密碼"}
         value={account.passwordSetAt ? undefined : "尚未設定"}
         tone="warn"
         href={password.href()}
@@ -134,7 +165,7 @@ type GuideProps = {
   password: Open;
 };
 
-/** NAS 帳號 › one folder: its address and how to open it on the visitor's system. */
+/** NAS › one folder: its address and how to open it on the visitor's system. */
 export function FolderPage({ home, ...guide }: GuideProps & { home: SmbTarget }) {
   const { share } = guide.target;
   const [resource, reload] = useFolders();
@@ -186,7 +217,7 @@ function Guide({ account, target, os, onOs, password }: GuideProps) {
       <PasswordRows account={account} password={password} />
     </>
   );
-  const signInInfo = "這裡用 NAS 帳號和 SMB 密碼，和 HsuLab 登入分開。";
+  const signInInfo = "這裡用 NAS 帳號和 NAS 密碼，和 HsuLab 登入分開。";
   const network = (
     <Section label="網路">
       <Row icon={Network} label="先連上實驗室網路或 VPN" detail="其他網路連不到這個位址。" />

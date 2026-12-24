@@ -48,7 +48,7 @@ export function NasAccountDetail({
         caption="帳號"
         footer={
           !item.passwordSetAt && item.status === "ACTIVE"
-            ? "本人在「NAS 帳號」設定密碼後，才能用 SMB 或 DSM 登入。"
+            ? "本人在 Portal 的「NAS」設定密碼後，才能用這個帳號登入。"
             : undefined
         }
       >

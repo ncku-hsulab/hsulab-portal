@@ -22,7 +22,7 @@ test("a page's back link is the crumb before it, never a context's home", () => 
 test("帳號安全 goes back to 個人; an item below its route goes back to the route", () => {
   const groups = navTree("workspace", { roles: ["admin"], connect: "up" });
   expect(fallbackParent(groups, "/security", "/security")).toEqual({
-    label: "個人資料",
+    label: "個人設定",
     href: "/account",
   });
   expect(fallbackParent(groups, "/connect", "/connect")).toBeUndefined();

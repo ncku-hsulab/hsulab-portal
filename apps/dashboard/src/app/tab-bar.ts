@@ -24,6 +24,7 @@ export const tabPriority: { [C in ConsoleContext]: TabId<C>[] } = {
     "/connect",
     "/announcements",
     "/services/apps",
+    "/nas",
     "/status",
     "/docs",
     "/cli",

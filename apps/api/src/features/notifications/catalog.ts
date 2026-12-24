@@ -82,10 +82,10 @@ export const nasEnabled = defineTopic({
   label: "NAS 開通",
   category: "account",
   data: z.object({ username: label }),
-  url: () => "/account/nas",
+  url: () => "/nas",
   render: (data) => ({
     title: "NAS 帳號已開通",
-    body: `NAS 帳號 ${data.username} 已可使用；第一次使用前請在入口設定 SMB 密碼。`,
+    body: `NAS 帳號 ${data.username} 已可使用；第一次使用前請先設定 NAS 密碼。`,
   }),
 });
 
@@ -94,10 +94,10 @@ export const nasDisabled = defineTopic({
   label: "NAS 停用",
   category: "account",
   data: z.object({ username: label }),
-  url: () => "/account/nas",
+  url: () => "/nas",
   render: (data) => ({
     title: "NAS 帳號已停用",
-    body: `NAS 帳號 ${data.username} 已停用，無法再登入或連線 SMB。`,
+    body: `NAS 帳號 ${data.username} 已停用，無法再登入或開啟資料夾。`,
   }),
 });
 

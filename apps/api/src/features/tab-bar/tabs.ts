@@ -11,6 +11,7 @@ export const workspaceTabIds = [
   "/mailbox",
   "/announcements",
   "/services/apps",
+  "/nas",
   "/connect",
   "/cli",
   "/status",

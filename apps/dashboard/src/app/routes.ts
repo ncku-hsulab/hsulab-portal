@@ -11,9 +11,8 @@ export type RoutePath =
   | "/mailbox"
   | "/announcements"
   | "/account"
-  | "/account/nas"
   | "/account/notifications"
-  | "/account/apps"
+  | "/nas"
   | "/notifications"
   | "/security"
   | "/security/passkeys"
@@ -22,6 +21,7 @@ export type RoutePath =
   | "/security/sessions"
   | "/security/cli-sessions"
   | "/security/tokens"
+  | "/security/apps"
   | "/services/apps"
   | "/admin"
   | "/admin/users"
@@ -45,10 +45,9 @@ const labels: Record<RoutePath, string> = {
   "/cli/devices": "裝置",
   "/mailbox": "收件匣",
   "/announcements": "公告",
-  "/account": "個人資料",
-  "/account/nas": "NAS 帳號",
+  "/account": "個人設定",
   "/account/notifications": "通知設定",
-  "/account/apps": "授權的應用",
+  "/nas": "NAS",
   "/notifications": "通知",
   "/security": "帳號安全",
   "/security/passkeys": "Passkey",
@@ -57,6 +56,7 @@ const labels: Record<RoutePath, string> = {
   "/security/sessions": "登入裝置",
   "/security/tokens": "權杖",
   "/security/cli-sessions": "CLI 登入",
+  "/security/apps": "授權的應用",
   "/services/apps": "我的應用",
   "/admin": "管理總覽",
   "/admin/users": "成員",
@@ -103,7 +103,7 @@ const nestedSections: RoutePath[] = [
   "/mailbox",
   "/announcements",
   "/notifications",
-  "/account/nas",
+  "/nas",
   // 通知設定 › 紀錄: /account/notifications/history.
   "/account/notifications",
   "/security/passkeys",
@@ -144,6 +144,11 @@ export function redirectFor(pathname: string, roles: readonly string[]): string 
   const admin = roles.includes("admin");
   // The launcher is the home page (2026-12-02): /apps is its old address.
   if (pathname === "/apps" || pathname === "/apps/") return "/";
+  // NAS became a page of its own and 授權的應用 part of 帳號安全 (2026-12-25). Notifications sent
+  // before still link here for the 30 days they are kept.
+  if (pathname === "/account/nas" || pathname.startsWith("/account/nas/"))
+    return pathname.slice("/account".length);
+  if (pathname === "/account/apps") return "/security/apps";
   // 簽名裝置 joined Passkey (2026-12-04). Released hsulab (≤ v0.1.11) still opens
   // /security/signing/link/<code> and ?key=: this redirect can go once a newer CLI has been out
   // for a while.
@@ -200,7 +205,7 @@ export function withQuery(target: string, query: string): string {
 export { LOCATION_CHANGED, PATH_CHANGED } from "@ncku-hsulab/ui/navigation/events";
 
 /**
- * Pages that share one header and sub-nav (帳號安全, 個人資料, hsulab-cli): moving between their
+ * Pages that share one header and sub-nav (帳號安全, 個人設定, hsulab-cli): moving between their
  * tabs keeps the section mounted, so the page does not slide or reload.
  */
 const sections = ["/security", "/account", "/cli"] as const;

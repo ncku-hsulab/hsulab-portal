@@ -25,7 +25,7 @@ import {
 /**
  * 通知紀錄: what was sent, to whom, on which channel, and how each channel ended, newest first,
  * grouped by day. `all` is 管理主控台's (everyone, filtered by person, topic and channel); `mine`
- * is 個人資料 › 通知設定 › 紀錄. Both keep 30 days, as the notifications do.
+ * is 個人設定 › 通知設定 › 紀錄. Both keep 30 days, as the notifications do.
  */
 
 type Scope = "mine" | "all";

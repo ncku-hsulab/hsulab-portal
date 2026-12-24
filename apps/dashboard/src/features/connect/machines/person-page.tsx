@@ -186,6 +186,9 @@ function ShareDetails({
           />
         ))}
         {shared && row.ends.length > 1 && <PartEnds row={row} />}
+        {row.unlisted && onFinish && (
+          <ActionRow label="顯示在對方的機器清單" detail="現在只能用位址連線" onClick={onFinish} />
+        )}
         {onEdit && <ActionRow label="編輯" onClick={onEdit} />}
         {onRenew && mayHaveLapsed(row) && (
           <ActionRow label="重新啟用" detail={`超過 ${IDLE_DAYS} 天沒用時`} onClick={onRenew} />

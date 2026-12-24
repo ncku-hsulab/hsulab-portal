@@ -20,8 +20,8 @@ const statusLabels: Record<Me["status"], string> = {
 };
 
 /**
- * 個人資料 › 個人資料 (a tab of the account section): profile, identifiers and platform roles.
- * 通知設定 and NAS 帳號 are the section's other tabs.
+ * 個人設定 › 個人資料 (a tab of the account section): profile, identifiers and platform roles.
+ * 通知設定 is the section's other tab.
  */
 export function AccountPage({
   me,

@@ -52,7 +52,7 @@ const parseView = (pathname: string): View =>
 const viewPath = (view: View) => (view.name === "history" ? `${BASE}/history` : BASE);
 
 /**
- * 個人資料 › 通知設定 (a tab of the account section): which channels each kind of notification
+ * 個人設定 › 通知設定 (a tab of the account section): which channels each kind of notification
  * uses, quiet hours and devices; 紀錄 (what was sent) is the page below it.
  */
 export function NotificationSettingsPage() {

@@ -15,7 +15,7 @@ import { grantWordsFor, inTime } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { Columns } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
-import { endWords, rowWords, whoName, type AccessRow } from "./access-model";
+import { endWords, missingWords, rowWords, whoName, type AccessRow } from "./access-model";
 import { adminState, adminSummary } from "./admins";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { NetworkRules } from "./mesh-info";
@@ -232,6 +232,8 @@ function rowLine(machine: MachineDetail, row: AccessRow): string {
   return [
     rowWords(row),
     endWords(row.ends),
+    // The first thing in the way; the row's own page lists them all.
+    row.missing[0] && missingWords[row.missing[0]],
     waiting && (machine.online ? "等待機器確認" : "等待機器上線"),
   ]
     .filter(Boolean)

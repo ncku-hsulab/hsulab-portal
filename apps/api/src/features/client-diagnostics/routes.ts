@@ -11,9 +11,8 @@ const reportSchema = z.strictObject({
   route: z.enum([
     "/mailbox",
     "/account",
-    "/account/nas",
     "/account/notifications",
-    "/account/apps",
+    "/nas",
     "/notifications",
     "/announcements",
     "/security",
@@ -23,6 +22,7 @@ const reportSchema = z.strictObject({
     "/security/sessions",
     "/security/cli-sessions",
     "/security/tokens",
+    "/security/apps",
     "/admin/users",
     "/admin/administrators",
     "/admin/apps",

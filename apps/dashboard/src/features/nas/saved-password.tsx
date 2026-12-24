@@ -1,4 +1,4 @@
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ActionRow, CopyRow, RowButton, ValueRow } from "@ncku-hsulab/ui/list";
 import { createChallengeCache } from "@/features/auth/lib/passkey-challenge";
@@ -8,7 +8,7 @@ import { revealPassword, VaultError, vaultMessages } from "./vault";
 const VISIBLE_MS = 60_000;
 
 /**
- * The current SMB password, shown only after a Passkey opens its encrypted copy here. It
+ * The current NAS password, shown only after a Passkey opens its encrypted copy here. It
  * hides itself after a minute, when the tab is hidden and when the page is left.
  */
 export function SavedPassword({ userId, setAt }: { userId: string; setAt: string }) {
@@ -51,13 +51,14 @@ export function SavedPassword({ userId, setAt }: { userId: string; setAt: string
   if (shown !== null)
     return (
       <>
-        <CopyRow label="SMB 密碼" value={shown} detail="一分鐘後自動隱藏。" />
+        <CopyRow icon={KeyRound} label="NAS 密碼" value={shown} detail="一分鐘後自動隱藏。" />
         <ActionRow icon={EyeOff} label="隱藏密碼" onClick={() => setShown(null)} />
       </>
     );
   return (
     <ValueRow
-      label="SMB 密碼"
+      icon={KeyRound}
+      label="NAS 密碼"
       detail={
         <span aria-live="polite">
           {problem || `設定於 ${new Date(setAt).toLocaleDateString()}`}

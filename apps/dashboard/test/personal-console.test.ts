@@ -46,7 +46,7 @@ describe("personal sections", () => {
     expect(sectionOf("/security")).toBe("/security");
     expect(sectionOf("/security/passkeys")).toBe("/security");
     expect(sectionOf("/security/devices")).toBe("/security");
-    expect(sectionOf("/account/nas")).toBe("/account");
+    expect(sectionOf("/account/notifications")).toBe("/account");
     expect(sectionOf("/cli/devices")).toBe("/cli");
     expect(sectionOf("/admin/tokens")).toBe("/admin/tokens");
     expect(sectionOf("/")).toBe("/");
