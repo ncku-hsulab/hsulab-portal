@@ -25,7 +25,7 @@ import { useConnect, useConnectRefresh } from "../lib/query";
 import { NoSigningDevice } from "../lib/no-signing-device";
 import { canSignMesh, notJoined } from "../machines/mesh-read";
 import { approveEdit, finishBoundEdit } from "../machines/share";
-import type { AccessSigningIO } from "../machines/access-sign";
+import { accessSigningIO, type AccessSigningIO } from "../machines/access-sign";
 import { endWords, shareable, type AccessRow } from "../machines/access-model";
 import { effectivePolicy } from "../machines/reductions";
 import { useAccessEdit, useAccessRows, useSharing } from "../machines/use-sharing";
@@ -284,6 +284,8 @@ function Decide({
       : [{ value: "asked", seconds: durationSec, label: durationLabel(durationSec) }];
   const [duration, setDuration] = useState<Duration>(allowed.at(-1)!);
   const uploadPolicy: AccessSigningIO["uploadPolicy"] = async (machineId, envelope) => {
+    // Approved a moment ago, and only the rest failed: what changed since is an ordinary change.
+    if (approved.current) return accessSigningIO.uploadPolicy(machineId, envelope);
     await approveRequest(request.id, envelope).catch((failure: unknown) => {
       // It ended, or someone else answered, while this was being signed: nothing is left to sign,
       // and the page says what became of it.
@@ -305,6 +307,8 @@ function Decide({
   const signs = canSignMesh(machine);
   const share = () =>
     answering.start({
+      // Decided already: the share is finished as it was signed, not merged with the request again.
+      decided: !open || approved.current,
       uploadPolicy: open && !approved.current ? uploadPolicy : undefined,
       onDone: () => (approved.current ? setSigned(true) : setShared(true)),
     });
@@ -543,22 +547,32 @@ function useAnswer(
   const sharing = useSharing(machine, shares);
   return {
     stop: sharing.cancel,
-    start: (how: { onDone: () => void; uploadPolicy?: AccessSigningIO["uploadPolicy"] }) =>
+    start: ({
+      decided,
+      ...how
+    }: {
+      decided: boolean;
+      onDone: () => void;
+      uploadPolicy?: AccessSigningIO["uploadPolicy"];
+    }) =>
       sharing.open({
         row,
         ...how,
-        ask: {
-          who: {
-            type: "user",
-            id: request.requesterUserId,
-            chainRootKeyId: request.requesterChainRootKeyId ?? undefined,
-          },
-          name: request.requesterName ?? "成員",
-          forward: request.permissions.includes("FORWARD"),
-          ssh: request.permissions.includes("SSH"),
-          accounts: request.sshAccounts,
-          durationSec: request.durationSec,
-        },
+        ask:
+          decided && row?.grants.some((grant) => grant.sshAccounts.length)
+            ? undefined
+            : {
+                who: {
+                  type: "user",
+                  id: request.requesterUserId,
+                  chainRootKeyId: request.requesterChainRootKeyId ?? undefined,
+                },
+                name: request.requesterName ?? "成員",
+                forward: request.permissions.includes("FORWARD"),
+                ssh: request.permissions.includes("SSH"),
+                accounts: request.sshAccounts,
+                durationSec: request.durationSec,
+              },
       }),
     element: sharing.element,
   };

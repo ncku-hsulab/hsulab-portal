@@ -1,6 +1,7 @@
 import type { AccessRequest, Machine, MachineDetail } from "../api/types";
 import { isLiveGrant } from "../lib/format";
 import { boundPorts, type AccessRow } from "../machines/access-model";
+import { heldBy } from "../machines/share";
 import type { MeshRules } from "../machines/mesh-read";
 import { effectivePolicy } from "../machines/reductions";
 import { ownComputers, portShares } from "../machines/shared-access";
@@ -41,7 +42,8 @@ const opensLogin = (row: AccessRow | undefined): row is AccessRow =>
 export function coveredByShare(request: Asked, row: AccessRow | undefined): boolean {
   return (
     opensLogin(row) &&
-    accountsIn(request, row.accounts) &&
+    // A Mesh rule alone is no login: the machine policy names the accounts.
+    accountsIn(request, heldBy(row).accounts) &&
     (!request.permissions.includes("FORWARD") || row.every) &&
     lastsAs(request, row.ends[0] ?? null)
   );

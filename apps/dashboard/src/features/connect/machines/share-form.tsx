@@ -34,7 +34,7 @@ import { shareable, whoName, type AccessRow } from "./access-model";
 import { portInputs, readPortInputs, type PortInputs } from "./mesh-rules";
 import { PortFields } from "./port-fields";
 import { effectivePolicy } from "./reductions";
-import { shareOf, type Share } from "./share";
+import { heldBy, shareOf, type Share } from "./share";
 import { accountChoices } from "./ssh-people";
 
 type Pick = { who: Grantee; name: string; username: string };
@@ -109,12 +109,12 @@ export type ShareAsk = {
  */
 export function answerDraft(draft: Draft, ask: ShareAsk, shared: boolean, now = Date.now()): Draft {
   const later = ask.durationSec === null ? Infinity : now + ask.durationSec * 1000;
-  const longer = shared && (!draft.end || Date.parse(draft.end) > later);
+  const longer = shared && draft.end !== undefined && (!draft.end || Date.parse(draft.end) > later);
   const adds =
     (ask.forward && !draft.every) ||
     (ask.ssh && !draft.ssh) ||
     ask.accounts.some((account) => !draft.accounts.includes(account));
-  const oneEnd = !shared || (!draft.end && ask.durationSec === null);
+  const oneEnd = !shared || (draft.end === null && ask.durationSec === null);
   return {
     ...draft,
     every: draft.every || ask.forward,
@@ -189,7 +189,9 @@ export function ShareForm({
   );
   const [draft, setDraft] = useState(() => {
     const start = draftOf(editing, names, service);
-    return ask ? answerDraft(start, ask, start.end !== undefined) : start;
+    if (!ask) return start;
+    const held = heldBy(editing);
+    return answerDraft({ ...start, ...held }, ask, start.end !== undefined);
   });
   const [typed, setTyped] = useState("");
   const [turnOn, setTurnOn] = useState(true);
@@ -222,7 +224,7 @@ export function ShareForm({
       : "";
   // An answer gives nothing beyond what was asked for and what the share already gives.
   const only = ask?.accounts.length
-    ? [...new Set([...ask.accounts, ...(row?.accounts ?? [])])]
+    ? [...new Set([...ask.accounts, ...heldBy(row ?? undefined).accounts])]
     : null;
   const mayEvery = !ask || ask.forward || Boolean(row?.every);
   const lengths = ask ? answerDurations(ask, draft.end) : durations;

@@ -32,6 +32,12 @@ function endAfter({ issuedAt }: JsonObject, seconds: number) {
   return policyTime(new Date(from + seconds * 1000));
 }
 
+/** An end set before, unless it passed while it waited for the signature. */
+const stillAhead = ({ issuedAt }: JsonObject, end: string | null | undefined) =>
+  end && Date.parse(end) > (typeof issuedAt === "string" ? Date.parse(issuedAt) : Date.now())
+    ? end
+    : null;
+
 /** What a row gives now, to edit it or to finish what is missing. Never longer than it lasts. */
 export function shareOf(row: AccessRow): Share {
   const shared = [...row.grants, ...row.mesh.filter((grant) => !grant.deviceKey)];
@@ -98,7 +104,9 @@ export function shareEdit(
   // Set by the first draft and the same in both documents, also when planned again.
   let fixed: string | null = null;
   const endIn = (policy: JsonObject) =>
-    share.lasts === undefined ? share.expiresAt : (fixed ??= endAfter(policy, share.lasts));
+    share.lasts === undefined
+      ? share.expiresAt
+      : (fixed = stillAhead(policy, fixed) ?? endAfter(policy, share.lasts));
   const key = `${who.type}/${who.id}`;
   // What one approved request gave one computer is its own, and stays.
   const mine = (policy: JsonObject) =>
@@ -168,6 +176,23 @@ export function shareEdit(
   };
 }
 
+/**
+ * What Connect counts as the person's when it checks an answer: the machine policy's grants. A Mesh
+ * rule alone (left from a change signed halfway) gives no account and no end to keep.
+ */
+export function heldBy(row: Pick<AccessRow, "grants"> | undefined) {
+  const ends = (row?.grants ?? []).map((grant) => grant.expiresAt ?? null);
+  const timed = ends.filter((end) => end !== null);
+  return {
+    accounts: [...new Set((row?.grants ?? []).flatMap((grant) => grant.sshAccounts))],
+    end: !ends.length
+      ? undefined
+      : timed.length
+        ? policyTime(new Date(Math.min(...timed.map((end) => Date.parse(end)))))
+        : null,
+  };
+}
+
 /** What one approved request gives one computer, as the machine policy writes it. */
 export type BoundGrant = {
   id: string;
@@ -226,7 +251,7 @@ export const approveEdit = (
 ): AccessEdit => {
   let fixed: BoundGrant | null = null;
   const grantIn = (policy: JsonObject) => {
-    if (fixed || durationSec === null) return fixed ?? asked;
+    if (durationSec === null || stillAhead(policy, fixed?.expiresAt)) return fixed ?? asked;
     return (fixed = { ...asked, expiresAt: endAfter(policy, durationSec) });
   };
   return {

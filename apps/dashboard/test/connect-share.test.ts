@@ -44,6 +44,7 @@ import {
   loginEdit,
   myTerminalEdit,
   ownerSshEdit,
+  heldBy,
   shareEdit,
   shareOf,
   stopEdit,
@@ -1232,4 +1233,43 @@ test("the signed bytes carry no share that ended", async () => {
   expect((document.grants as unknown as PolicyGrant[]).map((item) => item.id)).not.toContain(
     revoked[0]!.id,
   );
+});
+
+test("only the machine policy's grants count as held when a request is answered", () => {
+  // A Mesh rule alone: its end is not one to keep, and the form asks for one.
+  expect(heldBy({ grants: [] })).toEqual({ accounts: [], end: undefined });
+  const draft = {
+    services: ["jupyter"],
+    every: false,
+    ssh: false,
+    more: "none" as const,
+    ports: { TCP: "", UDP: "" },
+    duration: "keep" as const,
+    ...heldBy({ grants: [] }),
+  };
+  const ask = { who, name: "王小明", forward: false, ssh: true, accounts: ["alice"] };
+  expect(answerDraft(draft, { ...ask, durationSec: 86_400 }, true)).toMatchObject({
+    services: ["jupyter"],
+    duration: "ask",
+  });
+  const end = later(2);
+  const grants = [grant({ sshAccounts: ["alice"], expiresAt: end }), grant()] as never;
+  expect(heldBy({ grants })).toEqual({ accounts: ["alice"], end });
+});
+
+test("an end that passed before the signature is set again", async () => {
+  const edit = shareEdit(share({ accounts: ["alice"], lasts: 60 }));
+  const real = Date.now();
+  const clock = spyOn(Date, "now").mockReturnValue(real);
+  const policyAt = (at: number) =>
+    edit.policy!({
+      policy: { ...policy, issuedAt: new Date(at).toISOString() },
+      mesh: [],
+    } as never);
+  const endOf = (changes: ReturnType<typeof policyAt>) =>
+    changes.flatMap((change) => (change.kind === "set-grant" ? [change.grant.expiresAt] : []))[0]!;
+  const first = endOf(policyAt(real));
+  expect(endOf(policyAt(real + 30_000))).toBe(first);
+  expect(Date.parse(endOf(policyAt(real + 90_000)))).toBeGreaterThan(real + 90_000);
+  clock.mockRestore();
 });
