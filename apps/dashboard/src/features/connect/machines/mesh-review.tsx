@@ -87,7 +87,9 @@ export function MeshReview({
                 stack
               />
             )}
-            {g.idleExpiry && <ValueRow label="閒置失效" value={g.idleExpiry + " 天"} />}
+            {"id" in who && (
+              <ValueRow label="閒置失效" value={g.idleExpiry ? g.idleExpiry + " 天" : "不會"} />
+            )}
           </Section>
         );
       })}
