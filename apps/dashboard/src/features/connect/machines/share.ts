@@ -22,7 +22,15 @@ export type Share = {
   /** The local accounts for SSH; empty is no SSH. */
   accounts: string[];
   expiresAt: string | null;
+  /** Seconds from the signature, instead of `expiresAt`: counted on Connect's clock (`issuedAt`). */
+  lasts?: number;
 };
+
+/** The end `seconds` after Connect's own clock at this draft, which this computer's may be ahead of. */
+function endAfter({ issuedAt }: JsonObject, seconds: number) {
+  const from = typeof issuedAt === "string" ? Date.parse(issuedAt) : Date.now();
+  return policyTime(new Date(from + seconds * 1000));
+}
 
 /** What a row gives now, to edit it or to finish what is missing. Never longer than it lasts. */
 export function shareOf(row: AccessRow): Share {
@@ -87,6 +95,10 @@ export function shareEdit(
   const fresh = crypto.randomUUID();
   const startsAt = policyTime(new Date());
   const { who } = share;
+  // Set by the first draft and the same in both documents, also when planned again.
+  let fixed: string | null = null;
+  const endIn = (policy: JsonObject) =>
+    share.lasts === undefined ? share.expiresAt : (fixed ??= endAfter(policy, share.lasts));
   const key = `${who.type}/${who.id}`;
   // What one approved request gave one computer is its own, and stays.
   const mine = (policy: JsonObject) =>
@@ -124,7 +136,7 @@ export function shareEdit(
             ...(share.accounts.length ? (["SSH"] as const) : []),
           ],
           sshAccounts: share.accounts,
-          expiresAt: share.expiresAt ?? undefined,
+          expiresAt: endIn(policy) ?? undefined,
         },
         replaces: mine(policy)
           .map((grant) => String(grant.id))
@@ -145,7 +157,8 @@ export function shareEdit(
         },
         share.accounts,
       );
-      if (share.expiresAt) rule.expiresAt = share.expiresAt;
+      const end = endIn(policy);
+      if (end) rule.expiresAt = end;
       else delete rule.expiresAt;
       const at = mesh.findIndex((grant) => old.includes(grant));
       const next = mesh.filter((grant) => !old.includes(grant));
@@ -212,10 +225,9 @@ export const approveEdit = (
   durationSec: number | null = null,
 ): AccessEdit => {
   let fixed: BoundGrant | null = null;
-  const grantIn = ({ issuedAt }: JsonObject) => {
+  const grantIn = (policy: JsonObject) => {
     if (fixed || durationSec === null) return fixed ?? asked;
-    const from = typeof issuedAt === "string" ? Date.parse(issuedAt) : Date.now();
-    return (fixed = { ...asked, expiresAt: policyTime(new Date(from + durationSec * 1000)) });
+    return (fixed = { ...asked, expiresAt: endAfter(policy, durationSec) });
   };
   return {
     grantId: asked.id,

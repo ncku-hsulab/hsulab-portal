@@ -1,6 +1,6 @@
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { ChevronDown } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
 import {
@@ -39,8 +39,8 @@ import { approvedState, coveredByShare, needsShare } from "./answer";
 /*
  * 核准存取請求: who gets what on which machine as one sentence, the time as a chip, the requester's
  * computer and its words to compare. 「檢視並核准」 signs both documents as sharing does, for that
- * computer only and with one end. SSH cannot be bound to a computer (requests/answer.ts), so a
- * request for it opens the share form instead.
+ * computer only and with one end. SSH cannot be bound to a computer (requests/answer.ts): what it
+ * gives is chosen in the share form, and the signed share is the approval.
  */
 
 type Duration = { value: string; seconds: number | null; label: string };
@@ -271,6 +271,8 @@ function Decide({
   const [shared, setShared] = useState(false);
   // Signed here: until everything is read again, the page claims neither done nor half done.
   const [signed, setSigned] = useState(false);
+  // The policy was uploaded as this request's approval, whatever became of the rest.
+  const approved = useRef(false);
   const refresh = useConnectRefresh();
 
   const { durationSec } = request;
@@ -287,11 +289,13 @@ function Decide({
       // and the page says what became of it.
       if (isConnectError(failure) && requestOver.includes(failure.code ?? "")) {
         signing.stop();
+        answering.stop();
         toast.error(errorMessage(failure, "這個請求已經結束。"));
         void refresh();
       }
       throw failure;
     });
+    approved.current = true;
     return appliedState(machineId, versionOf(envelope.payload));
   };
 
@@ -299,7 +303,11 @@ function Decide({
   const lead = `「${request.reason}」`;
   const byShare = needsShare(request);
   const signs = canSignMesh(machine);
-  const share = () => answering.start(() => setShared(true));
+  const share = () =>
+    answering.start({
+      uploadPolicy: open && !approved.current ? uploadPolicy : undefined,
+      onDone: () => (approved.current ? setSigned(true) : setShared(true)),
+    });
   const elements = (
     <>
       {signing.sheet}
@@ -336,7 +344,7 @@ function Decide({
   if (open && byShare && (shared || coveredByShare(request, row)))
     return done(
       `已分享給 ${who}`,
-      `已用分享開放，這個請求會在 ${inTime(request.expiresAt, now)}過期。`,
+      `不用再核准，這個請求會在 ${inTime(request.expiresAt, now)}過期。`,
     );
 
   if (!open) {
@@ -357,7 +365,7 @@ function Decide({
             eyebrow={eyebrow}
             hero={<RequestHero request={request} />}
             title={state === "rest" ? `還差一步，${who} 才能連線` : `${who} 還不能用 SSH 登入`}
-            lead={state === "rest" ? `已核准，但 ${machine.name} 還沒開放連線。` : shareReason}
+            lead={`已核准，但 ${machine.name} 還沒開放${state === "rest" ? "連線" : "登入"}。`}
             action={
               state === "rest"
                 ? {
@@ -375,7 +383,7 @@ function Decide({
                         onDone: () => setSigned(true),
                       }),
                   }
-                : { label: "用分享開放", disabled: !signs, onClick: share }
+                : { label: "完成核准", disabled: !signs, onClick: share }
             }
             exit={onClose}
             closeLabel="稍後再說"
@@ -390,11 +398,16 @@ function Decide({
         "quiet",
       );
     if (state === "ended") return done(`已核准 ${who} 的請求`, `${by}。存取已經結束。`, "quiet");
+    // All services only when the share gives them: the signer may have chosen some.
+    const given =
+      byShare && !row?.every
+        ? request.permissions.filter((item) => item !== "FORWARD")
+        : request.permissions;
     // SSH lasts as long as the share that gives it.
     const end = byShare && row ? endWords(row.ends, now) : grantEnd(request.grantEndsAt, now);
     return state === "unknown"
       ? done(`已核准 ${who} 的請求`, `${by}。${end}。`, "quiet")
-      : done(grantSentence(who, machine.name, request.permissions), `${by}。${end}。`);
+      : done(grantSentence(who, machine.name, given), `${by}。${end}。`);
   }
 
   const blocked: ReactNode = !request.requesterChainRootKeyId ? (
@@ -483,7 +496,11 @@ function Decide({
         }
         action={
           byShare
-            ? { label: "用分享開放", disabled: blocked !== null, onClick: share }
+            ? {
+                label: "檢視並核准",
+                disabled: blocked !== null || denying,
+                onClick: share,
+              }
             : {
                 label: "檢視並核准",
                 disabled: blocked !== null || !device?.ok || denying,
@@ -512,9 +529,9 @@ function Decide({
   );
 }
 
-const shareReason = "SSH 在瀏覽器登入，不能只限一台電腦，要用「分享」開放。";
+const shareReason = "SSH 不能只限一台電腦，核准後對方的每台裝置都能登入。";
 
-/** Answers with a share: the person's own, with what they ask for added. */
+/** The person's own share with what they ask for added; signed, it is the answer. */
 function useAnswer(
   machine: MachineDetail,
   shares: ReturnType<typeof useAccessRows>,
@@ -523,10 +540,11 @@ function useAnswer(
 ) {
   const sharing = useSharing(machine, shares);
   return {
-    start: (onDone: () => void) =>
+    stop: sharing.cancel,
+    start: (how: { onDone: () => void; uploadPolicy?: AccessSigningIO["uploadPolicy"] }) =>
       sharing.open({
         row,
-        onDone,
+        ...how,
         ask: {
           who: {
             type: "user",

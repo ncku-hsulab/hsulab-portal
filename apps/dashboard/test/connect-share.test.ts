@@ -51,7 +51,8 @@ import {
   type BoundGrant,
   type Share,
 } from "../src/features/connect/machines/share";
-import { answerDraft } from "../src/features/connect/machines/share-form";
+import { answerDraft, answerDurations } from "../src/features/connect/machines/share-form";
+import { durations } from "../src/features/connect/lib/format";
 import { approvedState } from "../src/features/connect/requests/answer";
 import { terminalAllowed } from "../src/features/connect/machines/terminal-access";
 import {
@@ -851,8 +852,8 @@ describe("an approved request, for one computer", () => {
     expect(await state(request)).toBe("share");
     await sign(shareEdit(share({ accounts: ["alice"], expiresAt: later(2) })));
     expect(await state(request)).toBe("done");
-    // Shorter than what was asked for: still to answer.
-    expect(await state({ ...request, durationSec: 604_800 })).toBe("share");
+    // The signer may give less than was asked for: approved, it is answered.
+    expect(await state({ ...request, durationSec: 604_800 })).toBe("done");
   });
 
   test("an end, a stop and a grant Connect does not list are each told apart", async () => {
@@ -904,7 +905,30 @@ test("answering with a share adds what is asked, and never decides between two e
   });
   // A time the form does not offer (from the API) is never rounded up.
   expect(answerDraft(draft, { ...ask, durationSec: 7200 }, false).duration).toBe("3600");
-  expect(answerDraft(draft, { ...ask, durationSec: 600 }, false).duration).toBe("ask");
+  expect(answerDraft(draft, { ...ask, durationSec: 600 }, false).duration).toBe("asked");
+});
+
+test("an answer never offers more time than was asked for or the share already has", () => {
+  const ask = { who, name: "王小明", forward: false, ssh: true, accounts: ["alice"] };
+  const values = (durationSec: number | null, end: string | null | undefined) =>
+    answerDurations({ ...ask, durationSec }, end).map((option) => option.value);
+  const all = durations.map((option) => option.value);
+  expect(values(3600, undefined)).toEqual(["3600"]);
+  expect(values(600, undefined)).toEqual(["asked"]);
+  expect(values(null, undefined)).toEqual(all);
+  expect(values(3600, null)).toEqual(all);
+  expect(values(3600, later(2))).toContain("86400");
+  expect(values(3600, later(2))).not.toContain("604800");
+});
+
+test("a share that lasts a time ends on Connect's clock, the same in both documents", async () => {
+  const ahead = spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_000);
+  const edit = shareEdit(share({ accounts: ["alice"], expiresAt: null, lasts: 14_400 }));
+  const first = await plan(edit);
+  ahead.mockRestore();
+  const end = first.mesh!.grants.find((item) => item.grantee.id === who.id)!.expiresAt!;
+  expect(Date.parse(end)).toBeLessThanOrEqual(Date.now() + 14_400_000);
+  expect(JSON.stringify(first.policy!.prepared.input.document)).toContain(end);
 });
 
 describe("the machine's first Mesh version", () => {
