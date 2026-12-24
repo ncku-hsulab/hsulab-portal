@@ -12,7 +12,7 @@ import { useRequestSheet } from "../requests/request-sheet";
 import { useMachineSheet } from "../services/machine-sheet";
 import { useUsable, type Usable } from "../services/use-usable";
 import { NetworkMap } from "./map";
-import { flowsOf, mapView, searchMap, type Flow } from "./map-model";
+import { flowsOf, foundInMap, mapView, searchMap, type Flow } from "./map-model";
 
 const counter = z.number().nonnegative();
 const snapshot = z.object({
@@ -85,7 +85,6 @@ function NetworkContent({ machines, network, usable, nav }: Usable & { nav: Conn
     },
     extra: (id) => <FlowRows flows={flows.get(id)} names={names} />,
   });
-  const found = view.rest.length || view.sides.some((side) => side.length);
   return (
     <>
       {network.nodes.length >= SEARCH_FROM && (
@@ -98,7 +97,7 @@ function NetworkContent({ machines, network, usable, nav }: Usable & { nav: Conn
       ) : traffic.truncated ? (
         <Footnote className="mb-2">只顯示部分連線的流量。</Footnote>
       ) : null}
-      {query.trim() && !found ? (
+      {query.trim() && !foundInMap(view, query) ? (
         <EmptyState title={`找不到「${query.trim()}」`} />
       ) : (
         <NetworkMap

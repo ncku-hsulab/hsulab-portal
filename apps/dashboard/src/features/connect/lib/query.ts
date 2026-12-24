@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { errorMessage } from "@/lib/errors";
 import { useEventStreamConnected } from "@/lib/realtime/use-realtime-event";
 import { isConnectError } from "../api/request";
-import { retainConnectRealtime } from "./realtime";
+import { realtimeSince, retainConnectRealtime } from "./realtime";
 
 export type ConnectResource<T> =
   | { status: "loading" }
@@ -59,6 +59,26 @@ export function useConnect<T>(
   return [resource, () => void query.refetch()];
 }
 
+/** While the stream is down, many reads together are made again this often. */
+export const MANY_REFRESH_MS = 5 * 60_000;
+
+/**
+ * How a read that is one of many is kept: the stream says which one changed (or that something was
+ * missed), so coming back to the window reads none of them again. What was read before anyone
+ * listened ages as usual.
+ */
+export const oneOfMany = (streaming: boolean, listeningSince = realtimeSince) => ({
+  retry: false,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+  refetchIntervalInBackground: false,
+  refetchInterval: streaming ? (false as const) : MANY_REFRESH_MS,
+  staleTime: ({ state }: { state: { dataUpdatedAt: number } }) => {
+    const since = listeningSince();
+    return streaming && since !== null && state.dataUpdatedAt >= since ? Infinity : 30_000;
+  },
+});
+
 /**
  * Several Connect reads of one kind, each in the cache under its own key. `pending` until every one
  * answered once; one that failed is left out.
@@ -71,9 +91,7 @@ export function useConnectAll<T>(
     queries: reads.map(({ key, load }) => ({
       queryKey: ["connect", ...key],
       queryFn: ({ signal }: { signal: AbortSignal }) => load(signal),
-      retry: false,
-      refetchInterval: streaming ? (false as const) : STREAM_DOWN_REFRESH_MS,
-      refetchIntervalInBackground: false,
+      ...oneOfMany(streaming),
     })),
     combine: collect,
   });

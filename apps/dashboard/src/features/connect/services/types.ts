@@ -201,11 +201,14 @@ export function copyAddress(type: ServiceType, host: string, port: number | null
   return type.scheme && type.open !== "link" ? `${type.scheme}://${address}` : address;
 }
 
-/** The systems that differ in how an address is opened. */
-export type Device = "apple" | "windows" | "other";
-export const deviceOf = (userAgent: string): Device =>
+/**
+ * The systems that differ in how an address is opened. Phones and tablets are "other": they cannot
+ * join Connect, so an address there is only to pass on. An iPad says it is a Mac with a touch screen.
+ */
+export type Device = "mac" | "windows" | "other";
+export const deviceOf = (userAgent: string, touchPoints = 0): Device =>
   /Windows/.test(userAgent)
     ? "windows"
-    : /Macintosh|Mac OS X|iPhone|iPad/.test(userAgent)
-      ? "apple"
+    : /Macintosh/.test(userAgent) && touchPoints <= 1
+      ? "mac"
       : "other";

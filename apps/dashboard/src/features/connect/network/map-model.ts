@@ -109,6 +109,16 @@ export function searchMap(view: MapView, text: string): MapView {
   };
 }
 
+/** Whether the search names anything on the map, my own computers included. */
+export const foundInMap = (view: MapView, text: string) => {
+  const q = text.trim().toLowerCase();
+  return (
+    view.rest.length > 0 ||
+    view.sides.some((side) => side.length > 0) ||
+    view.mine.some((node) => [node.name, ...node.labels].some((p) => p.toLowerCase().includes(q)))
+  );
+};
+
 export type MapTraffic = {
   from: string;
   to: string;

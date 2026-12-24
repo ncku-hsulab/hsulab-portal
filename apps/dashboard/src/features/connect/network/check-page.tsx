@@ -23,12 +23,13 @@ import type { MachineDetail } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { left } from "../lib/format";
 import { useConnect } from "../lib/query";
-import { rangesOf } from "../machines/access-model";
-import { useMesh } from "../machines/mesh-read";
-import { PeopleSearch, type Pick } from "../machines/people-search";
+import { IDLE_DAYS, rangesOf } from "../machines/access-model";
+import { canSignMesh, useMesh } from "../machines/mesh-read";
+import { PeopleSearch, type Pick as Found } from "../machines/people-search";
 import { effectivePolicy } from "../machines/reductions";
+import { sshdProblems } from "../machines/ssh-people";
 import { serviceDetail } from "../services/types";
-import { checkLogin, checkPort, type Answer } from "./check";
+import { asksLogin, checkAccess, type Answer, type Question } from "./check";
 import { MachinePicker } from "./machine-picker";
 import { useNetwork, type NetworkSnapshot } from "./model";
 
@@ -51,7 +52,7 @@ export function CheckPage({ nav }: { nav: ConnectNav }) {
 }
 
 function Check({ network, nav }: { network: NetworkSnapshot; nav: ConnectNav }) {
-  const [person, setPerson] = useState<Pick | null>(null);
+  const [person, setPerson] = useState<Found | null>(null);
   const [machineId, setMachineId] = useState("");
   const [chosen, setChosen] = useState("");
   const [port, setPort] = useState("");
@@ -72,13 +73,13 @@ function Check({ network, nav }: { network: NetworkSnapshot; nav: ConnectNav }) 
   // Without a choice, the first thing the machine offers.
   const what = service || chosen === SSH || chosen === PORT ? chosen : (services[0]?.name ?? SSH);
   const typed = Number(port);
-  const range =
+  const asked: Question["what"] | null =
     what === PORT
       ? Number.isInteger(typed) && typed >= 1 && typed <= 65535
         ? { proto, from: typed, to: typed }
         : null
       : what === SSH
-        ? null
+        ? "ssh"
         : rangesOf(service ?? services[0]!);
   return (
     <>
@@ -155,8 +156,8 @@ function Check({ network, nav }: { network: NetworkSnapshot; nav: ConnectNav }) 
           </>
         )}
       </Section>
-      {person && machine && node && (range || what === SSH) && (
-        <Result network={network} person={person} machine={machine} range={range} nav={nav} />
+      {person && machine && asked && (
+        <Result network={network} person={person} machine={machine} what={asked} nav={nav} />
       )}
     </>
   );
@@ -166,75 +167,66 @@ function Result({
   network,
   person,
   machine,
-  range,
+  what,
   nav,
-}: {
-  network: NetworkSnapshot;
-  person: Pick;
-  machine: MachineDetail;
-  /** Null asks for the login. */
-  range: ReturnType<typeof rangesOf> | null;
-  nav: ConnectNav;
-}) {
+}: Pick<Question, "network" | "machine" | "what"> & { person: Found; nav: ConnectNav }) {
   const [mesh] = useMesh(machine);
-  const state = mesh.status === "ready" ? mesh.value : null;
   const roles = useQuery({
     queryKey: ["admin", "roles"],
     queryFn: ({ signal }) => loadRoles(signal),
   });
   const adminRole = roles.data?.find((role) => role.key === "admin");
-  const forAdmins = effectivePolicy(machine).adminsAccounts.length > 0;
+  const login = asksLogin(what);
   const admins = useQuery({
     queryKey: ["admin", "roles", adminRole?.id],
     queryFn: ({ signal }) => loadRole(adminRole!.id, signal),
-    enabled: !range && forAdmins && adminRole !== undefined,
+    enabled: login && adminRole !== undefined,
   });
-  const who = { id: person.who.id, username: person.username };
-  // An answer that would change once the rules arrive is not one yet.
-  if (mesh.status === "loading" && machine.capabilities.includes("sign"))
+  // An answer that would change once the rest arrives is not one yet.
+  if (
+    (mesh.status === "loading" && canSignMesh(machine)) ||
+    roles.isPending ||
+    (login && adminRole && admins.isPending)
+  )
     return <ListSkeleton variant="value" caption rows={1} />;
-  const answer = range
-    ? checkPort({
-        network,
-        person: who,
-        machineId: machine.id,
-        range,
-        rules: state && state.joined && !state.renewed ? state.grants : null,
-        roleNames: new Map((roles.data ?? []).map((role) => [role.id, role.name])),
-      })
-    : checkLogin({
-        machine,
-        mesh: state,
-        person: who,
-        admin: admins.data ? admins.data.people.some((item) => item.id === who.id) : null,
-      });
+  const answer = checkAccess({
+    network,
+    machine,
+    person: {
+      id: person.who.id,
+      username: person.username,
+      root: person.who.chainRootKeyId,
+    },
+    what,
+    mesh: mesh.status === "ready" ? mesh.value : null,
+    roleNames: new Map((roles.data ?? []).map((role) => [role.id, role.name])),
+    admin: admins.data ? admins.data.people.some((item) => item.id === person.who.id) : null,
+  });
   const view = {
     name: "machine",
     machine: machine.name,
     page: "person",
     cid: person.who.id,
   } as const;
-  const through = answer?.can ? answer.through : [];
+  const through = answer.can === false ? [] : answer.through;
   return (
-    <Section
-      caption="結果"
-      footer={
-        through.some((item) => item.end === undefined)
-          ? `期限由機器的${machine.kind === "LAB" ? "管理員" : "擁有者"}查看。`
-          : undefined
-      }
-    >
+    <Section caption="結果">
       <Row
-        icon={!answer ? CircleHelp : answer.can ? CircleCheck : CircleMinus}
-        label={!answer ? "無法確認" : answer.can ? "可以" : "不行"}
+        icon={answer.can === "unknown" ? CircleHelp : answer.can ? CircleCheck : CircleMinus}
+        label={answer.can === "unknown" ? "無法確認" : answer.can ? "可以" : "不行"}
         detail={reason(answer, person.name, machine)}
         detailLines={2}
       />
       {through.map((item) => {
         const row = {
           detail: item.from.length ? `從 ${item.from.join("、")}` : undefined,
-          value:
-            item.end === undefined ? "期限不明" : item.end === null ? "不限期" : left(item.end),
+          value: item.idle
+            ? "可能已停止"
+            : item.end === undefined
+              ? "期限不明"
+              : item.end === null
+                ? "不限期"
+                : left(item.end),
         };
         return item.source === "直接分享" ? (
           <NavigationRow
@@ -253,10 +245,15 @@ function Result({
   );
 }
 
-/** Why, in one line; for a yes only that the machine is off. */
-function reason(answer: Answer, name: string, machine: MachineDetail): string | undefined {
-  if (!answer) return "只有這台機器的簽署者能查看登入帳號。";
-  if (answer.can) return machine.online ? undefined : `${machine.name} 離線，上線後可以使用。`;
+/** Why, and what to do about it, in one line; for a yes only that the machine is off. */
+export function reason(
+  answer: Answer,
+  name: string,
+  machine: Pick<MachineDetail, "name" | "kind" | "online" | "sshd" | "os">,
+): string | undefined {
+  const reader = machine.kind === "LAB" ? "能簽署的管理員" : "擁有者";
+  if (answer.can === true)
+    return machine.online ? undefined : `${machine.name} 離線，上線後可以使用。`;
   switch (answer.why) {
     case "closed":
       return `${machine.name} 還沒開啟連線或登入。`;
@@ -265,6 +262,26 @@ function reason(answer: Answer, name: string, machine: MachineDetail): string | 
     case "share":
       return `沒有開放給${name}的分享。`;
     case "login":
-      return `${name}沒有可登入終端機的帳號。`;
+      return `${name}沒有可以登入的帳號。`;
+    case "identity":
+      return `${name}重新開啟過簽署，需要重新分享。`;
+    case "account":
+      return "機器上沒有這個帳號，請先建立或改用其他帳號。";
+    case "sshd": {
+      const [problem] = sshdProblems(machine);
+      return problem && `${problem.title}。${problem.fix}`;
+    }
+    case "idle":
+      return `連線 ${IDLE_DAYS} 天沒用就會停止，這筆已超過 ${IDLE_DAYS} 天。到「分享」重新啟用。`;
+    case "rules":
+      return `有開放的分享，但 ${IDLE_DAYS} 天沒用就會停止。請${reader}到「分享」查看。`;
+    case "accounts":
+      return `有登入帳號，但能不能連線要由${reader}到「SSH 與終端機」查看。`;
+    case "admin":
+      return `讀不到管理員名單，無法確認${name}是不是管理員。請重新整理。`;
+    case "chain":
+      return answer.can === false
+        ? `${name}還沒開啟簽署。`
+        : `這筆分享沒有寫明${name}的簽署身分。重新分享後就能登入。`;
   }
 }

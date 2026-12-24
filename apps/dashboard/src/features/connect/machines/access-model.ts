@@ -316,9 +316,11 @@ export const needsForm = (row: Pick<AccessRow, "missing">) =>
 
 /** A rule with an idle expiry stops after this many days without use; a role's may go without. */
 export const IDLE_DAYS = 30;
-/** Whether that may have happened: only the machine knows, so until then nothing is claimed. */
+/** Whether a rule may have stopped so: when it was last used, only the machine knows. */
+export const maybeIdle = (
+  rule: Pick<MeshGrant, "idleExpiry" | "startsAt">,
+  now = Date.now(),
+): boolean => Boolean(rule.idleExpiry) && now - Date.parse(rule.startsAt) > IDLE_DAYS * 86_400_000;
+/** Whether that may have happened to a share without an end. */
 export const mayHaveLapsed = (row: Pick<AccessRow, "ends" | "mesh">, now = Date.now()) =>
-  row.ends.includes(null) &&
-  row.mesh.some(
-    (rule) => rule.idleExpiry && now - Date.parse(rule.startsAt) > IDLE_DAYS * 86_400_000,
-  );
+  row.ends.includes(null) && row.mesh.some((rule) => maybeIdle(rule, now));

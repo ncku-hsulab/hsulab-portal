@@ -177,6 +177,10 @@ function pickMachine(detail: MachineDetail, item: Machine): Partial<Machine> {
 
 let holders = 0;
 let disconnect: (() => void) | null = null;
+let since: number | null = null;
+
+/** Since when every change of a machine is heard; null while no Connect page listens. */
+export const realtimeSince = () => since;
 
 /**
  * Keeps the bridge connected while any Connect query is mounted (useConnect), so pages that show
@@ -184,7 +188,10 @@ let disconnect: (() => void) | null = null;
  */
 export function retainConnectRealtime(client: QueryClient): () => void {
   holders++;
-  disconnect ??= bridgeConnectQueries(eventStream, client);
+  if (!disconnect) {
+    disconnect = bridgeConnectQueries(eventStream, client);
+    since = Date.now();
+  }
   let released = false;
   return () => {
     if (released) return;
@@ -193,6 +200,7 @@ export function retainConnectRealtime(client: QueryClient): () => void {
     if (holders === 0) {
       disconnect?.();
       disconnect = null;
+      since = null;
     }
   };
 }

@@ -3,6 +3,7 @@ import {
   byOwner,
   direction,
   flowsOf,
+  foundInMap,
   linePath,
   mapView,
   searchMap,
@@ -115,6 +116,9 @@ test("a search keeps my computers and finds by machine, owner and service", () =
   expect(ids("AMY")).toEqual(["ws"]);
   expect(ids(" ")).toEqual(["nas", "ws", "desk"]);
   expect(ids("nobody")).toEqual([]);
+  // One of my own computers is a find too: the map stays.
+  const found = (text: string) => foundInMap(searchMap(view, text), text);
+  expect([found("LAPTOP"), found("nas"), found("nobody")]).toEqual([true, true, false]);
 });
 
 const sample: MapTraffic = {

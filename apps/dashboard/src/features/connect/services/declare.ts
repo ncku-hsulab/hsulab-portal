@@ -18,6 +18,10 @@ export type NewService = {
 export type Declared = Pick<Service, "name" | "protocol" | "port">;
 
 /** Everything but SSH, which is a choice of its own. */
+/** One port is one service, whatever it is called: HTTP and TCP share the TCP ports. */
+export const samePort = (a: Declared, b: Declared) =>
+  a.port === b.port && (a.protocol === "UDP") === (b.protocol === "UDP");
+
 export const newService = (type: ServiceKey = "smb"): NewService => ({
   id: crypto.randomUUID(),
   type,
@@ -55,8 +59,7 @@ export function declare(
       return { problem: "連接埠須介於 1 到 65535。" };
     if (port === 22) return { problem: "連接埠 22 留給 SSH。" };
     const protocol = entry.type === "other" ? entry.proto : type.protocol;
-    const udp = protocol === "UDP";
-    const same = taken.find((item) => item.port === port && (item.protocol === "UDP") === udp);
+    const same = taken.find((item) => samePort(item, { name: "", protocol, port }));
     if (same) return { problem: `${same.name} 已使用這個連接埠。` };
     const names = taken.map((item) => item.name);
     if (entry.name && !isDnsLabel(entry.name))
@@ -67,6 +70,23 @@ export function declare(
     taken.push(next);
     return next;
   });
+}
+
+/**
+ * The entries a signing already put on the machine, once its second half failed: they are services
+ * there now, to be ticked instead of declared again. `sent`: what each entry was sent as. An entry
+ * nobody signed yet keeps its conflict.
+ */
+export function landed(
+  sent: ReadonlyMap<string, Declared>,
+  existing: readonly Declared[],
+): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const [id, item] of sent) {
+    const there = existing.find((service) => samePort(service, item));
+    if (there) found.set(id, there.name);
+  }
+  return found;
 }
 
 export const isDeclared = (item: Declared | { problem: string }): item is Declared =>

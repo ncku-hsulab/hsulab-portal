@@ -32,6 +32,7 @@ import { useConnect } from "../lib/query";
 import {
   declare,
   isDeclared,
+  landed,
   newService,
   nextType,
   type Declared,
@@ -203,6 +204,8 @@ export function ShareForm({
     return answerDraft({ ...start, ...held }, ask, start.end !== undefined);
   });
   const [added, setAdded] = useState<NewService[]>([]);
+  /** What each new service was signed as: its half may be in when the other one failed. */
+  const [sent, setSent] = useState<ReadonlyMap<string, Declared>>(new Map());
   /** Something was chosen here: until then the first service is only a suggestion. */
   const [touched, setTouched] = useState(false);
   const [typed, setTyped] = useState("");
@@ -246,6 +249,21 @@ export function ShareForm({
     same,
     only ?? [],
   ).filter((option) => !only || only.includes(option.name));
+  const there = landed(
+    // Changed or removed since, an entry is no longer what was signed.
+    new Map(
+      [...sent].filter(([id, item]) =>
+        added.some((entry) => entry.id === id && Number(entry.port) === item.port),
+      ),
+    ),
+    effective.services,
+  );
+  if (there.size) {
+    setSent(new Map([...sent].filter(([id]) => !there.has(id))));
+    setAdded(added.filter((entry) => !there.has(entry.id)));
+    if (!draft.every)
+      setDraft({ ...draft, services: [...new Set([...draft.services, ...there.values()])] });
+  }
   const declared = declare(added, effective.services);
   const chosen =
     draft.every || draft.services.length > 0 || added.length > 0 || ssh || draft.more !== "none";
@@ -301,6 +319,7 @@ export function ShareForm({
       draft.duration === "asked"
         ? ask?.durationSec
         : durations.find((option) => option.value === draft.duration)?.seconds;
+    setSent(new Map(added.map((entry, index) => [entry.id, declared[index] as Declared])));
     onSubmit({
       row: row ?? undefined,
       turnOn: ssh && turnOn,

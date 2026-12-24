@@ -1,6 +1,6 @@
 import { isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
 import type { Grantee, Permission, Service } from "../api/types";
-import type { Declared } from "../services/declare";
+import { samePort, type Declared } from "../services/declare";
 import { policyTime, type PolicyChange } from "../signing/document";
 import { permitsSSH, type MeshGrant, type MeshPorts, type MeshRange } from "../signing/mesh";
 import { withTerminal, type AccessEdit } from "./access-sign";
@@ -84,14 +84,12 @@ function written(ports: MeshPorts, before: MeshPorts | undefined): MeshPorts {
   return a.every((range, index) => order(range, b[index]!) === 0) ? before : unique;
 }
 
-const samePort = (a: Declared) => (b: Declared) =>
-  a.port === b.port && (a.protocol === "UDP") === (b.protocol === "UDP");
 /**
  * What the machine policy still lacks of the share's new services. Once it is in, only the
  * connection is left to sign; a name someone else took since stops the signing (`add-service`).
  */
 const undeclared = (share: Share, services: readonly Declared[]) =>
-  (share.declare ?? []).filter((service) => !services.some(samePort(service)));
+  (share.declare ?? []).filter((service) => !services.some((there) => samePort(there, service)));
 
 function sharePorts(share: Share, services: readonly Service[]): MeshPorts {
   if (share.extra === "all") return "all";

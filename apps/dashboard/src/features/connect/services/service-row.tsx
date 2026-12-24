@@ -10,7 +10,9 @@ import { copyAddress, deviceOf, serviceAddress } from "./types";
 import type { UsableMachine, UsableService } from "./usable";
 
 export const thisDevice = () =>
-  deviceOf(typeof navigator === "undefined" ? "" : navigator.userAgent);
+  typeof navigator === "undefined"
+    ? "other"
+    : deviceOf(navigator.userAgent, navigator.maxTouchPoints);
 
 /** Names resolve on macOS and Linux; Windows connects by address. */
 const hostOf = (machine: Pick<UsableMachine, "name" | "address">, device = thisDevice()) =>
@@ -24,10 +26,10 @@ export function serviceAction(
 ): { kind: "terminal" } | { kind: "open"; href: string } | { kind: "copy"; value: string } | null {
   if (service.closed) return null;
   const { type, port, url } = service;
-  if (type.open === "terminal") return { kind: "terminal" };
+  if (service.login === "terminal") return { kind: "terminal" };
   if (type.open === "url" && url) return { kind: "open", href: url };
   const host = hostOf(machine, device);
-  if (type.open === "link" && device === "apple")
+  if (type.open === "link" && device === "mac")
     return { kind: "open", href: `${type.scheme}://${serviceAddress(type, host, port)}` };
   return { kind: "copy", value: copyAddress(type, host, port) };
 }

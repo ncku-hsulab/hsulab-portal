@@ -8,7 +8,12 @@ import type { NetworkGrant, NetworkSnapshot } from "../network/model";
 
 type OwnMachine = Pick<Machine, "id" | "kind" | "mine" | "name">;
 /** One rule that lets me in. `from`: which of my computers it covers; none when I have none yet. */
-export type PortRule = { source: string; from: string[] } & Pick<NetworkGrant, "ports" | "ssh">;
+export type PortRule = {
+  source: string;
+  from: string[];
+  /** 我的其他機器, on a machine of mine: the only rule whose accounts a computer logs in with. */
+  owner: boolean;
+} & Pick<NetworkGrant, "ports" | "ssh">;
 export type PortShare = { node: NetworkSnapshot["nodes"][number]; rules: PortRule[] };
 
 /** My computers: what a port share is used from. */
@@ -58,6 +63,7 @@ export function myRules(
     share.rules.push({
       source: source.label,
       from: source.from.filter((id) => id !== node.id),
+      owner: source.owner,
       ports: grant.ports,
       ssh: grant.ssh,
     });

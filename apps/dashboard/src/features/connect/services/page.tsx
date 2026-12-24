@@ -21,6 +21,7 @@ import { serviceTypes } from "./types";
 import {
   filterUsable,
   serviceQueryDefaults,
+  withPresence,
   type ServiceQuery,
   type UsableMachine,
 } from "./usable";
@@ -111,7 +112,9 @@ function Services({
   const lab =
     query.type === "all"
       ? filterMachines(
-          machines.filter((m) => !m.mine && m.kind === "LAB" && !known.has(m.id)),
+          withPresence(machines, network).filter(
+            (m) => !m.mine && m.kind === "LAB" && !known.has(m.id),
+          ),
           { ...machineQueryDefaults, q: query.q, state: query.state, kind: query.kind },
         )
       : [];

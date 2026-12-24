@@ -1,5 +1,5 @@
 import type { Machine, MachineDetail, ServiceView } from "../api/types";
-import type { NetworkSnapshot } from "../network/model";
+import { sshRule, type NetworkSnapshot } from "../network/model";
 import { effectivePolicy } from "../machines/reductions";
 import { myRules, sharedMachines, type PortRule } from "../machines/shared-access";
 import { terminalAllowed } from "../machines/terminal-access";
@@ -34,7 +34,9 @@ export type UsableService = {
   url?: string;
   /** Through which shares: 「角色 · 成員」. */
   sources: string[];
-  /** Port 22 is open, but nothing lets me log in. */
+  /** SSH: through the web terminal, or from another computer of mine. */
+  login?: "terminal" | "computer";
+  /** SSH is shared with me, but nothing lets me log in. */
   closed?: boolean;
 };
 
@@ -75,13 +77,47 @@ export const declaredService = (service: ServiceView, sources: string[] = []): U
   sources,
 });
 
+const holdsAccount = (detail: MachineDetail | undefined) =>
+  Boolean(
+    detail && effectivePolicy(detail).sshEnabled && (detail.sshLogin?.accounts.length ?? 0) > 0,
+  );
+/** Whether a rule names accounts for port 22, as the network says. */
+const opensSsh = (rule: PortRule) => sshRule(rule) === "open";
+
+/**
+ * How I log in with SSH, or null. The web terminal needs the machine's own entrance for it and an
+ * account of mine; without the machine's page, that the rule names one is all there is to go by. A
+ * computer logs in only to its owner's machine, through 我的其他機器 (hsulabd mesh/ssh_owner.go):
+ * a rule for a person or a role that names accounts opens the terminal, never port 22 itself.
+ */
+function loginOf({
+  id,
+  rules,
+  detail,
+  network,
+}: {
+  id: string;
+  rules: readonly PortRule[];
+  detail: MachineDetail | undefined;
+  network: NetworkSnapshot;
+}): "terminal" | "computer" | null {
+  const account = detail ? holdsAccount(detail) : rules.some((r) => !r.owner && opensSsh(r));
+  if (account && terminalAllowed({ id, sshLogin: null }, null, network) !== false)
+    return "terminal";
+  const effective = detail && effectivePolicy(detail);
+  const off = effective && !(effective.sshEnabled && effective.portalCert);
+  return !off && rules.some((r) => r.owner && r.from.length > 0 && opensSsh(r)) ? "computer" : null;
+}
+
 /** The services of one machine that these rules open for me. */
 export function servicesFor({
+  id,
   rules,
   detail,
   network,
   mine,
 }: {
+  id: string;
   rules: readonly PortRule[];
   detail: MachineDetail | undefined;
   network: NetworkSnapshot;
@@ -92,10 +128,9 @@ export function servicesFor({
     ...new Set(rules.filter((rule) => inRange(rule, proto, port)).map((rule) => rule.source)),
   ];
   const effective = detail && effectivePolicy(detail);
-  const account = Boolean(effective?.sshEnabled && detail?.sshLogin?.accounts.length);
-  const login = account && terminalAllowed(detail!, null, network) !== false;
-  // Shared as a login, but the machine lets no terminal in: still said, never left out.
-  if (login || (account && !mine))
+  const login = loginOf({ id, rules, detail, network });
+  // Shared as a login, but nothing lets me in: still said, never left out.
+  if (login || (!mine && (holdsAccount(detail) || rules.some(opensSsh))))
     found.push({
       key: "ssh",
       type: serviceType("ssh"),
@@ -103,8 +138,8 @@ export function servicesFor({
       declared: false,
       port: 22,
       ports: "TCP 22",
-      sources: [],
-      ...(!login && { closed: true }),
+      sources: [...new Set(rules.filter(opensSsh).map((rule) => rule.source))],
+      ...(login ? { login } : { closed: true }),
     });
   const declared = (effective?.services ?? []).filter((service) => service.port !== 22);
   const named = new Set<string>();
@@ -172,12 +207,32 @@ export function machinesToRead(machines: readonly Machine[], network: NetworkSna
   );
 }
 
+/**
+ * The list with the network's own word on who is online. Connect lists a lab machine that is not
+ * shared with me as offline, whatever it is (machineJSON).
+ */
+export function withPresence(machines: readonly Machine[], network: NetworkSnapshot): Machine[] {
+  const online = new Map(network.nodes.map((node) => [node.id, node.online]));
+  return machines.map((machine) => ({
+    ...machine,
+    online: online.get(machine.id) ?? machine.online,
+  }));
+}
+
+/**
+ * Whether 服務 and 網路 show their content: from the first complete answer on, for good. A machine
+ * shared a moment ago is there by its ports until its page is read; nothing open is taken away.
+ */
+export const staysShown = (shown: boolean, loaded: boolean, pending: boolean) =>
+  loaded && (shown || !pending);
+
 /** Every machine I can use in some way, my own first. A machine without services is in it too. */
 export function usableMachines(
-  machines: readonly Machine[],
+  listed: readonly Machine[],
   network: NetworkSnapshot,
   details: ReadonlyMap<string, MachineDetail>,
 ): UsableMachine[] {
+  const machines = withPresence(listed, network);
   const rules = myRules(network, machines);
   const nodes = new Map(network.nodes.map((node) => [node.id, node]));
   const of = (id: string, mine: boolean) => {
@@ -186,7 +241,7 @@ export function usableMachines(
     return {
       detail,
       address: nodes.get(id)?.address ?? null,
-      services: servicesFor({ rules: share?.rules ?? [], detail, network, mine }),
+      services: servicesFor({ id, rules: share?.rules ?? [], detail, network, mine }),
       from: [
         ...new Set(
           (share?.rules ?? []).filter((rule) => rule.ports.length).flatMap((rule) => rule.from),

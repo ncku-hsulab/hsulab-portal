@@ -1,7 +1,9 @@
-import { expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { focusManager, QueriesObserver, QueryClient } from "@tanstack/react-query";
 import type { Machine, MachineDetail } from "../src/features/connect/api/types";
 import type { NetworkSnapshot } from "../src/features/connect/network/model";
-import { declare, newService, nextType } from "../src/features/connect/services/declare";
+import { MANY_REFRESH_MS, oneOfMany } from "../src/features/connect/lib/query";
+import { declare, landed, newService, nextType } from "../src/features/connect/services/declare";
 import { serviceAction, serviceView } from "../src/features/connect/services/service-row";
 import {
   copyAddress,
@@ -18,7 +20,9 @@ import {
   machinesToRead,
   serviceLabels,
   serviceQueryDefaults,
+  staysShown,
   usableMachines,
+  withPresence,
 } from "../src/features/connect/services/usable";
 
 const tcp = (from: number, to = from) => ({ proto: "TCP" as const, from, to });
@@ -67,7 +71,11 @@ test("an address has its port only when it is not the type's own", () => {
     "http://pc.hsulab.internal:8888",
   );
   expect(copyAddress(smb, "nas", 445)).toBe("nas");
-  expect(deviceOf("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)")).toBe("apple");
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15";
+  expect(deviceOf(mac)).toBe("mac");
+  // Phones and tablets cannot join Connect, so nothing opens there; an iPad says it is a Mac.
+  expect(deviceOf(mac, 5)).toBe("other");
+  expect(deviceOf("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)", 5)).toBe("other");
   expect(deviceOf("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");
   expect(deviceOf("Mozilla/5.0 (X11; Linux x86_64)")).toBe("other");
 });
@@ -222,7 +230,7 @@ test("only pages that open for me are read", () => {
 
 test("each type has one action, which depends on the device", () => {
   const smb = of("nas").services[0]!;
-  expect(serviceAction(of("nas"), smb, "apple")).toEqual({
+  expect(serviceAction(of("nas"), smb, "mac")).toEqual({
     kind: "open",
     href: "smb://nas.hsulab.internal",
   });
@@ -233,18 +241,164 @@ test("each type has one action, which depends on the device", () => {
   // Windows does not find the name.
   expect(serviceAction(of("nas"), smb, "windows")).toEqual({ kind: "copy", value: "10.77.1.5" });
   const [ssh, web] = of("gpu").services;
-  expect(serviceAction(of("gpu"), ssh!, "apple")).toEqual({ kind: "terminal" });
-  expect(serviceAction(of("gpu"), web!, "apple")).toEqual({
+  expect(serviceAction(of("gpu"), ssh!, "mac")).toEqual({ kind: "terminal" });
+  expect(serviceAction(of("gpu"), web!, "mac")).toEqual({
     kind: "open",
     href: "https://j.hsulab.net",
   });
-  expect(serviceAction(of("gpu"), { ...web!, url: undefined }, "apple")).toEqual({
+  expect(serviceAction(of("gpu"), { ...web!, url: undefined }, "mac")).toEqual({
     kind: "copy",
     value: "http://gpu.hsulab.internal:8888",
   });
-  expect(serviceAction(of("friend"), of("friend").services[2]!, "apple")).toBeNull();
+  expect(serviceAction(of("friend"), of("friend").services[2]!, "mac")).toBeNull();
   expect(serviceView(of("nas"), smb)).toMatchObject({ page: "service", service: "files" });
   expect(serviceView(of("friend"), of("friend").services[0]!)).toBeNull();
+});
+
+describe("SSH, by the network's own answer", () => {
+  const entrance = { id: "term", type: "web-terminal" as const, label: "", members: ["t"] };
+  const see = (
+    grants: NetworkSnapshot["grants"],
+    { to = desk, more = {}, read = true }: { to?: Machine; more?: object; read?: boolean } = {},
+  ) => {
+    const found = usableMachines(
+      [laptop, to],
+      {
+        nodes: [node("laptop"), node(to.id)],
+        selectors: [
+          { id: "own", type: "owner-machines", label: "", members: ["laptop", "desk"] },
+          { id: "me", type: "user", label: "lin", members: ["laptop"], mine: true },
+          entrance,
+        ],
+        grants,
+      },
+      read
+        ? new Map([
+            [
+              to.id,
+              detail(to, [], { sshLogin: { accounts: ["lin"], sameNameDefault: false }, ...more }),
+            ],
+          ])
+        : new Map(),
+    ).find((item) => item.id === to.id)!;
+    return { machine: found, ssh: found.services.find((item) => item.type.key === "ssh") };
+  };
+  const terminal = { to: "desk", selector: "term", ports: [tcp(22)], ssh: true };
+
+  test("my own computers log in through 我的其他機器, without the web terminal", () => {
+    for (const ports of [[tcp(22)], "all" as const]) {
+      const { machine: at, ssh } = see([{ to: "desk", selector: "own", ports, ssh: true }]);
+      expect(ssh).toMatchObject({ login: "computer" });
+      expect(ssh).not.toHaveProperty("closed");
+      expect(serviceLabels(at.services)).toEqual(["SSH"]);
+      // Nothing for the browser to open: the address, for `ssh`.
+      expect(serviceAction(at, ssh!, "mac")).toEqual({
+        kind: "copy",
+        value: "desk.hsulab.internal",
+      });
+    }
+    const both = see([{ to: "desk", selector: "own", ports: "all", ssh: true }, terminal]);
+    expect(both.ssh).toMatchObject({ login: "terminal" });
+  });
+
+  test("a rule without accounts, or a machine with logins off, gives none", () => {
+    expect(see([{ to: "desk", selector: "own", ports: "all", ssh: false }]).ssh).toBeUndefined();
+    const off = { reductions: [{ id: "r", kind: "disable_portal_cert", target: "" }] };
+    const rule = { to: "desk", selector: "own", ports: "all" as const, ssh: true };
+    expect(see([rule], { more: off }).ssh).toBeUndefined();
+  });
+
+  test("a rule for a person opens the terminal, never port 22 itself", () => {
+    const rule = { to: "gpu", selector: "me", ports: [tcp(22)], ssh: true };
+    // hsulabd takes the network login from the owner's machines only.
+    expect(see([rule], { to: gpu }).ssh).toMatchObject({ closed: true });
+    const open = [rule, { ...terminal, to: "gpu" }];
+    expect(see(open, { to: gpu }).ssh).toMatchObject({ login: "terminal" });
+    // Its page could not be read: the rule names an account, so nothing says 「還不能登入」.
+    expect(see(open, { to: gpu, read: false }).ssh).toMatchObject({ login: "terminal" });
+  });
+});
+
+test("the network says who is online, not the list, which hides it for machines not shared", () => {
+  const listed = machine("nas", { kind: "LAB", online: false });
+  const [found] = usableMachines(
+    [listed],
+    {
+      nodes: [node("nas", { canOpen: false, online: true })],
+      selectors: [{ id: "role", type: "role", label: "成員", members: [], mine: true }],
+      grants: [{ to: "nas", selector: "role", ports: [tcp(445)], ssh: false }],
+    },
+    new Map(),
+  );
+  expect(found!.online).toBe(true);
+  expect(filterUsable([found!], { ...serviceQueryDefaults, state: "online" })).toHaveLength(1);
+  // A machine the network does not list keeps what the list says.
+  expect(withPresence([listed], { nodes: [], selectors: [], grants: [] })[0]!.online).toBe(false);
+});
+
+test("a machine shared a moment ago never takes the content away again", () => {
+  expect(staysShown(false, true, true)).toBe(false);
+  expect(staysShown(false, true, false)).toBe(true);
+  expect(staysShown(true, true, true)).toBe(true);
+  expect(staysShown(true, false, false)).toBe(false);
+});
+
+test("many reads are not made again for coming back to the window, only for a change", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+  client.mount();
+  let reads = 0;
+  const since = Date.now();
+  const watch = (streaming: boolean, from: number | null) =>
+    new QueriesObserver(
+      client,
+      ["a", "b"].map((id) => ({
+        queryKey: ["connect", "machine", id],
+        queryFn: async () => ++reads,
+        ...oneOfMany(streaming, () => from),
+      })),
+    ).subscribe(() => undefined);
+  const settle = () => new Promise((done) => setTimeout(done, 5));
+  let stop = watch(true, since);
+  await settle();
+  expect(reads).toBe(2);
+  const clock = spyOn(Date, "now").mockReturnValue(since + 3_600_000);
+  try {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await settle();
+    // Another page of Connect while the stream goes on hearing.
+    stop();
+    stop = watch(true, since);
+    await settle();
+    expect(reads).toBe(2);
+    await client.invalidateQueries({ queryKey: ["connect", "machine", "a"] });
+    expect(reads).toBe(3);
+    // Nobody listened in between: what was read before that is read again.
+    stop();
+    stop = watch(true, since + 3_600_000);
+    await settle();
+    expect(reads).toBe(4);
+  } finally {
+    stop();
+    clock.mockRestore();
+    focusManager.setFocused(undefined);
+    client.unmount();
+  }
+  expect(oneOfMany(false).refetchInterval).toBe(MANY_REFRESH_MS);
+  expect(oneOfMany(true).refetchInterval).toBe(false);
+});
+
+test("what a half-finished signing declared is a service of the machine, not a conflict", () => {
+  const smb = { name: "smb", protocol: "TCP" as const, port: 445 };
+  const entry = newService("smb");
+  const sent = new Map([[entry.id, smb]]);
+  expect(landed(sent, []).size).toBe(0);
+  expect([...landed(sent, [smb])]).toEqual([[entry.id, "smb"]]);
+  // Under another name by then: it is that service.
+  expect([...landed(sent, [{ ...smb, name: "files" }]).values()]).toEqual(["files"]);
+  // Typed over a service that was there before, it is still a conflict.
+  expect(landed(new Map(), [smb]).size).toBe(0);
+  expect(declare([entry], [smb])[0]).toHaveProperty("problem");
 });
 
 test("the list is searched by machine, service, type, port and share, and filtered", () => {

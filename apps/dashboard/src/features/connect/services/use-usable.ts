@@ -1,10 +1,10 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { getMachine } from "../api/client";
 import type { Machine, MachineDetail } from "../api/types";
 import { STREAM_DOWN_REFRESH_MS, useConnect, useConnectAll } from "../lib/query";
 import { loadMachines, machinesKey } from "../machines/machines-query";
 import { useNetwork, type NetworkSnapshot } from "../network/model";
-import { machinesToRead, usableMachines, type UsableMachine } from "./usable";
+import { machinesToRead, staysShown, usableMachines, type UsableMachine } from "./usable";
 
 export type Usable = {
   machines: readonly Machine[];
@@ -23,6 +23,7 @@ export function useMachineServices(machine: MachineDetail): UsableMachine | null
   const items = machines.status === "ready" ? machines.value.items : null;
   return useMemo(() => {
     if (!snapshot || !items) return null;
+    const node = snapshot.nodes.find((item) => item.id === machine.id);
     const found = usableMachines(items, snapshot, new Map([[machine.id, machine]])).find(
       (item) => item.id === machine.id,
     );
@@ -33,9 +34,9 @@ export function useMachineServices(machine: MachineDetail): UsableMachine | null
         kind: machine.kind,
         owner: machine.kind === "LAB" ? "實驗室" : (machine.ownerName ?? ""),
         mine: machine.mine,
-        online: machine.online,
+        online: node?.online ?? machine.online,
         lastSeen: 0,
-        address: snapshot.nodes.find((node) => node.id === machine.id)?.address ?? null,
+        address: node?.address ?? null,
         canOpen: true,
         os: machine.os,
         detail: machine,
@@ -50,8 +51,9 @@ const none: Machine[] = [];
 
 /**
  * What I can use, from the machine list, the network, and the page of each machine I may open (the
- * names of its services and my logins are only there). Ready once all of them answered, so a row
- * never changes its name under a finger; a machine whose page failed shows its ports.
+ * names of its services and my logins are only there). The first look waits for all of them, so a row
+ * never changes its name under a finger; after that the content stays (`staysShown`). A machine
+ * whose page failed shows its ports.
  */
 export function useUsable(): {
   status: "loading" | "ready" | "error";
@@ -81,11 +83,17 @@ export function useUsable(): {
   );
   const failed =
     machines.status === "error" ? machines : network.status === "error" ? network : null;
-  const ready = snapshot && machines.status === "ready" && !details.pending;
+  const [shown, setShown] = useState(false);
+  const ready = staysShown(
+    shown,
+    snapshot !== null && machines.status === "ready",
+    details.pending,
+  );
+  if (ready && !shown) setShown(true);
   return {
     status: failed ? "error" : ready ? "ready" : "loading",
     message: failed?.message,
-    value: ready ? { machines: items, network: snapshot, usable } : null,
+    value: ready && snapshot ? { machines: items, network: snapshot, usable } : null,
     retry: () => {
       if (machines.status === "error") reload();
       if (network.status === "error") reloadNetwork();
