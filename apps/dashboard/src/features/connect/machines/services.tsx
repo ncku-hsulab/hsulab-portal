@@ -1,28 +1,22 @@
 import { Ban, Boxes, Globe, Plus, Share2, Trash2 } from "lucide-react";
-import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { useState } from "react";
 import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
-import {
-  ActionRow,
-  CopyRow,
-  FieldRow,
-  GroupAction,
-  NavigationRow,
-  Section,
-  insetControl,
-  ToggleRow,
-  ValueRow,
-} from "@ncku-hsulab/ui/list";
+import { ActionRow, GroupAction, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { EmptyState } from "@ncku-hsulab/ui/page-layout";
-import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { Button } from "@ncku-hsulab/ui/button";
-import { Input } from "@ncku-hsulab/ui/input";
 import { uploadPolicy } from "../api/client";
 import { useNetwork } from "../network/model";
 import { cliCommands, ownerNetworkGrant } from "../lib/cli-commands";
 import { isDnsLabel, meshAddress } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { Terminal } from "../lib/ui";
+import { declare, isDeclared, newService, nextType, type Declared } from "../services/declare";
+import { NewServiceFields } from "../services/new-service-fields";
+import { ServiceConnect } from "../services/service-connect";
+import { ServiceRow } from "../services/service-row";
+import { serviceAddress, serviceDetail, typeOf } from "../services/types";
+import { declaredService } from "../services/usable";
+import { useMachineServices } from "../services/use-usable";
 import { announceApplied } from "../signing/review";
 import { SigningSheet } from "../signing/signing-sheet";
 import { policyPreparer } from "../signing/use-signing";
@@ -53,8 +47,7 @@ export function ServicesPage({ machine, access, nav, viewer }: MachineProps) {
     isDnsLabel(machine.name) &&
     network.status === "ready" &&
     ownerNetworkGrant(network.value, machine.id)?.ports === "all";
-  const open = (name: string) =>
-    ({ name: "machine", machine: machine.name, page: "service", service: name }) as const;
+  const usable = useMachineServices(machine);
   return (
     <>
       <MachineHeader title={manages ? "對外網址" : "服務"} />
@@ -73,14 +66,15 @@ export function ServicesPage({ machine, access, nav, viewer }: MachineProps) {
         {services.length === 0 ? (
           <ValueRow label="還沒有服務" disabled />
         ) : (
+          usable &&
           services.map((service) => (
-            <NavigationRow
+            <ServiceRow
               key={service.name}
-              icon={Boxes}
-              title={service.name}
-              subtitle={`${service.protocol} ${service.port}`}
-              href={nav.href(open(service.name))}
-              onNavigate={() => nav.go(open(service.name))}
+              machine={usable}
+              service={declaredService(service)}
+              nav={nav}
+              onSheet={() => undefined}
+              usable={usable.services.some((item) => item.key === service.name)}
             />
           ))
         )}
@@ -93,12 +87,7 @@ export function ServicesPage({ machine, access, nav, viewer }: MachineProps) {
           <Terminal lines={[dial]} copy={dial} />
         </Section>
       )}
-      <PublishSheet
-        open={adding}
-        onOpenChange={setAdding}
-        machine={machine}
-        taken={services.map((service) => service.name)}
-      />
+      <PublishSheet open={adding} onOpenChange={setAdding} machine={machine} services={services} />
     </>
   );
 }
@@ -128,6 +117,7 @@ export function ServicePage({
   const shares = useAccessRows(machine);
   const sharing = useSharing(machine, shares);
   const reducer = useReductions(machine);
+  const usable = useMachineServices(machine);
   const service = effectivePolicy(machine).services.find((item) => item.name === name);
   const list = { name: "machine", machine: machine.name, page: "services" } as const;
   if (!service)
@@ -142,22 +132,27 @@ export function ServicePage({
         }
       />
     );
-  const address = `${meshAddress(machine.name)}:${service.port}`;
   // Removing a service does not close its port for the people it was shared with.
   const open = shares.rows.filter((row) => opens(row, service));
   return (
     <>
-      <Section label="位址">
-        <CopyRow icon={Boxes} label="內部位址" value={address} />
-        <ValueRow label="協定" value={service.protocol} />
-        {access.can("sign") && canSignMesh(machine) && service.port !== 22 && (
+      {usable && (
+        <ServiceConnect
+          machine={usable}
+          service={
+            usable.services.find((item) => item.key === service.name) ?? declaredService(service)
+          }
+        />
+      )}
+      {access.can("sign") && canSignMesh(machine) && service.port !== 22 && (
+        <Section label="分享">
           <ActionRow
             icon={Share2}
-            label="分享這個連接埠"
+            label="分享這個服務"
             onClick={() => sharing.open({ service: service.name })}
           />
-        )}
-      </Section>
+        </Section>
+      )}
       {/* Public addresses are a manager's detail: a member sees the service, not where it is routed. */}
       {access.can("reduce") && (service.routes.length > 0 || service.protocol === "HTTP") && (
         <ServiceUrls
@@ -180,7 +175,7 @@ export function ServicePage({
           onOpenChange={(open) => !open && setRemoving(false)}
           title={`移除 ${service.name}？`}
           removed={[
-            `服務 ${service.name}（${service.protocol} ${service.port}）`,
+            `服務 ${service.name}（${serviceDetail(service)}）`,
             ...service.routes.map((route) => `對外網址 ${route.host}，停止轉送`),
           ]}
           kept={[
@@ -296,26 +291,19 @@ function PublishSheet({
   open,
   onOpenChange,
   machine,
-  taken,
+  services,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   machine: MachineProps["machine"];
-  taken: string[];
+  services: readonly Declared[];
 }) {
-  const [name, setName] = useState("");
-  const [port, setPort] = useState("");
-  const [protocol, setProtocol] = useState<"HTTP" | "TCP">("HTTP");
+  const [entry, setEntry] = useState(() => newService(nextType(services)));
   const refresh = useConnectRefresh();
-  const portNumber = Number(port);
-  const nameProblem =
-    name && !isDnsLabel(name)
-      ? "只能用小寫英文字母、數字與 -。"
-      : taken.includes(name)
-        ? "已有同名的服務。"
-        : "";
-  const validPort = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535;
-  const valid = isDnsLabel(name) && !taken.includes(name) && validPort;
+  const result = declare([entry], services)[0]!;
+  const ready = isDeclared(result);
+  // What an empty name becomes.
+  const derived = declare([{ ...entry, name: "" }], services)[0]!;
   return (
     <SigningSheet
       open={open}
@@ -323,73 +311,34 @@ function PublishSheet({
       title="新增服務"
       machine={machine.name}
       link="服務"
-      canContinue={valid}
+      canContinue={ready}
       form={
-        <>
-          <Section
-            label="服務"
-            footer={
-              nameProblem ||
-              (validPort
-                ? `${meshAddress(machine.name)}:${portNumber}`
-                : "連接埠須介於 1 到 65535。")
-            }
-          >
-            <FieldRow id="service-name" label="名稱">
-              <Input
-                id="service-name"
-                value={name}
-                onChange={(event) => setName(event.target.value.trim().toLowerCase())}
-                placeholder="jupyter"
-                autoComplete="off"
-                className={insetControl}
-                aria-invalid={Boolean(nameProblem) || undefined}
-              />
-            </FieldRow>
-            <FieldRow id="service-port" label="連接埠">
-              <NumberInput
-                id="service-port"
-                min={1}
-                max={65535}
-                value={port}
-                onChange={setPort}
-                placeholder="8888"
-                className={insetControl}
-              />
-            </FieldRow>
-            <FieldRow label="協定">
-              <Segmented
-                label="協定"
-                value={protocol}
-                onChange={setProtocol}
-                options={[
-                  { value: "HTTP", label: "HTTP" },
-                  { value: "TCP", label: "TCP" },
-                ]}
-              />
-            </FieldRow>
-          </Section>
-        </>
+        <Section
+          label="服務"
+          footer={
+            ready
+              ? serviceAddress(typeOf(result), meshAddress(machine.name), result.port)
+              : result.problem || "填入服務的連接埠。"
+          }
+        >
+          <NewServiceFields
+            value={entry}
+            onChange={setEntry}
+            name={isDeclared(derived) ? derived.name : ""}
+          />
+        </Section>
       }
-      prepare={() =>
-        policyPreparer(
+      prepare={() => {
+        if (!ready) throw new Error("not a service yet");
+        return policyPreparer(
           machine.id,
-          {
-            kind: "add-service",
-            service: {
-              name,
-              protocol,
-              port: portNumber,
-              publicRoute: false,
-            },
-          },
+          { kind: "add-service", service: { ...result, publicRoute: false } },
           namesFor(machine),
-        )
-      }
+        );
+      }}
       submit={(envelope) => uploadPolicy(machine.id, envelope)}
       onDone={(applied) => {
-        setName("");
-        setPort("");
+        setEntry(newService());
         void refresh();
         announceApplied({ machine: machine.name, applied });
       }}

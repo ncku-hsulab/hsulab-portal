@@ -1,7 +1,8 @@
 import type { Grant, Grantee, MachineDetail, Service } from "../api/types";
 import { grantWords, isLiveGrant, left } from "../lib/format";
 import type { MeshGrant, MeshPorts, MeshRange } from "../signing/mesh";
-import { portText, terminalAccounts } from "./mesh-rules";
+import { portText } from "../services/types";
+import { terminalAccounts } from "./mesh-rules";
 import { effectivePolicy, granteeAccount } from "./reductions";
 
 /*
@@ -313,9 +314,11 @@ export const missingWords: Record<Missing, string> = {
 export const needsForm = (row: Pick<AccessRow, "missing">) =>
   row.missing.some((item) => item === "account" || item === "identity");
 
-/** A share without an end stops after this many days without use. */
+/** A rule with an idle expiry stops after this many days without use; a role's may go without. */
 export const IDLE_DAYS = 30;
 /** Whether that may have happened: only the machine knows, so until then nothing is claimed. */
 export const mayHaveLapsed = (row: Pick<AccessRow, "ends" | "mesh">, now = Date.now()) =>
   row.ends.includes(null) &&
-  row.mesh.some((rule) => now - Date.parse(rule.startsAt) > IDLE_DAYS * 86_400_000);
+  row.mesh.some(
+    (rule) => rule.idleExpiry && now - Date.parse(rule.startsAt) > IDLE_DAYS * 86_400_000,
+  );

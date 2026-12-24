@@ -26,7 +26,8 @@ import {
   type MeshView,
 } from "./access-model";
 import { canSignMesh, readMesh, useMesh } from "./mesh-read";
-import { meshNames, portText, sourceKey } from "./mesh-rules";
+import { portText } from "../services/types";
+import { meshNames, sourceKey } from "./mesh-rules";
 import { namesFor } from "./names";
 import { finishBoundEdit, shareEdit, shareOf, stopEdit } from "./share";
 import { ShareForm, type ShareAsk, type ShareChoice } from "./share-form";
@@ -35,7 +36,7 @@ import { ShareForm, type ShareAsk, type ShareChoice } from "./share-form";
  * The rules name a role by its ID alone, and Connect names only those of its own shares. A lab
  * machine's rules are read by administrators, who may read Portal's roles too.
  */
-function useRuleNames(machine: MachineDetail, view: MeshView) {
+export function useRuleNames(machine: MachineDetail, view: MeshView) {
   const names = meshNames(machine);
   const unnamed =
     Array.isArray(view) &&

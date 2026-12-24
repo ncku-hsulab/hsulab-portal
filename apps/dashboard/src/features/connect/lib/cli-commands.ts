@@ -10,6 +10,7 @@ export const cliCommands = {
   /** Signs this computer in; the browser goes on to authorize it (its key can then ask for access). */
   signIn: "hsulab auth login",
   setupSsh: "hsulab connect ssh setup <machine>",
+  setupSmb: "hsulab connect smb setup <machine>",
   dial: "hsulab connect dial <machine>.hsulab.internal 5432",
   /** Shows a code to type here; without --code the command is guided and may ask to sign in. */
   addHere: "hsulab connect machine add --code",

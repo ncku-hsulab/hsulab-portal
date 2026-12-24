@@ -319,7 +319,7 @@ describe("live stream parser", () => {
 describe("Connect URLs", () => {
   const cases = [
     "/connect",
-    "/connect/shared",
+    "/connect/services",
     "/connect/add",
     "/connect/requests",
     "/connect/requests/sent",

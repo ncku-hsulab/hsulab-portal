@@ -36,13 +36,6 @@ export function meshNames(machine: MachineDetail): Map<string, string> {
     if (g.granteeName) names.set(g.grantee.type + "/" + g.grantee.id, g.granteeName);
   return names;
 }
-export const portText = (ports: MeshPorts) =>
-  ports === "all"
-    ? "所有 TCP、UDP 連接埠及 ping"
-    : ports.length === 0
-      ? "只看狀態"
-      : ports.map((r) => r.proto + " " + r.from + (r.from === r.to ? "" : "-" + r.to)).join("、");
-
 export function parseRanges(text: string): MeshRange[] {
   const ranges: MeshRange[] = [];
   for (const part of text.split(/[,，、\n]/)) {

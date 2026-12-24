@@ -22,8 +22,8 @@ import { NetworkRules } from "./mesh-info";
 import { canSignMesh } from "./mesh-read";
 import { GatewayPorts, MachineRules } from "./mesh-rule-sheet";
 import { effectivePolicy } from "./reductions";
-import { joinEdit } from "./share";
-import { useAccessEdit, useAccessRows, useSharing } from "./use-sharing";
+import { ReconfirmSection } from "./reconfirm";
+import { useAccessRows, useSharing } from "./use-sharing";
 
 /** 分享 (proposal §2.4): who can use what here, until when, and who can sign. */
 export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
@@ -31,7 +31,6 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
   const shares = useAccessRows(machine);
   const { rows, mesh, loading, error, retry } = shares;
   const sharing = useSharing(machine, shares);
-  const confirming = useAccessEdit(machine);
   const signs = access.can("sign") && canSignMesh(machine);
   const [requests] = useConnect(["requests", "incoming"], (signal) =>
     listRequests("incoming", signal),
@@ -50,6 +49,7 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
   return (
     <>
       <MachineHeader title="分享" />
+      <ReconfirmSection machine={machine} />
       {pending.length > 0 && (
         <Section caption="待核准">
           {pending.map((request) => {
@@ -80,14 +80,6 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
             label="分享"
             tour="machine-share"
             onClick={() => sharing.open()}
-          />
-        )}
-        {signs && mesh?.renewed && (
-          <ActionRow
-            icon={RefreshCw}
-            label="重新確認連線"
-            detail="機器資料有更新，確認後才會生效"
-            onClick={() => confirming.start({ title: "重新確認連線", edit: () => joinEdit })}
           />
         )}
         {error && error.code !== "mesh_review_required" && (
@@ -129,7 +121,7 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
         </>
       )}
       {/* Who may not read the rules themselves sees what the network says of them. */}
-      {!signs && <NetworkRules machineId={machine.id} />}
+      {!signs && <NetworkRules machineId={machine.id} lab={machine.kind === "LAB"} />}
 
       <Columns>
         {machine.policy && (
@@ -204,7 +196,6 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
         />
       </Section>
       {sharing.element}
-      {confirming.sheet}
     </>
   );
 }

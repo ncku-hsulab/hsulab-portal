@@ -32,7 +32,7 @@ Sidebar entries are grouped by product. A product with sub-pages expands in plac
 - 實驗室服務
   - 我的應用 `/services/apps` (the apps I own; today's /admin/apps as seen by members)
   - 應用路由 `/services/routes`
-  - HsuLab Connect `/connect` → 機器 · 分享給我 · 存取請求 · 簽名裝置
+  - HsuLab Connect `/connect` → 機器 · 服務 · 網路 · 存取請求
   - NAS `/nas` (account, password and folders; moved out of 個人資料 on 2026-12-25)
   - hsulab-cli `/cli` → 裝置
 - 帳號
@@ -46,7 +46,7 @@ Sidebar entries are grouped by product. A product with sub-pages expands in plac
 - 應用 `/` — the launcher, shared with 我的工作區 (stays in the console's sidebar)
 - 成員 `/admin/users`
 - 應用目錄 `/admin/apps` (all apps) · 應用路由 `/admin/routes` (all routes, networks)
-- HsuLab Connect `/admin/connect` → 所有機器 · 存取請求 · 稽核
+- HsuLab Connect `/admin/connect` → 所有機器 · 網路 · 檢查存取
 - 信箱管理 `/admin/mailboxes` · NAS 帳號 `/admin/nas`
 - 存取權杖 `/admin/tokens` · 同步中心 `/admin/sync` · 稽核紀錄 `/admin/audit`
 - 系統設定 `/admin/system` · 服務狀態 `/status`

@@ -38,6 +38,7 @@ import {
   terminalAccounts,
 } from "../src/features/connect/machines/mesh-rules";
 import { namesFor } from "../src/features/connect/machines/names";
+import { renameEffect } from "../src/features/connect/machines/reconfirm";
 import {
   approveEdit,
   finishBoundEdit,
@@ -467,7 +468,7 @@ describe("one row per person, whichever document gives it", () => {
     policy.services.push(service("tensorboard", 6006));
     expect(row(open)!.missing).toEqual(["ports"]);
     policy.services = [service("jupyter", 8888)];
-    expect(accessWords(row(open)!)).toBe("所有服務、TCP 5432");
+    expect(accessWords(row(open)!)).toBe("所有服務、PostgreSQL");
   });
 
   test("SSH off, and a login the terminal does not take", () => {
@@ -486,6 +487,9 @@ describe("one row per person, whichever document gives it", () => {
     expect(mayHaveLapsed({ ends: [null], mesh: old })).toBe(true);
     expect(mayHaveLapsed({ ends: [later(3)], mesh: old })).toBe(false);
     expect(mayHaveLapsed({ ends: [null], mesh: [rule()] })).toBe(false);
+    // A role's rule may have no idle end: it never stops by itself.
+    const { idleExpiry: _, ...forRole } = old[0]!;
+    expect(mayHaveLapsed({ ends: [null], mesh: [forRole] })).toBe(false);
   });
 });
 
@@ -521,6 +525,60 @@ describe("sharing", () => {
     // 只看狀態
     expect(await written({})).toEqual([["VIEW"], []]);
     expect(mine().missing).toEqual([]);
+  });
+
+  test("a new service is declared and shared in one signing, and the review says both", async () => {
+    const smb = { name: "smb", protocol: "TCP" as const, port: 445 };
+    const [first, ...rest] = await sign(shareEdit(share({ declare: [smb] })));
+    expect(rest).toEqual([]);
+    expect(calls).toEqual(["passkey", "passkey", "policy", "mesh"]);
+    // The machine policy as it was signed: the service and the grant, no public URL.
+    const document = first!.policy!.prepared.input.document as unknown as Policy;
+    expect(document.services.at(-1)).toEqual({ ...smb, publicRoute: false });
+    expect(document.services).toHaveLength(3);
+    expect(document.grants).toMatchObject([{ grantee: who, permissions: ["VIEW"] }]);
+    // The Mesh rule opens its port and nothing else, under the grant's ID and end.
+    expect(theirRule()).toMatchObject({
+      id: document.grants[0]!.id,
+      ports: tcp(445),
+      expiresAt: document.grants[0]!.expiresAt,
+    });
+    expect(lines(first!)).toContain("王小明");
+    expect(lines(first!)).toContain("在 gpu1 新增服務 smb（TCP 445）");
+    expect(mine()).toMatchObject({ services: ["smb"], extra: [], missing: [] });
+    // Editing and stopping the share leave the service on the machine.
+    await sign(shareEdit({ ...shareOf(mine()), services: ["jupyter"] }));
+    expect(theirRule()!.ports).toEqual(tcp(8888));
+    await sign(stopEdit(`user/${friend}`, "王小明"));
+    expect(policy.services.map((item) => item.name)).toEqual(["jupyter", "postgres", "smb"]);
+  });
+
+  test("a new service next to 所有服務 opens with them, also when only half was signed", async () => {
+    const edit = shareEdit(
+      share({ every: true, declare: [{ name: "rtmp", protocol: "TCP", port: 1935 }] }),
+    );
+    const steps = io([], "mesh");
+    const both = await plan(edit);
+    const signed: Signed = {};
+    await signAccess(both, signed, steps);
+    await expect(signAccess(both, signed, steps)).rejects.toMatchObject({ httpStatus: 409 });
+    // The service is in: only the connection is left, and it is not declared twice.
+    const left = await plan(edit);
+    expect(left.policy).toBeNull();
+    await sign(edit, steps);
+    expect(theirRule()!.ports).toEqual(tcp(8888, 5432, 1935));
+    expect(policy.services.filter((item) => item.name === "rtmp")).toHaveLength(1);
+    expect(mine().missing).toEqual([]);
+  });
+
+  test("a name someone else took meanwhile stops the signing; the same port is simply shared", async () => {
+    const edit = () => shareEdit(share({ declare: [{ name: "smb", protocol: "TCP", port: 445 }] }));
+    policy.services.push(service("smb", 4450, "TCP"));
+    await expect(plan(edit())).rejects.toMatchObject({ code: "service_exists" });
+    policy.services = [service("files", 445, "TCP")];
+    await sign(edit());
+    expect(policy.services.map((item) => item.name)).toEqual(["files"]);
+    expect(mine()).toMatchObject({ services: ["files"], missing: [] });
   });
 
   test("SSH maps the account, opens port 22 and lets the terminal use it", async () => {
@@ -946,6 +1004,41 @@ test("a share that lasts a time ends on Connect's clock, the same in both docume
   const end = first.mesh!.grants.find((item) => item.grantee.id === who.id)!.expiresAt!;
   expect(Date.parse(end)).toBeLessThanOrEqual(Date.now() + 14_400_000);
   expect(JSON.stringify(first.policy!.prepared.input.document)).toContain(end);
+});
+
+describe("a new name", () => {
+  const at = (address: string | null): NetworkSnapshot => ({
+    nodes: [
+      { id, name: "gpu1", kind: "PERSONAL", owner: "lin", address, online: true, canOpen: true },
+    ],
+    selectors: [],
+    grants: [],
+  });
+  const guest = { capabilities: ["view_all", "reduce"] as MachineDetail["capabilities"] };
+
+  test("stops the connections of a machine in the Mesh, until its signer confirms", async () => {
+    expect(renameEffect(detail(), await readMesh(detail()), null)).toBe("sign");
+    // The rules are not read yet, or are not this person's to read: the address says it.
+    expect(renameEffect(detail(), null, at("10.77.1.5"))).toBe("sign");
+    expect(renameEffect(detail(guest), null, at("10.77.1.5"))).toBe("wait");
+  });
+
+  test("is only a name for a machine that never joined", async () => {
+    mesh = null;
+    versions.mesh = 0;
+    expect(renameEffect(detail(), await readMesh(detail()), at(null))).toBe("none");
+    expect(renameEffect(detail(guest), null, at(null))).toBe("none");
+  });
+
+  test("the same rules are signed again for it, and nothing else", async () => {
+    policy.grants = [];
+    const draft = await draftOf("mesh");
+    spyOn(api, "getPolicyDraft").mockImplementation((async (_id: string, format?: string) =>
+      format === "mesh" ? { ...draft, enrollmentChanged: true } : draftOf()) as never);
+    const next = await plan(joinEdit);
+    expect(next).toMatchObject({ policy: null, renewed: true });
+    expect(next.mesh!.prepared.grants).toEqual([ownerRule]);
+  });
 });
 
 describe("the machine's first Mesh version", () => {

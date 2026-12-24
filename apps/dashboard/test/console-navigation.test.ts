@@ -198,7 +198,7 @@ describe("contexts", () => {
 
   test("switching keeps the equivalent page, else lands on the overview", () => {
     expect(switchTarget("/connect", "console")).toBe("/admin/connect");
-    expect(switchTarget("/connect/shared", "console")).toBe("/admin/connect");
+    expect(switchTarget("/connect/services", "console")).toBe("/admin/connect");
     expect(switchTarget("/admin/connect/m/gpu1", "workspace")).toBe("/connect");
     expect(switchTarget("/services/apps/a/1", "console")).toBe("/admin/apps");
     expect(switchTarget("/admin/apps/a/1", "workspace")).toBe("/services/apps");
@@ -228,7 +228,7 @@ describe("hierarchy", () => {
     expect(sectionOf("/security/devices")).toBe("/security");
     const connect = productOf("workspace", "/connect")!;
     expect(activeChild(connect, "/connect/m/gpu1")?.label).toBe("機器");
-    expect(activeChild(connect, "/connect/shared")?.label).toBe("分享給我");
+    expect(activeChild(connect, "/connect/services")?.label).toBe("服務");
     expect(activeChild(connect, "/connect/requests/abc")?.label).toBe("存取請求");
   });
 });

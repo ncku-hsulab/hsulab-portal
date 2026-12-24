@@ -1,0 +1,296 @@
+import type { Machine, MachineDetail, ServiceView } from "../api/types";
+import type { NetworkSnapshot } from "../network/model";
+import { effectivePolicy } from "../machines/reductions";
+import { myRules, sharedMachines, type PortRule } from "../machines/shared-access";
+import { terminalAllowed } from "../machines/terminal-access";
+import {
+  portName,
+  portNumber,
+  portText,
+  serviceType,
+  typeOf,
+  type ServiceKey,
+  type ServiceType,
+} from "./types";
+
+/*
+ * What I can use, one entry per service: on my own machines and on those shared with me. A port is
+ * open when a Mesh rule for me says so (the network lists them); its name comes from the service the
+ * machine declared, else from its number. Pure: the 服務 list, a machine's page and the map read it.
+ */
+
+export type UsableService = {
+  /** Unique on its machine: the declared name, else the ports. */
+  key: string;
+  type: ServiceType;
+  name: string;
+  /** The machine lists it, so it has a page there. */
+  declared: boolean;
+  /** Null for a range or every port. */
+  port: number | null;
+  /** 「TCP 445」. */
+  ports: string;
+  /** Its public URL, when a route has one. */
+  url?: string;
+  /** Through which shares: 「角色 · 成員」. */
+  sources: string[];
+  /** Port 22 is open, but nothing lets me log in. */
+  closed?: boolean;
+};
+
+export type UsableMachine = {
+  id: string;
+  name: string;
+  kind: Machine["kind"];
+  /** 「實驗室」, the owner's name, or 「你」. */
+  owner: string;
+  mine: boolean;
+  online: boolean;
+  lastSeen: number;
+  /** The Mesh address; null while nothing can connect. */
+  address: string | null;
+  /** Its page opens for me; otherwise only its ports are known. */
+  canOpen: boolean;
+  os: string | null;
+  machine?: Machine;
+  detail?: MachineDetail;
+  services: UsableService[];
+  /** My computers that reach it. */
+  from: string[];
+};
+
+const inRange = (rule: PortRule, proto: "TCP" | "UDP", port: number) =>
+  rule.ports === "all" ||
+  rule.ports.some((r) => r.proto === proto && r.from <= port && r.to >= port);
+
+/** A service the machine declares, as a row or a page shows it. */
+export const declaredService = (service: ServiceView, sources: string[] = []): UsableService => ({
+  key: service.name,
+  type: typeOf(service),
+  name: service.name,
+  declared: true,
+  port: service.port,
+  ports: `${service.protocol === "UDP" ? "UDP" : "TCP"} ${service.port}`,
+  url: service.routes[0] && `https://${service.routes[0].host}`,
+  sources,
+});
+
+/** The services of one machine that these rules open for me. */
+export function servicesFor({
+  rules,
+  detail,
+  network,
+  mine,
+}: {
+  rules: readonly PortRule[];
+  detail: MachineDetail | undefined;
+  network: NetworkSnapshot;
+  mine: boolean;
+}): UsableService[] {
+  const found: UsableService[] = [];
+  const through = (proto: "TCP" | "UDP", port: number) => [
+    ...new Set(rules.filter((rule) => inRange(rule, proto, port)).map((rule) => rule.source)),
+  ];
+  const effective = detail && effectivePolicy(detail);
+  const account = Boolean(effective?.sshEnabled && detail?.sshLogin?.accounts.length);
+  const login = account && terminalAllowed(detail!, null, network) !== false;
+  // Shared as a login, but the machine lets no terminal in: still said, never left out.
+  if (login || (account && !mine))
+    found.push({
+      key: "ssh",
+      type: serviceType("ssh"),
+      name: "SSH",
+      declared: false,
+      port: 22,
+      ports: "TCP 22",
+      sources: [],
+      ...(!login && { closed: true }),
+    });
+  const declared = (effective?.services ?? []).filter((service) => service.port !== 22);
+  const named = new Set<string>();
+  for (const service of declared) {
+    const proto = service.protocol === "UDP" ? "UDP" : "TCP";
+    const sources = through(proto, service.port);
+    if (!sources.length) continue;
+    named.add(`${proto}/${service.port}`);
+    found.push(declaredService(service, sources));
+  }
+  const seen = new Set<string>();
+  for (const range of rules.flatMap((rule) => (rule.ports === "all" ? [] : rule.ports))) {
+    const ports = portNumber(range);
+    const single = range.from === range.to;
+    if (seen.has(ports) || (single && named.has(`${range.proto}/${range.from}`))) continue;
+    seen.add(ports);
+    const type = single
+      ? typeOf({ protocol: range.proto, port: range.from })
+      : serviceType("other");
+    if (type.key === "ssh" && found.some((item) => item.key === "ssh")) continue;
+    found.push({
+      key: ports.toLowerCase().replace(" ", "-"),
+      type,
+      name: portName(range),
+      declared: false,
+      port: single ? range.from : null,
+      ports,
+      sources: [
+        ...new Set(
+          rules
+            .filter(
+              (rule) =>
+                rule.ports === "all" ||
+                rule.ports.some(
+                  (r) => r.proto === range.proto && r.from <= range.from && r.to >= range.to,
+                ),
+            )
+            .map((rule) => rule.source),
+        ),
+      ],
+      ...(type.key === "ssh" && { closed: true }),
+    });
+  }
+  // On my own machine every port is mine anyway: only what it declares is worth a row.
+  const all = rules.filter((rule) => rule.ports === "all");
+  if (all.length && !mine)
+    found.push({
+      key: "all",
+      type: serviceType("other"),
+      name: "全部連接埠",
+      declared: false,
+      port: null,
+      ports: portText("all"),
+      sources: [...new Set(all.map((rule) => rule.source))],
+    });
+  return found;
+}
+
+/** The machines of the list whose page is worth reading for its services and logins. */
+export function machinesToRead(machines: readonly Machine[], network: NetworkSnapshot): Machine[] {
+  const shared = new Set(sharedMachines(machines, myRules(network, machines)).map((m) => m.id));
+  const open = new Set(network.nodes.filter((node) => node.canOpen).map((node) => node.id));
+  return machines.filter(
+    (machine) => machine.mine || (shared.has(machine.id) && open.has(machine.id)),
+  );
+}
+
+/** Every machine I can use in some way, my own first. A machine without services is in it too. */
+export function usableMachines(
+  machines: readonly Machine[],
+  network: NetworkSnapshot,
+  details: ReadonlyMap<string, MachineDetail>,
+): UsableMachine[] {
+  const rules = myRules(network, machines);
+  const nodes = new Map(network.nodes.map((node) => [node.id, node]));
+  const of = (id: string, mine: boolean) => {
+    const share = rules.get(id);
+    const detail = details.get(id);
+    return {
+      detail,
+      address: nodes.get(id)?.address ?? null,
+      services: servicesFor({ rules: share?.rules ?? [], detail, network, mine }),
+      from: [
+        ...new Set(
+          (share?.rules ?? []).filter((rule) => rule.ports.length).flatMap((rule) => rule.from),
+        ),
+      ],
+    };
+  };
+  const byName = (a: UsableMachine, b: UsableMachine) => a.name.localeCompare(b.name);
+  const mine = machines
+    .filter((machine) => machine.mine)
+    .map((machine) => ({
+      id: machine.id,
+      name: machine.name,
+      kind: machine.kind,
+      owner: machine.kind === "LAB" ? "實驗室" : "你",
+      mine: true,
+      online: machine.online,
+      lastSeen: Date.parse(machine.lastOnlineAt ?? "") || 0,
+      canOpen: true,
+      os: machine.os,
+      machine,
+      ...of(machine.id, true),
+    }));
+  const shared = sharedMachines(machines, rules).map((row) => ({
+    id: row.id,
+    name: row.name,
+    kind: row.kind,
+    owner: row.kind === "LAB" ? "實驗室" : row.owner,
+    mine: false,
+    online: row.online,
+    lastSeen: row.lastSeen,
+    canOpen: row.canOpen,
+    os: row.os,
+    machine: row.machine,
+    ...of(row.id, false),
+  }));
+  return [...mine.sort(byName), ...shared.sort(byName)];
+}
+
+export type ServiceQuery = {
+  q: string;
+  scope: "all" | "shared";
+  type: "all" | ServiceKey;
+  state: "all" | "online" | "offline";
+  kind: "all" | "PERSONAL" | "LAB";
+  sort: "name" | "state" | "seen";
+};
+export const serviceQueryDefaults: ServiceQuery = {
+  q: "",
+  scope: "all",
+  type: "all",
+  state: "all",
+  kind: "all",
+  sort: "name",
+};
+
+/**
+ * The machines a toolbar state shows, each with the services that match. A word matches the
+ * machine (then all of it stays) or one of its services: name, type, port or share.
+ */
+export function filterUsable(
+  machines: readonly UsableMachine[],
+  query: ServiceQuery,
+): UsableMachine[] {
+  const words = query.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const has = (word: string, parts: (string | null | undefined)[]) =>
+    parts.some((part) => part?.toLowerCase().includes(word));
+  return machines
+    .flatMap((machine): UsableMachine[] => {
+      if (query.scope === "shared" && machine.mine) return [];
+      if (query.kind !== "all" && machine.kind !== query.kind) return [];
+      if (query.state !== "all" && machine.online !== (query.state === "online")) return [];
+      const about = [machine.name, machine.owner, machine.address, machine.machine?.hostname];
+      const left = words.filter((word) => !has(word, about));
+      const services = machine.services.filter(
+        (service) =>
+          (query.type === "all" || service.type.key === query.type) &&
+          left.every((word) =>
+            has(word, [
+              service.name,
+              service.type.label,
+              service.type.key,
+              service.ports,
+              ...service.sources,
+            ]),
+          ),
+      );
+      if (!services.length && (left.length || query.type !== "all")) return [];
+      return [{ ...machine, services }];
+    })
+    .sort(
+      (a, b) =>
+        (query.sort !== "name" && Number(b.online) - Number(a.online)) ||
+        (query.sort === "seen" && !a.online && b.lastSeen - a.lastSeen) ||
+        Number(b.mine) - Number(a.mine) ||
+        a.name.localeCompare(b.name),
+    );
+}
+
+/** What a machine gives, for its row and its label on the map: 「SMB」, 「網頁」, 「TCP 9000」. */
+export const serviceLabels = (services: readonly UsableService[]) => [
+  ...new Set(
+    services
+      .filter((service) => !service.closed)
+      .map((service) => (service.type.key === "other" ? service.name : service.type.short)),
+  ),
+];

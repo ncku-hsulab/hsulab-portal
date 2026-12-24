@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { errorMessage } from "@/lib/errors";
 import { useEventStreamConnected } from "@/lib/realtime/use-realtime-event";
@@ -58,6 +58,30 @@ export function useConnect<T>(
         : { status: "loading" };
   return [resource, () => void query.refetch()];
 }
+
+/**
+ * Several Connect reads of one kind, each in the cache under its own key. `pending` until every one
+ * answered once; one that failed is left out.
+ */
+export function useConnectAll<T>(
+  reads: readonly { key: QueryKey; load: (signal: AbortSignal) => Promise<T> }[],
+): { values: T[]; pending: boolean } {
+  const streaming = useEventStreamConnected();
+  return useQueries({
+    queries: reads.map(({ key, load }) => ({
+      queryKey: ["connect", ...key],
+      queryFn: ({ signal }: { signal: AbortSignal }) => load(signal),
+      retry: false,
+      refetchInterval: streaming ? (false as const) : STREAM_DOWN_REFRESH_MS,
+      refetchIntervalInBackground: false,
+    })),
+    combine: collect,
+  });
+}
+const collect = <T>(results: { data: T | undefined; isPending: boolean }[]) => ({
+  values: results.flatMap((result) => (result.data === undefined ? [] : [result.data])),
+  pending: results.some((result) => result.isPending),
+});
 
 /** Re-read every Connect query (after a change). */
 export function useConnectRefresh() {

@@ -1,5 +1,6 @@
 import { isObject, type Json, type JsonObject } from "@/lib/connect-jcs";
 import type { Grantee, Permission, Service } from "../api/types";
+import type { Declared } from "../services/declare";
 import { policyTime, type PolicyChange } from "../signing/document";
 import { permitsSSH, type MeshGrant, type MeshPorts, type MeshRange } from "../signing/mesh";
 import { withTerminal, type AccessEdit } from "./access-sign";
@@ -17,6 +18,11 @@ export type Share = {
   /** 所有服務, the ones added later included once the owner signs again. */
   every: boolean;
   services: string[];
+  /**
+   * Services the machine does not have yet: declared in its policy by the same signing that shares
+   * them. Stopping the share leaves them on the machine.
+   */
+  declare?: readonly Declared[];
   /** Ports apart from the services'. */
   extra: MeshPorts;
   /** The local accounts for SSH; empty is no SSH. */
@@ -78,9 +84,21 @@ function written(ports: MeshPorts, before: MeshPorts | undefined): MeshPorts {
   return a.every((range, index) => order(range, b[index]!) === 0) ? before : unique;
 }
 
+const samePort = (a: Declared) => (b: Declared) =>
+  a.port === b.port && (a.protocol === "UDP") === (b.protocol === "UDP");
+/**
+ * What the machine policy still lacks of the share's new services. Once it is in, only the
+ * connection is left to sign; a name someone else took since stops the signing (`add-service`).
+ */
+const undeclared = (share: Share, services: readonly Declared[]) =>
+  (share.declare ?? []).filter((service) => !services.some(samePort(service)));
+
 function sharePorts(share: Share, services: readonly Service[]): MeshPorts {
   if (share.extra === "all") return "all";
-  const chosen = services.filter((service) => share.every || share.services.includes(service.name));
+  const chosen = [
+    ...services.filter((service) => share.every || share.services.includes(service.name)),
+    ...(share.declare ?? []),
+  ];
   return [
     // Port 22 opens only with SSH, never because a service was declared on it.
     ...chosen.map(rangesOf).filter((range) => !permitsSSH([range])),
@@ -133,6 +151,8 @@ export function shareEdit(
     policy({ policy, mesh }) {
       const id = idOf(policy, mesh);
       const changes: PolicyChange[] = share.accounts.length && turnOn ? sshOn(policy) : [];
+      for (const service of undeclared(share, list(policy.services) as unknown as Service[]))
+        changes.push({ kind: "add-service", service: { ...service, publicRoute: false } });
       changes.push({
         kind: "set-grant",
         grant: {

@@ -149,6 +149,8 @@ export function redirectFor(pathname: string, roles: readonly string[]): string 
   if (pathname === "/account/nas" || pathname.startsWith("/account/nas/"))
     return pathname.slice("/account".length);
   if (pathname === "/account/apps") return "/security/apps";
+  // 分享給我 became part of 服務 (2026-12-25); notifications sent before link to it as well.
+  if (pathname === "/connect/shared") return "/connect/services";
   // 簽名裝置 joined Passkey (2026-12-04). Released hsulab (≤ v0.1.11) still opens
   // /security/signing/link/<code> and ?key=: this redirect can go once a newer CLI has been out
   // for a while.

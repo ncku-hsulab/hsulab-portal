@@ -4,9 +4,10 @@ import { ActionRow, CopyRow, GroupAction, Section, ValueRow } from "@ncku-hsulab
 import { useDelayedPending } from "@ncku-hsulab/ui/loading";
 import type { ConnectNav } from "../connect-page";
 import { meshAddress } from "../lib/format";
+import { nameHint } from "../services/service-connect";
+import { portText } from "../services/types";
 import {
   entranceNames,
-  portLabel,
   sshRule,
   sshRuleWords,
   useNetwork,
@@ -45,7 +46,7 @@ export function machineNetwork(snapshot: NetworkSnapshot, machineId: string) {
     return [
       {
         label: sourceLabel(source),
-        ports: portLabel(grant.ports),
+        ports: portText(grant.ports),
         ssh: ssh ? sshRuleWords[ssh] : undefined,
         wildcard: grant.ports === "all",
       },
@@ -80,7 +81,7 @@ export function MeshInfo({
   return (
     <Section
       caption="連線"
-      info="已加入 Connect 的電腦用內部名稱或位址連到這台機器。"
+      info={nameHint}
       action={
         <GroupAction icon={Network} onClick={() => nav.go({ name: "network" })}>
           網路地圖
@@ -95,8 +96,8 @@ export function MeshInfo({
         confirm || <ValueRow label="還不能連線" detail={`等${lab ? "管理員" : "擁有者"}確認`} />
       ) : (
         <>
-          <CopyRow label="內部名稱" value={summary.name} />
-          <CopyRow label="位址" value={summary.address} stack={false} />
+          <CopyRow label="名稱" value={summary.name} />
+          <CopyRow label="IP 位址" value={summary.address} stack={false} />
         </>
       )}
     </Section>
@@ -107,14 +108,17 @@ export function MeshInfo({
  * The open ports as the network lists them, to read, for someone who manages the machine but does
  * not sign it. Only its signer can change or stop them.
  */
-export function NetworkRules({ machineId }: { machineId: string }) {
+export function NetworkRules({ machineId, lab }: { machineId: string; lab: boolean }) {
   const [network] = useNetwork();
   const [expanded, setExpanded] = useState(false);
   const rules =
     network.status === "ready" ? (machineNetwork(network.value, machineId)?.rules ?? []) : [];
   if (!rules.length) return null;
   return (
-    <Section caption="開放的連接埠" info="由擁有者設定。只列出已有對應機器的對象。">
+    <Section
+      caption="開放的連接埠"
+      info={`由${lab ? "管理員" : "擁有者"}設定。只列出已有對應機器的對象。`}
+    >
       {rules.slice(0, expanded ? undefined : PREVIEW_RULES).map((rule, index) => (
         <ValueRow
           key={index}

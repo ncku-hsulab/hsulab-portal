@@ -1,18 +1,19 @@
-import { UsersRound } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Boxes, Plus, UsersRound } from "lucide-react";
+import { useEffect, useState } from "react";
 import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { Input } from "@ncku-hsulab/ui/input";
 import {
+  ActionRow,
   FieldRow,
+  GroupAction,
   NavigationRow,
   ProfileRow,
   RowButton,
   RowIcon,
   Section,
   ToggleRow,
-  ValueRow,
   insetControl,
 } from "@ncku-hsulab/ui/list";
 import { errorMessage } from "@/lib/errors";
@@ -27,17 +28,25 @@ import {
   permanentShareHint,
   type DurationValue,
 } from "../lib/format";
-import { NoSigningDevice } from "../lib/no-signing-device";
 import { useConnect } from "../lib/query";
+import {
+  declare,
+  isDeclared,
+  newService,
+  nextType,
+  type Declared,
+  type NewService,
+} from "../services/declare";
+import { NewServiceFields } from "../services/new-service-fields";
+import { serviceDetail, serviceType, typeOf } from "../services/types";
 import type { MeshPorts } from "../signing/mesh";
 import { shareable, whoName, type AccessRow } from "./access-model";
 import { portInputs, readPortInputs, type PortInputs } from "./mesh-rules";
+import { PeopleSearch, type Pick } from "./people-search";
 import { PortFields } from "./port-fields";
 import { effectivePolicy } from "./reductions";
 import { heldBy, shareOf, type Share } from "./share";
 import { accountChoices } from "./ssh-people";
-
-type Pick = { who: Grantee; name: string; username: string };
 
 const EVERY = "*every";
 const SSH = "*ssh";
@@ -193,6 +202,9 @@ export function ShareForm({
     const held = heldBy(editing);
     return answerDraft({ ...start, ...held }, ask, start.end !== undefined);
   });
+  const [added, setAdded] = useState<NewService[]>([]);
+  /** Something was chosen here: until then the first service is only a suggestion. */
+  const [touched, setTouched] = useState(false);
   const [typed, setTyped] = useState("");
   const [turnOn, setTurnOn] = useState(true);
   const [error, setError] = useState("");
@@ -234,10 +246,13 @@ export function ShareForm({
     same,
     only ?? [],
   ).filter((option) => !only || only.includes(option.name));
-  const chosen = draft.every || draft.services.length > 0 || ssh || draft.more !== "none";
+  const declared = declare(added, effective.services);
+  const chosen =
+    draft.every || draft.services.length > 0 || added.length > 0 || ssh || draft.more !== "none";
   const valid =
     pick !== null &&
     chosen &&
+    declared.every(isDeclared) &&
     (!ask?.ssh || (ssh && (!only || ask.accounts.some((name) => draft.accounts.includes(name))))) &&
     (!ssh || (draft.accounts.length > 0 && (!off || turnOn))) &&
     (draft.more !== "custom" || Boolean(draft.ports.TCP.trim() || draft.ports.UDP.trim()));
@@ -249,6 +264,20 @@ export function ShareForm({
     const start = draftOf(known, names, service);
     const account = isAccountName(next.username) ? [next.username] : [];
     setDraft({ ...start, accounts: start.accounts.length ? start.accounts : account });
+  }
+
+  function addService() {
+    // The suggestion gives way to what is really being shared.
+    const suggested = !touched && !row && !service && !added.length;
+    patch({
+      ...(suggested && { services: [], ssh: false }),
+      more: draft.more === "view" ? "none" : draft.more,
+    });
+    setTouched(true);
+    setAdded((now) => [
+      ...now,
+      newService(nextType([...effective.services, ...declare(now, []).filter(isDeclared)])),
+    ]);
   }
 
   function addAccount() {
@@ -280,6 +309,7 @@ export function ShareForm({
         name: pick.name,
         every: draft.every,
         services: draft.every ? names : draft.services,
+        ...(added.length && { declare: declared.filter(isDeclared) as Declared[] }),
         extra,
         accounts: ssh ? draft.accounts : [],
         expiresAt: draft.duration === "keep" ? (draft.end ?? null) : null,
@@ -329,17 +359,26 @@ export function ShareForm({
         <CheckRows
           options={[
             ...(mayEvery && (services.length > 1 || draft.every)
-              ? [{ key: EVERY, label: "所有服務", hint: "之後新增的服務要再確認一次" }]
+              ? [
+                  {
+                    key: EVERY,
+                    label: "所有服務",
+                    hint: "之後新增的服務要再確認一次",
+                    icon: Boxes,
+                  },
+                ]
               : []),
             ...services.map((item) => ({
               key: item.name,
               label: item.name,
-              hint: `${item.protocol} ${item.port}`,
+              hint: serviceDetail(item),
+              icon: typeOf(item).icon,
               disabled: draft.every,
             })),
             {
               key: SSH,
               label: "SSH",
+              icon: serviceType("ssh").icon,
               hint: noSsh ?? "在瀏覽器開啟終端機",
               disabled: noSsh !== null || Boolean(ask?.ssh),
             },
@@ -347,6 +386,7 @@ export function ShareForm({
           value={selected}
           onChange={(next) => {
             const every = next.includes(EVERY);
+            setTouched(true);
             patch({
               every,
               services: every || draft.every ? [] : next.filter((key) => names.includes(key)),
@@ -355,7 +395,38 @@ export function ShareForm({
             });
           }}
         />
+        {/* Connect refuses an answer that gives more than was asked for, so there is none then. */}
+        {!ask && <ActionRow icon={Plus} label="新增服務" onClick={addService} />}
       </Section>
+
+      {added.map((entry, index) => {
+        const result = declared[index]!;
+        return (
+          <Section
+            key={entry.id}
+            caption="新服務"
+            action={
+              <GroupAction
+                onClick={() => setAdded((now) => now.filter((item) => item.id !== entry.id))}
+              >
+                移除
+              </GroupAction>
+            }
+            footer={
+              isDeclared(result)
+                ? `會以「${result.name}」加到 ${machine.name}。`
+                : result.problem || "填入服務的連接埠。"
+            }
+          >
+            <NewServiceFields
+              value={entry}
+              onChange={(next) =>
+                setAdded((now) => now.map((item) => (item.id === entry.id ? next : item)))
+              }
+            />
+          </Section>
+        );
+      })}
 
       {ssh && (
         <Section
@@ -504,83 +575,4 @@ function CurrentChain({ pick, onChange }: { pick: Pick; onChange: (who: Grantee)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once the directory answers
   }, [root]);
   return null;
-}
-
-function PeopleSearch({ onPick }: { onPick: (pick: Pick) => void }) {
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
-  /** A person without a signing device whose explanation is open. */
-  const [unready, setUnready] = useState<string | null>(null);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSearch(query.trim()), 200);
-    return () => window.clearTimeout(timer);
-  }, [query]);
-  const [results] = useConnect(["people", search], (signal) => searchPeople(search, signal), {
-    enabled: search.length > 0,
-  });
-  return (
-    <>
-      <FieldRow id="share-who" label="搜尋">
-        <Input
-          id="share-who"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="名字、@帳號、email 或角色"
-          className={insetControl}
-          autoComplete="off"
-        />
-      </FieldRow>
-      {search && results.status === "error" && <ValueRow label={results.message} disabled />}
-      {search && results.status === "ready" && (
-        <>
-          {results.value.roles.map((role) => (
-            <ProfileRow
-              key={`role-${role.id}`}
-              avatar={<RowIcon icon={UsersRound} />}
-              name={`角色 ${role.name}`}
-              onClick={() =>
-                onPick({
-                  who: { type: "role", id: role.id },
-                  name: role.name,
-                  username: "",
-                })
-              }
-            />
-          ))}
-          {results.value.people.map((person) => {
-            // A grant pins the person's chain root (S6): without a chain there is none yet, so
-            // the row explains how they make one instead of picking them.
-            const root = person.chainRootKeyId;
-            const explaining = !root && unready === person.id;
-            return (
-              <Fragment key={person.id}>
-                <ProfileRow
-                  avatar={<InitialAvatar name={person.name} className="size-8 text-[13px]" />}
-                  name={person.name}
-                  subtitle={root ? `@${person.username}` : `@${person.username} · 還沒開啟簽署`}
-                  onClick={() =>
-                    root
-                      ? onPick({
-                          who: { type: "user", id: person.id, chainRootKeyId: root },
-                          name: person.name,
-                          username: person.username,
-                        })
-                      : setUnready(explaining ? null : person.id)
-                  }
-                />
-                {explaining && (
-                  <li className="px-4 pb-3">
-                    <NoSigningDevice name={person.name} after="開啟後再回來分享。" />
-                  </li>
-                )}
-              </Fragment>
-            );
-          })}
-          {results.value.roles.length + results.value.people.length === 0 && (
-            <ValueRow label="找不到符合的成員" disabled />
-          )}
-        </>
-      )}
-    </>
-  );
 }

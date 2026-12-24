@@ -18,8 +18,8 @@ import {
 } from "./access-model";
 import { autoCreateOn, isLinux, useLocalAccounts } from "./accounts";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
+import { portName, portNumber, serviceDetail } from "../services/types";
 import { canSignMesh } from "./mesh-read";
-import { portText } from "./mesh-rules";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, granteeAccount, useReductions } from "./reductions";
 import { loginEdit } from "./share";
@@ -160,16 +160,16 @@ function ShareDetails({
         {row.extra === "all" && <ValueRow label="全部連接埠" value="TCP、UDP、ping" />}
         {row.services.map((name) => {
           const service = services.find((item) => item.name === name);
-          return (
-            <ValueRow
-              key={name}
-              label={name}
-              value={service && `${service.protocol} ${service.port}`}
-            />
-          );
+          return <ValueRow key={name} label={name} value={service && serviceDetail(service)} />;
         })}
         {row.extra !== "all" &&
-          row.extra.map((range) => <ValueRow key={portText([range])} label={portText([range])} />)}
+          row.extra.map((range) => (
+            <ValueRow
+              key={portNumber(range)}
+              label={portName(range)}
+              value={portName(range) === portNumber(range) ? undefined : portNumber(range)}
+            />
+          ))}
         {row.ssh && (
           <ValueRow
             label="SSH"
@@ -346,7 +346,7 @@ function LoginSettings({ machine, access, person }: MachineProps & { person: Ssh
       ) : (
         <Section
           caption="SSH 登入"
-          footer={`要更改請找擁有者${machine.ownerName ? `（${machine.ownerName}）` : ""}或簽署者。`}
+          footer={`要更改請找${machine.kind === "LAB" ? "管理員" : `擁有者${machine.ownerName ? `（${machine.ownerName}）` : ""}`}。`}
         >
           <ValueRow
             label="本機帳號"

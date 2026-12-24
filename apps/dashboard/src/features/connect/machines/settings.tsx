@@ -34,6 +34,7 @@ import { isConnectError } from "../api/request";
 import type { CommandKind } from "../api/types";
 import { hasUpdate, isDnsLabel, meshAddress } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
+import { askReconfirm, ReconfirmAfterRename, useRenameEffect } from "./reconfirm";
 import { RemoveMachine } from "../deletion/remove-machine";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { DocLink } from "@/features/docs/doc-link";
@@ -53,6 +54,7 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
   const slow = useDelayedPending(busy);
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const effect = useRenameEffect(machine);
   const pending = machine.pendingCommand;
   const update = hasUpdate(machine);
   // The relay records lastOnlineAt on both transitions. Older responses lack connectedAt.
@@ -232,14 +234,25 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
         confirmLabel={confirm === "update" ? "更新" : "重新啟動"}
         onConfirm={() => confirm && void run(confirm)}
       />
+      <ReconfirmAfterRename machine={machine} />
       <RenameSheet
         open={renaming}
         onOpenChange={setRenaming}
         current={machine.name}
         machineId={machine.id}
+        // Nothing to say for a machine that nothing connects to yet.
+        effect={
+          effect === "sign"
+            ? "內部名稱會一起變更，用 Passkey 確認後恢復連線。"
+            : effect === "wait"
+              ? `內部名稱會一起變更，${machine.kind === "LAB" ? "管理員" : "擁有者"}用 Passkey 確認後恢復連線。`
+              : undefined
+        }
         onRenamed={(name) => {
           void refresh();
           nav.replace({ name: "machine", machine: name, page: "settings" });
+          // The new name is a new page: the signature opens there.
+          if (effect === "sign") askReconfirm(machine.id, name);
         }}
       />
       <RemoveMachine
@@ -261,12 +274,15 @@ function RenameSheet({
   onOpenChange,
   current,
   machineId,
+  effect,
   onRenamed,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   current: string;
   machineId: string;
+  /** What it does to the connections, in one line. */
+  effect?: string;
   onRenamed: (name: string) => void;
 }) {
   const [name, setName] = useState(current);
@@ -278,7 +294,8 @@ function RenameSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="改名"
-      info="內部名稱會一起變更，其他電腦要改用新名稱連線。"
+      info="其他電腦要改用新名稱連線。"
+      description={effect}
       submitLabel="改名"
       busy={busy}
       disabled={!valid}

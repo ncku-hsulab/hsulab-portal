@@ -16,13 +16,13 @@ import { list, obj, str } from "../api/parse";
 import { connectRequest } from "../api/request";
 import type { MachineDetail } from "../api/types";
 import { useConnect } from "../lib/query";
+import { portText } from "../services/types";
 import { groupIdPattern, type MeshGrant } from "../signing/mesh";
 import type { MeshState } from "./mesh-read";
 import {
   ingressChoices,
   newGrant,
   portInputs,
-  portText,
   readPortInputs,
   withAccounts,
   withPorts,
@@ -82,7 +82,7 @@ export function MachineRules({
   };
   return (
     <>
-      <Section caption="進階">
+      <Section caption="進階" info="群組裡的兩台機器都開放後，才能互連。">
         {machine.kind === "PERSONAL" && (
           <NavigationRow
             icon={Network}

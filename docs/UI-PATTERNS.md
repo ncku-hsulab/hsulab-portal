@@ -83,8 +83,19 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 - 從電腦連線 shows at most one missing thing with its action, or who it waits for (`machines/ssh-connect.tsx`). The
   commands are there only for the owner of a personal machine: hsulabd takes SSH over the network from nobody else, so
   everyone else is told that the terminal opens in the browser.
-- 分享給我 is one row per machine, whatever it was shared through; the address, ports and source are on the machine's
-  page, or in a sheet when the person has no page for it.
+- **服務** (`connect/services/`) lists every service the person can use, on their own machines and on shared ones, by
+  machine. A port is named by one table (`services/types.ts`, the same keys as hsulab-cli): 「SMB」, never 「TCP 445」 as
+  the name. A row has one action: 開啟, 終端機 or 複製. The same rows are on a machine's 概覽 and in the sheet the map opens.
+  A service without a page of its own opens in that sheet.
+- The share form's 「新增服務」 declares the service on the machine in the same signing (`Share.declare`), and the review
+  names both. Answering a request never offers it. Stopping a share leaves the service.
+- **網路** is drawn from the person's side: their computers in the middle, the machines they can use lit with what they
+  can use there, everyone else's quiet below. Lines go only from their computers. The machines are plain lists of
+  buttons laid out by CSS; the lines are measured from them and hidden from screen readers.
+- **檢查存取** (console) answers from what Connect resolved and says 「無法確認」 or 「期限不明」 where an administrator cannot
+  read the rules. It never guesses.
+- A new name is signed again before the machine is reachable: renaming opens 重新確認連線 at once, and until it is signed
+  that row is first on 概覽 and 分享.
 - Network words: 「連線」, 「可以連到／不能連到」, 「還不能連線」, 「對外網址」, 「經由 HsuLab 轉送」. Never Mesh, 規則 or 中繼 on
   these pages.
 
@@ -220,7 +231,7 @@ Below 1024 px the shell's bottom bar has four tabs, then 「更多」 (`app/tab-
 `@ncku-hsulab/ui/list`:
 
 ```tsx
-<Section caption="登入方式" info="…" footer="撤銷不會登出已登入的裝置。" action={<GroupAction …>新增</GroupAction>}>
+<Section caption="登入方式" info="…" footer="撤銷後，下次登入會再徵求同意。" action={<GroupAction …>新增</GroupAction>}>
   <NavigationRow href="/security/passkeys" icon={KeyRound} title="Passkey" value="2 把" />
   <ValueRow label="上次登入" value="今天 09:12" />
   <ToggleRow label="新登入通知" checked={on} onChange={setOn} info="…" />
@@ -351,7 +362,7 @@ One module, `src/lib/navigation/`, owns the History API, whether a change of pag
   crumbs, in-pane pushes and `document.title` all derive from it. Pages never pass `breadcrumbs`, `crumbs` or a
   back link. A page names only itself: its `PageHeader` (or `SectionLayout`) title names its URL, so a machine's
   name shows on the pages below it. A place that depends on the data (a machine shared with you sits under
-  分享給我; an app's SSO pages sit under 存取 for a 自架服務) is named with
+  服務; an app's SSO pages sit under 存取 for a 自架服務) is named with
   `useRouteName(href, title, parentHref)`. A new page = one table entry. Tests: `test/route-table.test.ts` (every
   route has a title and a trail from its context; the shell routes match the navigation; no page writes its own
   crumbs or ‹).
@@ -376,7 +387,7 @@ One module, `src/lib/navigation/`, owns the History API, whether a change of pag
 | Title       | A noun, 2–6 characters                  | 驗證器 · 登入裝置 · 應用                                   | 驗證器與復原碼設定頁面                                        |
 | Label       | A few words                             | 剩餘 · 上次使用                                            | 目前剩下可以使用的復原碼數量                                  |
 | Value       | A few words or a number                 | 2 把 · 已開啟 · 未連結                                     | 已註冊 2 把，可用指紋、臉部或裝置密碼登入                     |
-| Footnote    | One line per group, at most             | 撤銷不會登出已登入的裝置。                                 | Two sentences explaining Passkeys                             |
+| Footnote    | One line per group, at most             | 撤銷後，下次登入會再徵求同意。                             | Two sentences explaining Passkeys                             |
 | Explanation | Behind ⓘ (`InfoTip`), or dropped        | ⓘ: 手機遺失時，用一組復原碼代替代碼。                      | A paragraph under the title                                   |
 | Button      | A verb                                  | 新增 · 移除 · 登出 · 用 Passkey 核准                       | 確定 · 好 · 點此繼續                                          |
 | Error       | What happened plus what to do, one line | 代碼不對，請輸入最新的一組。                               | 發生錯誤。                                                    |

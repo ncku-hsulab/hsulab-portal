@@ -93,10 +93,7 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
               }
               action={
                 !incoming && (
-                  <Button
-                    className="rounded-full"
-                    onClick={() => nav.go({ name: "machines", scope: "shared" })}
-                  >
+                  <Button className="rounded-full" onClick={() => nav.go({ name: "services" })}>
                     查看實驗室機器
                   </Button>
                 )
