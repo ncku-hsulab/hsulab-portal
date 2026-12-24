@@ -264,7 +264,7 @@ export function EntryScreen({
   } else if (view.name === "sso-edit") {
     const target = isRoute ? linkedSso : app;
     sub = {
-      title: "接入設定",
+      title: "登入設定",
       content: target ? (
         <SsoPage
           key={target.id}
@@ -304,7 +304,7 @@ export function EntryScreen({
   } else if (view.name === "sso-new") {
     sub = {
       title: "新增單一登入",
-      info: "建立後附加在這個自架服務上，應用目錄只列出自架服務。",
+      info: "建立後附加在這個自架服務上，「應用」頁只列出自架服務。",
       content:
         ready && !app.ssoApplicationId ? (
           <NewAppView
@@ -446,7 +446,7 @@ export function EntryScreen({
               run={run}
               reload={reload}
             />
-            <Section caption="應用目錄" info="只決定應用目錄列給誰看，不限制誰能開啟。">
+            <Section caption="列表顯示" info="只決定「應用」頁列給誰看，不限制誰能開啟。">
               <NavigationRow
                 icon={UsersRound}
                 title="誰看得到"
@@ -666,7 +666,7 @@ export function EntryScreen({
     sub?.title,
     sub ? nav.hrefOf(sub.parents?.at(-1)?.view ?? at(tab)) : undefined,
   );
-  // A route's SSO 設定 sits under 存取, and its 接入設定 under that.
+  // A route's 單一登入 sits under 存取, and its 登入設定 under that.
   const subDepth = view.name === "sso-edit" && isRoute ? 2 : Math.max(1, catalogDepth(view) - 1);
   return section(
     sub ? (

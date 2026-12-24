@@ -103,7 +103,7 @@ test("network deletion: never refused, the preview lists the routes that stop be
   const used = networkDeletionLines(preview);
   expect(used.hold).toBe(true);
   expect(used.removed[1]).toContain("notebook.apps.hsulab.net");
-  expect(used.kept.at(-1)).toContain("目的地不在核准網段");
+  expect(used.kept.at(-1)).toContain("目的地不在可轉送網段");
 
   const unused = networkDeletionLines({
     ...preview,

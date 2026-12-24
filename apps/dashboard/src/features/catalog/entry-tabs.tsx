@@ -77,8 +77,8 @@ export function AppOverview({
           caption="狀態"
           info={
             kind === "bookmark"
-              ? "停用後，應用目錄不再列出它。"
-              : "停用後，應用目錄不再列出它，也不能用 HsuLab 登入。"
+              ? "停用後，「應用」頁不再列出它。"
+              : "停用後，「應用」頁不再列出它，也不能用 HsuLab 登入。"
           }
           footer={
             kind === "sso" && !app.enabled ? (
@@ -162,8 +162,8 @@ export function AppOverview({
           confirm === "enable"
             ? typeNote(app)
             : kind === "bookmark"
-              ? "應用目錄不再列出它。"
-              : "應用目錄不再列出它，也不能用 HsuLab 登入。"
+              ? "「應用」頁不再列出它。"
+              : "「應用」頁不再列出它，也不能用 HsuLab 登入。"
         }
         confirmLabel={confirm === "enable" ? "啟用" : "停用"}
         onConfirm={async () => {
@@ -256,7 +256,7 @@ export function EntrySettings({
   };
   return (
     <>
-      <Section caption="應用目錄">
+      <Section caption="基本資料">
         <NavigationRow
           icon={Tag}
           title={kind === "route" ? "名稱與類別" : "名稱與網址"}

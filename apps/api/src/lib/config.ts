@@ -105,6 +105,11 @@ const envSchema = z.object({
     .refine((value) => !value.split("/").some((part) => part === "." || part === ".."))
     .refine((value) => !/^\/homes?\//.test(value), "not inside the homes share")
     .optional(),
+  /** The NAS as a HsuLab Connect machine, for GET /me/machine-accounts; unset: none is matched. */
+  NAS_CONNECT_MACHINE_ID: z
+    .uuid()
+    .transform((value) => value.toLowerCase())
+    .optional(),
   SAML_ISSUER: z.string().url().optional(),
   SAML_PORT: z.coerce.number().int().min(1).max(65535).default(3003),
   // Apps gateway: routes `<label>.<suffix>`; publishing is enabled when the suffix, the

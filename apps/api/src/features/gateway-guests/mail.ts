@@ -25,7 +25,7 @@ export const guestMail = {
     to: "",
     subject: line(`你目前不能使用「${app}」 · You can't use ${app} yet`),
     text: both(
-      `有人用這個 email 嘗試登入「${app}」，但這個 email 目前不能使用。如有需要，請聯絡邀請你的人。\n\n若不是你本人操作，請忽略此信。`,
+      `有人用這個 Email 嘗試登入「${app}」，但這個 Email 目前不能使用。如有需要，請聯絡邀請你的人。\n\n若不是你本人操作，請忽略此信。`,
       `Someone tried to sign in to ${app} with this email, but it cannot be used there yet. If you need access, contact the person who invited you.\n\nIf this wasn't you, ignore this email.`,
     ),
   }),
@@ -41,7 +41,7 @@ export const guestMail = {
     to: "",
     subject: line(`${inviter} 邀請你使用「${app}」 · ${inviter} invited you to ${app}`),
     text: both(
-      `${inviter} 邀請你使用「${app}」${until ? `，期限到 ${until}` : ""}。開啟下面的網址，用這個 email 收驗證碼登入。\n\n${url}`,
+      `${inviter} 邀請你使用「${app}」${until ? `，期限到 ${until}` : ""}。開啟下面的網址，用這個 Email 收驗證碼登入。\n\n${url}`,
       `${inviter} invited you to ${app}${until ? ` until ${until}` : ""}. Open the link below and sign in with a code sent to this email.\n\n${url}`,
     ),
   }),

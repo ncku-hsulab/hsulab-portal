@@ -77,6 +77,16 @@ The File Station calls (`List.getinfo`, `CreateFolder.create`, `CopyMove.start/s
 - The address is the host of `NAS_API_ORIGIN`, reachable from the laboratory network or VPN only. The dashboard builds `smb://` and `\\host\share` in `features/nas/smb.ts`, which gives no address for a name with separators, reserved or control characters. The folder description in DSM is the text members read, so keep it short.
 - Folders that DSM and its packages make (`docker`, `web`, `web_packages`, `photo`, `NetBackup` and the like; `PACKAGE_FOLDERS` in `features/nas/folders.tsx`) are listed last, behind 「顯示系統資料夾」.
 
+## Accounts by machine
+
+`GET /api/v1/me/machine-accounts/{machineId}` tells the signed-in person (browser or full CLI session) which of their accounts on a HsuLab Connect machine Portal manages. The answer is generic (`service`, `username`, `passwordUrl`, `folders`); the lab NAS is the only provider.
+
+- It matches when the machine ID equals `NAS_CONNECT_MACHINE_ID` and the caller's own binding is `ACTIVE` with a matching tier. Any other machine, an unset value and every other binding give `{"accounts":[]}`.
+- `folders` comes from the folder list above, with the same cache and limit. It is `null` when the NAS does not answer in time, answers with an error, or the caller is over the limit. When the NAS says the account is expired or is not the bound one, the list of accounts is empty.
+- `passwordUrl` is `/nas` on `PUBLIC_ORIGIN`.
+
+`NAS_CONNECT_MACHINE_ID` is optional and must be a UUID. In production, add it to `portal-runtime` with the other `NAS_*` values and restart `deployment/portal`.
+
 ## Passwords and transport
 
 **NAS** (`/nas`) displays the current NAS username and personal NAS password setting (the same password signs in to SMB, DSM and Synology apps without single sign-on). The username follows Portal renames while its suffix and NAS UID remain bound to the same account. Password changes require recent identity verification, an active owned binding, a matching version and a per-user database-backed request budget. Only the account owner can set this password.
@@ -96,6 +106,7 @@ NAS_API_USERNAME=hsulab_portal_api
 NAS_API_PASSWORD=<server-only random credential>
 NAS_API_CA_PEM=<SSH-verified NAS CA PEM, with escaped newlines>
 NAS_API_SERVERNAME=synology
+NAS_CONNECT_MACHINE_ID=<the NAS's HsuLab Connect machine UUID; optional, not a secret>
 ```
 
 Use the deployment secret store; never commit credentials. `synology` is the name on this NAS's private certificate. The connector validates the TLS chain and hostname using the verified NAS CA, retains certificate expiration checks and never disables certificate validation. Re-verify a CA change through the trusted administrative path. No public DSM API port or new Tunnel route is required.

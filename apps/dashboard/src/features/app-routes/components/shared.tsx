@@ -87,7 +87,7 @@ const conflictFieldLabel: Record<string, string> = {
   access: "誰可以開啟",
   accessRoles: "角色",
   sourceAllowlist: "來源 IP 限制",
-  listed: "顯示在應用目錄",
+  listed: "顯示在「應用」頁",
   directoryRoles: "誰看得到",
   category: "類別",
   rules: "路徑規則",

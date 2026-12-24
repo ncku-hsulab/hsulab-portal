@@ -15,7 +15,7 @@ export type RouteStep = {
 const later: readonly RouteStep[] = [
   { key: "basics", label: "基本資料" },
   { key: "access", label: "存取保護" },
-  { key: "directory", label: "應用目錄" },
+  { key: "directory", label: "列表顯示" },
   { key: "confirm", label: "確認", info: "建立後立即生效，10 秒內可以復原。" },
 ];
 

@@ -6659,7 +6659,7 @@ export interface paths {
         /**
          * @description Adds people to the guest list, or invites them (`notify`: an email with the app's address). Someone already listed keeps their entry; a revoked one stays revoked until restored.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：每小時 20 次（每人）；每天 50 次（每個路由）
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：每小時 20 次（每人）；每天 50 次（每個自架服務）
          */
         post: {
             parameters: {
@@ -10256,7 +10256,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * @description Places the app in its 應用目錄 section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.
+         * @description Places the app in its 「應用」 page section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.
          *
          *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
@@ -12149,6 +12149,117 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["NasFolders"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/machine-accounts/{machineId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The caller's own accounts on a HsuLab Connect machine that Portal manages. Empty for any other machine, known or not, and when the caller has no active account there. `folders` is null when the machine does not answer.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    machineId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineAccounts"];
                     };
                 };
                 /** @description OK */
@@ -23550,6 +23661,17 @@ export interface components {
             description: string;
             /** @enum {string} */
             access: "READ_WRITE" | "READ_ONLY";
+        };
+        MachineAccounts: {
+            accounts: components["schemas"]["MachineAccount"][];
+        };
+        MachineAccount: {
+            /** @enum {string} */
+            service: "smb";
+            username: string;
+            /** Format: uri */
+            passwordUrl: string;
+            folders: components["schemas"]["NasFolder"][] | null;
         };
         NasPasswordStrength: {
             score: number;

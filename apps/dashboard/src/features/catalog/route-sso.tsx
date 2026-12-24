@@ -63,7 +63,7 @@ export function RouteSso({
     return (
       <Section
         caption="單一登入"
-        info="服務自己也用 HsuLab 帳號登入時，把它的單一登入應用附加在這裡，應用目錄只列出自架服務。"
+        info="服務自己也用 HsuLab 帳號登入時，把它的單一登入應用附加在這裡，「應用」頁只列出自架服務。"
       >
         <ActionRow
           icon={Plus}

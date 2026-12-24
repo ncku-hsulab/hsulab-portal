@@ -112,7 +112,7 @@ export function EmailEditor({
       setError(
         failure instanceof ApiError && failure.code === "invalid_code"
           ? "驗證碼不正確或已過期，請再試一次或重新寄送。"
-          : errorMessage(failure, "暫時無法變更 email。"),
+          : errorMessage(failure, "暫時無法變更 Email。"),
       );
     } finally {
       setBusy(false);
@@ -145,8 +145,8 @@ export function EmailEditor({
       onSubmit={() => void (step.name === "address" ? send(next) : verify())}
     >
       {step.name === "address" ? (
-        <Section label="新的 email">
-          <FieldRow id="account-new-email" label="新的 email">
+        <Section label="新的 Email">
+          <FieldRow id="account-new-email" label="新的 Email">
             <Input
               id="account-new-email"
               type="email"

@@ -135,7 +135,7 @@ function NasSsoGroup({
     setBusy(true);
     try {
       await (enabled ? enableApplication(data.app.id) : disableApplication(data.app.id));
-      toast.success(enabled ? "NAS 已出現在帳號持有人的我的應用" : "已停用 NAS 單一登入");
+      toast.success(enabled ? "有 NAS 帳號的人可以在「應用」頁看到 NAS" : "已停用 NAS 單一登入");
     } catch (failure) {
       toast.error(errorMessage(failure, "暫時無法更新，請稍後再試。"));
     } finally {
@@ -146,7 +146,7 @@ function NasSsoGroup({
   return (
     <Section
       caption="單一登入"
-      info={data.app ? "啟用後，NAS 出現在有 NAS 帳號者的我的應用。" : undefined}
+      info={data.app ? "啟用後，NAS 會列在有 NAS 帳號者的「應用」頁。" : undefined}
     >
       <AppLaunchRow
         icon={ArrowUpRight}

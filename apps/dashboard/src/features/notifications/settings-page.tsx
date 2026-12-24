@@ -112,7 +112,7 @@ function Settings({ openHistory }: { openHistory: () => void }) {
             <Section label="IT">
               <ToggleRow
                 icon={Server}
-                label="IT／基礎設施人員"
+                label="IT 通知"
                 info="開啟後會收到系統告警、背景工作、自動化帳號、新成員與管理安全的通知。"
                 checked={settings.value.it.enabled}
                 busy={saving === "it"}

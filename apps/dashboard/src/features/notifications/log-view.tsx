@@ -157,7 +157,7 @@ export function NotificationLogPage({ scope }: { scope: Scope }) {
       <PageHeader
         phoneTitle="bar"
         title={all ? "通知紀錄" : "紀錄"}
-        info={all ? "保留 30 天。" : "保留 30 天。"}
+        info="保留 30 天。"
         refreshing={list.status === "ready" && list.refreshing}
       />
       <ListToolbar

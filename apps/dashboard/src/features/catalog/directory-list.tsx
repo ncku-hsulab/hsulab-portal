@@ -41,7 +41,7 @@ export function entryRow(
   if (options.unfinished) status.push({ label: "還差一步", tone: "warn" });
   if (app.maintenance) status.push({ label: "維護中", tone: "warn" });
   if (!app.enabled) status.push({ label: "未啟用" });
-  else if (!app.listed) status.push({ label: "不在應用目錄" });
+  else if (!app.listed) status.push({ label: "不在「應用」頁" });
   return {
     id: app.id,
     href: options.href,

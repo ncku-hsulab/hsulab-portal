@@ -151,10 +151,10 @@ export type TokenScopeName = Exclude<ApiScopeName, "connect">;
 /** What each scope allows, for the docs and the token screens. */
 export const SCOPE_LABELS: Record<ApiScopeName, { label: string; detail: string }> = {
   "profile:read": { label: "讀取個人資料", detail: "我的帳號資料與登入裝置清單" },
-  "apps:read": { label: "讀取應用", detail: "我能開啟與我負責的應用、路由" },
+  "apps:read": { label: "讀取應用", detail: "我能開啟與我負責的應用，包含自架服務" },
   "apps:write": {
     label: "管理我負責的應用",
-    detail: "修改我負責的應用與它們的路由、連結、圖示；不含 SSO 密鑰與服務權杖",
+    detail: "修改我負責的應用、自架服務、連結與圖示；不含 SSO 密鑰與服務權杖",
   },
   "guests:write": {
     label: "管理外部人員",
@@ -185,14 +185,14 @@ export const scopeFromDb = (value: string): TokenScopeName | null => {
 export const TAGS = [
   { name: "帳號", description: "自己的帳號資料、登入裝置與登入方式。" },
   { name: "應用", description: "我能開啟的應用，以及我負責的應用的設定。" },
-  { name: "路由與閘道", description: "自架服務的路由：建立、修改、發佈、探測與歷史。" },
-  { name: "外部人員", description: "讓 HsuLab 以外的人登入路由：名單、邀請、申請與規則。" },
+  { name: "自架服務與閘道", description: "自架服務：建立、修改、發佈、探測與歷史。" },
+  { name: "外部人員", description: "讓 HsuLab 以外的人登入自架服務：名單、邀請、申請與規則。" },
   {
     name: "權杖",
     description:
-      "API 權杖讓腳本呼叫這份 API；路由存取權杖讓程式通過路由的登入保護。兩者都只能在瀏覽器裡建立。",
+      "API 權杖讓腳本呼叫這份 API；路由存取權杖讓程式使用需要登入的自架服務。兩者都可以在瀏覽器或用 CLI 建立。",
   },
-  { name: "應用目錄 API", description: "自架服務以服務權杖讀取「誰能開啟這個應用」。" },
+  { name: "目錄 API", description: "自架服務以服務權杖查詢誰能使用它。" },
   { name: "通知", description: "站內通知、通知偏好與推播訂閱。" },
   { name: "公告", description: "實驗室公告。" },
   { name: "服務狀態", description: "監控項目與事件。" },
@@ -355,6 +355,7 @@ export const POLICIES: Record<string, Policy> = {
   "PUT /api/v1/me/onboarding": p("帳號", S),
   "GET /api/v1/me/nas": p("帳號", S, { limits: ["nasRequest"] }),
   "GET /api/v1/me/nas/folders": p("帳號", S, { limits: ["nasRequest"] }),
+  "GET /api/v1/me/machine-accounts/{machineId}": p("帳號", S, { limits: ["nasRequest"] }),
   "POST /api/v1/me/nas/password-strength": p("帳號", S, { limits: ["nasStrength"] }),
   "PUT /api/v1/me/nas/password": p("帳號", S, { limits: ["nasRequest"] }),
   "POST /api/v1/me/nas/password/vault/options": internal(S, { limits: ["nasRequest"] }),
@@ -405,32 +406,32 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/admin/apps/{id}/sso/revoke": p("應用", S, { limits: ["ssoRequest"] }),
 
   // 路由與閘道
-  "GET /api/v1/admin/app-routes": scoped("路由與閘道", "apps:read"),
-  "POST /api/v1/admin/app-routes": scoped("路由與閘道", "apps:write"),
-  "PATCH /api/v1/admin/app-routes/{id}": scoped("路由與閘道", "apps:write"),
-  "POST /api/v1/admin/app-routes/custom-host-check": scoped("路由與閘道", "apps:read", {
+  "GET /api/v1/admin/app-routes": scoped("自架服務與閘道", "apps:read"),
+  "POST /api/v1/admin/app-routes": scoped("自架服務與閘道", "apps:write"),
+  "PATCH /api/v1/admin/app-routes/{id}": scoped("自架服務與閘道", "apps:write"),
+  "POST /api/v1/admin/app-routes/custom-host-check": scoped("自架服務與閘道", "apps:read", {
     limits: ["customHostCheck"],
   }),
-  "POST /api/v1/admin/app-routes/{id}/delete": scoped("路由與閘道", "apps:write"),
-  "POST /api/v1/admin/app-routes/{id}/heartbeat": scoped("路由與閘道", "apps:write"),
-  "POST /api/v1/admin/app-routes/networks": p("路由與閘道", S),
-  "GET /api/v1/admin/app-routes/networks/{id}/deletion": p("路由與閘道", S),
-  "POST /api/v1/admin/app-routes/networks/{id}/delete": p("路由與閘道", S),
-  "POST /api/v1/admin/app-routes/publish": scoped("路由與閘道", "apps:write"),
-  "POST /api/v1/admin/app-routes/probe": scoped("路由與閘道", "apps:write"),
-  "GET /api/v1/admin/app-routes/probe/{id}": scoped("路由與閘道", "apps:write"),
-  "GET /api/v1/admin/app-routes/{id}/history": scoped("路由與閘道", "apps:read"),
-  "POST /api/v1/admin/app-routes/{id}/revert": scoped("路由與閘道", "apps:write"),
-  "GET /api/v1/admin/app-routes/sync": p("路由與閘道", S),
-  "POST /api/v1/admin/app-routes/{id}/access-preview": scoped("路由與閘道", "apps:read"),
-  "POST /api/v1/admin/app-routes/{id}/sessions/revoke": scoped("路由與閘道", "apps:write"),
-  "POST /api/v1/admin/app-routes/{id}/sso": p("路由與閘道", S),
-  "POST /api/v1/admin/app-routes/{id}/sso/unlink": p("路由與閘道", S),
-  "GET /api/v1/admin/route-drafts/options": scoped("路由與閘道", "apps:read"),
-  "GET /api/v1/admin/route-drafts": scoped("路由與閘道", "apps:read"),
-  "POST /api/v1/admin/route-drafts": scoped("路由與閘道", "apps:write"),
-  "POST /api/v1/admin/route-drafts/preview": scoped("路由與閘道", "apps:read"),
-  "PATCH /api/v1/admin/route-drafts/{id}": scoped("路由與閘道", "apps:write"),
+  "POST /api/v1/admin/app-routes/{id}/delete": scoped("自架服務與閘道", "apps:write"),
+  "POST /api/v1/admin/app-routes/{id}/heartbeat": scoped("自架服務與閘道", "apps:write"),
+  "POST /api/v1/admin/app-routes/networks": p("自架服務與閘道", S),
+  "GET /api/v1/admin/app-routes/networks/{id}/deletion": p("自架服務與閘道", S),
+  "POST /api/v1/admin/app-routes/networks/{id}/delete": p("自架服務與閘道", S),
+  "POST /api/v1/admin/app-routes/publish": scoped("自架服務與閘道", "apps:write"),
+  "POST /api/v1/admin/app-routes/probe": scoped("自架服務與閘道", "apps:write"),
+  "GET /api/v1/admin/app-routes/probe/{id}": scoped("自架服務與閘道", "apps:write"),
+  "GET /api/v1/admin/app-routes/{id}/history": scoped("自架服務與閘道", "apps:read"),
+  "POST /api/v1/admin/app-routes/{id}/revert": scoped("自架服務與閘道", "apps:write"),
+  "GET /api/v1/admin/app-routes/sync": p("自架服務與閘道", S),
+  "POST /api/v1/admin/app-routes/{id}/access-preview": scoped("自架服務與閘道", "apps:read"),
+  "POST /api/v1/admin/app-routes/{id}/sessions/revoke": scoped("自架服務與閘道", "apps:write"),
+  "POST /api/v1/admin/app-routes/{id}/sso": p("自架服務與閘道", S),
+  "POST /api/v1/admin/app-routes/{id}/sso/unlink": p("自架服務與閘道", S),
+  "GET /api/v1/admin/route-drafts/options": scoped("自架服務與閘道", "apps:read"),
+  "GET /api/v1/admin/route-drafts": scoped("自架服務與閘道", "apps:read"),
+  "POST /api/v1/admin/route-drafts": scoped("自架服務與閘道", "apps:write"),
+  "POST /api/v1/admin/route-drafts/preview": scoped("自架服務與閘道", "apps:read"),
+  "PATCH /api/v1/admin/route-drafts/{id}": scoped("自架服務與閘道", "apps:write"),
   "GET /api/v1/gateway-agent/config": internal(["gateway_agent"]),
   "POST /api/v1/gateway-agent/report": internal(["gateway_agent"]),
   "GET /api/v1/internal/probe-targets": internal(["gateway_agent"]),
@@ -507,11 +508,11 @@ export const POLICIES: Record<string, Policy> = {
   }),
   "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke": p("權杖", S),
 
-  // 應用目錄 API
-  "GET /api/v1/apps/me": p("應用目錄 API", ["route_token"]),
-  "GET /api/v1/apps/me/users/{sub}": p("應用目錄 API", ["route_token"]),
-  "POST /api/v1/apps/me/users/lookup": p("應用目錄 API", ["route_token"]),
-  "GET /api/v1/apps/me/users": p("應用目錄 API", ["route_token"]),
+  // 目錄 API
+  "GET /api/v1/apps/me": p("目錄 API", ["route_token"]),
+  "GET /api/v1/apps/me/users/{sub}": p("目錄 API", ["route_token"]),
+  "POST /api/v1/apps/me/users/lookup": p("目錄 API", ["route_token"]),
+  "GET /api/v1/apps/me/users": p("目錄 API", ["route_token"]),
 
   // 通知
   "GET /api/v1/notifications": scoped("通知", "notifications:read"),
@@ -756,7 +757,7 @@ export function describeLimit(rule: Limit): string {
     ip: "每個來源 IP",
     token: "每個權杖",
     site: "全站",
-    route: "每個路由",
+    route: "每個自架服務",
     email: "每個信箱",
   };
   return `${window} ${rule.limit} 次（${by[rule.key]}）`;

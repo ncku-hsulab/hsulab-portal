@@ -184,7 +184,7 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
 
 /**
  * Removing a network is never blocked. Routes only it covered stay saved but the gateway stops
- * serving them (their status says 目的地不在核准網段) until a network covers them again; machine
+ * serving them (their status says 目的地不在可轉送網段) until a network covers them again; machine
  * routes it gave a direct path keep working through the tunnel. When routes stop being served,
  * the deletion takes the hold step too.
  */
@@ -197,7 +197,7 @@ export function networkDeletionLines({ network, unserved, relayed }: NetworkDele
     kept: [
       ...relayed.map((route) => `${route.hostname}：改經中繼連線`),
       unserved.length
-        ? "暫停的自架服務會標示「目的地不在核准網段」，加回網段後恢復"
+        ? "暫停的自架服務會標示「目的地不在可轉送網段」，加回網段後恢復"
         : "所有自架服務",
     ],
     hold: unserved.length > 0,

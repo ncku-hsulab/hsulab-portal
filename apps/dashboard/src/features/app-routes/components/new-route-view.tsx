@@ -52,7 +52,7 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
     ["存取保護", accessText(draft, data.roles)],
     ...(input.listed
       ? [["類別", input.category ?? DEFAULT_CATEGORY] as [string, string]]
-      : [["應用目錄", "不顯示"] as [string, string]]),
+      : [["列表顯示", "不顯示"] as [string, string]]),
   ];
   return (
     <Section label="摘要">

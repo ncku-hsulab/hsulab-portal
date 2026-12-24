@@ -117,7 +117,7 @@ export const newSignIn = defineTopic({
   render: (data, context) => {
     // Latin names get spaces around them, as elsewhere in the dashboard's copy.
     const method = {
-      EMAIL: "電子郵件",
+      EMAIL: " Email 驗證碼",
       PASSKEY: " Passkey ",
       GITHUB: " GitHub ",
       DISCORD: " Discord ",
@@ -233,7 +233,7 @@ export const apiTokenExpiring = defineTopic({
 export const apiRateLimited = defineTopic({
   key: "security.api_rate_limited",
   label: "API 限流",
-  // An IT notification (administrators with 「IT／基礎設施人員」 on), muted with 背景工作.
+  // An IT notification (administrators with 「IT 通知」 on), muted with 背景工作.
   category: "system",
   data: z.object({
     /** Who: a person's name, an API token's prefix, or an address. */
@@ -254,7 +254,7 @@ export const apiRateLimited = defineTopic({
 export const signInBlockedRepeat = defineTopic({
   key: "security.sign_in_blocked_repeat",
   label: "登入一再被擋",
-  // An IT notification (administrators with 「IT／基礎設施人員」 on), muted with 背景工作.
+  // An IT notification (administrators with 「IT 通知」 on), muted with 背景工作.
   category: "system",
   data: z.object({ address: label, blocks: z.number().int().min(1) }),
   url: () => "/admin/system/sign-in",
@@ -268,7 +268,7 @@ export const signInBlockedRepeat = defineTopic({
 export const trustedNetworkBusy = defineTopic({
   key: "security.trusted_network_busy",
   label: "信任網段登入量",
-  // An IT notification (administrators with 「IT／基礎設施人員」 on), muted with 背景工作.
+  // An IT notification (administrators with 「IT 通知」 on), muted with 背景工作.
   category: "system",
   data: z.object({ address: label, network: label }),
   url: () => "/admin/system/sign-in",
@@ -374,8 +374,8 @@ export const appOwnerTransferred = defineTopic({
   render: (data, context) => ({
     title: "你成為應用負責人",
     body: data.team
-      ? `${by(context)}把「${data.name}」交給「${data.team}」管理，你在這個角色裡，可以在應用目錄調整它的設定與存取。`
-      : `${by(context)}把「${data.name}」交給你管理，你可以在應用目錄調整它的設定與存取。`,
+      ? `${by(context)}把「${data.name}」交給「${data.team}」管理，你在這個角色裡，可以在「我的應用」調整它的設定與存取。`
+      : `${by(context)}把「${data.name}」交給你管理，你可以在「我的應用」調整它的設定與存取。`,
   }),
 });
 
@@ -839,7 +839,7 @@ const authorityStatus = z.enum(["ACCEPTED", "DECLINED"]);
 
 export const connectAuthorityOffered = defineTopic({
   key: "connect.authority_offered",
-  label: "機器轉交",
+  label: "機器移交",
   category: "connect",
   data: z.object({
     changeId: z.uuid(),
@@ -852,14 +852,14 @@ export const connectAuthorityOffered = defineTopic({
   url: () => "/connect/requests",
   tag: (_subject, data) => `connect.authority:${data.changeId}`,
   render: (data) => ({
-    title: `${data.machineName} 要轉交給你`,
+    title: `${data.machineName} 要移交給你`,
     body: "請到 Connect 檢視，接受或拒絕。",
   }),
 });
 
 export const connectAuthorityDecided = defineTopic({
   key: "connect.authority_decided",
-  label: "轉交結果",
+  label: "移交結果",
   category: "connect",
   data: z.object({
     changeId: z.uuid(),
@@ -872,9 +872,9 @@ export const connectAuthorityDecided = defineTopic({
   tag: (_subject, data) => `connect.authority:${data.changeId}`,
   render: (data) =>
     data.status === "ACCEPTED"
-      ? { title: `${data.machineName} 的轉交已被接受`, body: "請由目前的簽署者完成簽署。" }
+      ? { title: `${data.machineName} 的移交已被接受`, body: "請由目前的簽署者完成簽署。" }
       : {
-          title: `${data.machineName} 的轉交已被拒絕`,
+          title: `${data.machineName} 的移交已被拒絕`,
           body: "機器的擁有者沒有變更。",
         },
 });

@@ -99,7 +99,7 @@ test("400 email_unverified reports that activation is server-rejected", async ()
   await expect(updateUser("user-1", { status: "ACTIVE" })).rejects.toMatchObject({
     status: 400,
     code: "email_unverified",
-    message: "此帳號的 email 尚未驗證，伺服器拒絕啟用。",
+    message: "此帳號的 Email 尚未驗證，伺服器拒絕啟用。",
   });
 });
 

@@ -546,12 +546,12 @@ export function DeleteRoute({
           title={`刪除 ${route.hostname}？`}
           removed={[
             `網址 ${route.hostname}，立即停止運作`,
-            `應用目錄裡的「${route.name}」`,
+            `「應用」頁上的「${route.name}」`,
             ...(withSso ? [`${ssoName}和它的憑證，服務無法再用 HsuLab 登入`] : []),
           ]}
           kept={withSso ? [] : [`${ssoName}：變回獨立的應用，設定與憑證不變`]}
           hold={withSso}
-          summary={`${route.hostname}、應用目錄裡的項目和${ssoName}會一起刪除。`}
+          summary={`${route.hostname}、「應用」頁上的項目和${ssoName}會一起刪除。`}
           confirmLabel="刪除自架服務"
           onDelete={() => remove(withSso)}
         >
@@ -568,7 +568,7 @@ export function DeleteRoute({
           destructive
           busy={busy}
           title={`刪除 ${route.hostname}？`}
-          description="網址立即停止運作，應用目錄也不再列出它。"
+          description="網址立即停止運作，「應用」頁也不再列出它。"
           confirmLabel="刪除自架服務"
           onConfirm={async () => {
             await remove(false);

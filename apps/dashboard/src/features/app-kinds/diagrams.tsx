@@ -31,7 +31,7 @@ const kinds: Spec = {
     { id: "g2", from: "g", to: "r" },
   ],
   phases: [
-    { path: ["b1"], nodes: ["b"], note: "書籤：應用目錄裡的連結，網址本身不受保護。" },
+    { path: ["b1"], nodes: ["b"], note: "書籤：「應用」頁上的連結，網址本身不受保護。" },
     {
       path: ["s1", "s2"],
       nodes: ["s"],
@@ -236,7 +236,7 @@ const reach: Spec = {
     { id: "closed", from: "g", to: "adm" },
   ],
   phases: [
-    { path: ["direct"], nodes: ["lab"], note: "直接連線：核准網段裡任何機器的任何連接埠。" },
+    { path: ["direct"], nodes: ["lab"], note: "直接連線：可轉送網段裡任何機器的任何連接埠。" },
     { path: ["open"], nodes: ["svc"], note: "Connect：只有機器開放的服務。" },
     { path: ["closed"], blocked: "closed", note: "機器沒開放的，例如管理介面，連不到。" },
   ],
@@ -272,7 +272,7 @@ const kindLanes: Record<NewKind, Spec> = {
       { id: "b", x: 250, y: 35, width: 112, label: "網站", sub: "不經 HsuLab" },
     ],
     edges: [{ id: "e", from: "v", to: "b", label: "知道網址就能開" }],
-    phases: [{ path: ["e"], nodes: ["b"], note: "書籤是應用目錄裡的連結。" }],
+    phases: [{ path: ["e"], nodes: ["b"], note: "書籤是「應用」頁上的連結。" }],
   },
   sso: {
     label: "單一登入應用：服務向 HsuLab 確認身分",

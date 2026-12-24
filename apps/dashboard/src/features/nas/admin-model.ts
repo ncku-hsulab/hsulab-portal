@@ -103,7 +103,7 @@ const errorText: Record<string, string> = {
   nas_invalid_response: "NAS 的回應格式不符，沒有變更帳號。",
   nas_response_limit: "NAS 的回應超過上限。",
   nas_username_exists: "NAS 上已有同名帳號，且不是 Portal 建立的。",
-  nas_account_not_owned: "NAS 上的帳號不是 Portal 建立的，Portal 不會接手。",
+  nas_account_not_owned: "NAS 上的帳號和 Portal 的紀錄不符，無法修改。",
   nas_account_recovery_incomplete: "NAS 帳號太多，無法確認是哪一個。",
   nas_account_missing: "NAS 上找不到這個帳號。",
   nas_group_update_failed: "NAS 沒有接受群組變更。",

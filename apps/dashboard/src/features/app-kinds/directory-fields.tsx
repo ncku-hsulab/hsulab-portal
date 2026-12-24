@@ -73,12 +73,12 @@ export function DirectoryFields({
   const section = named ? category.trim() : MEMBER_APPS;
   return (
     <>
-      <Section label="應用目錄">
-        <ToggleRow label="顯示在應用目錄" checked={listed} onChange={onListed} />
+      <Section label="列表顯示">
+        <ToggleRow label="顯示在「應用」頁" checked={listed} onChange={onListed} />
       </Section>
       {listed && (
         <>
-          <Section caption="誰看得到" info="只決定應用目錄列給誰看，不限制誰能開啟。">
+          <Section caption="誰看得到" info="只決定「應用」頁列給誰看，不限制誰能開啟。">
             {roles}
           </Section>
           <CategoryRows

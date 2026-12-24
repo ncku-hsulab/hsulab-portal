@@ -64,8 +64,7 @@ export function deletionWarnings(
   // The NAS client is reserved for the NAS app (slug "nas"); either one means the NAS.
   if (app.slug === "nas" || app.oidcClientId === config.NAS_OIDC_CLIENT_ID)
     warnings.push("NAS 將無法再用 HsuLab 登入，NAS 帳號同步與共用資料夾授權也會停止。");
-  if (app.slug === "portal")
-    warnings.push("這是 Portal 自己的入口項目；刪除後應用目錄不再顯示 Portal。");
+  if (app.slug === "portal") warnings.push("這是 Portal 自己的應用，刪除後不再列出 Portal。");
   if (app.oidcClientId === config.WEBSITE_DIRECTORY_CLIENT_ID)
     warnings.push("實驗室網站將無法再用 HsuLab 登入，也無法讀取成員目錄。");
   return warnings;

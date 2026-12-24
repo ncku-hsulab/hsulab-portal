@@ -57,7 +57,7 @@ export function userDeletionLines(preview: UserDeletion) {
   for (const route of routes) changed.push(`${route.hostname}：網址不變，改由管理員負責`);
   if (others.length) changed.push(`${few(others.map((app) => `「${app.name}」`))}改由管理員負責`);
   for (const box of preview.mailboxes) changed.push(`信箱 ${box.address} 交給管理員`);
-  if (preview.machines) changed.push(`${preview.machines} 台 Connect 機器改由管理員附加路由`);
+  if (preview.machines) changed.push(`${preview.machines} 台 Connect 機器改由管理員開放網址`);
   if (preview.announcements) kept.push(`${preview.announcements} 則公告，不再顯示作者`);
   return { removed, changed, kept, hold: true as const };
 }

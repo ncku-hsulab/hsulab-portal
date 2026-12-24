@@ -13,7 +13,7 @@ import type { DocTarget } from "@/features/docs/links";
 export const picker: Record<NewKind, { short: string; points: string[] }> = {
   bookmark: {
     short: "只放連結",
-    points: ["控制誰在目錄看得到", "網址本身不受保護", "例：課程網站、Overleaf"],
+    points: ["控制誰看得到", "網址本身不受保護", "例：課程網站、Overleaf"],
   },
   sso: {
     short: "接上已架好的服務",
@@ -52,7 +52,7 @@ export const stageNotes = {
   sso: { line: "服務自己向 HsuLab 確認身分，不經入口。" },
   "route-address": {
     line: "服務要能從實驗室內網連到。",
-    info: "入口直接連到你填的位址：管理員核准網段裡的機器，或叢集內的服務。",
+    info: "入口直接連到你填的位址：可轉送網段裡的機器，或叢集內的服務。",
   },
   "route-machine": {
     line: "下一步選機器；還沒安裝 Connect 的機器，可以當場加入。",
@@ -100,7 +100,7 @@ export const help: HelpSection[] = [
     id: "reach",
     title: "開放的範圍",
     line: "直接連線連得到網段裡任何連接埠；Connect 只連得到機器開放的服務。",
-    info: "能新增自架服務的人，都能開放核准網段裡的任何機器，不需要機器同意。機器上有不該公開的管理介面時，改用 Connect。",
+    info: "能新增自架服務的人，都能開放可轉送網段裡的任何機器，不需要機器同意。機器上有不該公開的管理介面時，改用 Connect。",
     doc: { topic: "app-kinds", section: "direct-reach" },
   },
 ];

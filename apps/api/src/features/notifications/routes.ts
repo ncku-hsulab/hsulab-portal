@@ -127,7 +127,7 @@ const settingsSchema = z
         channels: channelFlags,
       }),
     ),
-    /** 「IT／基礎設施人員」: offered to administrators (`available`), off by default. */
+    /** 「IT 通知」: offered to administrators (`available`), off by default. */
     it: z.object({ available: z.boolean(), enabled: z.boolean() }),
     quietHours: quietHoursSchema.nullable(),
     email: z.object({ available: z.boolean(), verified: z.boolean() }),
@@ -143,7 +143,7 @@ const saveSettingsSchema = z
       .optional(),
     /** Null turns quiet hours off; omitted leaves them as they are. */
     quietHours: quietHoursSchema.nullable().optional(),
-    /** 「IT／基礎設施人員」 (administrators only): whether IT notifications exist for the caller. */
+    /** 「IT 通知」 (administrators only): whether IT notifications exist for the caller. */
     it: z.boolean().optional(),
   })
   .strict()

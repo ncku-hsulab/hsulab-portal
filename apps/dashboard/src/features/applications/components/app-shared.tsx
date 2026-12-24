@@ -36,7 +36,7 @@ export const typeMeta: Record<
 export function typeNote(app: Pick<AdminApp, "type">): string {
   switch (app.type) {
     case "BOOKMARK":
-      return "應用目錄會列出它。知道網址的人都能直接開啟。";
+      return "「應用」頁會列出它。知道網址的人都能直接開啟。";
     case "OIDC":
       return "允許的人可以開始登入。先在「登入設定」填好回呼網址，並把 Client ID 與 secret 填進服務。";
     case "SAML":

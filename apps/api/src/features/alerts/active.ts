@@ -3,7 +3,7 @@ import type { Db } from "../../lib/db.ts";
 /**
  * Alert groups still firing, for 管理總覽's 需要處理. They come from the alert state Portal keeps
  * for every warning and critical alert (receive.ts), not from notifications: warnings never
- * notify, and an administrator without 「IT／基礎設施人員」 gets no alert notifications, yet both
+ * notify, and an administrator without 「IT 通知」 gets no alert notifications, yet both
  * should see what is firing (2026-12-09).
  */
 export type ActiveAlert = {

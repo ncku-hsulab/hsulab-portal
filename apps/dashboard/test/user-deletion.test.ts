@@ -86,7 +86,7 @@ test("everything the member holds is named, one short line each", () => {
     "lab.ming.apps.hsulab.net：網址不變，改由管理員負責",
     "「筆記」改由管理員負責",
     "信箱 ming@hsulab.net 交給管理員",
-    "2 台 Connect 機器改由管理員附加路由",
+    "2 台 Connect 機器改由管理員開放網址",
   ]);
   expect(lines.kept).toEqual(["稽核紀錄", "3 則公告，不再顯示作者"]);
 });

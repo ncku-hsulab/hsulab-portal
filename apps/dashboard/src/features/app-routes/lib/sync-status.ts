@@ -108,7 +108,7 @@ const unservedCodes: Record<string, string> = {
 
 /** Reasons specific enough to be the label itself, not just "not served". */
 const unservedLabels: Record<string, string> = {
-  network_not_approved: "目的地不在核准網段",
+  network_not_approved: "目的地不在可轉送網段",
   service_not_found: "找不到叢集內服務",
   infra_suffix_unset: "基礎建設網域未設定",
 };
@@ -167,7 +167,7 @@ export function syncStatus(
     const code = errorsHere(refusing).find((error) => error.code !== DEGRADED)!.code;
     return status(
       "unserved",
-      "這個閘道無法提供此路由",
+      "這個閘道無法提供這個網址",
       `${refusing.agentId}：${unservedCodes[code] ?? code}`,
       "warn",
     );

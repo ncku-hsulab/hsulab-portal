@@ -2,7 +2,7 @@
  * zh-Hant words for Portal's audit events (稽核紀錄 and every 活動 tab), so people never read
  * raw keys like `auth.passkey` or `app_route.update`. Shared: any page that lists audit or
  * event rows uses these. Keys come from the API's `auditEvent.create` calls; one this map does
- * not know falls back to its area plus a generic verb (「應用路由 · 其他操作」), never the key.
+ * not know falls back to its area plus a generic verb (「自架服務 · 其他操作」), never the key.
  */
 
 /** Exact keys. */
@@ -17,6 +17,7 @@ const actions: Record<string, string> = {
   "auth.device_approval.expire": "登入請求逾時",
   "auth.device_approval.cancel": "登入請求取消",
   "auth.device_approval.sign_in": "以其他裝置核准登入",
+  "account.it_notifications": "變更 IT 通知",
   "account.device_approval": "變更用其他裝置核准登入",
   "session.sign_in_requests": "變更裝置是否接收登入請求",
   "auth.passkey": "以 Passkey 登入",
@@ -93,30 +94,30 @@ const actions: Record<string, string> = {
   "application.link.delete": "刪除應用連結",
   "application.link.reorder": "調整應用連結順序",
   "application.sso.request": "要求設定單一登入",
-  "application.sso.save": "儲存單一登入設定",
+  "application.sso.save": "儲存登入設定",
   "application.sso.secret": "查看單一登入密鑰",
   "application.sso.secret.view": "查看單一登入密鑰",
   "application.sso.rotate": "更換單一登入密鑰",
   "application.sso.revoke": "撤銷單一登入",
-  // 應用路由
-  "app_route.create": "建立應用路由",
-  "app_route.update": "變更應用路由",
-  "app_route.delete": "刪除應用路由",
-  "app_route.revert": "還原應用路由",
-  "app_route.sessions_revoke": "登出應用路由的所有人",
-  "app_route.probe": "檢測應用路由",
-  "app_route.lease_expired": "臨時路由到期",
-  "app_route.machine_address": "更新路由的機器位址",
-  "app_route.machine_service": "更新路由的機器服務",
+  // 自架服務
+  "app_route.create": "建立自架服務",
+  "app_route.update": "變更自架服務",
+  "app_route.delete": "刪除自架服務",
+  "app_route.revert": "還原自架服務",
+  "app_route.sessions_revoke": "登出自架服務的所有人",
+  "app_route.probe": "檢測自架服務",
+  "app_route.lease_expired": "臨時自架服務到期",
+  "app_route.machine_address": "更新自架服務的機器位址",
+  "app_route.machine_service": "更新自架服務的機器服務",
   "app_route.network.add": "新增網段",
   "app_route.network.remove": "移除網段",
-  "app_route.sso.link": "路由連結單一登入",
-  "app_route.sso.unlink": "路由解除單一登入",
+  "app_route.sso.link": "自架服務附加單一登入",
+  "app_route.sso.unlink": "自架服務解除單一登入",
   "personal_prefix.change": "變更個人網址",
   "personal_prefix.release": "釋放保留的個人網址",
   "personal_prefix.dns": "同步個人網址的 DNS",
-  "proxy_route_draft.create": "建立路由草稿",
-  "proxy_route_draft.update": "變更路由草稿",
+  "proxy_route_draft.create": "建立自架服務草稿",
+  "proxy_route_draft.update": "變更自架服務草稿",
   "gateway.restore_renumber": "閘道設定重新編號",
   // 信箱
   "mailbox.create": "建立信箱",
@@ -166,8 +167,8 @@ const areas: Record<string, string> = {
   api_client: "API 呼叫者",
   sign_in: "登入防護",
   application: "應用",
-  app_route: "應用路由",
-  proxy_route_draft: "應用路由",
+  app_route: "自架服務",
+  proxy_route_draft: "自架服務",
   gateway: "閘道",
   mailbox: "信箱",
   mail: "信件",
@@ -217,7 +218,7 @@ export function auditActionLabel(key: string): string {
   return verb ? `${verb}（其他項目）` : "其他操作";
 }
 
-/** The area a key belongs to (「應用路由」), for grouping and the action filter. */
+/** The area a key belongs to (「自架服務」), for grouping and the action filter. */
 export function auditAreaLabel(key: string): string {
   return areas[areaOf(key)] ?? "其他";
 }
@@ -233,8 +234,8 @@ const targets: Record<string, string> = {
   api_token: "API 權杖",
   api_client: "API 呼叫者",
   application: "應用",
-  app_route: "應用路由",
-  proxy_route_draft: "路由草稿",
+  app_route: "自架服務",
+  proxy_route_draft: "自架服務草稿",
   upstream_network: "網段",
   ip: "位址",
   account: "登入帳號",
@@ -289,7 +290,7 @@ export const auditActionGroups: { value: string; label: string }[] = [
   { value: "api", label: "API 限流" },
   { value: "sign_in", label: "登入防護" },
   { value: "application", label: "應用" },
-  { value: "app_route", label: "應用路由" },
+  { value: "app_route", label: "自架服務" },
   { value: "mailbox", label: "信箱" },
   { value: "mail", label: "信件" },
   { value: "nas", label: "NAS" },

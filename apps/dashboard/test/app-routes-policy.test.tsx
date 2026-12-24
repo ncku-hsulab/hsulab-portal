@@ -138,7 +138,7 @@ test("ingress choices use existing controls and distinguish a WAN draft from a w
 });
 
 test("a refused probe carries Portal's hint into the warning", async () => {
-  const hint = "叢集內服務只允許入口連入時，測試會被拒絕；路由本身可能正常";
+  const hint = "叢集內服務只允許入口連入時，測試會被拒絕；網址本身可能正常";
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
     init?.method === "POST"
       ? Response.json({ id: "00000000-0000-4000-8000-000000000001" }, { status: 202 })

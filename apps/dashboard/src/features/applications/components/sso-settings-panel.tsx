@@ -221,7 +221,7 @@ export function SsoPage({
           if (
             await run(
               () => saveSso(app.id, view.version, normalizedSettings(draft)),
-              "已儲存接入設定",
+              "已儲存登入設定",
             )
           )
             back();
@@ -287,7 +287,7 @@ export function SsoPage({
             ) : settings.type === "OIDC" ? (
               <>
                 <Section
-                  caption="填入目的應用"
+                  caption="填進服務"
                   info={
                     <>
                       多數服務填 Discovery URL、Client ID 與 secret 就夠了。回呼網址要完全相同。{" "}
@@ -347,7 +347,7 @@ export function SsoPage({
             ) : (
               <>
                 <Section
-                  caption="填入目的應用"
+                  caption="填進服務"
                   info={
                     <>
                       把 Entity ID 與 SSO 網址填進服務，或讓服務讀取 IdP Metadata URL。{" "}
@@ -404,7 +404,7 @@ export function SsoPage({
                 <Section label="設定">
                   <Row
                     icon={PencilLine}
-                    label="接入設定"
+                    label="登入設定"
                     value={settings.type}
                     chevron
                     disabled={slow}

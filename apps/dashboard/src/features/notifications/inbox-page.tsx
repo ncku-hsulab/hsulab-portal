@@ -64,7 +64,7 @@ const filters: { value: Filter; label: string; admin?: boolean }[] = [
   { value: "mailbox", label: "信箱" },
   { value: "connect", label: "Connect" },
   { value: "announcements", label: "公告" },
-  // IT categories: only administrators with 「IT／基礎設施人員」 on receive them.
+  // IT categories: only administrators with 「IT 通知」 on receive them.
   { value: "alerts", label: "系統告警", admin: true },
   { value: "system", label: "背景工作", admin: true },
 ];

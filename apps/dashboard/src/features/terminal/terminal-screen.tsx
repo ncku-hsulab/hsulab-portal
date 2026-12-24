@@ -63,7 +63,7 @@ const ended: Record<DisconnectReason, { title: string; line: string; retry: bool
   verification: { title: "沒有完成驗證", line: "需要 Passkey 才能開啟終端機。", retry: true },
   "host-key": {
     title: "已停止連線",
-    line: "機器的主機金鑰和簽署的不一致，請通知機器的擁有者。",
+    line: "機器的主機金鑰和簽署的不一致，請通知機器的擁有者或管理員。",
     retry: false,
   },
   "host-keys-unsupported": {
@@ -73,7 +73,7 @@ const ended: Record<DisconnectReason, { title: string; line: string; retry: bool
   },
   "target-unverified": {
     title: "已停止連線",
-    line: "無法確認這台機器的身分，請通知機器的擁有者。",
+    line: "無法確認這台機器的身分，請通知機器的擁有者或管理員。",
     retry: false,
   },
   unavailable: { title: "無法使用", line: "網頁終端機沒有啟用。", retry: false },

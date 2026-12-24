@@ -46,8 +46,8 @@ export function sectionTitle(
 /** What a setting page is for, behind the ⓘ next to its title. */
 export const sectionInfo: Partial<Record<AppSection, string>> = {
   icon: `從圖示庫選擇，或上傳圖片：${uploadHint}`,
-  listing: "不顯示時，允許的人仍能登入。",
-  maintenance: "成員會在應用目錄看到原因與替代網址。",
+  listing: "不顯示時，仍能用網址開啟。",
+  maintenance: "成員會在「應用」頁看到原因與替代網址。",
 };
 
 const urlInfo = "用 HTTPS（本機可用 HTTP），不能含帳號密碼、查詢參數或 #。";
@@ -217,7 +217,7 @@ export function AppSectionView({
           {!signInOnly && (
             <Section
               caption="誰看得到"
-              info="只決定應用目錄列給誰看，不限制誰能開啟。"
+              info="只決定「應用」頁列給誰看，不限制誰能開啟。"
               footer={otherDirectoryRoles ? otherRolesNote : undefined}
             >
               <RoleRows
@@ -230,7 +230,7 @@ export function AppSectionView({
           {ownSignIn && (
             <Section
               caption="誰能登入"
-              info="不在應用目錄顯示時，這些人仍能登入。"
+              info="不在「應用」頁顯示時，這些人仍能登入。"
               footer={otherRoles ? otherRolesNote : undefined}
             >
               <RoleRows name="app-roles" value={roles} onChange={setRoles} />
@@ -252,7 +252,7 @@ export function AppSectionView({
       )}
       {section === "listing" && (
         <Section label="列表顯示" footer="數字小的排在前面。">
-          <ToggleRow label="顯示在應用目錄" checked={listed} onChange={setListed} />
+          <ToggleRow label="顯示在「應用」頁" checked={listed} onChange={setListed} />
           <FieldRow id="app-order" label="排序">
             <NumberInput
               id="app-order"
@@ -377,7 +377,7 @@ function IconSection({
         open={confirming}
         onOpenChange={setConfirming}
         title="移除應用圖示？"
-        description="應用目錄會改顯示名稱首字。"
+        description="「應用」頁會改顯示名稱首字。"
         confirmLabel="移除圖示"
         destructive
         busy={busy}

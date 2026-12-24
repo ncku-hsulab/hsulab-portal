@@ -120,7 +120,7 @@ export function GeneralFields(props: Props) {
   return (
     <>
       <ZoneRows {...props} />
-      <Section label="名稱與網址" footer="名稱也顯示在應用目錄。">
+      <Section label="名稱與網址" footer="名稱也顯示在「應用」頁。">
         <FieldRow id="route-name" label="名稱">
           <input
             id="route-name"
@@ -151,7 +151,7 @@ export function ZoneRows({ draft, set, suffixes }: Props) {
   return (
     <Section
       caption="歸屬"
-      info="個人服務的網址含負責人的帳號。基礎建設一律從公開網路連入，並需要登入。"
+      info="個人服務的網址含負責人的個人網址名稱。基礎建設一律從公開網路連入，並需要登入。"
     >
       <ChoiceRows
         name="route-zone"
@@ -799,15 +799,15 @@ export function ListingFields({ draft, set, roles, categories = [] }: Props) {
   const choices = sortCategories([DEFAULT_CATEGORY, ...categories]);
   return (
     <>
-      <Section label="應用目錄">
+      <Section label="列表顯示">
         <ToggleRow
-          label="顯示在應用目錄"
+          label="顯示在「應用」頁"
           checked={draft.listed}
           onChange={(listed) => set({ listed })}
         />
       </Section>
       {draft.listed && (
-        <Section caption="誰看得到" info="只決定應用目錄列給誰看，不限制誰能開啟。">
+        <Section caption="誰看得到" info="只決定「應用」頁列給誰看，不限制誰能開啟。">
           <CheckRows
             options={roleOptions(roles)}
             value={draft.directoryRoles}

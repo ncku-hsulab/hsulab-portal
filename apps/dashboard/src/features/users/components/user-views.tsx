@@ -144,7 +144,7 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
         <Section label="通知">
           <ValueRow
             icon={Server}
-            label="IT／基礎設施人員"
+            label="IT 通知"
             value={user.itNotifications ? "開啟" : "關閉"}
             tone={user.itNotifications ? "default" : "muted"}
             info="開啟後會收到系統告警、背景工作與管理通知。由本人在「通知設定」切換。"

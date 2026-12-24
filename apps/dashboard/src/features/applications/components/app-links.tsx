@@ -66,7 +66,7 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
   return (
     <Section
       caption="其他連結"
-      info="應用目錄裡，主要網址以外的連結，例如區網位址。「誰看得到」不限制誰能開啟。"
+      info="「應用」頁上，主要網址以外的連結，例如區網位址。「誰看得到」不限制誰能開啟。"
       footer={links.length >= MAX_LINKS ? `最多 ${MAX_LINKS} 個。` : undefined}
     >
       {links.map((link) => (
@@ -306,7 +306,7 @@ function LinkSheet({
           destructive
           busy={busy}
           title={`刪除連結「${link.label}」？`}
-          description="應用目錄不再顯示這個連結。"
+          description="「應用」頁不再顯示這個連結。"
           confirmLabel="刪除連結"
           onConfirm={() => {
             void run(

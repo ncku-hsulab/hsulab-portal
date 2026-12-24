@@ -30,6 +30,7 @@ const suffix = randomUUID().slice(0, 8);
 const storageKey = randomBytes(32);
 const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const legacySecret = randomBytes(32).toString("hex");
+const nasMachine = randomUUID();
 const config = readConfig({
   DATABASE_URL: url.href,
   PUBLIC_ORIGIN: "https://portal.hsulab.test",
@@ -45,6 +46,7 @@ const config = readConfig({
   }),
   SAML_ISSUER: "https://portal.hsulab.test",
   NAS_SYNC_ENABLED: "false",
+  NAS_CONNECT_MACHINE_ID: nasMachine,
   OIDC_CLIENTS_JSON: JSON.stringify([
     {
       client_id: "legacy-other",
@@ -162,6 +164,33 @@ try {
     ((await ownNas.json()) as { account: { userId: string } }).account.userId,
     member.user.id,
   );
+  const machineAccounts = async (token: string, machine = nasMachine) => {
+    const response = await request(`/me/machine-accounts/${machine}`, token);
+    return { status: response.status, body: await response.json() };
+  };
+  // No NAS connection is configured here, so the folders cannot be read.
+  assert.deepEqual(await machineAccounts(member.token), {
+    status: 200,
+    body: {
+      accounts: [
+        {
+          service: "smb",
+          username: nas.username,
+          passwordUrl: "https://portal.hsulab.test/nas",
+          folders: null,
+        },
+      ],
+    },
+  });
+  for (const [token, machine] of [
+    [admin.token, nasMachine],
+    [member.token, randomUUID()],
+  ] as const)
+    assert.deepEqual(await machineAccounts(token, machine), {
+      status: 200,
+      body: { accounts: [] },
+    });
+  assert.equal((await machineAccounts("")).status, 401);
   const nasPassword = randomBytes(32).toString("base64url");
   assert.equal(
     (

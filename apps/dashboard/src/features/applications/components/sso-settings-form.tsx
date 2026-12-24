@@ -57,7 +57,7 @@ export function SsoSettingsForm({
 }) {
   return (
     <fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">
-      <legend className="sr-only">{value.type} 接入設定</legend>
+      <legend className="sr-only">{value.type} 登入設定</legend>
       {value.type === "OIDC" ? (
         <>
           <Section caption="回呼網址" info="每行一個，要和服務送出的網址完全相同，不能用萬用字元。">

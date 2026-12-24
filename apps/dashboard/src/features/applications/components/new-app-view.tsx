@@ -127,7 +127,7 @@ export function NewAppView({
         ]
       : []),
     // A route's sign-in app is never listed on its own.
-    ...(forRoute ? [] : [{ key: "directory" as const, title: "應用目錄" }]),
+    ...(forRoute ? [] : [{ key: "directory" as const, title: "列表顯示" }]),
     { key: "confirm", title: "確認", info: "建立後是草稿，啟用後才能使用。" },
   ];
   const current = steps[Math.min(step, steps.length - 1)]!;
@@ -341,10 +341,10 @@ export function NewAppView({
                   ? [["類別", category.trim()]]
                   : listed
                     ? [
-                        ["應用目錄", roleText(directoryRoles)],
+                        ["誰看得到", roleText(directoryRoles)],
                         ["類別", category.trim()],
                       ]
-                    : [["應用目錄", "不顯示"]]),
+                    : [["列表顯示", "不顯示"]]),
                 ...(type === "BOOKMARK" ? [] : [["誰能登入", roleText(roles)]]),
               ] as [string, string][]
             ).map(([label, value]) => (
