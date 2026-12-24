@@ -80,11 +80,7 @@ export function MailboxAdminPage() {
     else if (view.name === "new")
       content = (
         <>
-          <PageHeader
-            phoneTitle="bar"
-            title="新增信箱"
-            info="選擇類型、地址與名稱、誰可以使用，確認後立即生效。"
-          />
+          <PageHeader phoneTitle="bar" title="新增信箱" />
           <NewMailboxView data={data} replace={replace} reload={reload} />
         </>
       );

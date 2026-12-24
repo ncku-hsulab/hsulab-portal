@@ -60,22 +60,22 @@ const messages: Record<string, string> = {
   signer_revoked: "這個裝置已停止簽署，請改用其他裝置。",
   webauthn_user_verification_missing: "Passkey 沒有確認是你本人，請再試一次。",
   grant_resurrected: "已撤銷的存取不能重新加入。請重新分享。",
-  command_pending: "已有指令等待中。",
+  command_pending: "已有指令在等待執行。",
   command_in_flight: "機器已經收到這個指令，無法取消。",
   kind_fixed: "這組代碼來自實驗室加入權杖，類型不能變更。",
   kind_mismatch: "類型和簽署內容不一致，請重新簽署。",
-  no_admin_signers: "目前沒有可以簽署的管理員，無法加入實驗室機器。",
+  no_admin_signers: "沒有可以簽署的管理員，無法加入實驗室機器。",
   genesis_signers: "實驗室的簽署者剛有變動，請重新載入後再簽署。",
   grantee_chain_mismatch: "有一位分享對象重新開啟過簽署。請編輯他的分享，再儲存一次。",
   mesh_authority_changed: "這台機器換過擁有者或金鑰，要重新加入才能繼續。",
-  mesh_review_required: "有一筆舊的 SSH 分享沒有選帳號。到「分享」選好再繼續。",
+  mesh_review_required: "有一筆 SSH 分享還沒選帳號。到「分享」選好再繼續。",
   machine_link_required: "缺少機器連結，請重新載入後再簽署。",
   machine_link_mismatch: "機器金鑰和終端機上的不一致，已停止。",
   recent_verification_required: "需要先確認是你本人。",
   removal_replayed: "這份刪除已經送出過了。",
   account_removal_stale: "這份刪除已過期，請重新簽署。",
   account_not_mapped: "你的存取沒有對應這個帳號。",
-  shared_server_disabled: "這台機器沒有開啟共用伺服器模式。",
+  shared_server_disabled: "這台機器沒有開啟自動建立帳號。",
   account_invalid: "帳號名稱不正確。",
   confirmation_not_pending: "這個建立請求已經處理過了。",
   confirmation_expired: "這個建立請求已過期，請在終端機重新連線。",
@@ -98,7 +98,7 @@ const messages: Record<string, string> = {
 function messageFor(status: number, problem: Problem): string {
   if (problem.code && messages[problem.code]) return messages[problem.code]!;
   if (status === 401) return "HsuLab Connect 不接受目前的登入，請重新整理頁面。";
-  if (status === 403) return "目前帳號沒有執行此操作的權限。";
+  if (status === 403) return "你沒有執行這項操作的權限。";
   if (status === 404) return "找不到，或你沒有權限查看。";
   if (status === 409) return "狀態已經變更，請重新整理後再試。";
   if (status === 422) return "內容沒有通過檢查，沒有任何變更。";

@@ -192,7 +192,7 @@ describe("Connect requests", () => {
 
   test("malformed responses are refused at the boundary", async () => {
     answers.push(() => json(200, { items: [{ ...machine, online: "yes" }] }));
-    await expect(listMachines("mine")).rejects.toThrow("HsuLab Connect 的回應格式不符");
+    await expect(listMachines("mine")).rejects.toThrow("無法讀取 HsuLab Connect 的回應");
   });
 
   test("the draft passes the server's chains through", async () => {
@@ -274,7 +274,7 @@ describe("Connect requests", () => {
     answers.push(() =>
       json(200, { items: [{ ...base, requesterDevice: { keyId: "k", label: "x" } }] }),
     );
-    await expect(listRequests("incoming")).rejects.toThrow("回應格式不符");
+    await expect(listRequests("incoming")).rejects.toThrow("無法讀取 HsuLab Connect 的回應");
   });
 });
 

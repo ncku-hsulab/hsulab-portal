@@ -363,7 +363,7 @@ describe("Connect drafts", () => {
     expect(root.adminsAllowed).toEqual({ tunnel: false, sshAccounts: ["alice", "root"] });
     const review = describeChange(ssh, root, names);
     expect(review.sentence.map((phrase) => phrase.text).join("")).toContain(
-      "所有現任 Portal 管理員可用 root 操作整台設備",
+      "所有現任 Portal 管理員可用 root 操作整台機器",
     );
     expect(review.rows).toContainEqual({ label: "對象", value: "所有現任 Portal 管理員" });
     expect(review.rows).toContainEqual({ label: "root", value: "是", tone: "warn" });
@@ -510,7 +510,7 @@ describe("Connect drafts", () => {
     expect(review.sentence.map((phrase) => phrase.text).join("")).not.toContain("變更");
     expect(() =>
       applyChange(base, { kind: "set-ssh-account", userId: "nobody", accounts: ["x"] }),
-    ).toThrow("沒有 SSH 權限");
+    ).toThrow("SSH 權限");
   });
 
   test("publicRoute is a signed flag per service (D12)", () => {

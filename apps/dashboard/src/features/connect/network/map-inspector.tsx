@@ -95,13 +95,13 @@ export function MapInspector({
       {to && (
         <Section
           caption="連線"
-          info="每一列是一個方向：前面的機器能不能主動連到後面的。機器仍會驗證每次連線。流量由兩端回報；有回程流量不代表能反向連線。"
+          info="每一列是一個方向：前面的機器能不能主動連到後面的機器。"
           footer={
             offline.length
               ? `${offline.join("、")} 離線`
               : at
                 ? "流量更新於 " + formatTime(at)
-                : "尚無流量回報"
+                : undefined
           }
         >
           <Route from={from} to={to} connection={connection} onRequest={requestFor?.(from, to)} />

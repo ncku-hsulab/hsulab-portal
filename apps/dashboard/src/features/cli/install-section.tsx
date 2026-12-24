@@ -36,8 +36,8 @@ export function InstallSection({
       }
       info={
         <>
-          hsulab 是指令工具，之後的步驟都用它。找不到 hsulab 指令時，照安裝程式的提示設定
-          PATH，或重新開啟終端機。 <DocLink topic="cli" variant="info" />
+          找不到 hsulab 指令時，重新開啟終端機，或照安裝程式的提示設定 PATH。{" "}
+          <DocLink topic="cli" variant="info" />
         </>
       }
       footer={`${where}已經安裝就跳過。`}

@@ -121,7 +121,7 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
         eyebrow={eyebrow}
         hero={hero()}
         title="HsuLab Connect 暫時無法連線"
-        lead="其他入口功能照常使用。我們會自動重試。"
+        lead="會自動重試。"
         action={{ label: "再試一次", onClick: reload }}
         exit={onBack}
         closeLabel="關閉"
@@ -512,7 +512,7 @@ function ByKeyFlow({
       title="正在等待終端機…"
       lead={
         pending.status === "error" && pending.unreachable
-          ? "HsuLab Connect 暫時無法連線。我們會自動重試。"
+          ? "HsuLab Connect 暫時無法連線，會自動重試。"
           : "終端機會顯示 6 個字，下一步在這裡比對。"
       }
       action={

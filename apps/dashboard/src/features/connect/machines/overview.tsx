@@ -55,7 +55,6 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
         ) : (
           <EmptyState
             title="你還沒有這台機器的存取權"
-            info="核准後，存取到你選的時間自動結束。"
             action={
               <Button className="h-10 rounded-full" onClick={() => request.ask(machine)}>
                 請求存取
@@ -81,7 +80,7 @@ export function OverviewPage({ machine, access, viewer, reload, nav }: MachinePr
       <HandoverStatus machine={machine} access={access} reload={reload} />
       {reductions.length > 0 && (
         <Notice className="mb-5">
-          {`已送出、尚未簽入：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時一併寫入。" : "擁有者下次簽署時一併寫入。"}`}
+          {`已送出：${[...new Set(reductions.map(reductionLabel))].join("、")}。${access.can("sign") ? "下次簽署時寫入設定。" : "擁有者下次簽署時寫入設定。"}`}
         </Notice>
       )}
       {access.can("sign") && <JoinPending machine={machine} nav={nav} />}

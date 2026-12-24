@@ -65,12 +65,12 @@ export function FolderList({ home, folder }: { home: SmbTarget; folder: Open<[sh
     <Section
       caption="資料夾"
       tour="nas-folders"
-      info="列出你現在能在電腦上開啟的資料夾。權限改了之後約一分鐘更新；少了需要的資料夾，請找管理員。"
+      info="權限變更約一分鐘後更新。少了需要的資料夾，請聯絡管理員。"
       footer={
         <>
           {resource.status === "ready" && shared.length === 0
-            ? "目前沒有其他能開啟的資料夾。"
-            : "存檔前先看哪個資料夾放什麼。"}
+            ? "沒有其他能開啟的資料夾。"
+            : "存檔前先看各資料夾的用途。"}
           <DocLink topic="file-placement">了解更多</DocLink>
         </>
       }
@@ -198,7 +198,7 @@ export function FolderPage({ home, ...guide }: GuideProps & { home: SmbTarget })
           <EmptyState
             icon={<Folder />}
             title="你不能開啟這個資料夾"
-            info="資料夾可能改了名稱，或你的權限有變。需要使用時請找管理員。"
+            info="需要使用時，請聯絡管理員。"
           />
         )}
       </PageState>
@@ -217,7 +217,7 @@ function Guide({ account, target, os, onOs, password }: GuideProps) {
       <PasswordRows account={account} password={password} />
     </>
   );
-  const signInInfo = "這裡用 NAS 帳號和 NAS 密碼，和 HsuLab 登入分開。";
+  const signInInfo = "用 NAS 帳號和 NAS 密碼登入。";
   const network = (
     <Section label="網路">
       <Row icon={Network} label="先連上實驗室網路或 VPN" detail="其他網路連不到這個位址。" />
@@ -238,7 +238,7 @@ function Guide({ account, target, os, onOs, password }: GuideProps) {
     return (
       <>
         {network}
-        <Section caption="位址" footer="步驟要在電腦上做，用電腦打開這一頁就會列出。">
+        <Section caption="位址" footer="用電腦開啟這一頁，會列出步驟。">
           <CopyRow label="macOS、Linux" value={url} />
           <CopyRow label="Windows" value={unc} />
         </Section>

@@ -80,7 +80,7 @@ export function sceneOf(
           width: box,
         },
       ],
-      edges: [{ id: "in", from: "visitor", to: "app", label: "只是捷徑" }],
+      edges: [{ id: "in", from: "visitor", to: "app", label: "直接開啟" }],
       path: ["visitor", "app"],
     };
   if (kind === "sso")

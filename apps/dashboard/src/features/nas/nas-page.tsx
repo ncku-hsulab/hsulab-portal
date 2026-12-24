@@ -153,10 +153,10 @@ function Overview({
     <>
       <Section
         caption="登入資料"
-        info="和 HsuLab 登入分開。NAS 網頁版用 HsuLab 帳號登入，不用這組密碼。"
+        info="NAS 網頁版用 HsuLab 帳號登入。"
         footer={
           active
-            ? "在電腦上開啟資料夾，和不支援單一登入的 Synology App，都用這組登入。"
+            ? "用來在電腦上開啟資料夾，以及登入不支援單一登入的 Synology App。"
             : `帳號${nasStatus[account.status]}，暫時無法登入 NAS。`
         }
         tour="nas-account"

@@ -138,14 +138,17 @@ export function ChooseKindView({
     <>
       <PageHeader phoneTitle="bar" title="新增權杖" />
       <Section
-        caption="要給什麼用？"
-        info="API 權杖以你的身分呼叫 Portal API（帳號、應用、通知等）。路由存取權杖讓程式通過自架服務路由的登入保護，呼叫那個服務本身。"
-        footer={canRoute ? undefined : "目前沒有路由開放權杖，暫時無法建立路由存取權杖。"}
+        caption="用途"
+        footer={
+          canRoute
+            ? undefined
+            : "沒有接受權杖的自架服務。先在服務的「規則」新增「登入或權杖」的路徑。"
+        }
       >
         <NavigationRow
           icon={Code}
           title="API 權杖"
-          subtitle="讓腳本使用 Portal API"
+          subtitle="以你的身分呼叫 Portal API"
           href={apiHref}
           onNavigate={onApi}
         />
@@ -153,12 +156,17 @@ export function ChooseKindView({
           <NavigationRow
             icon={Route}
             title="路由存取權杖"
-            subtitle="讓程式通過路由的登入保護"
+            subtitle="讓程式使用需要登入的自架服務"
             href={routeHref}
             onNavigate={onRoute}
           />
         ) : (
-          <ValueRow icon={Route} label="路由存取權杖" detail="讓程式通過路由的登入保護" disabled />
+          <ValueRow
+            icon={Route}
+            label="路由存取權杖"
+            detail="讓程式使用需要登入的自架服務"
+            disabled
+          />
         )}
       </Section>
     </>
@@ -233,7 +241,7 @@ export function NewApiTokenView({
         info={
           step === "review"
             ? "建立後權杖只會顯示一次。"
-            : "API 權杖以你的身分呼叫 Portal API，只能做勾選的事，也沒有管理員權限。"
+            : "以你的身分呼叫 Portal API，只能做勾選的事，沒有管理員權限。"
         }
         actions={
           <>
@@ -290,13 +298,13 @@ export function NewApiTokenView({
             </Section>
             <Section
               caption="讀取"
-              info={`勾選的項目對應 API 文件裡的 scope：${reads.map((item) => item.scope).join("、")}。`}
+              info={`對應 API 文件裡的 scope：${reads.map((item) => item.scope).join("、")}。`}
             >
               <CheckRows options={options(reads)} value={scopes} onChange={setScopes} />
             </Section>
             <Section
               caption="變更"
-              info={`勾選的項目對應 API 文件裡的 scope：${writes.map((item) => item.scope).join("、")}。`}
+              info={`對應 API 文件裡的 scope：${writes.map((item) => item.scope).join("、")}。`}
             >
               <CheckRows options={options(writes)} value={scopes} onChange={setScopes} />
             </Section>
@@ -430,10 +438,7 @@ export function ApiTokenView({
           />
         </Section>
       )}
-      <Section
-        caption="可以做的事"
-        info="API 權杖永遠沒有管理員權限，也不能做需要「確認是你本人」的事。"
-      >
+      <Section caption="可以做的事" info="沒有管理員權限，也不能做需要「確認是你本人」的事。">
         {token.scopes.map((item) => (
           <ValueRow
             key={item}
@@ -486,7 +491,7 @@ export function ApiTokenView({
         onOpenChange={setRevoking}
         title={`撤銷「${token.name}」？`}
         removed={["這個權杖，立即失效", "用它呼叫 Portal API 的腳本"]}
-        kept={[admin ? `${token.owner.displayName} 的登入與其他權杖` : "你的登入與其他權杖"]}
+        kept={[]}
         hold
         verb="撤銷"
         summary="撤銷後無法復原，需要時再建立新的權杖。"

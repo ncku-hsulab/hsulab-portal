@@ -242,7 +242,7 @@ export type GpuReading = {
   trend: (number | null)[];
 };
 
-const UNKNOWN_INFO = "這張 GPU 不回報使用率（例如虛擬 GPU），只顯示已用的顯示記憶體。";
+const UNKNOWN_INFO = "這張 GPU 不回報使用率，只顯示已用的顯示記憶體。";
 
 /** The GPU group's body: the models, a summary, then one compact row per GPU. */
 export function GpuRows({ gpus, readings }: { gpus: Inventory["gpus"]; readings: GpuReading[] }) {

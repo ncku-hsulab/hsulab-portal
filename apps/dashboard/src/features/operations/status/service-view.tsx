@@ -48,7 +48,7 @@ const measureOptions = [
 
 /** Why 回應時間 is the headline and the probe's total looks slower than a browser feels. */
 const latencyInfo =
-  "伺服器處理與傳回內容的時間。每次檢測都重新查詢 DNS 並建立 TLS 連線，所以總時間較長；瀏覽器會重用連線，感受接近回應時間。";
+  "回應時間是伺服器處理與傳回內容的時間；總時間另含每次檢測的 DNS 查詢與 TLS 連線。";
 const rangeOptions = ranges.map((value) => ({ value, label: rangeLabel[value] }));
 
 /**

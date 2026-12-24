@@ -178,7 +178,6 @@ export function MachinesPage({
     const noMatch = (
       <EmptyState
         title={query.q.trim() ? `找不到「${query.q.trim()}」` : "沒有符合的機器"}
-        info="換個關鍵字、狀態或種類看看。"
         action={
           isNarrowed(query) && (
             <Button
@@ -196,7 +195,7 @@ export function MachinesPage({
     let content;
     if (all)
       content = !inScope.length ? (
-        <EmptyState title="還沒有任何機器" info="成員加入機器後會列在這裡。" />
+        <EmptyState title="還沒有任何機器" />
       ) : !shown.length ? (
         noMatch
       ) : (
@@ -219,9 +218,7 @@ export function MachinesPage({
             ? noMatch
             : !sharedWithMe.length
               ? // Unread ports are not 「沒有」: the row above says so.
-                network.status !== "error" && (
-                  <EmptyState title="還沒有分享給你的機器" info="其他成員分享的機器會列在這裡。" />
-                )
+                network.status !== "error" && <EmptyState title="還沒有分享給你的機器" />
               : sharedRows.length > 0 && (
                   <Section label="分享給我的機器">
                     {sharedRows.map((row) => (
@@ -263,7 +260,8 @@ export function MachinesPage({
     } else
       content = !inScope.length ? (
         <EmptyState
-          title="加入機器後，在哪都能連線，也能把它的服務開成網址。"
+          title="還沒有機器"
+          info="加入後，可以從其他電腦連線，也能把服務開成網址。"
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button className="rounded-full" onClick={() => nav.go({ name: "add" })}>

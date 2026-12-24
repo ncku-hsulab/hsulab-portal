@@ -184,14 +184,18 @@ export function PasskeySigningGroup({
     <>
       <Section
         caption="簽署"
-        info="開啟後，這把 Passkey 能為 HsuLab Connect 的機器簽署設定與分享。只支援 ES256 與 EdDSA；不支援的 Passkey 仍可登入。"
+        info={
+          canSign
+            ? "開啟後，這把 Passkey 能為 HsuLab Connect 的機器簽署設定與分享。"
+            : "簽署需要 ES256 或 EdDSA 的 Passkey。"
+        }
         footer={
           !canSign
-            ? "這把只能登入，不能為機器簽署。"
+            ? "這把 Passkey 只能用來登入。"
             : key
               ? `${formatShortDate(key.createdAt)} 開啟`
               : stopped
-                ? "停止簽署是永久的。要簽署，請新增另一把 Passkey。"
+                ? "要簽署，請新增另一把 Passkey。"
                 : undefined
         }
       >
@@ -395,7 +399,7 @@ export function SignerGroups() {
       {browsers.length > 0 && (
         <Section
           caption="瀏覽器簽署"
-          info="用 Passkey 登入的瀏覽器，在登入期間可以直接簽署，每次簽署都會通知你。授予 SSH 或管理權限只在登入後 10 分鐘內可以。登出或移除即失效。"
+          info="用 Passkey 登入的瀏覽器在登入期間可以簽署，每次都會通知你。授予 SSH 或管理權限限登入後 10 分鐘內。登出或停止後失效。"
         >
           {browsers.map((key) => (
             <ValueRow

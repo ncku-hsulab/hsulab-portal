@@ -134,7 +134,7 @@ export function CliDevicesPage() {
         <form onSubmit={submitCode} noValidate className="min-w-0">
           <Section
             caption="用代碼登入"
-            info="沒有瀏覽器的電腦，執行 hsulab auth login --device 後會顯示一組 10 個英數字的代碼。"
+            info="在沒有瀏覽器的電腦執行 hsulab auth login --device，會顯示這組代碼。"
             footer={
               <span className={cn(codeError && "text-destructive")} aria-live="polite">
                 {codeError || "下一步會顯示是哪台電腦要求登入。"}
@@ -177,7 +177,7 @@ export function CliDevicesPage() {
         busy={working}
         onConfirm={() => void signOut()}
         title={pending ? `登出 ${machineName(pending.device)}？` : "登出這台電腦？"}
-        description="那台電腦的 hsulab 會立即失效，需要重新執行 hsulab auth login。"
+        description="立即登出。要再使用，在那台電腦執行 hsulab auth login。"
         confirmLabel="登出"
       />
     </>

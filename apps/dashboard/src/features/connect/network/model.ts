@@ -47,7 +47,7 @@ export type NetworkSnapshot = z.infer<typeof networkSchema>;
 
 export function portLabel(ports: NetworkGrant["ports"]) {
   if (ports === "all") return "所有 TCP、UDP 連接埠及 ping";
-  if (!ports.length) return "只讀，僅能查看狀態";
+  if (!ports.length) return "只看狀態";
   return ports
     .map((p) => p.proto + " " + (p.from === p.to ? p.from : p.from + "–" + p.to))
     .join("、");

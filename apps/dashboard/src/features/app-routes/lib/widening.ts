@@ -64,20 +64,20 @@ export function wideningText(reason: WideningReason, host: { before: string; aft
     case "public":
       return `任何人都能直接開啟 ${host.after}，不需登入。`;
     case "wan":
-      return "改從公開網路（WAN）連入：校外也能連到這個網址。";
+      return "改從公開網路（WAN）連入，校外也能連到這個網址。";
     case "roles_removed":
-      return "不再限制角色：任何 HsuLab 帳號都能登入使用。";
+      return "不再限制角色，任何 HsuLab 帳號都能登入使用。";
     case "members_added":
       return "HsuLab 成員可以登入使用。";
     case "externals_added":
-      return "外部人員可以用 email 登入：名單或規則允許的人都能使用。";
+      return "名單或規則允許的外部人員可以用 Email 登入使用。";
     case "allowlist_removed":
-      return "取消來源 IP 限制：任何網路都能連入。";
+      return "取消來源 IP 限制，任何網路都能連入。";
     case "allowlist_widened":
-      return "來源 IP 限制多了新的網段，更多網路能連入。";
+      return "來源 IP 加入新的位址，更多網路能連入。";
     case "public_paths":
       return "有路徑改為免登入，任何人都能開啟那些路徑。";
     case "hostname":
-      return `網址改為 ${host.after}；舊網址 ${host.before} 會立即停止運作。`;
+      return `網址改為 ${host.after}，舊網址 ${host.before} 會立即停止運作。`;
   }
 }

@@ -46,11 +46,11 @@ export function NasSettingsView({
     <>
       <Section
         caption="連線"
-        info="由伺服器設定。Portal 用連線帳號建立 NAS 帳號、調整群組與設定密碼，只在伺服器端使用。"
+        info="Portal 用連線帳號建立 NAS 帳號、調整群組與設定密碼。連線在伺服器設定。"
         footer={
           data.automaticSync
             ? "待啟用帳號驗證 Email 後，自動開通 NAS。"
-            : "已儲存的 NAS 權限暫不會自動套用。"
+            : "自動同步未啟用，已儲存的 NAS 權限不會套用。"
         }
       >
         <ValueRow

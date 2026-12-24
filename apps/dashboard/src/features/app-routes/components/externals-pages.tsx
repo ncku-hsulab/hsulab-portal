@@ -152,12 +152,11 @@ export function ExternalsPage({
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
       <Section
         label="外部人員"
-        footer={on && lastAudience ? "需要登入時，至少要有一種人能登入。" : undefined}
+        footer={on && lastAudience ? "要關閉，先開啟 HsuLab 成員登入。" : undefined}
       >
         <ToggleRow
           icon={LogIn}
           label="外部人員可以登入"
-          detail="用 email 收驗證碼"
           checked={on}
           busy={busy}
           disabled={on && lastAudience}
@@ -169,12 +168,12 @@ export function ExternalsPage({
           caption="誰可以登入"
           info={
             <>
-              名單上的人，或符合「可以登入的信箱」的人，用 Email 收到的驗證碼或登入連結登入。HsuLab
-              成員的信箱不算外部人員。{" "}
+              訪客名單上的人，以及信箱符合規則的人，用 Email 收到的驗證碼或連結登入。HsuLab
+              成員要用成員帳號登入。{" "}
               <DocLink topic="access-protection" section="externals" variant="info" />
             </>
           }
-          footer={empty ? "名單和規則都是空的，目前沒有外部人員能登入。" : undefined}
+          footer={empty ? "還沒有人能登入。加入允許的信箱，或邀請訪客。" : undefined}
         >
           <NavigationRow
             icon={AtSign}
@@ -276,8 +275,8 @@ export function PatternsPage({ route }: PageProps) {
     <PageState status="ready" skeleton={patternsSkeleton}>
       <Section
         caption="允許"
-        info="符合的人登入後自動加入訪客名單；移除規則時，靠它進來的人立即失去存取。"
-        footer={group("ALLOW").length ? undefined : "沒有規則：只有名單上的人能登入。"}
+        info="符合的人登入後會加入訪客名單。移除規則後，靠它登入的人立即失去存取。"
+        footer={group("ALLOW").length ? undefined : "沒有規則時，只有訪客名單上的人能登入。"}
       >
         {rows("ALLOW")}
         <ActionRow icon={Plus} label="新增規則" onClick={() => setAdding(true)} />
@@ -285,7 +284,7 @@ export function PatternsPage({ route }: PageProps) {
       {group("DENY").length > 0 && (
         <Section
           caption="排除"
-          info="排除優先於允許規則，靠規則進來的人立即失去存取；邀請或手動加入的人不受影響。"
+          info="排除優先於允許，靠規則登入的人立即失去存取。邀請或手動加入的人仍能登入。"
         >
           {rows("DENY")}
         </Section>
@@ -362,7 +361,7 @@ function PatternSheet({
             broad ? (
               <span className="text-warning">會包含很多學校或單位的信箱。</span>
             ) : (
-              "例如 *@ncku.edu.tw、*@*.edu.tw 或一個 email。"
+              "例如 *@ncku.edu.tw、*@*.edu.tw 或一個 Email。"
             )
           }
         >
@@ -435,7 +434,16 @@ export function GuestsPage({
           },
         ]}
       />
-      <Section label="訪客" footer={guests.data?.length === 0 ? "沒有符合的訪客。" : undefined}>
+      <Section
+        label="訪客"
+        footer={
+          guests.data?.length === 0
+            ? filter === "all"
+              ? "還沒有訪客。"
+              : "沒有符合的訪客。"
+            : undefined
+        }
+      >
         <ActionRow
           icon={UserRoundPlus}
           label="新增或邀請"
@@ -539,8 +547,8 @@ function AddGuestsSheet({
         if (message) setError(message);
       }}
     >
-      <Section label="email" footer="一行一個，或用逗號分開；最多 500 個。">
-        <FieldRow id="guest-emails" label="email" stacked>
+      <Section label="Email" footer="一行一個，或用逗號分開；最多 500 個。">
+        <FieldRow id="guest-emails" label="Email" stacked>
           <textarea
             id="guest-emails"
             value={text}
@@ -617,11 +625,9 @@ export function GuestPage({
           name={guest.name ?? <ValueText truncate="middle">{guest.email}</ValueText>}
           subtitle={guest.name ? <ValueText truncate="middle">{guest.email}</ValueText> : undefined}
         />
-        <ValueRow
-          label="狀態"
-          value={statusText[guest.status]}
-          tone={guest.status === "active" ? "default" : "muted"}
-        />
+        {guest.status !== "active" && (
+          <ValueRow label="狀態" value={statusText[guest.status]} tone="muted" />
+        )}
         <ValueRow label="來源" value={sourceText[guest.source]} />
         <NavigationRow
           title="期限"
@@ -634,10 +640,7 @@ export function GuestPage({
         />
         {guest.note && <ValueRow label="備註" detail={guest.note} />}
       </Section>
-      <Section
-        label="動作"
-        footer={guest.status === "revoked" ? undefined : "撤銷後，符合允許規則也不能再登入。"}
-      >
+      <Section label="動作">
         <ActionRow
           icon={LogOut}
           label="登出所有裝置"
@@ -671,8 +674,8 @@ export function GuestPage({
         title={confirm === "revoke" ? `撤銷 ${guest.email}？` : `從名單移除 ${guest.email}？`}
         description={
           confirm === "revoke"
-            ? "立即登出，之後不能再登入，直到恢復。"
-            : "立即登出並移除；符合允許規則的話，下次仍能登入。"
+            ? "立即登出，恢復前都不能登入，符合允許規則也一樣。"
+            : "立即登出並移除。信箱符合允許規則時，仍能再登入。"
         }
         confirmLabel={confirm === "revoke" ? "撤銷" : "移除"}
         onConfirm={() =>
@@ -760,7 +763,7 @@ export function RequestsPage({ route }: PageProps) {
   }
   return (
     <>
-      <Section label="申請" footer="不在名單上的人可以送出申請；核准後會寄信通知。">
+      <Section label="申請" footer="開啟後，不在名單上的人可以申請。核准後會寄信通知。">
         <ToggleRow
           icon={ListChecks}
           label="允許申請使用"
@@ -882,7 +885,7 @@ export function SignInSettingsPage({ route }: PageProps) {
   const grantDays = settings.defaultGrantDays;
   return (
     <PageState status="ready" skeleton={settingsSkeleton}>
-      <Section caption="最長保持登入" info="訪客登入時自己選，最長不超過這裡；全站上限 30 天。">
+      <Section caption="最長保持登入" info="訪客登入時自己選擇保持多久，以這裡為上限。">
         <ChoiceRows
           name="max-stay"
           value={String(settings.maxSessionSeconds)}
@@ -890,7 +893,7 @@ export function SignInSettingsPage({ route }: PageProps) {
           options={maxChoices.map((value) => ({ value: String(value), label: daysText(value) }))}
         />
       </Section>
-      <Section caption="預設">
+      <Section caption="預設保持登入">
         <ChoiceRows
           name="default-stay"
           value={String(Math.min(settings.defaultSessionSeconds, settings.maxSessionSeconds))}
@@ -900,7 +903,7 @@ export function SignInSettingsPage({ route }: PageProps) {
             .map((value) => ({ value: String(value), label: daysText(value) }))}
         />
       </Section>
-      <Section caption="詢問名字" info="名字是訪客自己填的，應用收到時不代表已驗證。">
+      <Section caption="詢問名字" info="名字由訪客自己填寫，未經驗證。">
         <ChoiceRows
           name="name-mode"
           value={settings.nameMode}

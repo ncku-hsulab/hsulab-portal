@@ -52,7 +52,7 @@ export async function setTokenLimit(id: string, rateLimit: number | null) {
 }
 
 export const tokenErrors: Record<string, string> = {
-  invalid_token_request: "選了無法使用權杖的路由，或到期日已經過去。請重新整理後再試。",
+  invalid_token_request: "選了不接受權杖的應用，或到期日已過。請重新整理後再試。",
 };
 
 const DAY = 86_400_000;

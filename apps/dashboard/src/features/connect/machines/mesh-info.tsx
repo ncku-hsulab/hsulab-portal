@@ -80,7 +80,7 @@ export function MeshInfo({
   return (
     <Section
       caption="連線"
-      info="已加入 Connect 的電腦用內部名稱或位址連到這台機器。位址是 Connect 內部的 IP，外面連不到。"
+      info="已加入 Connect 的電腦用內部名稱或位址連到這台機器。"
       action={
         <GroupAction icon={Network} onClick={() => nav.go({ name: "network" })}>
           網路地圖
@@ -114,7 +114,7 @@ export function NetworkRules({ machineId }: { machineId: string }) {
     network.status === "ready" ? (machineNetwork(network.value, machineId)?.rules ?? []) : [];
   if (!rules.length) return null;
   return (
-    <Section caption="開放的連接埠" info="由擁有者簽署，只有他能變更。只列出已有對應機器的對象。">
+    <Section caption="開放的連接埠" info="由擁有者設定。只列出已有對應機器的對象。">
       {rules.slice(0, expanded ? undefined : PREVIEW_RULES).map((rule, index) => (
         <ValueRow
           key={index}

@@ -51,7 +51,7 @@ export function inAppClick(event: MouseEvent<HTMLAnchorElement>, open: () => voi
 }
 
 /** The ⓘ on 成員的應用. */
-const memberInfo = "成員自己建立、沒有公開類別的應用；它們中斷不影響實驗室服務。";
+const memberInfo = "成員自己建立、沒有類別的應用。";
 
 /**
  * The services by the rule every app list uses: the categories, then 成員的應用 (members' apps

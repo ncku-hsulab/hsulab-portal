@@ -59,7 +59,7 @@ test("app deletion: the preview is read first, then the deletion is posted", asy
 test("app deletion: a bookmark is one confirmation; first-party apps take the hold step", () => {
   const plain = appDeletionLines(bookmark);
   expect(plain.hold).toBe(false);
-  expect(plain.removed).toEqual(["入口項目「Docs」（docs）"]);
+  expect(plain.removed).toEqual(["應用「Docs」（docs）"]);
 
   const nas = appDeletionLines({
     ...bookmark,
@@ -81,7 +81,7 @@ test("app deletion: a bookmark is one confirmation; first-party apps take the ho
     route: { id: routeId, hostname: "docs.hsulab.net", served: true },
   });
   expect(linked.kept[0]).toContain("grafana.apps.hsulab.net");
-  expect(linked.removed).toContain("路由 docs.hsulab.net，立即從閘道移除");
+  expect(linked.removed).toContain("網址 docs.hsulab.net，立即停止運作");
   expect(linked.hold).toBe(true);
 });
 

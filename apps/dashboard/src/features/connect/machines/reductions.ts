@@ -73,7 +73,7 @@ export function reductionLabel(reduction: Pick<Reduction, "kind" | "target">): s
     case "remove_service":
       return `移除服務 ${reduction.target}`;
     case "unpublish_route":
-      return `停止 ${reduction.target} 的自架服務`;
+      return `停止 ${reduction.target} 的對外網址`;
     case "disable_admins":
       return "停止所有管理員存取";
     case "disable_shared_server":

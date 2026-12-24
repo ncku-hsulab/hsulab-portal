@@ -146,7 +146,7 @@ export function MachinePicker({
     return (
       <>
         <Notice tone="warning" className="mb-4">
-          讀不到 Connect 的機器列表，請直接填機器 ID 與服務。
+          讀不到機器列表，請直接填機器 ID 與服務。
         </Notice>
         {fallback}
       </>
@@ -204,11 +204,7 @@ export function MachinePicker({
     return (
       <EmptyState
         icon={<Laptop />}
-        title={
-          viewer
-            ? "機器要先安裝 Connect，在這裡就能加入。"
-            : "還沒有機器；要先安裝 Connect 並加入。"
-        }
+        title="還沒有機器"
         action={
           viewer ? (
             <Button type="button" className="rounded-full" onClick={startAdding}>
@@ -234,10 +230,10 @@ export function MachinePicker({
     <div ref={pickerRoot} tabIndex={-1} className="outline-none">
       <Section
         caption="機器"
-        info={scope === "all" ? "所有機器。" : "你擁有的機器。管理員在管理主控台可選所有機器。"}
+        info={scope === "all" ? undefined : "這裡列出你擁有的機器。"}
         footer={
           waiting
-            ? `${chosen.name} 還沒加入，要回到它的終端機完成。`
+            ? `${chosen.name} 還沒加入，請回到它的終端機完成。`
             : offline
               ? `${chosen.name} 目前離線；上線後就會開始運作。`
               : undefined
@@ -388,7 +384,7 @@ export function ServiceChoices({
   return (
     <Section
       caption="服務"
-      info="網址會連到這台機器上的這個 HTTP 服務。儲存時會一次確認需要的權限。"
+      info="需要的權限會在儲存時一次確認。"
       footer={
         !canSign
           ? `其他連接埠要由${machine.kind === "LAB" ? "管理員" : (machine.ownerName ?? "擁有者")}允許。`

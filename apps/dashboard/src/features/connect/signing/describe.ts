@@ -107,7 +107,7 @@ function adminItem(base: JsonObject, next: JsonObject, machine: string): Item {
     if (was.forward && !now.forward) ends.push("連到已發布的服務");
     return {
       sentence: [{ text: `${machine}：Portal 管理員不能再${ends.length ? list(ends) : "存取"}。` }],
-      rows: [{ label: "生效", value: "設備套用後，相關連線立即中斷" }],
+      rows: [{ label: "生效", value: "機器套用後，相關連線立即中斷" }],
     };
   }
   const does: string[] = [];
@@ -118,7 +118,7 @@ function adminItem(base: JsonObject, next: JsonObject, machine: string): Item {
     ? [
         { text: "所有現任 Portal 管理員可用 " },
         { text: "root", strong: true },
-        { text: ` 操作整台設備（${machine}）` },
+        { text: ` 操作整台機器（${machine}）` },
         ...(does.length ? [{ text: `，並可${does.join("、")}` }] : []),
         { text: "，" },
         { text: "不限期", strong: true },
@@ -130,7 +130,7 @@ function adminItem(base: JsonObject, next: JsonObject, machine: string): Item {
         { text: "。" },
       ];
   const rows: ReviewRow[] = [
-    { label: "設備", value: machine },
+    { label: "機器", value: machine },
     { label: "對象", value: "所有現任 Portal 管理員" },
     { label: "本機帳號", value: now.accounts.length ? list(now.accounts) : "無" },
     { label: "root", value: now.root ? "是" : "否", tone: now.root ? "warn" : undefined },

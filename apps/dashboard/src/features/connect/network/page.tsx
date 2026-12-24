@@ -62,9 +62,9 @@ function NetworkContent({ network, nav }: { network: NetworkSnapshot; nav: Conne
   return (
     <>
       {status.kind === "failed" || status.kind === "stalled" ? (
-        <Footnote>即時流量暫時無法取得，仍可查看誰能連線。</Footnote>
+        <Footnote>即時流量暫時無法取得。</Footnote>
       ) : traffic.truncated ? (
-        <Footnote>目前只顯示部分連線的流量。</Footnote>
+        <Footnote>只顯示部分連線的流量。</Footnote>
       ) : null}
       <NetworkMap
         {...graph}

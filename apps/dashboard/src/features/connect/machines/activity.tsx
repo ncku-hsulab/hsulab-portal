@@ -46,7 +46,7 @@ const kinds: { value: Kind; label: string }[] = [
   { value: "all", label: "全部" },
   { value: "SSH", label: "SSH" },
   { value: "FORWARD", label: "轉發" },
-  { value: "ROUTE", label: "自架服務" },
+  { value: "ROUTE", label: "對外網址" },
 ];
 
 const dayFormat = new Intl.DateTimeFormat("zh-TW", {
@@ -67,7 +67,7 @@ export function line(event: ActivityEvent) {
       : event.kind === "FORWARD"
         ? `轉發${event.service ? ` ${event.service}` : ""}`
         : event.kind === "ROUTE"
-          ? `自架服務${event.service ? ` ${event.service}` : ""}`
+          ? `對外網址${event.service ? ` ${event.service}` : ""}`
           : event.kind;
   const bytes = event.bytesIn + event.bytesOut;
   return [
@@ -93,7 +93,7 @@ const what = (event: ActivityEvent) =>
     : event.kind === "FORWARD"
       ? `轉發${event.service ? ` ${event.service}` : ""}`
       : event.kind === "ROUTE"
-        ? `自架服務${event.service ? ` ${event.service}` : ""}`
+        ? `對外網址${event.service ? ` ${event.service}` : ""}`
         : event.kind;
 /** Where it fits, the log reads as a table: these columns, one grid for the header and rows. */
 const columns = [

@@ -151,7 +151,7 @@ export function ZoneRows({ draft, set, suffixes }: Props) {
   return (
     <Section
       caption="歸屬"
-      info="個人服務放在負責人的帳號底下；實驗室應用與基礎建設只有管理員能設定。基礎建設一律經公開入口並需登入。"
+      info="個人服務的網址含負責人的帳號。基礎建設一律從公開網路連入，並需要登入。"
     >
       <ChoiceRows
         name="route-zone"
@@ -259,7 +259,7 @@ export function HostFields(props: Props) {
       {picked ? (
         <CustomHostFields {...props} />
       ) : (
-        <Section label="網址" footer="小寫英數與連字號；舊網址會立即停止運作。">
+        <Section label="網址" footer="小寫英數與連字號。">
           <HostRow {...props} />
         </Section>
       )}
@@ -303,7 +303,7 @@ function CustomHostFields({
         caption="自訂網域"
         info={
           <>
-            在網域的 DNS 新增 A 記錄指向這個位址，只用 DNS、不經 Cloudflare 代理。儲存前會先確認。{" "}
+            在網域的 DNS 新增 A 記錄，指向下面的位址。儲存前會先檢查。{" "}
             <DocLink variant="info" topic="app-kinds" section="custom-domain" />
           </>
         }
@@ -311,7 +311,7 @@ function CustomHostFields({
           notWan
             ? routeErrors.custom_host_needs_wan
             : wanAddress
-              ? "只用 DNS，不要開啟 Cloudflare 代理。"
+              ? "用 Cloudflare 時，關閉這筆記錄的代理。"
               : routeErrors.custom_host_unavailable
         }
       >
@@ -376,13 +376,13 @@ export function IngressFields({
     <div data-tour="route-ingress">
       <Section
         caption="入口"
-        info="從哪裡可以連到這個網址；誰能登入另外設定。"
+        info="從哪裡連得到這個網址。"
         footer={
           draft.ingress !== "WAN"
             ? undefined
             : wanConfigured
-              ? `WAN 位址 ${wanAddress}，不會自動修改 DNS 或防火牆。`
-              : `WAN 入口尚未啟用${wanAddress ? `（預計使用 ${wanAddress}）` : ""}，路由會在啟用後生效。`
+              ? undefined
+              : `WAN 入口尚未啟用${wanAddress ? `（預計使用 ${wanAddress}）` : ""}，啟用後網址才能開啟。`
         }
       >
         <ChoiceRows
@@ -551,10 +551,7 @@ function MachineFields({
           fallback={<ManualMachineFields machine={machine} update={update} />}
         />
       </Suspense>
-      <Section
-        caption="路徑"
-        info="入口連到機器的方式。自動：能直連就直連，否則經中繼。只用直連時，應用需驗證 X-HsuLab-Identity。"
-      >
+      <Section caption="連到機器的方式" info="只用直連時，服務要自己驗證 X-HsuLab-Identity。">
         <ChoiceRows
           name="route-machine-mode"
           value={machine.mode}
@@ -577,7 +574,7 @@ function ManualMachineFields({
   const badId = machine.machineId !== "" && !MACHINE_ID.test(machine.machineId);
   const badService = machine.service !== "" && !SERVICE_NAME.test(machine.service);
   return (
-    <Section caption="機器" info="機器 ID 在機器頁面上可複製。服務須在機器政策開放公開路由。">
+    <Section caption="機器" info="在機器頁面複製機器 ID。服務要先允許使用對外網址。">
       <FieldRow
         id="route-machine"
         label="機器 ID"
@@ -648,16 +645,16 @@ function AddressFields({
   const outside = !service && !allowAnyUpstream && !inNetworks(upstream.host, networks);
   const badName = service && upstream.host !== "" && !SERVICE_HOST.test(upstream.host);
   const allowed = networks.map((network) => network.cidr).join("、") || "尚未設定";
-  const tls = "入口一律 HTTPS；選 HTTP 時到目的服務不加密。";
+  const tls = "選 HTTP 時，入口到服務之間不加密。";
   return (
     <Section
       caption="位址"
       info={
         service
-          ? `叢集內的 Service，以名稱連線，服務重建後仍有效。名稱須解析到 Service 位址（10.43.0.0/16），不接受 ExternalName 與系統命名空間；解析不到時先儲存，等服務出現才開放。NetworkPolicy 請允許 Traefik 與 portal-gateway-agent 連入。${tls}`
+          ? `名稱要解析到 Service 位址（10.43.0.0/16），不能用 ExternalName 或系統命名空間。服務還不存在時也能儲存，建立後自動開放。有 NetworkPolicy 時，允許 Traefik 與 portal-gateway-agent 連入。${tls}`
           : allowAnyUpstream
-            ? `可直接填 IPv4 或 IPv6；本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。${tls}`
-            : `只接受 IP，避免 DNS 被改指向別處。須在可轉送網段內：${allowed}。${tls}`
+            ? `可以填任何 IPv4 或 IPv6。本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖的位址一律禁止。${tls}`
+            : `填可轉送網段內的 IP：${allowed}。${tls}`
       }
     >
       <FieldRow label="目的地">
@@ -748,7 +745,7 @@ export function AccessFields({ draft, set, roles }: Props) {
         label="存取保護"
         footer={
           draft.access === "PUBLIC" ? (
-            <span className="text-warning">任何人都能開啟，請確認服務本身有保護。</span>
+            <span className="text-warning">請確認服務本身有保護。</span>
           ) : undefined
         }
       >
@@ -763,7 +760,7 @@ export function AccessFields({ draft, set, roles }: Props) {
         />
       </Section>
       {draft.access === "SSO_ROLES" && (
-        <Section caption="可開啟的角色" info="至少選一個。角色在「成員」指派，改動立即生效。">
+        <Section caption="可開啟的角色" info="至少選一個。管理員在「成員」指派角色。">
           <CheckRows
             options={roleOptions(roles)}
             value={draft.accessRoles}
@@ -802,15 +799,15 @@ export function ListingFields({ draft, set, roles, categories = [] }: Props) {
   const choices = sortCategories([DEFAULT_CATEGORY, ...categories]);
   return (
     <>
-      <Section label="入口">
+      <Section label="應用目錄">
         <ToggleRow
-          label="顯示在入口"
+          label="顯示在應用目錄"
           checked={draft.listed}
           onChange={(listed) => set({ listed })}
         />
       </Section>
       {draft.listed && (
-        <Section caption="誰在入口看得到" info="只決定會不會出現在我的應用，不影響誰能開啟。">
+        <Section caption="誰看得到" info="只決定應用目錄列給誰看，不限制誰能開啟。">
           <CheckRows
             options={roleOptions(roles)}
             value={draft.directoryRoles}
@@ -834,32 +831,29 @@ export const sectionMeta: Record<
   RouteSection,
   {
     title: string;
-    info: string;
+    info?: string;
     Fields: (props: Props) => React.ReactNode;
     keys: (keyof AppRouteInput)[];
   }
 > = {
   general: {
     title: "網址",
-    info: "改網址後，舊網址會立即停止運作。",
     Fields: HostFields,
     keys: ["hostnameLabel", "customHost"],
   },
   ingress: {
     title: "入口",
-    info: "內網／VPN 或 WAN 直連；與登入權限分開。",
     Fields: IngressFields,
     keys: ["ingress"],
   },
   target: {
     title: "目的服務",
-    info: "請求會轉給這個服務。IP 位址會先從閘道測試連線。",
+    info: "填位址時，儲存前會先測試連線。",
     Fields: TargetFields,
     keys: ["upstream", "machine"],
   },
   allowlist: {
     title: "來源 IP 限制",
-    info: "只允許特定網路連入，例如只限校內。",
     Fields: AllowlistFields,
     keys: ["sourceAllowlist"],
   },

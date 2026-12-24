@@ -73,10 +73,7 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
         </Section>
       )}
 
-      <Section
-        caption="誰可以使用"
-        info="一個人或角色一列，包含服務、連接埠和 SSH。這裡的分享不會建立對外網址。"
-      >
+      <Section caption="誰可以使用">
         {signs && (
           <ActionRow
             icon={Share2}
@@ -138,7 +135,7 @@ export function AccessPage({ machine, access, nav, viewer }: MachineProps) {
         {machine.policy && (
           <Section
             caption="Portal 管理員"
-            info="管理員可以查看機器狀態。SSH、root 和服務存取可分別設定，直到關閉為止。"
+            info="管理員可以查看機器狀態。SSH、root 和服務存取分別開啟，直到關閉為止。"
           >
             <NavigationRow
               icon={ShieldCheck}

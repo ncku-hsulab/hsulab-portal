@@ -35,7 +35,7 @@ export function AuthorityOffers() {
 
   return (
     <>
-      <Section caption="轉交給你的機器" footer="接受後還要由目前的擁有者完成簽署，機器才會改變。">
+      <Section caption="移交給你的機器" footer="接受後，由目前的擁有者簽署完成移交。">
         {offers.value.map((change) => (
           <OfferRows
             key={change.id}
@@ -85,7 +85,7 @@ function OfferRows({
   return (
     <>
       <ValueRow
-        label={`${name} 要轉交給你`}
+        label={`${name} 要移交給你`}
         value={change.previousOwner === "keep" ? "原擁有者保留為成員" : "原擁有者會被移除"}
       />
       <ActionRow label="接受" onClick={onAccept} />

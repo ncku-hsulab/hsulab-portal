@@ -98,7 +98,7 @@ function Overview({
           </h1>,
         )}
         <p className="mt-1 text-[16px] text-muted-foreground">
-          {all ? "都設定好了。" : "幾件事，讓這裡更好用。"}
+          {all ? "都設定好了。" : "建議先完成這些設定。"}
         </p>
         <ProgressBar done={progress.done} total={progress.total} />
 
@@ -131,7 +131,7 @@ function Overview({
         {offered.length > 0 && (
           <section aria-labelledby="gs-tours" className="mt-8">
             <h2 id="gs-tours" className="sr-only">
-              看看怎麼用
+              操作導覽
             </h2>
             <ul className="group-surface overflow-hidden bg-card">
               <li>
@@ -143,9 +143,9 @@ function Overview({
                 >
                   <Tile icon={Compass} />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[16px] font-medium">看看怎麼用</span>
+                    <span className="block text-[16px] font-medium">操作導覽</span>
                     <span className="block text-[14px] text-muted-foreground">
-                      一步步帶你做一次
+                      一步步完成常用操作
                     </span>
                   </span>
                   <ChevronDown
@@ -339,7 +339,7 @@ function ItemRow({
     case "passkey":
       copy = {
         title: "新增 Passkey",
-        reason: "登入不用密碼，也用來簽署。",
+        reason: "用來登入與簽署。",
         doneText: "已有 Passkey",
         action: {
           label: slowWorking ? "新增中…" : "新增",
@@ -367,7 +367,7 @@ function ItemRow({
     case "mfa":
       copy = {
         title: "雙重驗證",
-        reason: "用驗證器 App 多一道保護。",
+        reason: "登入時再輸入驗證器 App 的代碼。",
         doneText: "驗證器已開啟",
         action: totp
           ? undefined
@@ -479,7 +479,7 @@ function ItemRow({
             : "先加入主畫面，再從那裡開啟。"
           : device.push === "denied"
             ? "通知已被封鎖。"
-            : "有事需要你處理時馬上知道。",
+            : "需要你處理的事會立即通知。",
         doneText: note || "已開啟",
         action: blocked
           ? undefined

@@ -396,8 +396,7 @@ function TokenList({
       title="權杖"
       info={
         <>
-          所有人的 API
-          權杖與路由存取權杖，以及服務權杖。管理員可以撤銷別人的權杖，但看不到權杖內容。{" "}
+          所有成員的權杖與服務權杖。你可以撤銷，但看不到權杖內容。{" "}
           <DocLink topic="tokens" variant="info" />
         </>
       }
@@ -408,7 +407,7 @@ function TokenList({
     <TabIntro
       info={
         <>
-          API 權杖讓腳本呼叫 Portal API；路由存取權杖讓程式通過自架服務路由的登入保護。{" "}
+          API 權杖讓腳本呼叫 Portal API；路由存取權杖讓程式使用需要登入的自架服務。{" "}
           <DocLink topic="tokens" section="compare" variant="info" />
         </>
       }
@@ -479,11 +478,6 @@ function TokenList({
         <EmptyState
           icon={<KeyRound />}
           title="還沒有權杖"
-          info={
-            admin
-              ? "成員建立的權杖與服務權杖會列在這裡。"
-              : "API 權杖讓腳本呼叫 Portal API；路由存取權杖讓程式通過路由的登入保護。"
-          }
           action={
             canCreate && (
               <Button className="rounded-full" onClick={create}>
@@ -513,7 +507,7 @@ function TokenList({
           {apiLive.length > 0 && (
             <Section
               caption={`API 權杖 · ${apiLive.length}`}
-              info="以擁有者的身分呼叫 Portal API，只能做建立時勾選的事，沒有管理員權限。"
+              info="以擁有者的身分呼叫 Portal API，只能做建立時勾選的事。"
             >
               {apiRows(apiLive)}
             </Section>
@@ -521,7 +515,7 @@ function TokenList({
           {live.length > 0 && (
             <Section
               caption={`路由存取權杖 · ${live.length}`}
-              info="通過自架服務路由的登入保護；每個權杖只開啟它列出的路由。"
+              info="讓程式使用需要登入的自架服務，只限權杖列出的應用。"
             >
               {rows(live)}
             </Section>

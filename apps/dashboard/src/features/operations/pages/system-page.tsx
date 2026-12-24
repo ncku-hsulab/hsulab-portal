@@ -140,11 +140,7 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
   function overview() {
     return (
       <>
-        <PageHeader
-          phoneTitle="bar"
-          title="系統設定"
-          info="Portal 本身的元件與備份，以及各項實驗室設定的位置。"
-        />
+        <PageHeader phoneTitle="bar" title="系統設定" />
         <Dependencies />
         <MemberAddresses />
         <Backups />
@@ -189,7 +185,7 @@ function SignIn() {
       <PageHeader
         phoneTitle="bar"
         title="登入防護"
-        info="擋下自動化的登入嘗試。封鎖會自動到期，實驗室與校園網路不受影響。"
+        info="擋下自動化的登入嘗試。封鎖到期後自動解除。"
       />
       <SignInProtectionView />
     </>
@@ -203,7 +199,7 @@ function Roles({ open }: { open: (id: string) => void }) {
       <PageHeader
         phoneTitle="bar"
         title="角色"
-        info="團隊角色可以當應用的負責人，也能限制誰可以登入自架服務。"
+        info="團隊角色可以當應用的負責人，也能限制誰可以登入自架服務。角色裡的人都能管理角色負責的應用。"
       />
       <RolesList open={open} />
     </>
@@ -301,7 +297,7 @@ function MemberAddresses() {
     <>
       <Section
         caption="個人網址"
-        info="每位成員的 *.<名稱>.apps.hsulab.net 與 *.<名稱>.int.hsulab.net 由 Cloudflare DNS 自動建立。未設定或失敗時，WAN 網址改用逐站憑證，內部網址可能無法簽發；設定方式見部署文件。"
+        info="成員的 *.<名稱>.apps.hsulab.net 與 *.<名稱>.int.hsulab.net，DNS 記錄由 Portal 在 Cloudflare 建立。"
       >
         <PageState
           status={resource.status}
@@ -311,10 +307,9 @@ function MemberAddresses() {
         >
           {overview && (
             <ValueRow
-              label={
-                unset
-                  ? "成員網址的 DNS 未設定：WAN 改用逐站憑證，內部網址可能無法簽發"
-                  : "成員網址的 DNS"
+              label="成員網址的 DNS"
+              detail={
+                unset || broken ? "WAN 網址改用逐站憑證，內部網址可能無法簽發憑證" : undefined
               }
               trailing={
                 unset ? (
@@ -332,7 +327,7 @@ function MemberAddresses() {
       {overview && overview.reserved.length > 0 && (
         <Section
           caption="已保留的名稱"
-          info="成員被刪除後，其個人網址保留給系統，別人無法取得。釋出後，任何人都能取得這個名稱。"
+          info="成員刪除後，個人網址會保留。釋出後，任何人都能使用這個名稱。"
         >
           {overview.reserved.map((item) => (
             <ActionRow
@@ -349,7 +344,7 @@ function MemberAddresses() {
         onOpenChange={(open) => !open && setReleasing(null)}
         busy={busy}
         title={`釋出「${releasing ?? ""}」？`}
-        description="釋出後任何人都能取得這個名稱，之後無法還原。"
+        description="任何人都能使用這個名稱，無法還原。"
         confirmLabel="釋出"
         destructive
         onConfirm={() => void release()}
@@ -372,7 +367,7 @@ export function Backups() {
     resource.status !== "ready"
       ? null
       : !resource.value.configured
-        ? "尚未設定監控，無法顯示備份時間（需要 PROMETHEUS_URL）。"
+        ? "設定 PROMETHEUS_URL 後，會顯示備份時間。"
         : resource.value.schedules.length === 0
           ? "監控中找不到備份排程。"
           : null;

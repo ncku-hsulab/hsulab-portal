@@ -90,7 +90,7 @@ export function EmailChangeConfirmPage() {
               確認變更
             </Button>
             <p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">
-              不是你的帳號就不用處理，帳號不會變更。
+              不是你的帳號，請直接關閉這一頁。
             </p>
             <BackToPortal quiet className="mt-2" />
           </>

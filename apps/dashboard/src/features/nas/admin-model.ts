@@ -131,11 +131,11 @@ export function nasStatusLine(data: NasOverview): { tone: StatusTone; parts: str
 export function nasNotice(
   data: NasOverview,
 ): { text: string; action: "settings" | "problems" } | null {
-  if (!data.configured) return { text: "NAS 連線尚未設定，目前只能查看。", action: "settings" };
+  if (!data.configured) return { text: "尚未設定 NAS 連線，只能查看。", action: "settings" };
   const failed = data.items.filter(needsAttention).length;
   if (failed) return { text: `${failed} 個帳號同步失敗`, action: "problems" };
   if (!data.automaticSync)
-    return { text: "自動同步未啟用，新的 NAS 權限暫不會套用。", action: "settings" };
+    return { text: "自動同步未啟用，新的 NAS 權限不會套用。", action: "settings" };
   if (!data.app) return { text: "尚未設定 NAS 單一登入。", action: "settings" };
   return null;
 }

@@ -128,7 +128,7 @@ export function createMailer(config: Config): Mailer {
       await send(
         to,
         "HsuLab 登入驗證碼",
-        `您的 HsuLab 登入驗證碼是 ${code}。10 分鐘內有效；若不是您本人操作，請忽略此信。`,
+        `你的 HsuLab 登入驗證碼是 ${code}，10 分鐘內有效。若不是你本人操作，請忽略此信。`,
       );
     },
     async sendNotice(to, subject, text) {

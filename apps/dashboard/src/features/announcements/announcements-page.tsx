@@ -223,7 +223,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         <EmptyState
           icon={<Megaphone />}
           title="找不到這則公告"
-          info="可能已刪除，或不是給你的。"
+          info="公告可能已刪除，或你不在對象裡。"
           action={
             <Button variant="ghost" className="rounded-full" onClick={() => back({ name: "list" })}>
               回到公告
@@ -254,7 +254,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
 
   const headerProps = {
     title: "公告",
-    info: "成員與管理員發給大家的更新、新功能與維護時間。",
+    info: "實驗室的更新、新功能與維護時間。",
     refreshing: list.status === "ready" && list.refreshing,
     actions: (
       <>
@@ -300,7 +300,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         ) : (
           <EmptyState
             icon={<Megaphone />}
-            title={status === "expired" ? "沒有已下架的公告" : "目前沒有公告"}
+            title={status === "expired" ? "沒有已下架的公告" : "沒有公告"}
             action={
               canPost && status === "current" ? (
                 <Button className="rounded-full" onClick={() => go({ name: "new" })}>

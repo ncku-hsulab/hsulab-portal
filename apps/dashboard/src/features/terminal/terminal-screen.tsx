@@ -51,9 +51,9 @@ import { FlowHero } from "@/features/connect/lib/ceremony-hero";
 const ended: Record<DisconnectReason, { title: string; line: string; retry: boolean }> = {
   closed: { title: "已結束", line: "工作階段已經結束。", retry: true },
   network: { title: "已中斷", line: "網路連線中斷了。", retry: true },
-  offline: { title: "已中斷", line: "這台機器目前離線。", retry: true },
+  offline: { title: "已中斷", line: "這台機器離線。", retry: true },
   refused: { title: "無法登入", line: "這台機器不接受這個帳號的連線。", retry: true },
-  expired: { title: "已中斷", line: "終端機的授權已到期，重新連線需要再驗證一次。", retry: true },
+  expired: { title: "已中斷", line: "授權已到期，重新連線時要再驗證一次。", retry: true },
   revoked: { title: "已中斷", line: "你在這台機器的存取已被撤銷。", retry: false },
   "not-signer": {
     title: "需要能簽署的 Passkey",
@@ -61,14 +61,22 @@ const ended: Record<DisconnectReason, { title: string; line: string; retry: bool
     retry: true,
   },
   verification: { title: "沒有完成驗證", line: "需要 Passkey 才能開啟終端機。", retry: true },
-  "host-key": { title: "已停止連線", line: "機器的主機金鑰和簽署的不一致。", retry: false },
-  "host-keys-unsupported": {
-    title: "無法連線",
-    line: "網頁終端機還不支援這台機器的主機金鑰，請改用 hsulab CLI。",
+  "host-key": {
+    title: "已停止連線",
+    line: "機器的主機金鑰和簽署的不一致，請通知機器的擁有者。",
     retry: false,
   },
-  "target-unverified": { title: "已停止連線", line: "無法確認這台機器的身分。", retry: false },
-  unavailable: { title: "尚未開放", line: "網頁終端機還不能使用。", retry: false },
+  "host-keys-unsupported": {
+    title: "無法連線",
+    line: "網頁終端機不支援這台機器的主機金鑰，請改用 hsulab CLI。",
+    retry: false,
+  },
+  "target-unverified": {
+    title: "已停止連線",
+    line: "無法確認這台機器的身分，請通知機器的擁有者。",
+    retry: false,
+  },
+  unavailable: { title: "無法使用", line: "網頁終端機沒有啟用。", retry: false },
 };
 
 const DIM = "\x1b[2m";

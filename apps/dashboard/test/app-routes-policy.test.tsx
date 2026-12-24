@@ -124,7 +124,7 @@ test("ingress choices use existing controls and distinguish a WAN draft from a w
   expect(markup).toContain('value="WAN"');
   expect(markup).not.toContain('value="CLOUDFLARE_TUNNEL"');
   expect(markup).toContain("WAN 入口尚未啟用");
-  expect(markup).toContain("路由會在啟用後生效");
+  expect(markup).toContain("啟用後網址才能開啟");
   expect(markup).toContain("預計使用 140.116.167.101");
   const configured = renderToStaticMarkup(
     <IngressFields
@@ -134,7 +134,7 @@ test("ingress choices use existing controls and distinguish a WAN draft from a w
       wanAddress="140.116.167.101"
     />,
   );
-  expect(configured).toContain("不會自動修改 DNS 或防火牆");
+  expect(configured).not.toContain("WAN 入口尚未啟用");
 });
 
 test("a refused probe carries Portal's hint into the warning", async () => {

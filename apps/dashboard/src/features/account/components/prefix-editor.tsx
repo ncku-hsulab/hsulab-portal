@@ -100,7 +100,7 @@ export function PrefixEditor({
       {preview ? (
         <Section label="將更改的網址">
           {preview.routes.length === 0 ? (
-            <ValueRow label="目前沒有應用使用這個名稱" value={`${prefix} → ${next}`} />
+            <ValueRow label="個人網址" value={`${prefix} → ${next}`} />
           ) : (
             preview.routes.map((route) => (
               <ValueRow key={route.id} label={route.hostname} value={route.newHostname} />

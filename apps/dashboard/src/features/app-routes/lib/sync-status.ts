@@ -63,8 +63,8 @@ export function syncPending(sync: GatewaySync): boolean {
  * live by itself, so a quiet word and the details behind ⓘ).
  */
 const waitingHints: Record<string, string> = {
-  service_not_public: "機器的服務設定確認開放這個服務後，自動生效；在那之前不會有流量。",
-  machine_owner_required: "這台機器的擁有者不是建立路由的人，閘道不會提供。",
+  service_not_public: "機器允許這個服務後，自動生效。",
+  machine_owner_required: "建立這個網址的人不是機器的擁有者，所以打不開。請由擁有者建立。",
 };
 
 /** The route's own state says it waits for its machine: the status before any gateway's. */
@@ -98,13 +98,12 @@ export function withUrlState(base: SyncStatus, url: UrlState): SyncStatus {
 }
 
 const unservedCodes: Record<string, string> = {
-  wan_disabled: "這個閘道還沒開 WAN 入口；開啟後自動生效。",
-  relay_not_configured: "這個閘道還沒設定 HsuLab Connect 中繼，無法提供經中繼的服務。",
-  invalid_config: "設定不符合閘道規則（例如目的位址已被封鎖），閘道沒有提供。",
-  network_not_approved:
-    "目的 IP 不在任何可轉送網段，閘道暫停提供；加入涵蓋它的網段或改目的地後自動恢復。",
-  service_not_found: "找不到這個叢集內服務，閘道暫停提供；服務建立後自動恢復。",
-  infra_suffix_unset: "基礎建設的網域還沒設定，閘道暫停提供；設定後自動恢復。",
+  wan_disabled: "這台閘道還沒開啟 WAN 入口，開啟後自動生效。",
+  relay_not_configured: "這台閘道還沒設定 HsuLab Connect 中繼，請聯絡管理員。",
+  invalid_config: "設定無法通過閘道檢查，例如目的位址已被封鎖。請修改目的服務。",
+  network_not_approved: "目的 IP 不在可轉送網段，網址暫停。加入網段或更改目的服務後自動恢復。",
+  service_not_found: "找不到這個叢集內服務，網址暫停。服務建立後自動恢復。",
+  infra_suffix_unset: "基礎建設的網域還沒設定，網址暫停。設定後自動恢復。",
 };
 
 /** Reasons specific enough to be the label itself, not just "not served". */
@@ -132,14 +131,19 @@ export function syncStatus(
 ): SyncStatus {
   const version = target.configVersion ?? (target.compiling ? sync.configVersion : null);
   if (version === null)
-    return status("unconfigured", "尚未完成設定", "伺服器尚未完成路由服務設定。", "warn");
+    return status(
+      "unconfigured",
+      "尚未完成設定",
+      "伺服器還沒設定好自架服務，請聯絡管理員。",
+      "warn",
+    );
   const notServed = routeId ? sync.notServed.find((item) => item.routeId === routeId) : undefined;
   if (notServed && notServed.code in waitingHints) return waitingStatus(notServed.code);
   if (notServed)
     return status(
       "unserved",
       unservedLabels[notServed.code] ?? "閘道未提供",
-      unservedCodes[notServed.code] ?? "閘道沒有提供這條路由。",
+      unservedCodes[notServed.code] ?? "閘道沒有提供這個網址。",
       "warn",
     );
   const online = sync.agents.filter((agent) => agent.online);

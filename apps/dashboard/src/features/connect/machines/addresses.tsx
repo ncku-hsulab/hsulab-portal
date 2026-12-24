@@ -111,7 +111,7 @@ function AddressSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="位址"
-      info="機器回報的網路位址。連線請用 Connect 的名稱，位址可能會變。"
+      info="這些位址可能會變，連線請用內部名稱。"
     >
       {groups.map((group) => (
         <Section key={group.caption} caption={group.caption}>

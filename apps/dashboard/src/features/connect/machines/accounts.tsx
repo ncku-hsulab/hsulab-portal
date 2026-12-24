@@ -70,15 +70,7 @@ export function AutoCreateRow({
   reducer: ReturnType<typeof useReductions>;
 }) {
   if (!isLinux(machine))
-    return (
-      <ValueRow
-        icon={UsersRound}
-        label="自動建立帳號"
-        detail="只支援 Linux"
-        value="不適用"
-        tone="muted"
-      />
-    );
+    return <ValueRow icon={UsersRound} label="自動建立帳號" value="只支援 Linux" tone="muted" />;
   const shared = machine.policy?.ssh.sharedServer;
   const on = effectivePolicy(machine).sharedServer;
   const groups = shared?.groups ?? [];
@@ -88,13 +80,13 @@ export function AutoCreateRow({
     <ToggleRow
       icon={UsersRound}
       label="自動建立帳號"
-      info={`連線的人如果這台機器沒有和他 HsuLab 帳號同名的帳號，需要先在瀏覽器確認，確認後 hsulabd 才以這個名稱建立帳號（有家目錄${groups.length ? `，並加入群組 ${groups.join("、")}` : ""}）。只在沒有同名帳號時才建立；root 與系統帳號永遠不會建立。確認要在 2 分鐘內完成。開啟要簽署，關閉不需簽署。`}
+      info={`機器上沒有同名帳號的人登入時，要在 2 分鐘內到瀏覽器確認，hsulabd 才會建立帳號和家目錄${groups.length ? `，並加入群組 ${groups.join("、")}` : ""}。root 與系統帳號不會自動建立。`}
       detail={
         on
-          ? "第一次登入時，同名帳號不存在才請他確認建立"
+          ? "第一次登入時，由本人確認後建立"
           : !access.can("sign")
             ? "只有擁有者或簽署者可以開啟"
-            : "關閉時，沒有帳號的人無法登入"
+            : "沒有帳號的人無法登入"
       }
       checked={on}
       busy={reducer.busy("disable_shared_server")}
@@ -143,9 +135,9 @@ export function PeoplePage({ machine, access, nav }: MachineProps) {
       <Section
         footer={
           !effective.portalCert
-            ? "HsuLab 帳號登入已關閉，目前沒有人能用憑證登入。"
+            ? "HsuLab 帳號登入已關閉，沒有人能用憑證登入。"
             : orphans.length
-              ? "灰色的帳號是 hsulabd 為人建立的，對應的人已沒有存取權。刪除會連同家目錄一起刪除，無法復原。"
+              ? "灰色帳號由 hsulabd 建立，使用者已沒有存取權。"
               : undefined
         }
       >

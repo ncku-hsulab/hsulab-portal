@@ -113,7 +113,7 @@ function Settings({ openHistory }: { openHistory: () => void }) {
               <ToggleRow
                 icon={Server}
                 label="IT／基礎設施人員"
-                info="系統告警、背景工作、自動化帳號、新成員與管理安全的通知；關閉時不會收到。"
+                info="開啟後會收到系統告警、背景工作、自動化帳號、新成員與管理安全的通知。"
                 checked={settings.value.it.enabled}
                 busy={saving === "it"}
                 onChange={(it) => void save("it", { it })}
@@ -160,19 +160,19 @@ function Matrix({
   const required = settings.categories.filter((row) => row.required.includes("email"));
   const info: Record<Channel, string> = {
     inbox: [
-      "站內通知會出現在鈴鐺裡。",
+      "站內通知在鈴鐺裡。",
       ...settings.categories.map((row) => `${row.label}：${row.hint}。`),
     ].join(" "),
     email: required.length
-      ? `${required.map((row) => row.label).join("、")}一律寄 Email，保護帳號安全。`
+      ? `${required.map((row) => row.label).join("、")}的 Email 一律寄送。`
       : "",
     push: "",
   };
   const footnote: Partial<Record<Channel, string>> = {
     email: !settings.email.available
-      ? "伺服器沒有設定寄信，Email 通知暫時不會寄出。"
+      ? "伺服器沒有設定寄信，Email 通知不會寄出。"
       : !settings.email.verified
-        ? "信箱驗證前，不會寄送 Email 通知。"
+        ? "驗證 Email 後才會寄送通知。"
         : undefined,
   };
   return columns.map((column) => {
@@ -221,7 +221,7 @@ function Quiet({
   return (
     <Section
       caption="勿擾時段"
-      info="這段時間的推播會延到結束後才送出；Email 照常寄出。"
+      info="這段時間的推播會延到結束後送出。Email 照常寄出。"
       footer={value ? `時區 ${zone}` : undefined}
     >
       <ToggleRow

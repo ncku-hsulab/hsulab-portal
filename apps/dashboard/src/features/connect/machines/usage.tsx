@@ -192,9 +192,7 @@ export function liveLine(status: LiveStatus, lastAt: number | null): LiveLine | 
         tone: "warn",
         action: status.retryAt === null ? "retry" : undefined,
         info:
-          (status.cause === "quiet"
-            ? "連線正常，但機器 10 秒內沒有送出資料，可能正忙或網路不穩。"
-            : "和機器的即時連線中斷了。") +
+          (status.cause === "quiet" ? "機器超過 10 秒沒有送出資料。" : "和機器的即時連線中斷。") +
           retrying(status.retryAt) +
           kept,
       };
@@ -207,7 +205,7 @@ export function liveLine(status: LiveStatus, lastAt: number | null): LiveLine | 
             text: "需要更新",
             tone: "bad",
             action: "reload",
-            info: "這個頁面讀不懂機器回傳的資料，重新整理頁面即可。仍是這樣時請回報管理員。",
+            info: "無法讀取機器回傳的資料。請重新整理頁面，仍無法讀取時聯絡管理員。",
           };
         case "busy":
           return {
@@ -215,7 +213,7 @@ export function liveLine(status: LiveStatus, lastAt: number | null): LiveLine | 
             tone: "warn",
             action: status.retryAt === null ? "retry" : undefined,
             info:
-              "每個帳號每分鐘最多開啟 10 次即時資料；關掉其他分頁裡的這個頁面即可。" +
+              "每個帳號每分鐘最多開啟 10 次即時資料。請關掉其他分頁裡的這個頁面。" +
               retrying(status.retryAt) +
               kept,
           };
@@ -224,7 +222,7 @@ export function liveLine(status: LiveStatus, lastAt: number | null): LiveLine | 
             text: "連不到機器",
             tone: "warn",
             action: status.retryAt === null ? "retry" : undefined,
-            info: "機器可能剛離線，或網路暫時不通。" + retrying(status.retryAt) + kept,
+            info: "機器離線或網路中斷。" + retrying(status.retryAt) + kept,
           };
       }
   }
@@ -490,7 +488,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
           {hasNetwork && (
             <Section
               caption="主機網路流量"
-              info="顯示主機網路介面的收發量。要看個別機器之間的 Mesh 流量，請開啟網路地圖。"
+              info="主機網路介面的收發量。機器之間的流量在網路地圖。"
               footer={links.length ? links.join(" · ") : undefined}
             >
               <li className="px-4 py-4">
@@ -506,10 +504,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
             </Section>
           )}
           {disks.length > 0 && (
-            <Section
-              caption="磁碟"
-              info="容器與編排系統的掛載點（kubelet、CSI、容器映像層）預設收起，按「顯示全部」查看。"
-            >
+            <Section caption="磁碟">
               <DiskRows disks={disks} />
             </Section>
           )}
@@ -560,7 +555,7 @@ function DiskRows({
       })}
       {hidden > 0 && (
         <ActionRow
-          label={all ? "收合容器掛載點" : `顯示全部（另 ${hidden} 個）`}
+          label={all ? "收合容器掛載點" : `顯示 ${hidden} 個容器掛載點`}
           onClick={() => setAll((value) => !value)}
         />
       )}

@@ -316,7 +316,7 @@ export function NewRouteView({
           open={unreachable !== null}
           onOpenChange={(open) => !open && setUnreachable(null)}
           title="服務沒有回應，仍要建立？"
-          description={`${unreachable?.reason ?? "無法連線"}。${unreachable?.hint ?? "服務開始監聽前，網址會回應錯誤。"}`}
+          description={`${unreachable?.reason ?? "無法連線"}。${unreachable?.hint ?? "服務啟動前，網址會顯示錯誤。"}`}
           confirmLabel="仍要建立"
           onConfirm={() => {
             setUnreachable(null);
@@ -329,7 +329,7 @@ export function NewRouteView({
           destructive
           busy={busy}
           title="建立免登入的自架服務？"
-          description="建立後任何人都能直接開啟，不需登入。"
+          description="任何人都能直接開啟，不需登入。"
           confirmLabel="建立"
           onConfirm={() => {
             setConfirmPublic(false);

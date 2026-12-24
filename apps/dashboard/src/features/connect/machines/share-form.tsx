@@ -410,7 +410,7 @@ export function ShareForm({
 
       <Section
         caption="期限"
-        info="不限期的連線，30 天沒用會停止，要重新啟用。"
+        info="不限期的連線 30 天沒用會停止，重新啟用後才能再連線。"
         footer={
           draft.duration === "forever" ? (
             <span className="text-warning">{permanentShareHint}</span>
@@ -570,7 +570,7 @@ function PeopleSearch({ onPick }: { onPick: (pick: Pick) => void }) {
                 />
                 {explaining && (
                   <li className="px-4 pb-3">
-                    <NoSigningDevice name={person.name} after="建好後再回來分享。" />
+                    <NoSigningDevice name={person.name} after="開啟後再回來分享。" />
                   </li>
                 )}
               </Fragment>

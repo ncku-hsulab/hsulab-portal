@@ -44,7 +44,7 @@ export class RouteBoundary extends Component<{ children: ReactNode }, { failed: 
   render() {
     return this.state.failed ? (
       <div role="alert" className="grid gap-3 rounded-2xl border border-border bg-card p-6">
-        <p>此頁暫時無法載入，請重新載入後再試。</p>
+        <p>無法載入這一頁。</p>
         <Button
           variant="outline"
           className="justify-self-start"

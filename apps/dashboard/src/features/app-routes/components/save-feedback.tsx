@@ -70,7 +70,7 @@ function Feedback({
       recordSave({ routeId: route.id, receipt: reverted.receipt, label: "已復原", undo: null });
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === "route_revision_conflict") {
-        toast.error("已有其他變更，請到變更紀錄復原");
+        toast.error("已有其他變更，請到「活動」還原");
         forgetSave(route.id);
       } else toast.error(routeErrorMessage(failure, "暫時無法復原。"));
     } finally {

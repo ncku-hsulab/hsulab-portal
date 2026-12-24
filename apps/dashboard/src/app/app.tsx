@@ -234,7 +234,7 @@ function Screen({
     case "/security/tokens":
     case "/security/apps":
     case "/security/devices":
-      return <SecuritySection route={route} me={me} onLogout={onLogout} />;
+      return <SecuritySection route={route} onLogout={onLogout} />;
     case "/cli":
     case "/cli/devices":
       return <CliSection route={route} />;
@@ -641,7 +641,6 @@ export function App() {
         if (current.status === "ready")
           toast.info("登入已結束，請重新登入。", {
             id: "session-ended",
-            description: "可能已逾期、在其他裝置登出，或帳號狀態已變更。",
           });
         return { status: "guest" };
       });

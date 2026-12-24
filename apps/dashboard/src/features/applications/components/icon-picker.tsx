@@ -85,8 +85,8 @@ export function IconPicker({
         mode === "upload"
           ? uploadHint
           : preview === "link"
-            ? "可不加底色，圖示直接放在連結上；加了底色時，圖示顏色會自動搭配。"
-            : "圖示會放在你選的底色上，顏色自動搭配。"
+            ? "底色可以不選。選了底色時，圖示顏色會自動搭配。"
+            : "圖示顏色會依底色自動搭配。"
       }
       busy={busy}
       {...(mode === "library"

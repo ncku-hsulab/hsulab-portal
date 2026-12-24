@@ -55,7 +55,7 @@ test("rejects unsafe application URLs at the API boundary", () => {
 });
 
 test("rejects incomplete session data", () => {
-  expect(() => parseMe({ id: "u-1", roles: ["admin"] })).toThrow("API 回應格式不符");
+  expect(() => parseMe({ id: "u-1", roles: ["admin"] })).toThrow("收到的資料格式不符");
 });
 
 test("accepts safe Passkey metadata and rejects incomplete records", () => {
@@ -72,17 +72,17 @@ test("accepts safe Passkey metadata and rejects incomplete records", () => {
     canSign: true,
   };
   expect(parsePasskeys([passkey])).toEqual([passkey]);
-  expect(() => parsePasskeys([{ ...passkey, canSign: undefined }])).toThrow("API 回應格式不符");
+  expect(() => parsePasskeys([{ ...passkey, canSign: undefined }])).toThrow("收到的資料格式不符");
   const named = {
     ...passkey,
     nickname: "工作用 Windows",
     provider: { name: "Windows Hello", kind: "platform" },
   };
   expect(parsePasskeys([named])).toEqual([named]);
-  expect(() => parsePasskeys([{ ...passkey, backedUp: undefined }])).toThrow("API 回應格式不符");
-  expect(() => parsePasskeys([{ ...passkey, publicKey: undefined }])).toThrow("API 回應格式不符");
+  expect(() => parsePasskeys([{ ...passkey, backedUp: undefined }])).toThrow("收到的資料格式不符");
+  expect(() => parsePasskeys([{ ...passkey, publicKey: undefined }])).toThrow("收到的資料格式不符");
   expect(() => parsePasskeys([{ ...named, provider: { name: "X", kind: "anything" } }])).toThrow(
-    "API 回應格式不符",
+    "收到的資料格式不符",
   );
 });
 
@@ -100,7 +100,9 @@ test("accepts session metadata and rejects unknown login methods", () => {
   };
   expect(parseSessions([session])).toEqual([session]);
   expect(parseSessions([{ ...session, kind: "cli", acceptsSignInRequests: null }])).toHaveLength(1);
-  expect(() => parseSessions([{ ...session, authMethod: "UNKNOWN" }])).toThrow("API 回應格式不符");
+  expect(() => parseSessions([{ ...session, authMethod: "UNKNOWN" }])).toThrow(
+    "收到的資料格式不符",
+  );
 });
 
 test("accepts current admin app and audit shapes", () => {

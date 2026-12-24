@@ -80,7 +80,7 @@ export function AppsPage({ services }: { services: boolean }) {
       reloadSettings();
     } catch (error) {
       setRecentOverride(null);
-      toast.error(errorMessage(error, "設定未儲存，請重試。"));
+      toast.error(errorMessage(error, "設定沒有儲存，請再試一次。"));
     }
   }
 
@@ -91,7 +91,7 @@ export function AppsPage({ services }: { services: boolean }) {
       await setAppFavorite(app.id, !app.favorite);
       reload();
     } catch (error) {
-      toast.error(errorMessage(error, "收藏未儲存，請重試。"));
+      toast.error(errorMessage(error, "收藏沒有儲存，請再試一次。"));
     } finally {
       setSavingId(null);
     }
@@ -111,7 +111,7 @@ export function AppsPage({ services }: { services: boolean }) {
             onOpen={() => {
               void recordAppOpen(app.id)
                 .then(reload)
-                .catch(() => toast.error("最近使用未儲存；應用仍可正常開啟。"));
+                .catch(() => toast.error("沒有記錄到最近使用。"));
             }}
           />
         ))}

@@ -19,7 +19,7 @@ import {
 } from "@/features/auth/device-approval/setting-rows";
 
 const methodLabel: Record<AccountSession["authMethod"], string> = {
-  EMAIL: "電子郵件",
+  EMAIL: "Email 驗證碼",
   PASSKEY: "Passkey",
   GITHUB: "GitHub",
   DISCORD: "Discord",
@@ -180,17 +180,14 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
         {current.length + browsers.length > 0 && (
           <Section
             caption="瀏覽器"
-            info="仍有效的登入，每次最長 30 天。同一個瀏覽器在同一個位址的多次登入合成一列。認不得的就登出，再檢查 Passkey。"
+            info="每次登入最長 30 天。看到不認得的裝置，請登出它並檢查 Passkey。"
           >
             {current.map((entry) => row(entry, true))}
             {browsers.map((entry) => row(entry))}
           </Section>
         )}
         {clis.length > 0 && (
-          <Section
-            caption="命令列"
-            info="用 hsulab auth login 登入的電腦。命令列不接收登入請求；登出後要重新登入 CLI。"
-          >
+          <Section caption="命令列" info="用 hsulab auth login 登入的電腦。">
             {clis.map((entry) => row(entry))}
           </Section>
         )}
@@ -237,7 +234,7 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
             {others.length > 0 && (
               <Section
                 caption="其他裝置"
-                info="最近用過的瀏覽器。仍有效的登入每次最長 30 天，認不得的就登出，再檢查 Passkey。"
+                info="每次登入最長 30 天。看到不認得的裝置，請登出它並檢查 Passkey。"
               >
                 {browsers.slice(0, RECENT).map((entry) => row(entry))}
                 <NavigationRow

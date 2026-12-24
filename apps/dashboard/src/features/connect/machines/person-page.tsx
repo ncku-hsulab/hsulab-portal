@@ -188,7 +188,11 @@ function ShareDetails({
         {shared && row.ends.length > 1 && <PartEnds row={row} />}
         {onEdit && <ActionRow label="編輯" onClick={onEdit} />}
         {onRenew && mayHaveLapsed(row) && (
-          <ActionRow label="重新啟用" detail={`超過 ${IDLE_DAYS} 天沒用時`} onClick={onRenew} />
+          <ActionRow
+            label="重新啟用"
+            detail={`連線 ${IDLE_DAYS} 天沒用就會停止`}
+            onClick={onRenew}
+          />
         )}
       </Section>
     </>
@@ -246,21 +250,20 @@ function LoginSettings({ machine, access, person }: MachineProps & { person: Ssh
   const chosenGroups = createdList.find((item) => item.username === account)?.groups ?? [];
   const rootish = account === "root" || chosenGroups.some((group) => ROOT_GROUPS.includes(group));
   const autoCreate = effective.sharedServer;
-  const sameMissing = same !== "" && missingNames.has(same);
   const selectedMissing = valid && missingNames.has(account);
   // hsulabd creates accounts on Linux only, and only the one named like the person.
   const canAutoCreate = isLinux(machine) && !autoCreate && selected === same;
 
   return (
     <>
-      {canSign && (selectedMissing || (sameMissing && selected !== same && !autoCreate)) && (
+      {canSign && selectedMissing && (
         <div className="px-4 pb-4">
           {autoCreate && selected === same ? (
             <Notice tone="info">
               機器上還沒有 <span className="font-mono">{same}</span>
               。他第一次登入時，會請他在瀏覽器確認建立。
             </Notice>
-          ) : selectedMissing ? (
+          ) : (
             <Notice
               tone="warning"
               action={
@@ -291,21 +294,12 @@ function LoginSettings({ machine, access, person }: MachineProps & { person: Ssh
               機器上沒有 <span className="font-mono">{account}</span>，用它登入會失敗。
               {!canAutoCreate && "請先在機器上建立這個帳號。"}
             </Notice>
-          ) : (
-            <Notice tone="info">同名帳號 {same} 不在機器上，自動建立已關閉。</Notice>
           )}
         </div>
       )}
 
       {canSign ? (
-        <Section
-          caption="SSH 登入"
-          footer={
-            same && selected === same
-              ? "預設：與 HsuLab 帳號同名的帳號。"
-              : "每人只能以一個本機帳號登入。"
-          }
-        >
+        <Section caption="SSH 登入" footer="每人只能以一個本機帳號登入。">
           <div id="person-choice">
             <ChoiceRows
               name="person-account"
@@ -321,8 +315,8 @@ function LoginSettings({ machine, access, person }: MachineProps & { person: Ssh
                       ? "root 能控制整台機器"
                       : choice.name === same
                         ? localAccountExists(machine, choice.name) === null
-                          ? "同名 · 未回報"
-                          : "同名"
+                          ? "未回報"
+                          : undefined
                         : undefined,
                 })),
                 { value: OTHER, label: "其他帳號…" },
@@ -364,7 +358,7 @@ function LoginSettings({ machine, access, person }: MachineProps & { person: Ssh
       )}
 
       {canSign && changed && (
-        <Section caption="變更" footer={rootish ? undefined : "需要簽署。"}>
+        <Section caption="變更">
           <Row
             label={
               <>
@@ -423,7 +417,7 @@ function LoginSettings({ machine, access, person }: MachineProps & { person: Ssh
       )}
 
       {canSign && person.accounts.length > 0 && (
-        <Section caption="停用登入" footer="送出後，設備會中斷進行中的連線。">
+        <Section caption="停用登入" footer="進行中的連線會中斷。">
           {person.accounts.map((name) => {
             const target = granteeAccount(person.userId, name);
             return (

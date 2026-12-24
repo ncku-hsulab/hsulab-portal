@@ -159,12 +159,12 @@ export function PasswordView({
       <PageHeader
         phoneTitle="bar"
         title="NAS 密碼"
-        info="這組密碼能直接登入 NAS，不要和其他服務共用。改了它不影響 HsuLab 登入。"
+        info="這組密碼能直接登入 NAS，請勿和其他服務共用。"
       />
 
       {account.errorCode === "nas_password_result_unknown" && (
         <Notice tone="warning" className="mb-6">
-          上次更新沒有確認結果。先用當時的新密碼試試，不行就重新設定。
+          上次更新沒有收到結果。請先用當時的新密碼登入，無法登入時再重新設定。
         </Notice>
       )}
 
@@ -256,10 +256,10 @@ function AppliedView({
             tabIndex={-1}
             className="mt-6 text-[22px] font-semibold tracking-tight outline-none"
           >
-            新密碼已就緒
+            已設定新密碼
           </h1>
           <p className="mt-1.5 text-[14px] text-muted-foreground">
-            電腦和 Synology App 存的舊密碼要更新。
+            請更新電腦和 Synology App 存的密碼。
           </p>
         </m.div>
       </div>
@@ -299,11 +299,7 @@ function AppliedView({
         </p>
         {firstTime && (
           // A full-screen step: the docs open in a new tab and never leave it.
-          <Section
-            caption="檔案放哪裡"
-            footer="每個共用資料夾放的東西不一樣，花一分鐘看一下。"
-            className="mt-8 mb-0"
-          >
+          <Section caption="檔案放哪裡" className="mt-8 mb-0">
             <DocLink topic="file-placement" variant="row">
               看檔案放哪裡
             </DocLink>

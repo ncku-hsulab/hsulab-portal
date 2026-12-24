@@ -60,10 +60,10 @@ export const decideRequest = (
   );
 
 export const externalErrors: Record<string, string> = {
-  invalid_pattern: "格式不對，例如 *@ncku.edu.tw、*@*.edu.tw 或一個 email。",
+  invalid_pattern: "格式不對，例如 *@ncku.edu.tw、*@*.edu.tw 或一個 Email。",
   too_broad: "範圍太大，至少要有兩段網域，例如 *@ncku.edu.tw。",
   pattern_exists: "這條規則已經在清單中。",
   too_many_patterns: "最多 100 條規則。",
   invalid_expiry: "期限要在未來。",
-  guests_not_configured: "伺服器尚未設定外部人員登入。",
+  guests_not_configured: "伺服器還沒設定外部人員登入，請聯絡管理員。",
 };

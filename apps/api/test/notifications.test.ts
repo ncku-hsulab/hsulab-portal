@@ -222,7 +222,7 @@ test("email text links to a page and says when it cannot be switched off", () =>
   };
   assert.match(emailText({ ...message, required: "security" }), /安全通知/);
   assert.match(emailText({ ...message, required: "forced" }), /管理員設為一定寄出/);
-  assert.match(emailText({ ...message, required: false }), /我的帳號 › 通知/);
+  assert.match(emailText({ ...message, required: false }), /個人設定 › 通知設定/);
   assert.match(
     emailText({ ...message, required: false }),
     /https:\/\/portal\.hsulab\.test\/security\/sessions/,

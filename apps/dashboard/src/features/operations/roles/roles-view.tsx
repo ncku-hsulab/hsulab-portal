@@ -56,10 +56,7 @@ export function RolesList({ open }: { open: (id: string) => void }) {
   const system = roles.value.filter((role) => !role.team);
   return (
     <div className={swap.fade}>
-      <Section
-        caption="團隊角色"
-        info="角色可以當應用的負責人，角色裡的人都能管理；也能限制誰可以登入自架服務。"
-      >
+      <Section caption="團隊角色">
         {teams.map((role) => (
           <NavigationRow
             key={role.id}
@@ -266,17 +263,17 @@ export function roleDeletionLines(impact: RoleDeletion) {
     ...(impact.links.length ? [`連結 ${names(impact.links)} 的可見範圍不再包含它`] : []),
   ];
   const kept = [
-    impact.ownedApps.length
-      ? `${names(impact.ownedApps)} 保留，改交給管理員`
-      : "沒有應用以它為負責人",
-    "成員的帳號與其他角色不受影響",
+    ...(impact.ownedApps.length ? [`${names(impact.ownedApps)}，改由管理員負責`] : []),
+    "成員的帳號與其他角色",
   ];
   const wide = impact.ownedApps.length + impact.accessApps.length > 0;
   return {
     removed,
     kept,
     hold: wide,
-    summary: `「${impact.name}」會刪除，${impact.ownedApps.length} 個應用改交給管理員。`,
+    summary: impact.ownedApps.length
+      ? `「${impact.name}」會刪除，${impact.ownedApps.length} 個應用改由管理員負責。`
+      : `「${impact.name}」會刪除。`,
   };
 }
 

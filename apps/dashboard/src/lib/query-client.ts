@@ -65,7 +65,7 @@ export const queryClient = new QueryClient({
       const httpStatus = status(error);
       if (isSessionEnded(error)) expireSession();
       else if (query.state.data !== undefined && httpStatus !== 403 && httpStatus !== 401) {
-        toast.error("更新暫時失敗，仍顯示上次取得的資料。請稍後重新整理。", {
+        toast.error("無法更新，顯示的是上次的資料。", {
           id: "background-refresh-failed",
         });
       }

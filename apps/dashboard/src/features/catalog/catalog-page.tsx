@@ -231,7 +231,9 @@ export function CatalogPage({
           await linkRouteSso(forRoute.routeId, created.id);
         } catch (error) {
           // The app exists; it simply stays its own entry until attached.
-          toast.error(errorMessage(error, `已建立「${created.name}」，但沒能附加到路由。`));
+          toast.error(
+            errorMessage(error, `已建立「${created.name}」，但沒有附加到自架服務，請再試一次。`),
+          );
           reload();
           replace(entryView(created.id, "sso"));
           return true;
@@ -247,7 +249,9 @@ export function CatalogPage({
           placement.listed
             ? setAppPosition(created.id, placement.after)
             : updateApplication(created.id, { listed: false })
-        ).catch(() => toast.error(`已建立「${created.name}」，但位置沒有儲存；可在它的設定修改。`));
+        ).catch(() =>
+          toast.error(`已建立「${created.name}」，但位置沒有儲存，請到它的「設定」修改。`),
+        );
       toast.success(`已建立「${created.name}」草稿`);
       reload();
       replace(entryView(created.id, input.protocolSettings ? "sso" : "overview"));
@@ -587,17 +591,14 @@ export function CatalogPage({
         info={
           kind === "route" ? (
             <>
-              用 名稱.apps.hsulab.net 開放你架的服務，可以要求先登入 HsuLab。建立後立即生效。{" "}
+              用 名稱.apps.hsulab.net 開放你架的服務，可以要求先登入 HsuLab。{" "}
               <DocLink topic="access-protection" variant="info" />
             </>
           ) : kind === "sso" ? (
             <>
-              建立後是未啟用的草稿：填好服務端的設定再啟用。{" "}
-              <DocLink topic="sso-apps" variant="info" />
+              建立後是草稿，把設定填進服務後再啟用。 <DocLink topic="sso-apps" variant="info" />
             </>
-          ) : kind ? (
-            "建立後是未啟用的草稿：確認設定後再啟用。"
-          ) : (
+          ) : kind ? undefined : (
             <>
               三種應用差在誰檢查登入。 <DocLink topic="app-kinds" variant="info" />
             </>

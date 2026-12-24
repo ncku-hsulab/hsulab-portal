@@ -161,7 +161,7 @@ export async function planAccess(
       "mesh_review_required",
       who
         ? `先在「分享」幫${who.granteeName ?? "對方"}選好 SSH 帳號，再繼續。`
-        : "有一筆舊的 SSH 分享沒有選帳號。到「分享」選好再繼續。",
+        : "有一筆 SSH 分享還沒選帳號。到「分享」選好再繼續。",
     );
   }
   const usable =

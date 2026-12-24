@@ -61,7 +61,7 @@ export function ServicesPage({ machine, access, nav, viewer }: MachineProps) {
       {manages && <UrlSection machine={machine} viewer={viewer} nav={nav} />}
       <Section
         caption="服務"
-        info="機器上已設定的連接埠，也包括沒有網址的。在 Mesh 內用機器名稱和連接埠連線；新增服務不會開放給任何人。"
+        info={`已加入 Connect 的電腦用機器名稱和連接埠連線。${manages ? "新增後，到「分享」開放給其他人。" : ""}`}
         action={
           access.can("sign") ? (
             <GroupAction icon={Plus} onClick={() => setAdding(true)}>
@@ -71,7 +71,7 @@ export function ServicesPage({ machine, access, nav, viewer }: MachineProps) {
         }
       >
         {services.length === 0 ? (
-          <ValueRow label="尚未設定服務" disabled />
+          <ValueRow label="還沒有服務" disabled />
         ) : (
           services.map((service) => (
             <NavigationRow
@@ -88,7 +88,7 @@ export function ServicesPage({ machine, access, nav, viewer }: MachineProps) {
       {wildcard && (
         <Section
           caption="從我的其他機器連線"
-          footer="用已加入 Mesh 的電腦執行。請將 5432 換成服務的 TCP 連接埠。"
+          footer="在已加入 Connect 的電腦執行，把 5432 換成服務的 TCP 連接埠。"
         >
           <Terminal lines={[dial]} copy={dial} />
         </Section>
@@ -239,7 +239,7 @@ function ServiceUrls({
   return (
     <Section
       caption="對外網址"
-      info="開啟後，網址閘道可以連到這個連接埠；誰能開啟網址由應用的「存取」決定。關閉會停止所有網址，內部連線不受影響。"
+      info="開啟後，這個連接埠可以透過網址連線；誰能開啟網址由應用的「存取」決定。關閉會停止所有網址。"
     >
       {service.protocol === "HTTP" && isUrlPort(service.port) && (
         <ToggleRow

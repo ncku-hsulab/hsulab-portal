@@ -859,7 +859,7 @@ export function createOidcServer(
             403,
             statusPage(
               "應用暫停使用",
-              "這個應用目前未開放單一登入，請聯絡管理員。",
+              "這個應用未開放單一登入，請聯絡管理員。",
               config.PUBLIC_ORIGIN,
             ),
           );
@@ -1006,7 +1006,7 @@ export function createOidcServer(
           400,
           statusPage(
             "登入連結已失效",
-            "這個登入步驟已完成或已過期（例如重新整理、返回上一頁或停留太久）。請回到原本的應用重新登入；若已登入，直接重新開啟應用即可。",
+            "這個登入步驟已完成或已過期，請重新開啟原本的應用。",
             config.PUBLIC_ORIGIN,
           ),
         );

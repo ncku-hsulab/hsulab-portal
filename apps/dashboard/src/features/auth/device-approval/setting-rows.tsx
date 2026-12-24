@@ -46,14 +46,11 @@ export function DeviceApprovalRow() {
       icon={BellRing}
       label="用其他裝置核准登入"
       detail={
-        setting.enabled
-          ? "在新裝置登入時，推播到你最近用過的裝置，點選數字並用 Passkey 核准"
-          : "新裝置登入一律寄驗證碼"
+        setting.enabled ? "在最近用過的裝置點選數字，並用 Passkey 核准" : "新裝置登入一律寄驗證碼"
       }
       info={
         <>
-          請求只送到 7 天內用過、開著推播或正開著 Portal 的裝置；2
-          分鐘後失效，只能使用一次。新裝置要等你點對數字並通過 Passkey 才會登入。{" "}
+          請求會送到 7 天內用過、開著推播或正開著 Portal 的裝置，2 分鐘內有效。{" "}
           <DocLink topic="account-signin" section="settings" variant="info" />
         </>
       }
@@ -103,7 +100,7 @@ export function OtherDevicesRequestsSection({
       caption="接收登入請求"
       info={
         <>
-          其他裝置登入時，只會詢問開著的裝置。共用或舊的裝置可以關掉；開啟要先確認是你本人。{" "}
+          新裝置登入時，會詢問開啟的裝置。共用或不再使用的裝置請關閉。{" "}
           <DocLink topic="account-signin" section="settings" variant="info" />
         </>
       }
@@ -113,7 +110,6 @@ export function OtherDevicesRequestsSection({
           key={device.id}
           icon={Smartphone}
           label={device.device}
-          detail={device.accepts ? "會收到登入請求" : "不會收到登入請求"}
           checked={device.accepts}
           busy={busy === device.id}
           disabled={slow && busy !== device.id}
@@ -134,11 +130,10 @@ export function ThisDeviceRequestsRow() {
       label="這台接收登入請求"
       info={
         <>
-          關閉後，其他裝置登入時不會詢問這台，適合共用或舊的裝置。{" "}
+          新裝置登入時，會詢問這台裝置。共用或不再使用的裝置請關閉。{" "}
           <DocLink topic="account-signin" section="settings" variant="info" />
         </>
       }
-      detail={setting.thisDevice ? "其他裝置登入時會詢問這台" : "這台不會收到登入請求"}
       checked={setting.thisDevice}
       busy={busy}
       onChange={(accepts) => void change(() => setThisDeviceAccepts(accepts))}

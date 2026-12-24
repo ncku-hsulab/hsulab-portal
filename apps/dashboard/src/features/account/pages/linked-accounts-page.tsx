@@ -158,7 +158,7 @@ export function LinkedAccountsPage() {
         busy={working}
         onConfirm={() => void unlink()}
         title={pending ? `解除 ${providerLabel[pending]} 連結？` : ""}
-        description="之後不能再用它登入，可以再連結。"
+        description="之後不能再用它登入。"
         confirmLabel="解除連結"
       />
     </>

@@ -129,10 +129,7 @@ export function useMyPorts(machineId: string): PortShare | undefined {
 /** Which ports, through which share; with `address`, also where to connect. */
 export function PortRules({ share, address = false }: { share: PortShare; address?: boolean }) {
   return (
-    <Section
-      caption="開放給你的連接埠"
-      info="從你已加入 Connect 的電腦連線。能不能連上，還要看機器是否在線、服務是否已啟動。"
-    >
+    <Section caption="開放給你的連接埠" info="從你已加入 Connect 的電腦連線。">
       {address && share.node.address && (
         <>
           <CopyRow label="內部名稱" value={meshAddress(share.node.name)} />

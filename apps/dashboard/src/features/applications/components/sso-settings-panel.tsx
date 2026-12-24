@@ -89,7 +89,7 @@ export function SsoPage({
       })
       .catch((cause) => {
         if (!controller.signal.aborted)
-          setError(errorMessage(cause, "讀不到 SSO 設定，請重新載入。"));
+          setError(errorMessage(cause, "讀不到登入設定，請重新載入。"));
       });
     return () => {
       controller.abort();
@@ -140,7 +140,7 @@ export function SsoPage({
       return true;
     } catch (cause) {
       if (!(cause instanceof ReauthCancelled) && !controller?.signal.aborted)
-        setError(errorMessage(cause, "SSO 設定沒有更新，請再試一次。"));
+        setError(errorMessage(cause, "登入設定沒有更新，請再試一次。"));
       return false;
     } finally {
       setBusy(false);
@@ -232,11 +232,11 @@ export function SsoPage({
           <>
             {view && !view.available && (
               <Notice tone="warning" className="mb-6">
-                伺服器還沒設定這個協定，暫時不能儲存。
+                伺服器還沒設定這個協定，不能儲存。請聯絡管理員。
               </Notice>
             )}
             {view?.source === "deployment" && (
-              <Notice className="mb-6">目前沿用部署設定；儲存後改由這裡管理。</Notice>
+              <Notice className="mb-6">這些值來自部署設定，儲存後由這裡管理。</Notice>
             )}
             {draft && <SsoSettingsForm value={draft} onChange={setDraft} disabled={slow} />}
           </>,
@@ -265,12 +265,12 @@ export function SsoPage({
           <>
             {view.revoked && (
               <Notice tone="warning" className="mb-6">
-                憑證已撤銷，應用已停用。重新產生並更新應用後再啟用。
+                憑證已撤銷，應用已停用。重新產生憑證並填進服務後，再啟用。
               </Notice>
             )}
             {!view.available && (
               <Notice tone="warning" className="mb-6">
-                伺服器還沒設定這個協定，暫時不能變更。
+                伺服器還沒設定這個協定，不能變更。請聯絡管理員。
               </Notice>
             )}
 
@@ -290,8 +290,7 @@ export function SsoPage({
                   caption="填入目的應用"
                   info={
                     <>
-                      把這些值填進服務的 OIDC 設定；多數服務只要 Discovery URL
-                      就能讀到其他端點。回呼網址必須完全相同。{" "}
+                      多數服務填 Discovery URL、Client ID 與 secret 就夠了。回呼網址要完全相同。{" "}
                       <DocLink topic="sso-apps" section="settings" variant="info" />
                     </>
                   }
@@ -303,7 +302,7 @@ export function SsoPage({
                 </Section>
                 <Section
                   caption="Client secret"
-                  info="查看要重新驗證並留下稽核紀錄；60 秒或離開視窗後自動隱藏。"
+                  info="查看前要重新驗證，並留下稽核紀錄。60 秒後或離開視窗時自動隱藏。"
                 >
                   {view.hasSecret ? (
                     <>
@@ -319,7 +318,7 @@ export function SsoPage({
                     <ValueRow
                       icon={KeyRound}
                       label="Client secret"
-                      value={view.revoked ? "已撤銷" : "公開 client 不用"}
+                      value={view.revoked ? "已撤銷" : "公開 client 沒有 secret"}
                     />
                   )}
                 </Section>
@@ -327,7 +326,7 @@ export function SsoPage({
                   caption="其他參數"
                   info={
                     <>
-                      一律使用 Authorization Code 流程，預設要求 PKCE（S256）。{" "}
+                      使用 Authorization Code 流程，預設要求 PKCE（S256）。{" "}
                       <DocLink topic="sso-apps" section="oidc" variant="info" />
                     </>
                   }
@@ -361,10 +360,7 @@ export function SsoPage({
                   <CopyRow label="IdP Metadata URL" value={view.metadataUrl} />
                   <CopyRow label="NameID" value={settings.nameId} />
                 </Section>
-                <Section
-                  caption="簽章憑證"
-                  info="SAML 用公開憑證建立信任，不用 client secret；IdP 私鑰留在伺服器，無法下載。"
-                >
+                <Section caption="簽章憑證" info="服務用這份公開憑證驗證 HsuLab 的簽章。">
                   <CopyRow label="SHA-256 指紋" value={view.certificateFingerprint} />
                   {view.certificateExpiresAt && (
                     <ValueRow
@@ -423,7 +419,7 @@ export function SsoPage({
                   caption="憑證"
                   info={
                     <>
-                      重新產生立即生效、沒有重疊期；撤銷會停用應用並停止新的登入，帳號與資料不會刪除。{" "}
+                      重新產生後，舊的立即失效。撤銷會停用應用。{" "}
                       <DocLink topic="sso-apps" section="rotation" variant="info" />
                     </>
                   }
@@ -455,10 +451,10 @@ export function SsoPage({
               title={confirm === "revoke" ? "撤銷這個應用的登入憑證？" : "重新產生憑證？"}
               description={
                 confirm === "revoke"
-                  ? "新的登入立即停止，應用也會停用。帳號與資料不會刪除。"
+                  ? "新的登入立即停止，應用也會停用。"
                   : app.type === "OIDC"
-                    ? "舊 secret 立即失效，記得把新的填入目的應用。"
-                    : "舊憑證立即停用，記得把新的公開憑證填入目的應用。"
+                    ? "舊 secret 立即失效。把新的填進服務前，無法登入。"
+                    : "舊憑證立即停用。把新的公開憑證填進服務前，無法登入。"
               }
               confirmLabel={confirm === "revoke" ? "撤銷" : "重新產生"}
               onConfirm={() => {

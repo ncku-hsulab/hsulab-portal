@@ -263,7 +263,7 @@ function PaletteBody({ me, context, onPick, extra }: BodyProps & { extra: Palett
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          placeholder={inConsole ? "搜尋頁面、成員、路由、機器…" : "搜尋頁面、應用、機器…"}
+          placeholder={inConsole ? "搜尋頁面、成員、自架服務、機器…" : "搜尋頁面、應用、機器…"}
           className="h-full min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted-foreground"
         />
         <kbd className="hidden rounded-md bg-muted px-1.5 text-[11px] text-muted-foreground sm:inline">

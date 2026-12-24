@@ -45,12 +45,12 @@ export function sectionTitle(
 
 /** What a setting page is for, behind the ⓘ next to its title. */
 export const sectionInfo: Partial<Record<AppSection, string>> = {
-  icon: `從圖示庫選一個並配上底色，或上傳圖片：${uploadHint}`,
-  listing: "在我的應用裡顯示與否和順序；不影響誰能登入。",
-  maintenance: "成員會在我的應用看到原因與替代入口。",
+  icon: `從圖示庫選擇，或上傳圖片：${uploadHint}`,
+  listing: "不顯示時，允許的人仍能登入。",
+  maintenance: "成員會在應用目錄看到原因與替代網址。",
 };
 
-const urlInfo = "HTTPS（本機可用 HTTP），不含帳密、查詢或片段。";
+const urlInfo = "用 HTTPS（本機可用 HTTP），不能含帳號密碼、查詢參數或 #。";
 const sameRoles = (a: string[], b: string[]) =>
   a.length === b.length && a.every((role) => b.includes(role));
 
@@ -168,10 +168,7 @@ export function AppSectionView({
     <form onSubmit={(event) => void submit(event)}>
       {section === "basics" && (
         <>
-          <Section
-            label="名稱與網址"
-            footer={ownUrl ? urlInfo : "網址跟著自架服務，在它的「概覽」修改。"}
-          >
+          <Section label="名稱與網址" footer={ownUrl ? urlInfo : "網址在「概覽」修改。"}>
             <FieldRow id="app-name" label="名稱">
               <Input
                 id="app-name"
@@ -220,7 +217,7 @@ export function AppSectionView({
           {!signInOnly && (
             <Section
               caption="誰看得到"
-              info="只決定入口顯示，不授予登入或應用內權限。"
+              info="只決定應用目錄列給誰看，不限制誰能開啟。"
               footer={otherDirectoryRoles ? otherRolesNote : undefined}
             >
               <RoleRows
@@ -233,29 +230,29 @@ export function AppSectionView({
           {ownSignIn && (
             <Section
               caption="誰能登入"
-              info="身份服務或 gateway 另外檢查；在入口隱藏不會取消登入資格。"
+              info="不在應用目錄顯示時，這些人仍能登入。"
               footer={otherRoles ? otherRolesNote : undefined}
             >
               <RoleRows name="app-roles" value={roles} onChange={setRoles} />
             </Section>
           )}
           {nasOption && (
-            <Section footer="登入時也要有已啟用的 NAS 帳號，以 NAS 使用者名稱登入。">
+            <Section footer="登入的人要有已啟用的 NAS 帳號，並以 NAS 使用者名稱登入。">
               <ToggleRow label="需要 NAS 帳號" checked={requiresNas} onChange={setRequiresNas} />
             </Section>
           )}
           {!ownSignIn && app.type !== "BOOKMARK" && (
             <Footnote>
               {app.managedBy === "nas"
-                ? "誰能登入 NAS 在 NAS 帳號設定。"
-                : "誰能開啟在自架服務的「存取」設定。"}
+                ? "誰能登入在「NAS 帳號」設定。"
+                : "誰能開啟在「存取」設定。"}
             </Footnote>
           )}
         </>
       )}
       {section === "listing" && (
         <Section label="列表顯示" footer="數字小的排在前面。">
-          <ToggleRow label="顯示於我的應用" checked={listed} onChange={setListed} />
+          <ToggleRow label="顯示在應用目錄" checked={listed} onChange={setListed} />
           <FieldRow id="app-order" label="排序">
             <NumberInput
               id="app-order"
@@ -288,7 +285,7 @@ export function AppSectionView({
                   className={textareaControl}
                 />
               </FieldRow>
-              <FieldRow id="app-alternative-url" label="替代入口">
+              <FieldRow id="app-alternative-url" label="替代網址">
                 <Input
                   id="app-alternative-url"
                   type="url"
@@ -308,7 +305,7 @@ export function AppSectionView({
   );
 }
 
-const otherRolesNote = "含這裡不支援的角色，儲存會覆蓋。";
+const otherRolesNote = "含這裡不支援的角色，無法在這裡修改。";
 
 function IconSection({
   app,
@@ -380,7 +377,7 @@ function IconSection({
         open={confirming}
         onOpenChange={setConfirming}
         title="移除應用圖示？"
-        description="我的應用會改顯示名稱首字。"
+        description="應用目錄會改顯示名稱首字。"
         confirmLabel="移除圖示"
         destructive
         busy={busy}

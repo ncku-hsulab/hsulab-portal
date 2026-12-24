@@ -62,7 +62,7 @@ export function UserMailboxesTab({ user }: { user: AdminUser }) {
     );
   return (
     <div className={swap.fade}>
-      <Section caption="可讀的信箱" info="共用信箱的權限在信箱管理調整；個人信箱只屬於擁有者。">
+      <Section caption="可讀的信箱" info="共用信箱的權限在「信箱管理」調整。">
         {access.map(({ box, how, manage }) => (
           <NavigationRow
             key={box.id}

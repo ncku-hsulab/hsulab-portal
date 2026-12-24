@@ -215,7 +215,7 @@ function ConnectSection({
       title="HsuLab Connect"
       navTitle="Connect"
       refreshing={refreshing}
-      info={adminScope ? "實驗室所有成員的機器。" : "你的電腦與伺服器，誰可以用、現在的狀態。"}
+      info={adminScope ? undefined : "從其他地方連到你的電腦和伺服器，也能分享給成員。"}
       actions={
         // In words from 640 px; phones show the ＋ alone.
         <NavButton icon={Plus} collapse tour="connect-add" onClick={() => nav.go({ name: "add" })}>

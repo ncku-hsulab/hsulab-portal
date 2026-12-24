@@ -102,9 +102,7 @@ export function AnnouncementDetail({
       ]
     : [];
   const kept = [
-    ...(impact && impact.notifications - impact.unread > 0
-      ? ["已送出的 Email 與推播仍在對方裝置上"]
-      : []),
+    ...(impact && impact.notifications - impact.unread > 0 ? ["已送出的 Email 與推播"] : []),
     "稽核紀錄",
   ];
 

@@ -155,7 +155,7 @@ function AccessRows({
         : "";
   return (
     <>
-      <Section caption="權限" info="與 Portal 角色分開設定；變更後系統自動同步到 NAS。">
+      <Section caption="權限" info="變更後自動同步到 NAS。">
         <ToggleRow
           icon={Power}
           label="NAS 存取"

@@ -213,7 +213,6 @@ function Tiles({ kind, setKind }: { kind: NewKind; setKind: (kind: NewKind) => v
 
 type Cell = true | false | string;
 const ROWS: { label: string; cells: Record<NewKind, Cell> }[] = [
-  { label: "顯示在目錄", cells: { bookmark: true, sso: true, route: true } },
   { label: "HsuLab 登入", cells: { bookmark: false, sso: "服務自己檢查", route: "入口強制" } },
   { label: "限角色・外部人員", cells: { bookmark: false, sso: false, route: true } },
   { label: "路徑規則・權杖", cells: { bookmark: false, sso: false, route: true } },

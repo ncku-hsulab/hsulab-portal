@@ -32,7 +32,7 @@ import type { AppRoute } from "../client";
 import { RotationSection } from "@/features/access-tokens/rotation";
 import { ROTATION_OVERLAP_HOURS } from "@/features/access-tokens/rotation-model";
 
-const scopeLabel = { GATEWAY: "經由閘道呼叫", DIRECTORY: "讀取使用者" } as const;
+const scopeLabel = { GATEWAY: "呼叫應用", DIRECTORY: "讀取使用者" } as const;
 const lifetimes = [
   { value: "90", label: "90 天" },
   { value: "365", label: "1 年" },
@@ -58,10 +58,7 @@ export function ServiceTokensPage({ route }: { route: AppRoute }) {
   const active = (query.data ?? []).filter((token) => !token.revokedAt);
   return (
     <>
-      <Section
-        caption="服務權杖"
-        info="給應用自己的伺服器用：經由閘道呼叫這個應用，或用目錄 API 讀取誰能使用它。只綁定這條路由。"
-      >
+      <Section label="服務權杖">
         <PageState
           status={query.isPending ? "loading" : query.isError ? "error" : "ready"}
           message={query.isError ? errorMessage(query.error, "目前無法讀取權杖。") : undefined}
@@ -132,7 +129,7 @@ export function ServiceTokensPage({ route }: { route: AppRoute }) {
           onRevokePrevious={async () => {
             try {
               setOpen(await revokePreviousServiceToken(route.id, open.id));
-              toast.success("已撤銷舊密鑰，約一秒內在閘道失效");
+              toast.success("已撤銷舊密鑰");
               void query.refetch();
               return true;
             } catch (error) {
@@ -206,16 +203,20 @@ function NewTokenSheet({
             value={name}
             maxLength={80}
             onChange={(event) => setName(event.target.value)}
-            placeholder="例如 正式伺服器"
+            placeholder="正式伺服器"
             className={insetControl}
           />
         </FieldRow>
       </Section>
-      <Section caption="用途" info="讀取使用者：用目錄 API 查詢誰能使用這個應用。">
+      <Section caption="用途">
         <CheckRows
           options={[
-            { key: "DIRECTORY", label: scopeLabel.DIRECTORY },
-            { key: "GATEWAY", label: scopeLabel.GATEWAY },
+            {
+              key: "DIRECTORY",
+              label: scopeLabel.DIRECTORY,
+              hint: "用目錄 API 查詢誰能使用這個應用",
+            },
+            { key: "GATEWAY", label: scopeLabel.GATEWAY, hint: "通過入口的登入檢查" },
           ]}
           value={scopes}
           onChange={setScopes}

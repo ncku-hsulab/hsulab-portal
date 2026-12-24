@@ -142,7 +142,7 @@ export async function request(
         code === "invalid_origin"
           ? "目前開啟的網址與入口設定不符，請從入口的正式網址重新開啟此頁。"
           : code === "recent_login_required"
-            ? "此操作需要重新驗證身分。你仍保持登入。"
+            ? "這項操作需要重新驗證。"
             : code === "last_sign_in_method"
               ? "請先驗證信箱或新增另一種可用的登入方式，才能解除最後一種登入方式。"
               : code === "step_up_required"
@@ -159,9 +159,9 @@ export async function request(
       nas_timeout: "NAS 回應逾時。請重新載入帳號狀態後再試。",
       nas_password_too_weak: "密碼強度不足或包含個人資訊，請改用更長的隨機密碼。",
       nas_password_result_unknown:
-        "NAS 密碼可能已更新，但未收到確認。請保留新密碼，先用它確認登入；也可重新設定密碼。",
+        "沒有收到 NAS 的確認，密碼可能已更新。請先用新密碼登入，無法登入時再重新設定。",
       nas_version_conflict: "NAS 帳號設定已更新，請重新載入後再操作。",
-      nas_account_not_owned: "此 NAS 帳號的身分紀錄不符，為保護既有帳號已停止修改。",
+      nas_account_not_owned: "NAS 上的帳號不是 Portal 建立的，無法修改，請聯絡管理員。",
       nas_user_not_active: "請先啟用 Portal 帳號，再開通 NAS 存取。",
       nas_account_disabled: "NAS 帳號尚未啟用，請聯絡管理員。",
       nas_api_402: "NAS 拒絕服務帳號登入，請管理員檢查連線權限。",
@@ -200,7 +200,7 @@ export async function request(
       monitoring_unavailable: "暫時無法讀取監控資料，請稍後再試。",
       monitoring_not_configured: "伺服器尚未設定監控（Prometheus）。",
       icon_version_conflict: "圖示已被其他操作更新，請重新載入後再操作。",
-      identity_exists: "帳號或電子郵件已存在。",
+      identity_exists: "帳號或 Email 已存在。",
       last_admin: "這是最後一位管理員，請先新增另一位管理員。",
       cannot_delete_self: "不能刪除自己的帳號。",
       email_unverified: "此帳號的 email 尚未驗證，伺服器拒絕啟用。",
@@ -272,7 +272,7 @@ export async function request(
   // `application/json` or a JSON subtype such as `application/jwk-set+json` (the stream keys).
   if (!/^application\/(?:[\w.-]+\+)?json\b/.test(response.headers.get("content-type") ?? "")) {
     finish();
-    throw new ApiError(response.status, "API 未回傳 JSON。請確認 /api/v1 代理設定。");
+    throw new ApiError(response.status, "入口服務的回應不正確，請稍後再試。");
   }
   return (response.json() as Promise<unknown>).finally(finish);
 }

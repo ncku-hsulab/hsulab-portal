@@ -32,8 +32,8 @@ export function HistoryPage({ machine }: MachineProps) {
         info={
           versions.status === "ready" &&
           versions.value.some((version) => version.source === "local_reset")
-            ? "每一版簽署過的設定。要回到舊版，就再簽署一次。「本機重設」：在機器上執行 hsulab connect machine reset-lock，由機器金鑰簽署。"
-            : "每一版簽署過的設定。要回到舊版，就再簽署一次。"
+            ? "「本機重設」是在機器上執行 hsulab connect machine reset-lock，由機器金鑰簽署。"
+            : undefined
         }
       />
       <PageState
@@ -51,8 +51,7 @@ export function HistoryPage({ machine }: MachineProps) {
                 <ValueRow
                   key={version.version}
                   label={
-                    version.summary ??
-                    (version.source === "local_reset" ? "簽署者換成新的鏈" : "設定")
+                    version.summary ?? (version.source === "local_reset" ? "重設簽署者" : "設定")
                   }
                   detail={
                     <>

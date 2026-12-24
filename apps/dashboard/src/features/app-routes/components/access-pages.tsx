@@ -12,7 +12,6 @@ import {
   ToggleRow,
   ValueRow,
 } from "@ncku-hsulab/ui/list";
-import { DocLink } from "@/features/docs/doc-link";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   ruleMethods,
@@ -69,7 +68,7 @@ export function usePolicySave({ route, reload }: Pick<PageProps, "route" | "relo
       onOpenChange={(open) => !open && setPending(null)}
       destructive
       busy={busy}
-      title="這項變更會開放更多存取"
+      title="開放更多存取？"
       description={`${(pending?.reasons ?? [])
         .map((reason) => wideningText(reason, { before: route.hostname, after: route.hostname }))
         .join(" ")} 儲存後立即生效。`}
@@ -102,16 +101,10 @@ export function AccessModePage({ data, route, reload }: PageProps) {
     <>
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
       <Section
-        caption="存取方式"
-        info={
-          <>
-            入口在請求送到服務前檢查。免登入時任何人都能開啟，已登入的人仍會帶著身分；應用可以放「登入」連結（/_hsulab/login）。{" "}
-            <DocLink topic="access-protection" variant="info" />
-          </>
-        }
+        label="存取方式"
         footer={
           policy.mode === "PUBLIC" ? (
-            <span className="text-warning">任何人都能開啟，請確認服務本身有保護。</span>
+            <span className="text-warning">請確認服務本身有保護。</span>
           ) : undefined
         }
       >
@@ -123,7 +116,7 @@ export function AccessModePage({ data, route, reload }: PageProps) {
             {
               value: "SIGN_IN",
               label: "需要登入",
-              hint: "登入後才能開啟；限角色在「HsuLab 成員」設定",
+              hint: "登入後才能開啟",
               icon: Lock,
             },
             { value: "PUBLIC", label: "免登入", hint: "任何人都能開啟", icon: Globe },
@@ -150,7 +143,7 @@ export function MembersPage({ data, route, reload }: PageProps) {
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
       <Section
         label="HsuLab 成員"
-        footer={members.enabled && lastAudience ? "需要登入時，至少要有一種人能登入。" : undefined}
+        footer={members.enabled && lastAudience ? "要關閉，先開啟外部人員登入。" : undefined}
       >
         <ToggleRow
           icon={UsersRound}
@@ -187,7 +180,7 @@ export function MembersPage({ data, route, reload }: PageProps) {
         </Section>
       )}
       {members.enabled && members.rolesOnly && (
-        <Section caption="角色" info="角色在「成員」指派，改動立即生效。">
+        <Section caption="角色" info="至少選一個。管理員在「成員」指派角色。">
           <CheckRows
             options={data.roles.map((role) => ({
               key: role.key,
@@ -216,11 +209,11 @@ const outcomeText: Record<AccessPreview["outcome"], string> = {
 
 /** Why, in plain words; codes this page does not know are left out. */
 const reasonText: Record<string, string> = {
-  route_disabled: "路由已停用",
+  route_disabled: "這個服務已停用",
   ambiguous_path: "路徑含有可能被誤讀的片段",
   rule_matched: "套用路徑規則",
-  route_default: "沒有符合的規則，照路由設定",
-  rules_combined_or_default: "照路由設定（或多條規則同時成立）",
+  route_default: "沒有符合的規則，照「存取」的設定",
+  rules_combined_or_default: "照「存取」的設定，或同時符合多條規則",
   requirement_public: "免登入",
   requirement_sign_in: "需要登入",
   requirement_sign_in_or_token: "需要登入或權杖",
@@ -273,11 +266,7 @@ export function AccessPreviewPage({ route }: PageProps) {
   const good = result && (result.outcome === "allowed" || result.outcome === "allowed_anonymous");
   return (
     <>
-      <Section
-        caption="誰與路徑"
-        info="依目前的存取設定與路徑規則，算出入口會怎麼判斷；不會真的開啟應用。"
-        footer="信箱留空代表未登入的訪客。"
-      >
+      <Section label="誰與路徑" footer="信箱留空就是未登入的訪客。">
         <FieldRow id="preview-who" label="信箱">
           <input
             id="preview-who"

@@ -34,7 +34,7 @@ export function CliSection({ route }: { route: RoutePath }) {
         <PageHeader
           phoneTitle="bar"
           title="hsulab-cli"
-          info="在終端機公開服務、管理應用與路由，也能交給 AI agent。"
+          info="在終端機管理應用、公開服務與連線機器。"
           refreshing={route === "/cli/devices" && refreshing}
         />
       }

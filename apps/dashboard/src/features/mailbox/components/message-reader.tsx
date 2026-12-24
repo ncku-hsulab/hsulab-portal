@@ -227,7 +227,7 @@ export function MessageReader({
                     <AlertDialogDescription>
                       「{message.subject}」連同附件從{mailboxLabel}刪除，無法還原
                       {shared ? "，共用信箱的所有成員都會看不到。" : "。"}
-                      Gmail 副本與既有備份依各自的保存設定。
+                      Gmail 副本與備份依各自的保存設定保留。
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
@@ -276,12 +276,12 @@ export function MessageReader({
         )}
         {message.trashedAt !== null ? (
           <Notice tone="warning" className="mt-5 text-[13px]">
-            已移到垃圾桶，將於 {formatDate(trashExpiresAt(message.trashedAt))} 到期自動永久刪除。
-            {shared && "此狀態對共用信箱所有成員生效，僅管理者可還原或永久刪除。"}
+            已移到垃圾桶，將於 {formatDate(trashExpiresAt(message.trashedAt))} 永久刪除。
+            {shared && "對共用信箱的所有成員生效，可管理的成員才能還原或永久刪除。"}
           </Notice>
         ) : shared && canManage ? (
           <Notice className="mt-5 text-[13px]">
-            刪除這封共用信件會影響此信箱所有成員；移到垃圾桶後保留 30 天。
+            這是共用信箱。移到垃圾桶會對所有成員生效，30 天後永久刪除。
           </Notice>
         ) : null}
 

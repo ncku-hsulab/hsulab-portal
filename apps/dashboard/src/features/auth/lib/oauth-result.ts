@@ -10,7 +10,7 @@ export type OAuthResult =
 
 const errorText = (code: string, name: string): string =>
   ({
-    not_linked: `這個 ${name} 帳號還沒有連結到 HsuLab 帳號。請先用其他方式登入，再到「安全」頁連結。`,
+    not_linked: `這個 ${name} 帳號還沒有連結到 HsuLab 帳號。請先用其他方式登入，再到「帳號安全 › 連結帳號」連結。`,
     denied: `已取消 ${name} 授權。`,
     provider: `${name} 暫時無法完成驗證，請稍後再試。`,
     state: "這次登入流程已過期或無效，請重新開始。",

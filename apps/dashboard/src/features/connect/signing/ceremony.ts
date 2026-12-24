@@ -128,7 +128,7 @@ export function requestSignature(
 
 function toSignature(credential: Credential | null, chain: ChainPasskey[]): WebAuthnSignature {
   if (!(credential instanceof PublicKeyCredential))
-    throw new SigningError("ceremony_failed", "未取得 Passkey 簽署。");
+    throw new SigningError("ceremony_failed", "沒有取得 Passkey 簽署，請再試一次。");
   const response = credential.response as AuthenticatorAssertionResponse;
   const authenticatorData = new Uint8Array(response.authenticatorData);
   const flags = authenticatorData[32] ?? 0;

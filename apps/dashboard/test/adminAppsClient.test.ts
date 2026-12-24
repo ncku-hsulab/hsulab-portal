@@ -102,7 +102,7 @@ test("reads the people an app can be handed to, with the search in the query", a
   expect(seenPath).toBe("/api/v1/admin/apps/app-1/owner-candidates");
 
   globalThis.fetch = async () => Response.json({ people: [{ id: "u-1", name: 3 }] });
-  await expect(getAppOwnerCandidates("app-1", "")).rejects.toThrow("API 回應格式不符");
+  await expect(getAppOwnerCandidates("app-1", "")).rejects.toThrow("收到的資料格式不符");
 });
 
 test("a refused hand-off reads as one plain line", async () => {

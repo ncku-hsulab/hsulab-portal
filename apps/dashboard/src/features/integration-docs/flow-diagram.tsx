@@ -4,7 +4,7 @@ import { Fragment } from "react";
 const steps = [
   { title: "訪客", text: "瀏覽器或權杖用戶端" },
   { title: "Traefik", text: "forwardAuth 詢問閘道，移除訪客自帶的身分標頭" },
-  { title: "閘道 agent", text: "記憶體內判斷，簽出 X-HsuLab-Identity" },
+  { title: "閘道 agent", text: "檢查存取權限，簽出 X-HsuLab-Identity" },
   { title: "你的服務", text: "以公開金鑰驗證，再使用身分" },
 ];
 
@@ -30,9 +30,8 @@ export function FlowDiagram() {
         ))}
       </ol>
       <figcaption className="mt-2 text-[13px] text-muted-foreground">
-        公開金鑰由 Portal 發布（
+        公開金鑰由 Portal 發布：
         <code className="font-mono">/.well-known/hsulab-gateway-keys.json</code>
-        ）；每個請求都不需要連到 Portal。
       </figcaption>
     </figure>
   );

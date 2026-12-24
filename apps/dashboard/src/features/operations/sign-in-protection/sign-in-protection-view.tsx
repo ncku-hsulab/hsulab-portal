@@ -150,7 +150,7 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
         <ValueRow
           icon={ShieldCheck}
           label="人機驗證"
-          info="Cloudflare Turnstile。信任網段與登入過的瀏覽器不需要驗證。設定 TURNSTILE_SITE_KEY 與 TURNSTILE_SECRET_KEY 後啟用。"
+          info="使用 Cloudflare Turnstile，設定 TURNSTILE_SITE_KEY 與 TURNSTILE_SECRET_KEY 後啟用。信任網段與登入過的瀏覽器不需要驗證。"
           trailing={<StatusText label={data.turnstile ? "已啟用" : "未設定"} tone="quiet" />}
         />
         <ValueRow
@@ -168,7 +168,7 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
         />
       </Section>
 
-      <Section caption="封鎖中" footer={active.length ? undefined : "目前沒有封鎖。"}>
+      <Section caption="封鎖中" footer={active.length ? undefined : "沒有封鎖。"}>
         {active.map((block) => blockRow(block, true))}
       </Section>
 
@@ -302,7 +302,8 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
           onOpenChange={(next) => !next && setRemoving(null)}
           title={`移除 ${removing.cidr}？`}
           removed={[`信任網段 ${removing.cidr}（${removing.label}）`]}
-          kept={["這些位址改用一般次數限制，啟用時也需要人機驗證", "目前的登入與裝置不受影響"]}
+          changed={["這些位址改用一般次數限制，啟用人機驗證時也需要驗證"]}
+          kept={["現有的登入"]}
           hold={false}
           confirmLabel="移除網段"
           onDelete={remove}

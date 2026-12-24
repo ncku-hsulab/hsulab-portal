@@ -65,25 +65,18 @@ export function SshPage(props: MachineProps) {
     <>
       <MachineHeader title="SSH 與終端機" />
       {/* 1. The master switch: a setting, so it is the first row, not a title-row action. */}
-      <Section label="SSH" footer="讓有權限的人用 HsuLab 帳號登入這台機器。">
+      <Section label="SSH">
         {access.can("reduce") && ssh ? (
           <ToggleRow
             icon={SquareTerminal}
             label="SSH 登入"
             info={
               <>
-                透過 Connect 加密連線，機器不需公開 IP。開啟需要
-                Passkey，關閉後機器收到通知就會中斷連線。{" "}
+                有權限的人透過 Connect 登入，機器不需公開 IP。關閉後，機器收到通知就會中斷連線。{" "}
                 <DocLink topic="connect-signing" section="mechanism" variant="info" />
               </>
             }
-            detail={
-              !on && !access.can("sign")
-                ? "只有擁有者或簽署者可以開啟"
-                : on
-                  ? "經由 HsuLab Connect，不需公開 IP"
-                  : "沒有人能透過 Connect 連 SSH"
-            }
+            detail={!on && !access.can("sign") ? "只有擁有者或簽署者可以開啟" : undefined}
             checked={on}
             busy={reducer.busy("disable_ssh")}
             disabled={!on && !access.can("sign")}
@@ -153,10 +146,7 @@ export function SshPage(props: MachineProps) {
       {/* 3. 登入帳號: one section. */}
       {access.can("reduce") && ssh && on && (
         <div id="local-accounts" className="mb-6">
-          <Section
-            caption="登入帳號"
-            info="請指定每位成員可登入的本機帳號。新增或更換需要簽署，移除不需要。"
-          >
+          <Section caption="登入帳號" info="每位成員以指定的本機帳號登入。">
             <PortalCertRow
               machine={machine}
               access={access}
@@ -195,7 +185,7 @@ export function SshPage(props: MachineProps) {
       {!access.can("reduce") && on && (
         <Section
           caption="你的登入"
-          footer={`要更改請找擁有者（${machine.ownerName ?? "擁有者"}）。`}
+          footer={`要更改請找${machine.kind === "LAB" ? "管理員" : `擁有者${machine.ownerName ? `（${machine.ownerName}）` : ""}`}。`}
         >
           <MyLogin machine={machine} viewer={viewer} />
           {ending.map((grant) => (
@@ -216,7 +206,7 @@ export function SshPage(props: MachineProps) {
         (machine.sshLogins.length > 1 || machine.sshLogins.some((s) => s.source === "admin")) && (
           <Section
             caption="你的登入方式"
-            info="憑證依擁有者、分享、管理員的順序核對帳號。使用管理員權限登入會記在「活動」。"
+            info="依擁有者、分享、管理員的順序核對帳號。以管理員權限登入會記在「活動」。"
           >
             {machine.sshLogins.map((login) => (
               <ValueRow
@@ -316,7 +306,7 @@ function TerminalAccounts({
   return (
     <Section
       caption="終端機帳號"
-      info="網頁終端機只能用這裡開啟的帳號登入，而且只限原本就能用該帳號的人。"
+      info="網頁終端機可以使用的帳號。只有原本就能用該帳號登入的人可以使用。"
     >
       {options.map((account) => (
         <ToggleRow
@@ -357,13 +347,9 @@ function PortalCertRow({
     <ToggleRow
       icon={BadgeCheck}
       label="用 HsuLab 帳號登入"
-      info="透過 Connect 登入需要 SSH 憑證和指定的本機帳號。憑證最長有效 1 小時。區網原有的 SSH 登入方式不受影響。"
+      info="透過 Connect 登入時使用 HsuLab 簽發的 SSH 憑證，最長有效 1 小時。"
       detail={
-        !effective.portalCert && !access.can("sign")
-          ? "只有擁有者或簽署者可以開啟"
-          : effective.portalCert
-            ? "使用 HsuLab 簽發的 SSH 憑證"
-            : "未開放 Connect 憑證登入"
+        !effective.portalCert && !access.can("sign") ? "只有擁有者或簽署者可以開啟" : undefined
       }
       checked={effective.portalCert}
       busy={reducer.busy("disable_portal_cert")}

@@ -111,7 +111,7 @@ export function registerAdminUserRoutes(context: RouteContext): void {
       await mailer.sendNotice(
         user.email,
         "HsuLab 帳號啟用通知",
-        `您的 HsuLab 帳號已建立。\n使用者名稱：${user.username}\n請前往 ${new URL("/login", config.PUBLIC_ORIGIN).href}，輸入使用者名稱或 Email 索取一次性登入驗證碼，完成信箱驗證後啟用帳號。\n若無法收到驗證碼，請聯絡 contact@hsulab.net。`,
+        `你的 HsuLab 帳號已建立。\n使用者名稱：${user.username}\n請前往 ${new URL("/login", config.PUBLIC_ORIGIN).href}，用使用者名稱或 Email 收驗證碼登入，帳號就會啟用。\n收不到驗證碼時，請聯絡 contact@hsulab.net。`,
       );
     } catch {
       outcome = "failed";

@@ -82,10 +82,7 @@ export function MachineRules({
   };
   return (
     <>
-      <Section
-        caption="進階"
-        info="我的其他機器是你自己加入 Connect 的電腦。機器群組裡的兩台機器都開放後，才能互連。"
-      >
+      <Section caption="進階">
         {machine.kind === "PERSONAL" && (
           <NavigationRow
             icon={Network}
@@ -304,7 +301,7 @@ export function GatewayPorts({
   if (!ports || ports === "all") return null;
   const { gateway } = ingressChoices(machine);
   return (
-    <Section caption="網址閘道" info="每個服務的「允許使用對外網址」決定這裡有哪些連接埠。">
+    <Section caption="網址閘道" info="由各服務的「允許使用對外網址」決定。">
       {ports.map(({ from }) => {
         const service = gateway.get(String(from));
         return service ? (

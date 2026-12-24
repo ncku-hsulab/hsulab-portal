@@ -48,7 +48,7 @@ export const connections = {
  * 說明 link goes after it). Plain first, accurate underneath (copy in two layers).
  */
 export const stageNotes = {
-  bookmark: { line: "只是目錄裡的連結，網址本身不受保護。" },
+  bookmark: { line: "點了直接開啟網址，不經過 HsuLab。" },
   sso: { line: "服務自己向 HsuLab 確認身分，不經入口。" },
   "route-address": {
     line: "服務要能從實驗室內網連到。",
@@ -56,7 +56,7 @@ export const stageNotes = {
   },
   "route-machine": {
     line: "下一步選機器；還沒安裝 Connect 的機器，可以當場加入。",
-    info: "在哪都能用，不必開連入埠：機器上的 hsulabd 主動連出到中繼，入口經這條連線送出請求。入口能直接連到機器時，「自動」會改走直連。",
+    info: "機器上的 hsulabd 主動連到中繼，所以不需要公開 IP，也不必改防火牆。入口能直接連到機器時，「自動」會走直連。",
   },
 } as const;
 
@@ -71,7 +71,7 @@ export const paths = {
 export const authorizeComputer = {
   title: "授權這台電腦",
   lead: "讓這台電腦也能管理你的 Connect 機器。",
-  info: "登入只證明你是誰。Connect 的機器只接受你核准過的裝置所簽署的變更，入口無法代替你核准。每台電腦只需要做一次。",
+  info: "Connect 機器只接受你核准過的裝置所簽署的變更。每台電腦核准一次。",
   steps: ["登入帳號", "授權這台電腦"],
 } as const;
 
@@ -93,14 +93,14 @@ export const help: HelpSection[] = [
     id: "choose",
     title: "選哪一種",
     line: "服務自己支援 OIDC 或 SAML，選單一登入應用；不支援，選自架服務。",
-    info: "自架服務的入口會先要求 HsuLab 登入，服務本身不必支援任何登入協定。兩種都行時，自架服務還能限角色、開放外部人員。",
+    info: "自架服務由入口檢查登入，服務不必自己支援。要開放外部人員，也選自架服務。",
     doc: { topic: "app-kinds" },
   },
   {
     id: "reach",
     title: "開放的範圍",
     line: "直接連線連得到網段裡任何連接埠；Connect 只連得到機器開放的服務。",
-    info: "直接連線不經機器同意：能新增自架服務的人，都能開放核准網段裡的任何機器。機器上有不該公開的管理介面時，改用 Connect。",
+    info: "能新增自架服務的人，都能開放核准網段裡的任何機器，不需要機器同意。機器上有不該公開的管理介面時，改用 Connect。",
     doc: { topic: "app-kinds", section: "direct-reach" },
   },
 ];

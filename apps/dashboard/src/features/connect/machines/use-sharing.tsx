@@ -294,12 +294,12 @@ export function useSharing(machine: MachineDetail, shares: Shares) {
             ending
               ? [
                   `「${rowWords(ending.row)}」會停止，進行中的連線會中斷。`,
-                  signedRest && "舊的連接埠授權需要 Passkey。",
+                  signedRest && "停止連接埠需要用 Passkey 確認。",
                   // Who does not read the Mesh rules cannot see, or stop, what is only there.
                   hidden &&
                     `只寫在連線規則裡的連接埠，要由${machine.kind === "LAB" ? "能簽署的管理員" : "擁有者"}停止。`,
                   ending.row.who.type === "user" && others && "透過角色或群組的存取不受影響。",
-                  signer(ending.row) && "對方也是簽署者，那部分不受影響。",
+                  signer(ending.row) && "對方仍是這台機器的簽署者。",
                 ]
                   .filter(Boolean)
                   .join("")

@@ -60,7 +60,7 @@ export function AuditPage() {
       <PageHeader
         phoneTitle="bar"
         title="稽核紀錄"
-        info="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。保留 60 天。"
+        info="保留 60 天。"
         refreshing={list.status === "ready" && list.refreshing}
       />
       <AuditFilterBar query={query} onChange={setQuery} />

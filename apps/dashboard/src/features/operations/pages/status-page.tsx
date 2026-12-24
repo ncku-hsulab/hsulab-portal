@@ -113,7 +113,6 @@ export function StatusPage({
             <SummaryLine services={monitoring.services} className="text-[14px] text-foreground" />
           ) : undefined
         }
-        info="實驗室服務的可用率、回應時間與中斷紀錄。"
         refreshing={fetching && monitoring !== null}
       />
     );
@@ -188,10 +187,7 @@ function Dependencies() {
   const [resource] = useResource(loadServiceStatus, ["admin", "status"], true, false, REFRESH_MS);
   if (resource.status !== "ready") return null;
   return (
-    <Section
-      caption="Portal 元件"
-      info="Portal 自己的資料庫、儲存與寄信，直接檢查，不經 Prometheus。"
-    >
+    <Section caption="Portal 元件">
       {resource.value.services.map((service) => {
         const state = dependencyState[service.status];
         return (

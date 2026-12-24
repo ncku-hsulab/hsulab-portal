@@ -133,7 +133,7 @@ export async function startEmailChange(
       await mailer.sendNotice(
         input.newEmail,
         "HsuLab 信箱變更驗證碼",
-        `你的 HsuLab 帳號（@${reserved.username}）要把 email 改成這個地址。\n驗證碼：${code}\n10 分鐘內有效。若不是你本人操作，請忽略此信，帳號的 email 不會變更。`,
+        `你的 HsuLab 帳號（@${reserved.username}）要把 email 改成這個地址。\n驗證碼：${code}\n10 分鐘內有效。若不是你本人操作，請忽略此信。`,
       );
     else
       await mailer.sendNotice(

@@ -56,7 +56,7 @@ export const accountActivated = defineTopic({
     title: "帳號已啟用",
     body:
       data.by === "self"
-        ? "你的 HsuLab 帳號已完成信箱驗證並啟用，可以開始使用獲准的應用。"
+        ? "信箱驗證完成，可以開始使用 HsuLab 的應用。"
         : `${by(context)}已重新啟用你的 HsuLab 帳號。`,
   }),
 });
@@ -70,7 +70,7 @@ export const accountRolesChanged = defineTopic({
   render: (data, context) => ({
     title: "你的角色已變更",
     body: [
-      `${by(context)}調整了你的角色，可使用的應用可能不同。`,
+      `${by(context)}調整了你的角色。`,
       data.added.length ? `新增：${data.added.join("、")}。` : "",
       data.removed.length ? `移除：${data.removed.join("、")}。` : "",
     ].join(""),
@@ -174,7 +174,7 @@ export const mfaChanged = defineTopic({
   url: () => "/security/authenticator",
   render: (data) => ({
     title: "驗證方式已變更",
-    body: `${mfaChangeText[data.change]}${data.reason ? `原因：${data.reason}。` : ""}若您不知情，請立即聯絡實驗室管理員。`,
+    body: `${mfaChangeText[data.change]}${data.reason ? `原因：${data.reason}。` : ""}若不是你本人操作，請立即聯絡管理員。`,
   }),
 });
 
@@ -274,7 +274,7 @@ export const trustedNetworkBusy = defineTopic({
   url: () => "/admin/system/sign-in",
   render: (data) => ({
     title: "信任網段的登入量偏高",
-    body: `${data.network} 的 ${data.address} 超過了一般來源的登入限額。因為是信任網段所以沒有擋；若這個網段不該被信任，請到登入防護調整。`,
+    body: `${data.network} 的 ${data.address} 超過了一般來源的登入限額。信任網段不會被擋，需要時請到「登入防護」移除。`,
   }),
 });
 // 成員與應用
@@ -507,7 +507,7 @@ export const backgroundJobFailing = defineTopic({
   url: () => "/admin/system",
   render: () => ({
     title: "背景工作持續失敗",
-    body: "資料保留清理已連續失敗數次，舊紀錄暫時不會被移除。",
+    body: "資料保留清理已連續失敗數次，過期的紀錄還沒有移除。",
   }),
 });
 

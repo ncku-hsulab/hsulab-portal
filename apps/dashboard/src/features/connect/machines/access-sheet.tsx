@@ -250,7 +250,7 @@ function Review<P extends AccessPlan>({
             {plan.mesh && first && (
               <Section
                 caption="加入 Mesh 網路"
-                info="Mesh 是 HsuLab 機器之間的內部網路。第一次開放連線時，機器會一起加入。"
+                info="Mesh 是已加入 Connect 的機器之間的內部網路。"
                 footer="這台機器會加入 Mesh 網路，並允許下面列出的所有連線。"
               >
                 {proposed ? (

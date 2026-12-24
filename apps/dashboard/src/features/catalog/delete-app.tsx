@@ -31,9 +31,7 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
     try {
       const { removalPending } = await deleteApp(app.id);
       toast.success(
-        removalPending
-          ? `已刪除「${app.name}」，入口在 30 秒內停止提供它的網址`
-          : `已刪除「${app.name}」`,
+        removalPending ? `已刪除「${app.name}」，網址在 30 秒內停止運作` : `已刪除「${app.name}」`,
       );
       onDeleted();
       return true;
@@ -48,7 +46,7 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
     <Section label="刪除">
       <ActionRow
         icon={Trash2}
-        label="刪除項目"
+        label="刪除應用"
         destructive
         busy={loading}
         onClick={() => void open()}
@@ -61,8 +59,8 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
           removed={lines.removed}
           kept={lines.kept}
           hold={lines.hold}
-          summary={preview.warnings.length ? "第一方應用，刪除會影響下列服務。" : undefined}
-          confirmLabel="刪除項目"
+          summary={preview.warnings.length ? "刪除會影響下列服務。" : undefined}
+          confirmLabel="刪除應用"
           onDelete={remove}
         >
           {preview.warnings.length > 0 && (

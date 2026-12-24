@@ -164,8 +164,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
         caption="路徑規則"
         info={
           <>
-            讓個別路徑有自己的存取方式，例如 /api
-            改用路由存取權杖。路徑涵蓋底下所有路徑；最長的優先，同一路徑指定方法的優先。{" "}
+            讓個別路徑（含底下所有路徑）用不同的存取方式。最長的路徑優先；路徑相同時，指定方法的優先。{" "}
             <DocLink topic="access-protection" section="rules" variant="info" />
           </>
         }
@@ -199,10 +198,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
       </Section>
 
       {usesTokens && (
-        <Section
-          caption="權杖"
-          info="多數工具的「API key」欄位會送 Authorization: Bearer。應用自己也用 Authorization 時，才改用自訂標頭。閘道驗證後會拿掉權杖，應用收不到。"
-        >
+        <Section caption="權杖" info="服務自己也用 Authorization 標頭時，改用自訂標頭。">
           <NavigationRow
             icon={KeyRound}
             title="標頭"
@@ -213,7 +209,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
         </Section>
       )}
 
-      <Section caption="試試看" info="輸入路徑與方法，看會套用哪條規則。">
+      <Section caption="試試看">
         <FieldRow id="rule-probe-method" label="方法">
           <InsetSelect
             id="rule-probe-method"
@@ -370,7 +366,7 @@ function RuleSheet({
         />
       </Section>
       {(audienceChoice || draft.audience !== "ANY") && draft.mode !== "TOKEN" && (
-        <Section caption="限" info="登入的人之中，誰能開啟這個路徑。">
+        <Section caption="誰可以開啟">
           <ChoiceRows
             name="rule-audience"
             value={draft.audience}
@@ -422,7 +418,7 @@ function HeaderSheet({
       open
       onOpenChange={(open) => !open && onClose()}
       title="權杖標頭"
-      info="閘道驗證後會拿掉權杖，應用收不到。"
+      info="入口驗證後會移除權杖，服務收不到。"
       submitLabel="儲存"
       busy={busy}
       disabled={next === header || (custom && !name.trim())}
@@ -438,7 +434,7 @@ function HeaderSheet({
             {
               value: "bearer",
               label: <span className="font-mono text-[14px]">Authorization: Bearer</span>,
-              hint: "建議，相容 Ollama／OpenAI 類工具",
+              hint: "建議，Ollama 與 OpenAI 相容工具適用",
             },
             { value: "custom", label: "自訂標頭" },
           ]}

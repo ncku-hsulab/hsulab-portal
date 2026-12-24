@@ -37,7 +37,8 @@ import type {
  * fields are required; GAP fields are read when present and well-formed, else ignored.
  */
 
-const bad = () => new UserFacingError("HsuLab Connect 的回應格式不符。請確認前後端契約。");
+const bad = () =>
+  new UserFacingError("無法讀取 HsuLab Connect 的回應。請重新整理頁面，仍無法讀取時聯絡管理員。");
 
 type Obj = Record<string, unknown>;
 export const obj = (value: unknown): Obj => {

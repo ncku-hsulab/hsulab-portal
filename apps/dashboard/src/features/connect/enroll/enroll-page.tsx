@@ -181,7 +181,7 @@ export function kindRefused(state: ReturnType<typeof previewState>): string | nu
     case "lab-admin":
       return "只有管理員可以加入實驗室機器。";
     case "no-admin-signers":
-      return "目前沒有可以簽署的管理員，先加入成個人機器。";
+      return "沒有可以簽署的管理員，先加入成個人機器。";
     case "rate-limited":
       return "嘗試太頻繁，等一分鐘再改類型。";
     case "failed":
@@ -459,7 +459,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         notice={
           machine.status === "error" && machine.unreachable ? (
             <p className="text-center text-[14px] text-muted-foreground">
-              HsuLab Connect 暫時無法連線。我們會自動重試。
+              HsuLab Connect 暫時無法連線，會自動重試。
             </p>
           ) : slow ? (
             <p className="text-center text-[14px] text-muted-foreground">
@@ -548,11 +548,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         eyebrow={eyebrow}
         hero={hero()}
         title="暫時無法讀取簽署狀態"
-        lead={
-          chain.unreachable
-            ? "HsuLab Connect 暫時無法連線。我們會自動重試，你也可以現在再試一次。"
-            : chain.message
-        }
+        lead={chain.unreachable ? "HsuLab Connect 暫時無法連線，會自動重試。" : chain.message}
         action={{ label: "再試一次", onClick: retryChain }}
         exit={back}
         closeLabel="取消"
@@ -659,7 +655,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
           state === "rate-limited" ? (
             "稍後再試"
           ) : state === "no-admin-signers" ? (
-            "目前沒有可以簽署的管理員"
+            "沒有可以簽署的管理員"
           ) : labOnly ? (
             "只有管理員可以加入實驗室機器"
           ) : preview.status === "error" ? (
@@ -680,7 +676,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
                 ? "可以改成個人機器，只有你能為它簽署。"
                 : preview.status === "error"
                   ? preview.unreachable
-                    ? "HsuLab Connect 暫時無法連線。我們會自動重試，你也可以現在再試一次。"
+                    ? "HsuLab Connect 暫時無法連線，會自動重試。"
                     : `${preview.message} 再試一次，或在機器上重新執行。`
                   : undefined
         }
@@ -741,7 +737,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         eyebrow={eyebrow}
         hero={hero()}
         title={`把 ${ready.name} 加入成為${lab ? "實驗室" : "你的個人"}機器`}
-        lead="先決定一開始允許什麼，之後都可以在機器設定裡更改。"
+        lead="這些設定之後都可以在機器頁更改。"
         action={{
           label: "檢視並簽署",
           // The other type is on its way: what is signed is what is shown.
@@ -859,7 +855,7 @@ function Joined({
               ? "機器已上線。"
               : access.open
                 ? "你允許的對象可以連線了。"
-                : "目前不允許任何人連線。",
+                : "還沒有人可以連線。",
             quiet: [{ label: `前往 ${machine.name}`, onClick: onOpen }],
             onDone: onLeave,
           }}
@@ -879,7 +875,7 @@ function SignerNames({ signers }: { signers: Signer[] }) {
         caption="簽署者"
         info={
           <>
-            這台機器只接受簽署者的 Passkey 簽署的變更。簽署後終端機會顯示同樣的 6 個字，用來確認。{" "}
+            這台機器只接受簽署者用 Passkey 簽署的變更。{" "}
             <DocLink topic="connect-signing" section="signers" variant="info" />
           </>
         }
@@ -924,7 +920,7 @@ function Confirm({
         (words ? (
           <NamedWords
             name="機器的 6 個字"
-            info="由機器的金鑰算出。一樣就代表要加入的是你眼前這台機器。"
+            info="由機器的金鑰算出，和終端機上一樣才是你眼前這台機器。"
             words={words}
           />
         ) : (
@@ -971,12 +967,12 @@ function Settings({
         caption="類型"
         footer={
           fixed
-            ? "這組代碼來自實驗室加入權杖，類型固定是實驗室機器。"
+            ? "這組代碼來自實驗室加入權杖，只能加入成實驗室機器。"
             : lab
-              ? "實驗室機器：目前所有管理員都會成為簽署者。"
+              ? "所有現任管理員都會成為簽署者。"
               : viewer.isAdmin
-                ? "個人機器：只有你可以簽署。也可以改成實驗室機器。"
-                : "個人機器：只有你可以簽署。只有管理員可以加入實驗室機器。"
+                ? "只有你可以簽署。"
+                : "只有你可以簽署。實驗室機器要由管理員加入。"
         }
       >
         <FieldRow label="類型">
@@ -1013,14 +1009,14 @@ function Settings({
         />
         <ToggleRow
           label="用 HsuLab 帳號登入"
-          info="使用 HsuLab 簽發的 SSH 憑證登入，需另行授權本機帳號。"
+          info="用 HsuLab 簽發的 SSH 憑證登入指定的本機帳號。"
           checked={defaults.ssh && defaults.portalCert}
           disabled={!defaults.ssh}
           onChange={(value) => set({ portalCert: value })}
         />
         <ToggleRow
           label="允許管理員連線"
-          info="管理員可查看機器狀態。服務的 Mesh 連接埠與 SSH 登入權限需另外設定。"
+          info="管理員可以查看機器狀態。服務的連接埠與 SSH 登入帳號要另外開放。"
           checked={defaults.admins}
           onChange={(value) => set({ admins: value })}
         />

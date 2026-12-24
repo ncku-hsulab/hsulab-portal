@@ -18,8 +18,8 @@ import { NasChoiceList, nasLabel, type NasChoice } from "./user-views";
 export const newUserSteps = [
   { title: "基本資料", info: "建立後寄出啟用通知；對方用 Email 驗證碼完成首次登入。" },
   { title: "角色", info: "至少一個。之後可在成員的「角色」調整。" },
-  { title: "NAS 存取", info: "與 Portal 角色分開；待啟用帳號先保留權限，驗證 Email 後開通。" },
-  { title: "確認", info: "建立後立刻寄出啟用通知，並開啟這個帳號。" },
+  { title: "NAS 存取", info: "對方驗證 Email 後開通。" },
+  { title: "確認", info: "建立後會寄出啟用通知。" },
 ] as const;
 
 export const USERNAME = /^[a-zA-Z][a-zA-Z0-9._-]{2,31}$/;

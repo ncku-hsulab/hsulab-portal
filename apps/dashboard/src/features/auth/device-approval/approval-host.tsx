@@ -288,7 +288,7 @@ function ApprovalCeremony({
           }
           lead={
             !hasPasskey
-              ? "核准登入需要 Passkey。建立後就能繼續。"
+              ? "核准登入需要 Passkey。"
               : step === "pick"
                 ? "點選新裝置上顯示的數字"
                 : "確認後，新裝置會直接登入。"
@@ -296,7 +296,7 @@ function ApprovalCeremony({
           problem={problem}
           technical={
             <p>
-              新裝置只有在你點對數字並通過 Passkey 後才會登入；請求 2 分鐘後失效，只能使用一次。{" "}
+              點對數字並通過 Passkey 後，新裝置才會登入。請求 2 分鐘內有效，只能使用一次。{" "}
               <DocLink topic="account-signin" section="device-approval" />
             </p>
           }

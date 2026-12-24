@@ -64,7 +64,7 @@ export function PasskeyGate({
           phase="idle"
           eyebrow={purpose}
           title="開啟 Passkey 簽署"
-          lead="目前只有電腦能簽署；開啟後會自動繼續。"
+          lead="只有電腦能簽署；開啟後會自動繼續。"
           action={{
             label: "前往 Passkey",
             icon: <PasskeyIcon aria-hidden />,

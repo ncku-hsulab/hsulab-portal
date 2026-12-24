@@ -232,7 +232,7 @@ export function MachineScreen({
     <>
       {ownerOff && (
         <Notice className="mb-4" tone="warning">
-          擁有者已停用。把它移交給其他人，或由機器本身重設，才能繼續管理。
+          擁有者已停用。移交給其他人或在機器上重設後，才能繼續管理。
         </Notice>
       )}
       {access.administering && (

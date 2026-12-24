@@ -8,7 +8,6 @@ import {
   RefreshCcw,
   RotateCw,
   Server,
-  Share2,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -22,7 +21,6 @@ import {
   FieldRow,
   Row,
   RowButton,
-  NavigationRow,
   Section,
   ToggleRow,
   ValueRow,
@@ -37,7 +35,6 @@ import type { CommandKind } from "../api/types";
 import { hasUpdate, isDnsLabel, meshAddress } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { RemoveMachine } from "../deletion/remove-machine";
-import { allowed } from "./capabilities";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { DocLink } from "@/features/docs/doc-link";
 
@@ -93,7 +90,7 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
       <MachineHeader title="設定" />
       <div className="@container mb-6">
         <div className="grid items-start gap-6 @2xl:grid-cols-2 [&>section]:mb-0">
-          <Section caption="機器" info="機器名稱也是 Mesh 內部名稱的一部分。">
+          <Section caption="機器">
             <Row
               icon={Tag}
               label="名稱"
@@ -108,22 +105,9 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
               value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"}
             />
             <CopyRow label="機器 ID" value={machine.id} />
-            {allowed("access", access) && (
-              <NavigationRow
-                icon={Share2}
-                title="分享與連接埠"
-                href={nav.href({ name: "machine", machine: machine.name, page: "access" })}
-                onNavigate={() =>
-                  nav.go({ name: "machine", machine: machine.name, page: "access" })
-                }
-              />
-            )}
           </Section>
 
-          <Section
-            caption="Connect 服務"
-            info="hsulabd 會驗證版本簽章。開啟自動更新後，閒置 10 分鐘就會安裝，最晚 24 小時後更新。"
-          >
+          <Section caption="Connect 服務">
             <ValueRow
               icon={Cpu}
               label="版本"
@@ -165,6 +149,7 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
               <ToggleRow
                 icon={RefreshCcw}
                 label="自動更新"
+                info="閒置 10 分鐘後安裝新版 hsulabd，最晚 24 小時內。"
                 checked={machine.autoUpdate ?? true}
                 busy={busy}
                 onChange={(value) => {
@@ -198,7 +183,7 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
               value={machine.online ? (transportText(machine.transport) ?? "已連線") : "離線"}
               info={
                 <>
-                  機器透過中繼伺服器接收設定。機器之間也能直連，實際路徑請看網路地圖。{" "}
+                  機器透過這條連線接收設定。機器之間的連線路徑在網路地圖。{" "}
                   <DocLink topic="connect-paths" section="transports" variant="info" />
                 </>
               }
@@ -241,7 +226,7 @@ export function SettingsPage({ machine, access, nav }: MachineProps) {
         }
         description={
           confirm === "update"
-            ? `安裝 ${machine.latestVersion ?? "最新版"}，驗證發行簽章後重新連線。開著的連線會中斷。`
+            ? `安裝 ${machine.latestVersion ?? "最新版"} 並重新連線。開著的連線會中斷。`
             : "開著的 SSH 與轉發連線會中斷，幾秒後可以重新連線。"
         }
         confirmLabel={confirm === "update" ? "更新" : "重新啟動"}
@@ -293,7 +278,7 @@ function RenameSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="改名"
-      info="變更後，請確認新的 Mesh 內部名稱。"
+      info="內部名稱會一起變更，其他電腦要改用新名稱連線。"
       submitLabel="改名"
       busy={busy}
       disabled={!valid}

@@ -63,7 +63,7 @@ export function RouteSso({
     return (
       <Section
         caption="單一登入"
-        info="服務本身也用 HsuLab 帳號登入時，把它的 OIDC／SAML 應用附加在這裡，入口只顯示這一項。"
+        info="服務自己也用 HsuLab 帳號登入時，把它的單一登入應用附加在這裡，應用目錄只列出自架服務。"
       >
         <ActionRow
           icon={Plus}
@@ -128,7 +128,7 @@ export function RouteSso({
   return (
     <Section
       caption="單一登入"
-      info="服務用這個應用向 HsuLab 登入。我的應用只顯示這個自架服務；登入資格照這裡的設定另外檢查。"
+      info="服務自己的 HsuLab 登入。誰能登入在這裡另外檢查。"
       footer={linked ? undefined : "設定由管理員管理。"}
     >
       {linked ? (
@@ -150,7 +150,6 @@ export function RouteSso({
           <ToggleRow
             icon={Power}
             label="允許登入"
-            detail={linked.enabled ? undefined : "已停用"}
             checked={linked.enabled}
             disabled={slow}
             onChange={(next) => !busy && setConfirm(next ? "enable" : "disable")}
@@ -179,10 +178,10 @@ export function RouteSso({
         }
         description={
           confirm === "unlink"
-            ? "它變回應用目錄裡的獨立項目，設定與憑證不變。"
+            ? "它會變回獨立的應用，設定與憑證不變。"
             : confirm === "enable"
-              ? "伺服器會再檢查一次 SSO 設定。"
-              : "服務之後無法再用 HsuLab 登入；自架服務照常運作。"
+              ? "「誰能登入」裡的人可以用 HsuLab 帳號登入這個服務。"
+              : "服務無法再用 HsuLab 登入，網址仍能開啟。"
         }
         confirmLabel={confirm === "unlink" ? "解除連結" : confirm === "enable" ? "允許" : "停止"}
         onConfirm={async () => {
@@ -190,11 +189,7 @@ export function RouteSso({
             confirm === "unlink"
               ? await run(() => unlinkRouteSso(routeId), "已解除連結", "解除失敗，請再試一次。")
               : confirm === "enable"
-                ? await run(
-                    () => enableApplication(id),
-                    "已允許登入",
-                    "啟用失敗，請檢查 SSO 設定。",
-                  )
+                ? await run(() => enableApplication(id), "已允許登入", "啟用失敗，請檢查登入設定。")
                 : await run(() => disableApplication(id), "已停止登入", "停用失敗，請再試一次。");
           if (done) setConfirm(null);
         }}

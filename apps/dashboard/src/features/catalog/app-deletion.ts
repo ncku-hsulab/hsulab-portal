@@ -27,16 +27,15 @@ export async function deleteApp(id: string): Promise<{ removalPending: boolean }
  */
 export function appDeletionLines(preview: AppDeletion) {
   const { app } = preview;
-  const removed = [`入口項目「${app.name}」（${app.slug}）`];
+  const removed = [`應用「${app.name}」（${app.slug}）`];
   const kept: string[] = [];
   if (preview.route)
     removed.push(
       preview.route.served
-        ? `路由 ${preview.route.hostname}，立即從閘道移除`
-        : `路由 ${preview.route.hostname}`,
+        ? `網址 ${preview.route.hostname}，立即停止運作`
+        : `網址 ${preview.route.hostname}`,
     );
-  if (preview.sso)
-    removed.push(`${preview.sso.protocol} 設定與憑證，之後無法再用 HsuLab 登入這個應用`);
+  if (preview.sso) removed.push(`${preview.sso.protocol} 設定與憑證，無法再用 HsuLab 登入這個應用`);
   const extras = [
     preview.links && `${preview.links} 個額外網址`,
     preview.accessRoles && `${preview.accessRoles} 個登入角色設定`,
@@ -45,9 +44,8 @@ export function appDeletionLines(preview: AppDeletion) {
     preview.icon && "上傳的圖示",
   ].filter((line): line is string => Boolean(line));
   removed.push(...extras);
-  if (preview.linkedSignIn)
-    kept.push(`單一登入「${preview.linkedSignIn.name}」：變回應用目錄裡的獨立項目`);
-  if (preview.signInFor) kept.push(`路由 ${preview.signInFor.hostname}：保留，改為不附加單一登入`);
+  if (preview.linkedSignIn) kept.push(`單一登入「${preview.linkedSignIn.name}」：變回獨立的應用`);
+  if (preview.signInFor) kept.push(`自架服務 ${preview.signInFor.hostname}，不再附加單一登入`);
   const hold =
     preview.warnings.length > 0 || preview.sso !== null || Boolean(preview.route?.served);
   return { removed, kept, hold };

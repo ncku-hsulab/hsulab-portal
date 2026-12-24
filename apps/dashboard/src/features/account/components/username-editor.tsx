@@ -59,7 +59,7 @@ export function UsernameEditor({
       try {
         await onChanged();
       } catch {
-        setError("使用者名稱已更新，但帳號資料未能重新載入，請稍後重新整理資料。");
+        setError("使用者名稱已更新，請重新載入帳號資料。");
       }
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled))
@@ -74,7 +74,7 @@ export function UsernameEditor({
       <FieldRow
         id="account-username"
         label="使用者名稱"
-        info="英文字母開頭，3–32 個英數字、點、底線或連字號；儲存為小寫。帳號 ID 與已連結的登入方式保持不變。"
+        info="英文字母開頭，3–32 個英數字、點、底線或連字號；儲存為小寫。"
       >
         <Input
           id="account-username"
@@ -101,7 +101,7 @@ export function UsernameEditor({
         open={open}
         onOpenChange={(open) => !open && onClose()}
         title="使用者名稱"
-        description="變更後使用新名稱登入；帳號 ID、SSO 關聯與現有登入保持不變。"
+        description="變更後用新名稱登入。"
         submitLabel={label}
         busy={busy}
         disabled={disabled}

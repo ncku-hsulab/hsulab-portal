@@ -35,7 +35,7 @@ export const isRecent = (token: string, now = Date.now()) => {
 
 /** Portal's re-verification signal, so `useReauth()` opens its dialog. */
 const portalRecentLogin = () =>
-  new ApiError(403, "此操作需要重新驗證身分。你仍保持登入。", "recent_login_required");
+  new ApiError(403, "請重新驗證身分後再繼續。", "recent_login_required");
 
 type Guard = <T>(action: () => Promise<T>) => Promise<T>;
 

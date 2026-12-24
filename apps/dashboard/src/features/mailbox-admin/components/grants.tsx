@@ -98,7 +98,7 @@ export function GrantsEditor({
 
   return (
     <>
-      <Section caption="角色" info="有這個角色的人都能使用；拿到角色就自動可用，拿掉就失去存取。">
+      <Section caption="角色" info="有這個角色的人都能使用。">
         {data.roles.map((role) => (
           <ValueRow
             key={role.key}
@@ -117,7 +117,7 @@ export function GrantsEditor({
 
       <Section
         caption="成員"
-        info="不靠角色、個別加入的人。"
+        info="個別加入的人。"
         footer={noManager ? "沒有人可管理時，信件無法移到垃圾桶或刪除。" : undefined}
       >
         <AnimatePresence initial={false}>

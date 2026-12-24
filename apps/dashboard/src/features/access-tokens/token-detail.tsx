@@ -125,17 +125,18 @@ export function TokenView({
           onOpenChange={setRevoking}
           title={`撤銷「${token.name}」？`}
           removed={[
-            "這個權杖，約一秒內在閘道失效",
+            "這個權杖，約一秒內失效",
             ...token.routes.map((route) => `用它呼叫 ${route.name}（${route.hostname}）的工具`),
           ]}
-          kept={["你的登入與其他權杖", "應用裡已經建立的資料"]}
+          kept={[]}
           hold
+          verb="撤銷"
           summary="撤銷後無法復原，需要時再建立新的權杖。"
           confirmLabel="撤銷權杖"
           onDelete={async () => {
             try {
               await revokeToken(scope, token.id);
-              toast.success("已撤銷，約一秒內在閘道失效");
+              toast.success("已撤銷");
               reload();
               onRevoked();
               return true;
@@ -182,7 +183,7 @@ function TokenOverview({
   async function revokePrevious() {
     try {
       await revokePreviousToken(scope, token.id);
-      toast.success("已撤銷舊密鑰，約一秒內在閘道失效");
+      toast.success("已撤銷舊密鑰");
       reload();
       return true;
     } catch (failed) {
@@ -203,7 +204,7 @@ function TokenOverview({
           />
         </Section>
       )}
-      <Section caption="使用" footer={unused ? "90 天以上沒有使用，可以撤銷。" : undefined}>
+      <Section caption="使用" footer={unused ? "90 天以上沒有使用。不需要時請撤銷。" : undefined}>
         <ValueRow icon={Plus} label="建立" value={date(token.createdAt)} />
         <ValueRow
           icon={KeyRound}
@@ -285,7 +286,7 @@ function RateLimit({ token, reload }: { token: AccessToken; reload: () => void }
     <form onSubmit={(event) => void save(event)}>
       <Section
         caption="限流"
-        info="超過上限的請求收到 429，不影響其他權杖與瀏覽器的使用。"
+        info="超過上限的請求會收到 429。"
         action={
           changed ? (
             <GroupAction disabled={!valid || slow} onClick={() => void save()}>
@@ -347,7 +348,7 @@ export function tokenMoments(token: AccessToken, now = Date.now()): Moment[] {
 
 function TokenActivity({ token }: { token: AccessToken }) {
   return (
-    <Section label="權杖活動" footer="只記錄權杖本身；每次呼叫的明細不保存。">
+    <Section label="權杖活動">
       {tokenMoments(token).map((moment) => (
         <ValueRow
           key={`${moment.title}-${moment.at}`}

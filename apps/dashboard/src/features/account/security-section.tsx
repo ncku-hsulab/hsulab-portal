@@ -2,7 +2,6 @@ import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { getOAuthProviders } from "@/api/client";
-import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import {
   AppWindow,
@@ -100,15 +99,7 @@ const tabOf = (route: RoutePath): SecurityTab =>
  *
  * Every tab's read starts when the section opens, so switching tabs never waits.
  */
-export function SecuritySection({
-  route,
-  me,
-  onLogout,
-}: {
-  route: RoutePath;
-  me: Me;
-  onLogout: () => void;
-}) {
+export function SecuritySection({ route, onLogout }: { route: RoutePath; onLogout: () => void }) {
   const pathname = usePathname();
   const tab = tabOf(route);
   const current = tabs.find((item) => item.value === tab)!;
@@ -163,14 +154,7 @@ export function SecuritySection({
     <SectionLayout
       label="帳號安全頁面"
       title="帳號安全"
-      header={
-        <PageHeader
-          phoneTitle="large"
-          title="帳號安全"
-          info={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
-          refreshing={refreshing}
-        />
-      }
+      header={<PageHeader phoneTitle="large" title="帳號安全" refreshing={refreshing} />}
       pages={shown.map((item) => ({
         ...item,
         badge: item.value === "overview" ? <TabCount value={pendingChecks(checks)} /> : undefined,

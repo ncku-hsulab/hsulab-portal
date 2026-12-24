@@ -135,7 +135,7 @@ test("the account and its password come before the folders", () => {
 
 test("home shows while the rest loads, and alone when it is all there is", () => {
   expect(render({ list: null })).toContain('href="/nas/folders/home"');
-  expect(render({ list: folders.slice(0, 1) })).toContain("目前沒有其他能開啟的資料夾。");
+  expect(render({ list: folders.slice(0, 1) })).toContain("沒有其他能開啟的資料夾。");
 });
 
 test("no account, and one that is not active, list no folders", () => {
@@ -173,7 +173,7 @@ test("the guide starts on the visitor's system with the address it takes", () =>
 test("a phone gets the addresses and no desktop steps", () => {
   for (const agent of ["iphone", "android"] as const) {
     const html = render({ pathname: dataset, agent });
-    expect(html).toContain("步驟要在電腦上做");
+    expect(html).toContain("用電腦開啟這一頁");
     expect(html).toContain("smb://nas.example.test/");
     expect(html).not.toContain('href="smb:');
     expect(html).not.toContain("1. 開啟");

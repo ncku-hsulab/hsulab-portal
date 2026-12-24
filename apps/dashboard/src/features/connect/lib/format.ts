@@ -12,7 +12,7 @@ export const permissionLabel: Record<Permission, string> = {
   SSH: "SSH",
 };
 
-export const permanentShareHint = "不限期的分享不會自己到期，要手動停止分享。";
+export const permanentShareHint = "分享不限期，要結束時請停止分享。";
 
 /** 「3 小時前」, 「2 天前」, 「剛剛」. */
 export function ago(value: string, now: number = Date.now()): string {

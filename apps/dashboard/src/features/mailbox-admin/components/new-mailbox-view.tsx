@@ -28,7 +28,7 @@ const steps = [
     title: "誰可以使用",
     info: "可讀：看信、標記已讀與星號。可管理：再加上移到垃圾桶、還原與永久刪除。",
   },
-  { title: "確認", info: "建立後立即生效，寄到這個地址的信會直接進這個信箱。" },
+  { title: "確認", info: "建立後立即生效，寄到這個地址的信會進這個信箱。" },
 ] as const;
 
 /** The step whose fields a server refusal is about. */

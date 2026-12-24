@@ -55,7 +55,7 @@ export function ConnectUnavailable({
       <EmptyState
         icon={<CloudOff />}
         title="HsuLab Connect 暫時無法連線"
-        info="其他入口功能照常使用，會自動重試。"
+        info="會自動重試。"
         action={
           <Button variant="outline" className="rounded-full" onClick={onRetry}>
             <RefreshCw aria-hidden />
