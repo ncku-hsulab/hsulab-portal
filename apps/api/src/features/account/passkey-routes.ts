@@ -160,7 +160,7 @@ export function registerAccountPasskeyRoutes(
       const auth = await authenticateRequest(c, true);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       {
-        const refusal = addPasskeyRefusal(auth, await twoFactorOn(auth.user.id));
+        const refusal = await addPasskeyRefusal(auth, () => twoFactorOn(auth.user.id));
         if (refusal) return c.json({ error: refusal }, 403);
       }
       const credentials = await db.passkeyCredential.findMany({ where: { userId: auth.user.id } });
@@ -209,7 +209,7 @@ export function registerAccountPasskeyRoutes(
       const auth = await authenticateRequest(c, true);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       {
-        const refusal = addPasskeyRefusal(auth, await twoFactorOn(auth.user.id));
+        const refusal = await addPasskeyRefusal(auth, () => twoFactorOn(auth.user.id));
         if (refusal) return c.json({ error: refusal }, 403);
       }
       const input = c.req.valid("json");
