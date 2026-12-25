@@ -15,8 +15,8 @@ import {
 
 /*
  * What I can use, one entry per service: on my own machines and on those shared with me. A port is
- * open when a Mesh rule for me says so (the network lists them); its name comes from the service the
- * machine declared, else from its number. Pure: the 服務 list, a machine's page and the map read it.
+ * open when a Mesh rule for me says so (the network lists them), or when it is my own web page with a
+ * public URL; its name comes from the service the machine declared, else from its number. Pure: the 服務 list, a machine's page and the map read it.
  */
 
 export type UsableService = {
@@ -146,9 +146,11 @@ export function servicesFor({
   for (const service of declared) {
     const proto = service.protocol === "UDP" ? "UDP" : "TCP";
     const sources = through(proto, service.port);
-    if (!sources.length) continue;
+    const item = declaredService(service, sources);
+    // My own web page with a public URL opens without any share.
+    if (!sources.length && !(mine && item.url && item.type.open === "url")) continue;
     named.add(`${proto}/${service.port}`);
-    found.push(declaredService(service, sources));
+    found.push(item);
   }
   const seen = new Set<string>();
   for (const range of rules.flatMap((rule) => (rule.ports === "all" ? [] : rule.ports))) {

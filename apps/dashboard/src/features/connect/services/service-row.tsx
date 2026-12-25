@@ -131,7 +131,7 @@ export function ServiceRow({
   onSheet: () => void;
 }) {
   const view = serviceView(machine, service);
-  const { type, name, port } = service;
+  const { type, name, port, url, sources } = service;
   const action = usable ? serviceAction(machine, service) : null;
   // The type is said unless the name says it: 「data · SMB」.
   const said = name.toLowerCase().startsWith(type.name) || name === type.short;
@@ -141,7 +141,12 @@ export function ServiceRow({
     // A service that kept its type's own name reads as the type: 「SMB」, not 「smb」.
     title: name === type.name ? type.short : name,
     subtitle: [
-      service.closed ? "還不能登入" : serviceAddress(type, meshAddress(machine.name), port),
+      service.closed
+        ? "還不能登入"
+        : // Without a share only the public URL opens, not the machine's own address.
+          url && !sources.length
+          ? url.replace("https://", "")
+          : serviceAddress(type, meshAddress(machine.name), port),
       // Last, so a narrow row cuts this and not the address: the icon says it too.
       type.key !== "other" && !said && type.short,
     ]
