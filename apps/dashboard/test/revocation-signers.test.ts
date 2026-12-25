@@ -18,12 +18,9 @@ import {
 
 const USER = "11111111-1111-4111-8111-111111111111";
 const options = { lost: false, alsoRemoveApproved: false, alsoRevokeGrants: false };
-const real = {
-  fetch: globalThis.fetch,
-  credential: globalThis.PublicKeyCredential,
-  window: globalThis.window,
-  indexedDB: globalThis.indexedDB,
-};
+const real = (["fetch", "PublicKeyCredential", "window", "indexedDB"] as const).map(
+  (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+);
 
 type Kind = DeviceKey["kind"];
 /** A key of the chain; the first one is the root. `removed`: Portal no longer has this Passkey. */
@@ -128,12 +125,11 @@ beforeEach(() =>
   setTokenSource(async () => ({ accessToken: "t", expiresAt: Date.now() + 300_000 })),
 );
 afterEach(() => {
-  globalThis.fetch = real.fetch;
-  Object.assign(globalThis, {
-    PublicKeyCredential: real.credential,
-    window: real.window,
-    indexedDB: real.indexedDB,
-  });
+  // One that was not there is removed again: other test files ask whether it exists.
+  for (const [name, was] of real) {
+    if (was) Object.defineProperty(globalThis, name, was);
+    else Reflect.deleteProperty(globalThis, name);
+  }
   Reflect.deleteProperty(navigator, "credentials");
 });
 
