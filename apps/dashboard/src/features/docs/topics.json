@@ -1,65 +1,14 @@
 {
   "topics": {
-    "access-protection": [
-      "externals",
-      "ingress",
-      "rules",
-      "sync",
-      "tools"
-    ],
-    "account-signin": [
-      "cli-sessions",
-      "device-approval",
-      "settings",
-      "step-up"
-    ],
-    "admin-services": [
-      "acl"
-    ],
-    "app-kinds": [
-      "address",
-      "connections",
-      "custom-domain",
-      "direct-reach",
-      "directory"
-    ],
-    "apps-gateway": [
-      "infra",
-      "public",
-      "routes",
-      "vip"
-    ],
-    "booking": [
-      "availability",
-      "events",
-      "ics",
-      "notifications",
-      "rules",
-      "states"
-    ],
-    "cli": [
-      "agents",
-      "commands",
-      "expose",
-      "host",
-      "install",
-      "sign-in"
-    ],
-    "cloudflare-one": [
-      "access",
-      "routes",
-      "split"
-    ],
-    "components": [
-      "callout",
-      "diagram",
-      "diagram-fence",
-      "info",
-      "nas",
-      "new",
-      "steps",
-      "tabs"
-    ],
+    "access-protection": ["externals", "ingress", "rules", "sync", "tools"],
+    "account-signin": ["cli-sessions", "device-approval", "settings", "step-up"],
+    "admin-services": ["acl"],
+    "app-kinds": ["address", "connections", "custom-domain", "direct-reach", "directory"],
+    "apps-gateway": ["infra", "public", "routes", "vip"],
+    "booking": ["availability", "events", "ics", "notifications", "rules", "states"],
+    "cli": ["agents", "commands", "expose", "host", "install", "sign-in"],
+    "cloudflare-one": ["access", "routes", "split"],
+    "components": ["callout", "diagram", "diagram-fence", "info", "nas", "new", "steps", "tabs"],
     "connect-machines": [
       "handover",
       "handover-logins",
@@ -82,11 +31,7 @@
       "revoke",
       "troubleshooting"
     ],
-    "connect-paths": [
-      "limits",
-      "modes",
-      "transports"
-    ],
+    "connect-paths": ["limits", "modes", "transports"],
     "connect-signing": [
       "admins",
       "chain",
@@ -96,16 +41,8 @@
       "signers",
       "stop"
     ],
-    "connect-where": [
-      "accounts"
-    ],
-    "file-naming": [
-      "avoid",
-      "examples",
-      "folders",
-      "parts",
-      "types"
-    ],
+    "connect-where": ["accounts"],
+    "file-naming": ["avoid", "examples", "folders", "parts", "types"],
     "file-placement": [
       "ai",
       "assets",
@@ -116,10 +53,7 @@
       "submissions",
       "teaching"
     ],
-    "firewall": [
-      "pve",
-      "rules"
-    ],
+    "firewall": ["pve", "rules"],
     "gateway-identity": [
       "claims",
       "examples",
@@ -129,63 +63,16 @@
       "troubleshooting",
       "verify"
     ],
-    "infra-overview": [
-      "udm"
-    ],
-    "k3s": [
-      "gitops",
-      "hosts",
-      "kube1",
-      "namespaces"
-    ],
-    "nas-mount": [
-      "address",
-      "manage",
-      "manual",
-      "password",
-      "troubleshooting"
-    ],
-    "nas-web": [
-      "signin",
-      "urls"
-    ],
-    "networking": [
-      "links",
-      "naming",
-      "paths"
-    ],
-    "notifications": [
-      "actions",
-      "announcements",
-      "it",
-      "log",
-      "settings"
-    ],
-    "portal-api": [
-      "auth",
-      "errors",
-      "reference"
-    ],
-    "posts": [
-      "authors",
-      "editor",
-      "pages",
-      "posts",
-      "publications",
-      "states"
-    ],
-    "profile": [
-      "languages",
-      "listing",
-      "photos",
-      "works"
-    ],
-    "pve": [
-      "addresses",
-      "bond",
-      "bridges",
-      "storage"
-    ],
+    "infra-overview": ["udm"],
+    "k3s": ["gitops", "hosts", "kube1", "namespaces"],
+    "nas-mount": ["address", "manage", "manual", "password", "troubleshooting"],
+    "nas-web": ["signin", "urls"],
+    "networking": ["links", "naming", "paths"],
+    "notifications": ["actions", "announcements", "it", "log", "settings"],
+    "portal-api": ["auth", "errors", "reference"],
+    "posts": ["authors", "editor", "pages", "posts", "publications", "states"],
+    "profile": ["languages", "listing", "photos", "works"],
+    "pve": ["addresses", "bond", "bridges", "storage"],
     "security-whitepaper": [
       "accepted-risks",
       "authorization",
@@ -202,58 +89,16 @@
       "threat-model",
       "web-terminal"
     ],
-    "sign-in-protection": [
-      "admin",
-      "blocks",
-      "turnstile"
-    ],
-    "site-cli": [
-      "agents",
-      "commands",
-      "content",
-      "publications"
-    ],
-    "site-to-site": [
-      "routes"
-    ],
-    "sso-apps": [
-      "oidc",
-      "owners",
-      "rotation",
-      "saml",
-      "settings"
-    ],
-    "tokens": [
-      "api-tokens",
-      "compare",
-      "expiry",
-      "route-tokens"
-    ],
-    "warp-routing": [
-      "general",
-      "papers",
-      "ranges"
-    ],
-    "warp-setup": [
-      "download",
-      "troubleshooting"
-    ],
-    "website-api": [
-      "auth",
-      "errors",
-      "reference"
-    ],
-    "welcome": [
-      "links"
-    ],
-    "writing-docs": [
-      "anchor",
-      "files",
-      "format",
-      "preview",
-      "release",
-      "style"
-    ]
+    "sign-in-protection": ["admin", "blocks", "turnstile"],
+    "site-cli": ["agents", "commands", "content", "publications"],
+    "site-to-site": ["routes"],
+    "sso-apps": ["oidc", "owners", "rotation", "saml", "settings"],
+    "tokens": ["api-tokens", "compare", "expiry", "route-tokens"],
+    "warp-routing": ["general", "papers", "ranges"],
+    "warp-setup": ["download", "troubleshooting"],
+    "website-api": ["auth", "errors", "reference"],
+    "welcome": ["links"],
+    "writing-docs": ["anchor", "files", "format", "preview", "release", "style"]
   },
   "tours": {
     "announce.post": "/admin",
