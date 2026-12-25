@@ -11,8 +11,9 @@ import { isCanonical, parseStrict } from "../../../../../packages/connect-jcs.ts
  * authorization request. Portal shows what it adds, asks the passkey to sign
  * `base64url(SHA-256(payload))` with user verification, checks the assertion, and hands the
  * signature object back to the CLI with its tokens. The CLI then posts the envelope to
- * Connect (`POST /device-keys`). Portal never stores the chain and cannot add a key on its
- * own: hsulabd and Connect verify the signature against the chain.
+ * Connect (`POST /device-keys`). Portal never stores the chain. The only key it can add
+ * on its own is a member's registered Passkey, signed with the member key (parsePasskeyLink, PROTOCOL.md
+ * 12.35); every other link needs a key of the chain, which hsulabd and Connect verify.
  */
 
 export const DEVICE_LINK_TYPE = "hsulab.device-link/1";
@@ -32,6 +33,17 @@ const printable = z
   .max(80)
   .refine((value) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(value), "control characters");
 
+/**
+ * Where a link goes. The root (0) signs itself; a link always follows an entry. `prevHash` is "" only
+ * right after an implicit root, which has no hash of its own (PROTOCOL §12.1a).
+ */
+const linkPosition = {
+  chainSeq: z.number().int().min(1).max(10_000),
+  prevHash: z.union([z.literal(""), z.string().regex(/^[A-Za-z0-9_-]{43}$/)]),
+};
+const hasValidPrevHash = (doc: { chainSeq: number; prevHash: string }) =>
+  doc.prevHash !== "" || doc.chainSeq === 1;
+
 const newKeySchema = z
   .object({
     keyId: z.string().regex(/^sha256:[0-9a-f]{64}$/),
@@ -44,20 +56,14 @@ const documentSchema = z
   .object({
     type: z.literal(DEVICE_LINK_TYPE),
     userId: z.uuid(),
-    // The root (0) signs itself; a passkey only ever approves a later link. On an empty chain
-    // the passkey that signs link 1 becomes the root (PROTOCOL §12.1a): prevHash is then "".
-    chainSeq: z.number().int().min(1).max(10_000),
-    prevHash: z.union([z.literal(""), z.string().regex(/^[A-Za-z0-9_-]{43}$/)]),
+    ...linkPosition,
     newKey: newKeySchema,
     /** The X25519 Noise static key of the new CLI device (32 bytes, Q4); required for Ed25519. */
     noiseKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
     label: printable,
   })
   .strict()
-  .refine(
-    (doc) => doc.prevHash !== "" || doc.chainSeq === 1,
-    "an empty prevHash only starts a chain",
-  );
+  .refine(hasValidPrevHash, "an empty prevHash only starts a chain");
 export type DeviceLinkDocument = z.infer<typeof documentSchema>;
 
 export type DeviceLink = {
@@ -98,20 +104,20 @@ export function parseDeviceLink(raw: unknown): DeviceLink | null {
 }
 
 /** Strict, so a link with a `kind`, a `noiseKey` or anything else unknown is refused. */
-const passkeyLinkSchema = z.strictObject({
-  type: z.literal(DEVICE_LINK_TYPE),
-  userId: z.uuid(),
-  // Portal never starts a chain: the link follows an entry, whose hash it names (PROTOCOL §12.35).
-  chainSeq: z.number().int().min(1).max(10_000),
-  prevHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-  newKey: z.strictObject({
-    keyId: z.string(),
-    type: z.literal("webauthn"),
-    publicKey: z.string(),
-    label: printable.optional(),
-  }),
-  label: printable,
-});
+const passkeyLinkSchema = z
+  .strictObject({
+    type: z.literal(DEVICE_LINK_TYPE),
+    userId: z.uuid(),
+    ...linkPosition,
+    newKey: z.strictObject({
+      keyId: z.string(),
+      type: z.literal("webauthn"),
+      publicKey: z.string(),
+      label: printable.optional(),
+    }),
+    label: printable,
+  })
+  .refine(hasValidPrevHash, "an empty prevHash only follows an implicit root");
 
 /**
  * The device link Portal may sign for a member: canonical, and it adds exactly this Passkey to this

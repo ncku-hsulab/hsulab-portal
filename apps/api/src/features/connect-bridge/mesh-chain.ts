@@ -71,7 +71,7 @@ function passkeysAreKnown(
   return entries
     .flatMap(({ signedBy }) => signedBy)
     .filter((keyId) => chain.signers.get(keyId)?.type === "webauthn")
-    .every((keyId) => keyId === chain.rootKeyId || registered.has(keyId) || revoked.has(keyId));
+    .every((keyId) => registered.has(keyId) || revoked.has(keyId));
 }
 
 /** The live key that `links` prove to be a signer of the member's chain. Throws when they do not. */
@@ -87,7 +87,7 @@ async function liveSigner(input: Input, trust: ChainTrust): Promise<SigningKey> 
   if (chain.rootKeyId !== rootKeyId) throw new ChainError("root_mismatch");
   const signer = chain.signers.get(keyId);
   if (!signer) throw new ChainError("signer_not_in_previous_set");
-  if (signer.type === "webauthn" && keyId !== rootKeyId && !trust.registered.has(keyId))
+  if (signer.type === "webauthn" && !trust.registered.has(keyId))
     throw new ChainError("passkey_not_registered");
   if (!revokedLinksStand(entries, trust.revoked)) throw new ChainError("signer_revoked");
   // The links after the signer's own are there only to reach a revocation: they say nothing about it.

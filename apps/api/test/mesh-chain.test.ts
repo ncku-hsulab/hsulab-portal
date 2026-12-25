@@ -26,7 +26,7 @@ import type { Db } from "../src/lib/db.ts";
 const portal = generateKeyPairSync("ed25519");
 const portalKeys = memberKeys({
   CONNECT_MEMBER_KEY: portal.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64"),
-  CONNECT_RETIRED_MEMBER_KEYS: [],
+  CONNECT_MEMBER_PUBLIC_KEYS: [String(portal.publicKey.export({ format: "jwk" }).x)],
 });
 const activeMeshSigner = (
   tx: Parameters<typeof signerOf>[0],
@@ -39,8 +39,10 @@ const meshGroupApproval = (db: Db, input: Parameters<typeof approveGroup>[1]) =>
 
 const userId = randomUUID();
 const issuedAt = "2026-12-13T00:00:00Z";
-const bytes = (doc: Json) => Buffer.from(canonicalBytes(doc));
-const hash = (doc: Json) => deviceLinkChallenge(bytes(doc));
+/** A buffer stands for itself: the bytes of a document that is not canonical. */
+const bytes = (doc: Json | Buffer) =>
+  Buffer.isBuffer(doc) ? doc : Buffer.from(canonicalBytes(doc));
+const hash = (doc: Json | Buffer) => deviceLinkChallenge(bytes(doc));
 const passkey = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const jwk = passkey.publicKey.export({ format: "jwk" });
 const cose = Buffer.concat([
@@ -59,17 +61,18 @@ const root = {
 const implicit = { payload: bytes(root).toString("base64url"), signatures: [] };
 
 function approve(
-  doc: Json,
+  doc: Json | Buffer,
   flags = 5,
   origin = CONNECT_RP_ORIGIN,
   signer = passkey,
   signerId = rootKeyId,
+  { rpId = CONNECT_RP_ID, ...clientData }: { rpId?: string; crossOrigin?: boolean } = {},
 ) {
   const client = Buffer.from(
-    JSON.stringify({ type: "webauthn.get", challenge: hash(doc), origin }),
+    JSON.stringify({ type: "webauthn.get", challenge: hash(doc), origin, ...clientData }),
   );
   const auth = Buffer.concat([
-    createHash("sha256").update(CONNECT_RP_ID).digest(),
+    createHash("sha256").update(rpId).digest(),
     Buffer.from([flags, 0, 0, 0, 0]),
   ]);
   const message = Buffer.concat([auth, createHash("sha256").update(client).digest()]);
@@ -132,7 +135,8 @@ function secondPasskey(chainSeq: number, prevHash: string) {
     label: "Second Passkey",
     newKey: { type: "webauthn", keyId, publicKey: publicKey.toString("base64url") },
   };
-  return { link, keyId, approves: (doc: Json) => approve(doc, 5, CONNECT_RP_ORIGIN, pair, keyId) };
+  const approves = (doc: Json) => approve(doc, 5, CONNECT_RP_ORIGIN, pair, keyId);
+  return { link, keyId, publicKey, approves };
 }
 
 /** Revoked at chain length `chainSeq`, where the head was `headHash`. */
@@ -147,7 +151,7 @@ async function verifyMeshChain(
   input: Parameters<typeof meshSignerPublicKey>[0],
   rootPublicKey: Uint8Array,
   revoked: ReturnType<typeof positions>,
-  registered: ReadonlySet<string> = new Set(),
+  registered: ReadonlySet<string> = new Set([rootKeyId]),
 ) {
   const trust = { rootPublicKey, revoked, registered, memberKeys: portalKeys.trusted };
   return Boolean(await meshSignerPublicKey(input, trust));
@@ -209,8 +213,9 @@ test("signed roots advance the chain and only an active earlier signer can add a
   assert.equal(await check(first.keyId, [implicit, approve(first.link)]), false);
 });
 
-test("a bundled MACHINE advances by its inner hash but is never a CLI or a signer", async () => {
-  const machine = device(1, "");
+/** A machine, and the bundle that approves it. */
+function approvedMachine(chainSeq: number, prevHash: string) {
+  const machine = device(chainSeq, prevHash);
   const machineLink = { ...machine.link, kind: "MACHINE" };
   const genesis = {
     type: "hsulab.machine-policy/1",
@@ -230,6 +235,11 @@ test("a bundled MACHINE advances by its inner hash but is never a CLI or a signe
     ownerAnyPort: false,
   };
   const bundle = { type: "hsulab.enrollment-approval/1", genesis, machineLink };
+  return { machine, machineLink, genesis, bundle };
+}
+
+test("a bundled MACHINE advances by its inner hash but is never a CLI or a signer", async () => {
+  const { machine, machineLink, bundle } = approvedMachine(1, "");
   const next = device(2, hash(machineLink));
   const prefix = [implicit, approve(bundle)];
   assert.equal(await check(next.keyId, [...prefix, approve(next.link)]), true);
@@ -243,6 +253,99 @@ test("a bundled MACHINE advances by its inner hash but is never a CLI or a signe
     await check(next.keyId, [implicit, approve(machineLink), approve(next.link)]),
     false,
   );
+});
+
+test("a chain rooted in another Passkey of the member proves nothing", async () => {
+  const foreign = secondPasskey(1, "");
+  const { link, keyId } = device(1, "");
+  const publicKey = foreign.publicKey.toString("base64url");
+  const anchor = { payload: bytes({ ...root, publicKey }).toString("base64url"), signatures: [] };
+  const input = { userId, rootKeyId, keyId, links: [anchor, foreign.approves(link)] };
+  const registered = new Set([rootKeyId, foreign.keyId]);
+  assert.equal(await verifyMeshChain(input, cose, positions(), registered), false);
+});
+
+test("a chain with one entry that breaks a rule proves nothing", async () => {
+  const cli = device(1, "");
+  const signs = (doc: Json | Buffer, options: Parameters<typeof approve>[5]) =>
+    approve(doc, 5, CONNECT_RP_ORIGIN, passkey, rootKeyId, options);
+  const unsigned = (doc: Json) => ({ payload: bytes(doc).toString("base64url"), signatures: [] });
+  const twice = <T>({ signatures, ...rest }: { signatures: T[] }) => ({
+    ...rest,
+    signatures: [...signatures, ...signatures],
+  });
+
+  const { bundle, genesis, machineLink } = approvedMachine(1, "");
+  const afterMachine = device(2, hash(machineLink));
+  const { kind: _kind, ...plainLink } = machineLink;
+  const afterPlain = device(2, hash(plainLink));
+  const enrolls = (change: Json) => [
+    implicit,
+    approve({ ...bundle, genesis: { ...genesis, ...(change as object) } }),
+    approve(afterMachine.link),
+  ];
+  const second = secondPasskey(1, "");
+  const late = approvedMachine(2, hash(second.link));
+  const afterLate = device(3, hash(late.machineLink));
+  const bothApprove = {
+    ...approve(late.bundle),
+    signatures: [...approve(late.bundle).signatures, ...second.approves(late.bundle).signatures],
+  };
+  const lateChain = (approval: unknown) => [
+    implicit,
+    approve(second.link),
+    approval,
+    approve(afterLate.link),
+  ];
+  const spaced = Buffer.from(JSON.stringify(cli.link, null, 1));
+
+  const registered = new Set([rootKeyId, second.keyId]);
+  const proves = (keyId: string, links: unknown[]) =>
+    verifyMeshChain({ userId, rootKeyId, keyId, links }, cose, positions(), registered);
+  const accepted: [string, string, unknown[]][] = [
+    ["a device", cli.keyId, [implicit, approve(cli.link)]],
+    ["a machine", afterMachine.keyId, enrolls({})],
+    ["a later machine", afterLate.keyId, lateChain(approve(late.bundle))],
+  ];
+  for (const [name, keyId, links] of accepted) assert.equal(await proves(keyId, links), true, name);
+
+  const refused: [string, string, unknown[]][] = [
+    ["another owner", afterMachine.keyId, enrolls({ ownerUserId: randomUUID() })],
+    ["another machine key", afterMachine.keyId, enrolls({ machineKeyId: rootKeyId })],
+    ["another noise key", afterMachine.keyId, enrolls({ noiseKeyId: rootKeyId })],
+    ["an approval with two signatures", afterLate.keyId, lateChain(bothApprove)],
+    [
+      "an approval of no machine",
+      afterPlain.keyId,
+      [implicit, approve({ ...bundle, machineLink: plainLink }), approve(afterPlain.link)],
+    ],
+    ["another RP", cli.keyId, [implicit, signs(cli.link, { rpId: "other.example" })]],
+    ["another origin's frame", cli.keyId, [implicit, signs(cli.link, { crossOrigin: true })]],
+    ["the same signature twice", cli.keyId, [implicit, twice(approve(cli.link))]],
+    [
+      "another member's root",
+      cli.keyId,
+      [unsigned({ ...root, userId: randomUUID() }), approve(cli.link)],
+    ],
+    ["a second root", cli.keyId, [implicit, implicit, approve(cli.link)]],
+    ["an implicit root with a signature", cli.keyId, [approve(root), approve(cli.link)]],
+    ["bytes that are not canonical", cli.keyId, [implicit, approve(spaced)]],
+  ];
+  for (const [name, keyId, links] of refused) assert.equal(await proves(keyId, links), false, name);
+});
+
+test("a chain has at most 1024 links", async () => {
+  const links: unknown[] = [implicit];
+  let last = device(1, "");
+  links.push(approve(last.link));
+  while (links.length < 1024) {
+    const next = device(links.length, hash(last.link));
+    links.push(last.authorize(next.link));
+    last = next;
+  }
+  assert.equal(await check(last.keyId, links), true);
+  const next = device(links.length, hash(last.link));
+  assert.equal(await check(next.keyId, [...links, last.authorize(next.link)]), false);
 });
 
 test("a second Passkey needs a registered key and an authenticated chain", async () => {
@@ -351,7 +454,7 @@ test("a Passkey that Portal added is an ordinary signer, also when no live key i
   const added = secondPasskey(2, hash(cli.link));
   const next = device(3, hash(added.link));
   const links = [implicit, approve(cli.link), portalAdds(added.link), added.approves(next.link)];
-  const registered = new Set([added.keyId]);
+  const registered = new Set([rootKeyId, added.keyId]);
   const verify = (keyId: string, ...revoked: ReturnType<typeof stopped>[]) =>
     verifyMeshChain({ userId, rootKeyId, keyId, links }, cose, positions(...revoked), registered);
   const root = stopped(rootKeyId, 2, hash(cli.link));
@@ -364,7 +467,7 @@ test("a Passkey that Portal added is an ordinary signer, also when no live key i
   assert.equal(await verifyMeshChain(unregistered, cose, positions()), false);
 });
 
-test("Portal's member key adds nothing but a Passkey to a started chain, and signs nothing else", async () => {
+test("Portal's member key adds a Passkey to a started chain, and nothing else", async () => {
   const cli = device(1, "");
   const start = [implicit, approve(cli.link)];
   const second = device(2, hash(cli.link));
@@ -377,7 +480,7 @@ test("Portal's member key adds nothing but a Passkey to a started chain, and sig
     "a MACHINE key",
   );
   const first = secondPasskey(1, "");
-  const registered = new Set([first.keyId]);
+  const registered = new Set([rootKeyId, first.keyId]);
   const verify = (links: unknown[]) =>
     verifyMeshChain(
       { userId, rootKeyId, keyId: first.keyId, links },
@@ -385,8 +488,11 @@ test("Portal's member key adds nothing but a Passkey to a started chain, and sig
       positions(),
       registered,
     );
-  assert.equal(await verify([implicit, portalAdds(first.link)]), false, "an unproven root");
+  assert.equal(await verify([implicit, portalAdds(first.link)]), true, "after an implicit root");
   assert.equal(await verify([implicit, approve(first.link)]), true);
+  assert.equal(await check(cli.keyId, [implicit, portalAdds(cli.link)]), false, "a first CLI key");
+  const early = { ...first.link, chainSeq: 0 };
+  assert.equal(await verify([portalAdds(early)]), false, "the start of a chain");
 
   const added = secondPasskey(2, hash(cli.link));
   const both = {
@@ -399,7 +505,7 @@ test("Portal's member key adds nothing but a Passkey to a started chain, and sig
       {
         rootPublicKey: cose,
         revoked: new Map(),
-        registered: new Set([added.keyId]),
+        registered: new Set([rootKeyId, added.keyId]),
         memberKeys: trusted,
       },
     );

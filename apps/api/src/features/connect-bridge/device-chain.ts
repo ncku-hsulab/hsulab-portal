@@ -44,8 +44,6 @@ export type DeviceChain = {
   head: string;
   /** The Passkey that names the chain. */
   rootKeyId: string;
-  /** An implicit root is not proven until the next entry, which it must sign itself. */
-  rootPending: boolean;
   /** The keys that may sign the next entry. */
   signers: ReadonlyMap<string, Signer>;
   /** MACHINE keys are in the chain but sign nothing. */
@@ -57,7 +55,6 @@ export const emptyChain = (userId: string): DeviceChain => ({
   length: 0,
   head: "",
   rootKeyId: "",
-  rootPending: false,
   signers: new Map(),
   machines: new Set(),
 });
@@ -209,15 +206,15 @@ async function acceptRoot(
   if (!passkeyCanSign(bytes)) throw new ChainError("key_invalid");
   const rootKeyId = passkeyKeyId(bytes);
   const signers = new Map([[rootKeyId, { type: "webauthn" as const, bytes, position: 0 }]]);
-  const implicit = root.issuedAt === undefined;
-  if (implicit && signatures.length !== 0) throw new ChainError("document_invalid");
+  // An implicit root is unsigned and undated; a signed one says when.
+  const implicit = signatures.length === 0;
+  if (implicit !== (root.issuedAt === undefined)) throw new ChainError("document_invalid");
   if (!implicit) await verifySignatures(payload, signatures, signers);
   return {
     ...chain,
     length: 1,
     head: implicit ? "" : deviceLinkChallenge(payload),
     rootKeyId,
-    rootPending: implicit,
     signers,
   };
 }
@@ -232,8 +229,7 @@ function checkLink(chain: DeviceChain, link: Link): SigningKey {
   if (passkeyKeyId(bytes) !== keyId) throw new ChainError("key_id_mismatch");
   if (chain.signers.has(keyId) || chain.machines.has(keyId))
     throw new ChainError("device_key_duplicate");
-  if (link.kind === "MACHINE" && (type !== "ed25519" || chain.length === 0 || chain.rootPending))
-    throw new ChainError("machine_link_invalid");
+  if (link.kind === "MACHINE" && type !== "ed25519") throw new ChainError("machine_link_invalid");
   if (type === "webauthn") {
     if (link.noiseKey !== undefined) throw new ChainError("document_invalid");
     if (!passkeyCanSign(bytes)) throw new ChainError("key_invalid");
@@ -245,7 +241,10 @@ function checkLink(chain: DeviceChain, link: Link): SigningKey {
   return { type, bytes };
 }
 
-/** Portal vouches for its members' Passkeys and for nothing else, and never starts a chain (12.35). */
+/**
+ * Portal vouches for its members' Passkeys and for nothing else, and never starts a chain (12.35). Its
+ * link may follow an implicit root: a chain counts only where its root is bound to the member.
+ */
 function verifyPortalLink(
   chain: DeviceChain,
   payload: Buffer,
@@ -253,8 +252,7 @@ function verifyPortalLink(
   newKey: SigningKey,
   memberKeys: TrustedMemberKeys,
 ): void {
-  if (newKey.type !== "webauthn" || chain.length === 0 || chain.rootPending)
-    throw new ChainError("portal_link_invalid");
+  if (newKey.type !== "webauthn" || chain.length === 0) throw new ChainError("portal_link_invalid");
   const memberKey = memberKeys.get(signature.keyId);
   if (!memberKey) throw new ChainError("signer_not_in_previous_set");
   if (!verifyEd25519(memberKey, payload, signature.signature))
@@ -297,12 +295,10 @@ async function acceptApproval(
   if (signatures.length !== 1 || approval.machineLink.kind !== "MACHINE")
     throw new ChainError("enrollment_approval_invalid");
   await verifySignatures(payload, signatures, chain.signers);
-  // That signature also proves an implicit root.
-  const proven = { ...chain, rootPending: false };
-  checkLink(proven, approval.machineLink);
-  checkGenesis(proven, approval);
+  checkLink(chain, approval.machineLink);
+  checkGenesis(chain, approval);
   const inner = Buffer.from(canonicalBytes(doc.machineLink!));
-  return extend(proven, inner, approval.machineLink.newKey.keyId, null);
+  return extend(chain, inner, approval.machineLink.newKey.keyId, null);
 }
 
 /** The chain after `link`, which added a signer, or a machine when `signer` is null. */
@@ -316,7 +312,6 @@ function extend(
     ...chain,
     length: chain.length + 1,
     head: deviceLinkChallenge(link),
-    rootPending: false,
     signers: signer
       ? new Map([...chain.signers, [keyId, { ...signer, position: chain.length }]])
       : chain.signers,
@@ -345,6 +340,8 @@ export async function acceptEntry(
     return { chain: await acceptApproval(chain, payload, doc, signatures), signedBy };
   const link = linkDocument.parse(doc);
   const newKey = checkLink(chain, link);
+  // Only a machine's whole approval may follow an implicit root, never its bare link.
+  if (link.kind === "MACHINE" && chain.head === "") throw new ChainError("machine_link_invalid");
   await verifyLinkSigner(chain, payload, signatures, newKey, memberKeys);
   const signer = link.kind === "MACHINE" ? null : newKey;
   return { chain: extend(chain, payload, link.newKey.keyId, signer), signedBy };
