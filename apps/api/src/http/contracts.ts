@@ -129,6 +129,18 @@ export const renamePasskeySchema = z
       .nullable(),
   })
   .openapi("RenamePasskey");
+export const passkeyChainLinkSchema = z
+  .strictObject({
+    /** The canonical device link Connect drafted, base64url. */
+    payload: z.string().max(4096),
+  })
+  .openapi("PasskeyChainLink");
+export const passkeyChainLinkResultSchema = z
+  .object({
+    /** Goes into the link envelope's `signatures` as it is. */
+    signature: z.object({ type: z.literal("portal"), keyId: z.string(), signature: z.string() }),
+  })
+  .openapi("PasskeyChainLinkResult");
 export const sessionSchema = z
   .object({
     id: z.uuid(),

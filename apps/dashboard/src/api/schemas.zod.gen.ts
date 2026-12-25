@@ -97,7 +97,7 @@ const ConnectBridgeError = z.looseObject({ "error": z.string() });
 const ConnectBridgeRateLimited = z.looseObject({ "error": z.enum(["rate_limited"]), "retryAfter": z.int() });
 const ConnectChainRootsBatch = z.looseObject({ "chainRoots": z.array(z.looseObject({ "userId": z.string(), "rootKeyId": z.string(), "generation": z.int() })) });
 const ConnectDirectorySnapshot = z.looseObject({ "kind": z.enum(["snapshot"]), "generation": z.int(), "digest": z.string(), "keyId": z.string(), "body": z.string(), "signature": z.string() });
-const ConnectJwkSet = z.looseObject({ "keys": z.array(z.record(z.string(), z.string())) });
+const ConnectJwkSet = z.looseObject({ "keys": z.array(z.record(z.string(), z.string())), "memberKeys": z.array(z.record(z.string(), z.string())) });
 const ConnectLeaseRenewal = z.looseObject({ "routeIds": z.array(z.string()) });
 const ConnectLeaseRenewalResult = z.looseObject({ "renewed": z.array(z.string()), "ignored": z.array(z.string()), "expiresAt": z.string() });
 const ConnectMachineChange = z.looseObject({ "machineId": z.string(), "kinds": z.array(z.enum(["state", "policy", "services", "access", "requests", "accounts", "removed"])), "userIds": z.array(z.string()), "roleIds": z.array(z.string()) });
@@ -211,6 +211,8 @@ const Onboarding = z.looseObject({ "version": z.int(), "show": z.boolean(), "out
 const PasskeyProvider = z.nullable(z.looseObject({ "name": z.string(), "kind": z.enum(["platform", "password_manager", "browser"]) }));
 const Passkey = z.looseObject({ "id": z.string(), "nickname": z.nullable(z.string()), "provider": PasskeyProvider, "deviceType": z.string(), "backedUp": z.boolean(), "createdAt": z.string(), "lastUsedAt": z.nullable(z.string()), "credentialId": z.string(), "publicKey": z.string(), "canSign": z.boolean() });
 const PasskeyAssertion = z.looseObject({ "challengeId": z.string(), "credential": z.looseObject({ "id": z.string(), "rawId": z.string(), "type": z.enum(["public-key"]), "response": z.looseObject({ "clientDataJSON": z.string(), "attestationObject": z.optional(z.string()), "authenticatorData": z.optional(z.string()), "signature": z.optional(z.string()), "transports": z.optional(z.array(z.string())) }), "clientExtensionResults": z.record(z.string(), z.unknown()) }), "sessionKey": z.optional(z.string()) });
+const PasskeyChainLink = z.looseObject({ "payload": z.string() });
+const PasskeyChainLinkResult = z.looseObject({ "signature": z.looseObject({ "type": z.enum(["portal"]), "keyId": z.string(), "signature": z.string() }) });
 const PasskeyOptions = z.looseObject({ "challengeId": z.string(), "options": z.looseObject({ "challenge": z.string() }) });
 const PersonalPrefix = z.looseObject({ "prefix": z.string(), "suffixes": z.array(z.string()), "wildcards": z.array(z.string()), "routes": z.int() });
 const PersonalPrefixChange = z.looseObject({ "prefix": z.string(), "expectedPrefix": z.string() });
@@ -497,6 +499,8 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   Onboarding,
   Passkey,
   PasskeyAssertion,
+  PasskeyChainLink,
+  PasskeyChainLinkResult,
   PasskeyOptions,
   PasskeyProvider,
   PersonalPrefix,

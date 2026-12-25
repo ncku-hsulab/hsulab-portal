@@ -333,6 +333,7 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/me/passkeys/{id}/revoke": p("帳號", S),
   "POST /api/v1/me/passkeys/options": internal(["browser"]),
   "POST /api/v1/me/passkeys/verify": internal(["browser"]),
+  "POST /api/v1/me/passkeys/{id}/chain-link": internal(["browser"]),
   "GET /api/v1/me/identities": p("帳號", S),
   "GET /api/v1/me/app-consents": p("帳號", S),
   "POST /api/v1/me/app-consents/{id}/revoke": p("帳號", S),

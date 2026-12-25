@@ -2987,6 +2987,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/passkeys/{id}/chain-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Signs the device link that adds this Passkey to the caller's own HsuLab Connect chain, with Portal's member key. `payload` is the link Connect drafted (base64url of its canonical bytes); it must name the caller, add exactly this Passkey and do nothing else. Send the signature to Connect in the link's envelope. 503 `member_key_not_configured`: a device that already signs has to approve the Passkey.
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PasskeyChainLink"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeyChainLinkResult"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/identities": {
         parameters: {
             query?: never;
@@ -20027,7 +20119,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. Cacheable for an hour; refetch on an unknown key ID.
+         * @description P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. `memberKeys` are the keys that add a member's Passkey to the member's chain (PROTOCOL.md 12.35), never dropped. Cacheable for an hour; refetch on an unknown key ID.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -21953,6 +22045,17 @@ export interface components {
         } | null;
         RenamePasskey: {
             nickname: string | null;
+        };
+        PasskeyChainLinkResult: {
+            signature: {
+                /** @enum {string} */
+                type: "portal";
+                keyId: string;
+                signature: string;
+            };
+        };
+        PasskeyChainLink: {
+            payload: string;
         };
         LinkedIdentity: {
             /** @enum {string} */
@@ -24521,6 +24624,9 @@ export interface components {
         };
         ConnectJwkSet: {
             keys: {
+                [key: string]: string;
+            }[];
+            memberKeys: {
                 [key: string]: string;
             }[];
         };

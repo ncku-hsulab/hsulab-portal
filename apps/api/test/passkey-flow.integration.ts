@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createPublicKey, generateKeyPairSync, randomUUID, verify } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { LIMITS } from "../src/lib/api-policy.ts";
@@ -9,6 +9,8 @@ import {
   finalizePasskeyLogin,
   finalizePasskeyRegistration,
 } from "../src/features/auth/passkey-flow.ts";
+import { DEVICE_LINK_TYPE, passkeyKeyId } from "../src/features/connect-bridge/device-link.ts";
+import { canonicalBytes } from "../../../packages/connect-jcs.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
@@ -205,6 +207,109 @@ try {
     3,
   );
   await db.session.update({ where: { id: session.id }, data: { verifiedAt: new Date() } });
+
+  // Portal adds the member's own Passkey to the member's Connect chain (PROTOCOL.md 12.35).
+  {
+    const memberKey = generateKeyPairSync("ed25519");
+    const signing = createApp({
+      db,
+      config: readConfig({
+        ...process.env,
+        DATABASE_URL: databaseUrl.href,
+        CONNECT_SEALING_KEY: "s".repeat(32),
+        CONNECT_MEMBER_KEY: memberKey.privateKey
+          .export({ format: "der", type: "pkcs8" })
+          .toString("base64"),
+      }),
+      mailer: { async sendCode() {}, async sendNotice() {} },
+    });
+    const cose = Buffer.from(
+      `a5010203262001215820${"11".repeat(32)}225820${"22".repeat(32)}`,
+      "hex",
+    );
+    const create = (userId: string, credentialId: string) =>
+      db.passkeyCredential.create({
+        data: {
+          userId,
+          credentialId,
+          publicKey: cose,
+          counter: 0,
+          transports: credential.transports,
+          deviceType: credential.deviceType,
+          backedUp: credential.backedUp,
+        },
+      });
+    const mine = await create(user.id, `chain-${suffix}`);
+    const theirs = await create(otherUser.id, `chain-other-${suffix}`);
+    const link = {
+      type: DEVICE_LINK_TYPE,
+      userId: user.id,
+      chainSeq: 2,
+      prevHash: "A".repeat(43),
+      newKey: {
+        keyId: passkeyKeyId(cose),
+        type: "webauthn",
+        publicKey: cose.toString("base64url"),
+        label: "iPhone",
+      },
+      label: "iPhone",
+    };
+    const chainLink = async (id: string, doc = link, on = signing, sent = cookie) => {
+      const response = await on.request(`/api/v1/me/passkeys/${id}/chain-link`, {
+        method: "POST",
+        headers: {
+          cookie: sent,
+          origin: config.PUBLIC_ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ payload: Buffer.from(canonicalBytes(doc)).toString("base64url") }),
+      });
+      return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    };
+    const refused = async (expected: [number, string], ...input: Parameters<typeof chainLink>) => {
+      const { status, body } = await chainLink(...input);
+      assert.deepEqual([status, body.error], expected);
+    };
+    const signed = await chainLink(mine.id);
+    assert.equal(signed.status, 200);
+    const signature = signed.body.signature as { type: string; keyId: string; signature: string };
+    assert.equal(signature.type, "portal");
+    assert.ok(
+      verify(
+        null,
+        canonicalBytes(link),
+        createPublicKey(memberKey.privateKey),
+        Buffer.from(signature.signature, "base64url"),
+      ),
+    );
+    await refused([400, "invalid_chain_link"], mine.id, { ...link, userId: otherUser.id });
+    await refused([404, "not_found"], theirs.id);
+    await refused([401, "unauthorized"], mine.id, link, signing, "");
+    await refused([503, "member_key_not_configured"], mine.id, link, app);
+    // The rule of adding a Passkey: any recent sign-in, and a strong one with two-factor on.
+    const verified = (data: { verifiedAt?: Date; factor?: "EMAIL" | "PASSKEY" }) =>
+      db.session.update({ where: { id: session.id }, data });
+    await verified({ verifiedAt: new Date(Date.now() - 660_000) });
+    await refused([403, "recent_login_required"], mine.id);
+    await verified({ verifiedAt: new Date(), factor: "EMAIL" });
+    assert.equal((await chainLink(mine.id)).status, 200);
+    await db.totpCredential.create({
+      data: { userId: user.id, secretCiphertext: "sealed", confirmedAt: new Date() },
+    });
+    await refused([403, "strong_factor_required"], mine.id);
+    await db.totpCredential.delete({ where: { userId: user.id } });
+    await verified({ factor: "PASSKEY" });
+    const audit = await db.auditEvent.findMany({
+      where: { actorId: user.id, action: "passkey.chain_link", targetId: mine.id },
+    });
+    assert.equal(audit.length, 2, "every signature is recorded, and no refusal");
+    assert.deepEqual(audit[0]!.detail, {
+      keyId: link.newKey.keyId,
+      chainSeq: 2,
+      memberKeyId: signature.keyId,
+    });
+    await db.passkeyCredential.deleteMany({ where: { id: { in: [mine.id, theirs.id] } } });
+  }
 
   const login = await db.passkeyChallenge.create({
     data: {
