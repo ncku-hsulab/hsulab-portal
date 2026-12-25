@@ -15,6 +15,7 @@ const errorText = (code: string, name: string): string =>
     provider: `${name} 暫時無法完成驗證，請稍後再試。`,
     state: "這次登入流程已過期或無效，請重新開始。",
     session: "登入狀態已變更，請重新登入後再連結。",
+    strong_factor_required: `請先用 Passkey 或驗證器驗證，再連結 ${name}。`,
     identity_taken: `這個 ${name} 帳號已連結到另一個 HsuLab 帳號。`,
     already_linked: `你已經連結過 ${name} 帳號。`,
     two_factor_off: `這個 ${name} 帳號沒有開啟雙重驗證，請改用其他方式。`,

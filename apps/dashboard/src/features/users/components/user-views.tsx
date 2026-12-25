@@ -326,13 +326,13 @@ export function UserChangeForm({
     setError("");
     try {
       if (change === "mfa") {
-        await resetUserMfa(user.id, reason.trim());
+        await reauth(() => resetUserMfa(user.id, reason.trim()));
         toast.success("已重設驗證器，通知信已寄出");
       } else if (change === "nas") {
         await reauth(() => updateUser(user.id, input));
         toast.success("已儲存，等待 NAS 同步");
       } else {
-        await updateUser(user.id, input);
+        await reauth(() => updateUser(user.id, input));
         toast.success(self ? "已更新，請重新登入" : "已更新，此人的裝置已登出");
       }
       onChanged();
