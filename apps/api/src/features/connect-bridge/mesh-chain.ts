@@ -76,6 +76,12 @@ const approval = z.strictObject({
 
 type SigningKey = { type: "webauthn" | "ed25519"; bytes: Uint8Array };
 type Input = { userId: string; rootKeyId: string; keyId: string; links: unknown[] };
+/**
+ * Where a revoked key stopped signing: the chain length then, and the head at that length. Links it
+ * signed below that length count, when the chain replays through that head (replayState in the
+ * protocol's pkg/policy/chain.go).
+ */
+export type RevokedKeys = ReadonlyMap<string, { chainSeq: number; headHash: string }>;
 
 function decode(value: string) {
   const bytes = Buffer.from(value, "base64url");
@@ -89,13 +95,11 @@ async function verifySignatures(
   payload: Buffer,
   signatures: z.infer<typeof envelope>["signatures"],
   keys: ReadonlyMap<string, SigningKey>,
-  revoked: ReadonlySet<string>,
 ) {
   const seen = new Set<string>();
   for (const sig of signatures) {
     const key = keys.get(sig.keyId);
-    if (!key || key.type !== sig.type || seen.has(sig.keyId) || revoked.has(sig.keyId))
-      return false;
+    if (!key || key.type !== sig.type || seen.has(sig.keyId)) return false;
     seen.add(sig.keyId);
     const bytes = decode(sig.signature);
     if (sig.type === "ed25519") {
@@ -135,11 +139,14 @@ async function verifySignatures(
   return seen.size > 0;
 }
 
-/** Require exactly the prefix introducing the requested CLI or registered Passkey. */
+/**
+ * Require a chain that introduces the requested live CLI or registered Passkey at any position. It
+ * may continue past that key, up to the full chain.
+ */
 export async function verifyMeshChain(
   input: Input,
   rootPublicKey: Uint8Array,
-  revoked: ReadonlySet<string>,
+  revoked: RevokedKeys,
   activePasskeyIDs?: ReadonlySet<string>,
 ): Promise<boolean> {
   return Boolean(await meshSignerPublicKey(input, rootPublicKey, revoked, activePasskeyIDs));
@@ -148,7 +155,7 @@ export async function verifyMeshChain(
 export async function meshSignerPublicKey(
   input: Input,
   rootPublicKey: Uint8Array,
-  revoked: ReadonlySet<string>,
+  revoked: RevokedKeys,
   activePasskeyIDs?: ReadonlySet<string>,
   assertion?: { payload: Buffer; signature: z.infer<typeof meshSignature> },
 ): Promise<string | false> {
@@ -157,7 +164,6 @@ export async function meshSignerPublicKey(
     if (
       links.length > 1024 ||
       revoked.has(keyId) ||
-      revoked.has(rootKeyId) ||
       passkeyKeyId(rootPublicKey) !== rootKeyId ||
       !passkeyCanSign(rootPublicKey)
     )
@@ -170,19 +176,35 @@ export async function meshSignerPublicKey(
             assertion.payload,
             [assertion.signature],
             new Map([[keyId, key]]),
-            revoked,
           )))
       )
         return false;
       return Buffer.from(key.bytes).toString("base64url");
     };
-    if (keyId === rootKeyId) {
-      return links.length === 0 && (await checkSigner({ type: "webauthn", bytes: rootPublicKey }));
-    }
-    if (links.length < 2) return false;
-    const keys = new Map<string, SigningKey>([
-      [rootKeyId, { type: "webauthn", bytes: rootPublicKey }],
-    ]);
+    const rootKey: SigningKey = { type: "webauthn", bytes: rootPublicKey };
+    let signer = keyId === rootKeyId ? rootKey : undefined;
+    if (!links.length) return signer ? checkSigner(signer) : false;
+    const keys = new Map([[rootKeyId, rootKey]]);
+    const signedRevoked = new Set<string>();
+    const canonical = new Set<string>();
+    // A revoked key signs no link from its position on.
+    const verifyLink = (
+      payload: Buffer,
+      signatures: z.infer<typeof envelope>["signatures"],
+      length: number,
+    ) => {
+      for (const sig of signatures) {
+        const at = revoked.get(sig.keyId);
+        if (!at) continue;
+        if (length >= at.chainSeq) return false;
+        signedRevoked.add(sig.keyId);
+      }
+      return verifySignatures(payload, signatures, keys);
+    };
+    const reached = (length: number) => {
+      for (const [id, at] of revoked)
+        if (at.chainSeq === length && at.headHash === head) canonical.add(id);
+    };
     const used = new Set([rootKeyId]);
     let head = "";
     for (const [index, entry] of links.entries()) {
@@ -205,8 +227,9 @@ export async function meshSignerPublicKey(
           if (signatures.length !== 0) return false;
           continue;
         }
-        if (!(await verifySignatures(bytes, signatures, keys, revoked))) return false;
+        if (!(await verifyLink(bytes, signatures, index))) return false;
         head = deviceLinkChallenge(bytes);
+        reached(index + 1);
         continue;
       }
 
@@ -238,22 +261,24 @@ export async function meshSignerPublicKey(
           return false;
       } else if (!head && kind === "MACHINE") return false;
 
-      if (!(await verifySignatures(bytes, signatures, keys, revoked))) return false;
-      const canSign =
-        kind !== "MACHINE" &&
-        (newKey.type === "ed25519" || activePasskeyIDs?.has(newKey.keyId) === true);
-      if (newKey.keyId === keyId)
-        return (
-          canSign &&
-          index === links.length - 1 &&
-          (await checkSigner({ type: newKey.type, bytes: pub }))
-        );
+      if (!(await verifyLink(bytes, signatures, index))) return false;
+      const key: SigningKey = { type: newKey.type, bytes: pub };
+      const registered = newKey.type === "ed25519" || activePasskeyIDs?.has(newKey.keyId) === true;
+      if (newKey.keyId === keyId) {
+        if (kind === "MACHINE" || !registered) return false;
+        signer = key;
+      }
       used.add(newKey.keyId);
-      if (canSign) keys.set(newKey.keyId, { type: newKey.type, bytes: pub });
+      // A revoked Passkey may be gone from Portal. The links it signed before still count.
+      if (kind !== "MACHINE" && (registered || revoked.has(newKey.keyId)))
+        keys.set(newKey.keyId, key);
       // A bundle signs the whole approval but only its inner link advances the chain.
       head = deviceLinkChallenge(bundle ? Buffer.from(canonicalBytes(doc.machineLink!)) : bytes);
+      reached(index + 1);
     }
-    return false;
+    // Without its head, a link by a revoked key may be on a fork.
+    for (const id of signedRevoked) if (!canonical.has(id)) return false;
+    return signer ? checkSigner(signer) : false;
   } catch {
     // Malformed JCS, envelopes, COSE keys or signatures cannot prove a signer.
     return false;

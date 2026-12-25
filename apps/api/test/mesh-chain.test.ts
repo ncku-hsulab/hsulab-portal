@@ -10,7 +10,11 @@ import {
   passkeyKeyId,
 } from "../src/features/connect-bridge/device-link.ts";
 import { verifyMeshChain } from "../src/features/connect-bridge/mesh-chain.ts";
-import { meshApproval, meshApprovalRequest } from "../src/features/connect-bridge/mesh-approval.ts";
+import {
+  activeMeshSigner,
+  meshApproval,
+  meshApprovalRequest,
+} from "../src/features/connect-bridge/mesh-approval.ts";
 import {
   meshGroupApproval,
   meshGroupApprovalRequest,
@@ -38,7 +42,13 @@ const root = {
 };
 const implicit = { payload: bytes(root).toString("base64url"), signatures: [] };
 
-function approve(doc: Json, flags = 5, origin = CONNECT_RP_ORIGIN) {
+function approve(
+  doc: Json,
+  flags = 5,
+  origin = CONNECT_RP_ORIGIN,
+  signer = passkey,
+  signerId = rootKeyId,
+) {
   const client = Buffer.from(
     JSON.stringify({ type: "webauthn.get", challenge: hash(doc), origin }),
   );
@@ -52,10 +62,10 @@ function approve(doc: Json, flags = 5, origin = CONNECT_RP_ORIGIN) {
     signatures: [
       {
         type: "webauthn",
-        keyId: rootKeyId,
+        keyId: signerId,
         clientDataJSON: client.toString("base64url"),
         authenticatorData: auth.toString("base64url"),
-        signature: sign("sha256", message, passkey.privateKey).toString("base64url"),
+        signature: sign("sha256", message, signer.privateKey).toString("base64url"),
       },
     ],
   };
@@ -87,15 +97,23 @@ function device(chainSeq: number, prevHash: string) {
   return { link, keyId, authorize };
 }
 
-const check = (keyId: string, links: unknown[], revoked: string[] = []) =>
-  verifyMeshChain({ userId, rootKeyId, keyId, links }, cose, new Set(revoked));
+/** Revoked at chain length `chainSeq`, where the head was `headHash`. */
+const stopped = (keyId: string, chainSeq = 1, headHash = hash("elsewhere")) => ({
+  keyId,
+  chainSeq,
+  headHash,
+});
+const positions = (...revoked: ReturnType<typeof stopped>[]) =>
+  new Map(revoked.map((at) => [at.keyId, at]));
+const check = (keyId: string, links: unknown[], ...revoked: ReturnType<typeof stopped>[]) =>
+  verifyMeshChain({ userId, rootKeyId, keyId, links }, cose, positions(...revoked));
 
 test("a Portal Passkey must approve the first CLI, including user verification and the exact origin", async () => {
   const { link, keyId } = device(1, "");
   const first = approve(link);
   assert.equal(await check(keyId, [implicit, first]), true);
-  assert.equal(await check(keyId, [implicit, first], [keyId]), false);
-  assert.equal(await check(keyId, [implicit, first], [rootKeyId]), false);
+  assert.equal(await check(keyId, [implicit, first], stopped(keyId)), false);
+  assert.equal(await check(keyId, [implicit, first], stopped(rootKeyId)), false);
   assert.equal(await check(keyId, [implicit, approve(link, 1)]), false);
   assert.equal(await check(keyId, [implicit, approve(link, 5, "https://other.example")]), false);
   assert.equal(await check(keyId, [implicit, approve({ ...link, userId: randomUUID() })]), false);
@@ -118,7 +136,7 @@ test("a Portal Passkey must approve the first CLI, including user verification a
     await verifyMeshChain(
       { userId, rootKeyId, keyId, links: [implicit, first] },
       randomBytes(32),
-      new Set(),
+      positions(),
     ),
     false,
   );
@@ -131,7 +149,7 @@ test("signed roots advance the chain and only an active earlier signer can add a
   const prefix = [approve(signed), approve(first.link)];
   const proof = [...prefix, first.authorize(next.link)];
   assert.equal(await check(next.keyId, proof), true);
-  assert.equal(await check(next.keyId, proof, [first.keyId]), false);
+  assert.equal(await check(next.keyId, proof, stopped(first.keyId)), false);
   assert.equal(await check(next.keyId, [...prefix, next.authorize(next.link)]), false);
   assert.equal(
     await check(next.keyId, [...prefix, first.authorize({ ...next.link, prevHash: hash(signed) })]),
@@ -180,7 +198,7 @@ test("a bundled MACHINE advances by its inner hash but is never a CLI or a signe
   );
 });
 
-test("a second Passkey needs a registered key and exactly its own authenticated chain prefix", async () => {
+test("a second Passkey needs a registered key and an authenticated chain", async () => {
   const second = generateKeyPairSync("ed25519").publicKey.export({ format: "jwk" });
   const publicKey = Buffer.concat([
     Buffer.from("a4010103272006215820", "hex"),
@@ -198,21 +216,126 @@ test("a second Passkey needs a registered key and exactly its own authenticated 
   const first = approve(link);
   const anchor = { ...implicit, signatures: null };
   const active = new Set([rootKeyId, keyId]);
-  const verify = (links: unknown[], registered = active, revoked = new Set<string>()) =>
+  const verify = (links: unknown[], registered = active, revoked = positions()) =>
     verifyMeshChain({ userId, rootKeyId, keyId, links }, cose, revoked, registered);
   assert.equal(await verify([anchor, first]), true);
   assert.equal(await verify([implicit, first], new Set([rootKeyId])), false);
-  assert.equal(await verify([implicit, first], active, new Set([keyId])), false);
+  assert.equal(await verify([implicit, first], active, positions(stopped(keyId))), false);
   assert.equal(await verify([implicit, { ...first, signatures: null }]), false);
   assert.equal(await verify([implicit, { ...first, chains: [{ links: [implicit] }] }]), false);
-  assert.equal(await verify([implicit, first, approve(device(2, hash(link)).link)]), false);
+  assert.equal(await verify([implicit, first, approve(device(2, hash(link)).link)]), true);
+  assert.equal(await verify([implicit, first, approve(device(3, hash(link)).link)]), false);
   const wrong = { ...link, newKey: { ...link.newKey, publicKey: root.publicKey } };
   assert.equal(await verify([implicit, approve(wrong)]), false);
 });
 
-function approvalDirectory(admin: () => boolean, revoked: () => string[]) {
+test("a link signed by a revoked key counts below its position on the canonical chain only", async () => {
+  const signed = { ...root, issuedAt };
+  const first = device(1, hash(signed));
+  const second = device(2, hash(first.link));
+  const third = device(3, hash(second.link));
+  const links = [
+    approve(signed),
+    approve(first.link),
+    first.authorize(second.link),
+    second.authorize(third.link),
+  ];
+  const at = stopped(first.keyId, 4, hash(third.link));
+  assert.equal(await check(second.keyId, links, at), true, "the chain continues past the signer");
+  assert.equal(await check(third.keyId, links, at), true);
+  assert.equal(await check(rootKeyId, links, at), true, "the root signs at position 0");
+  assert.equal(await check(first.keyId, links, at), false, "a revoked key signs nothing new");
+  assert.equal(await check(second.keyId, links.slice(0, 3), at), false, "stops before the head");
+  assert.equal(await check(second.keyId, links, { ...at, headHash: hash("fork") }), false);
+  const early = stopped(first.keyId, 2, hash(first.link));
+  assert.equal(await check(second.keyId, links, early), false, "signed at or after its position");
+  assert.equal(await check(second.keyId, links.slice(0, 3), stopped(third.keyId, 4)), true);
+});
+
+test("a revoked root still names the chain of a live signer", async () => {
+  const first = device(1, "");
+  const links = [implicit, approve(first.link)];
+  const at = stopped(rootKeyId, 2, hash(first.link));
+  assert.equal(await check(first.keyId, links, at), true);
+  assert.equal(await check(rootKeyId, [], at), false);
+  assert.equal(await check(rootKeyId, links, at), false);
+  const later = device(2, hash(first.link));
+  assert.equal(await check(first.keyId, [...links, approve(later.link)], at), false);
+  assert.equal(await check(later.keyId, [...links, first.authorize(later.link)], at), true);
+});
+
+test("links by a Passkey that Portal no longer has count only once it is revoked", async () => {
+  const other = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const point = other.publicKey.export({ format: "jwk" });
+  const publicKey = Buffer.concat([
+    Buffer.from("a5010203262001215820", "hex"),
+    Buffer.from(point.x!, "base64url"),
+    Buffer.from("225820", "hex"),
+    Buffer.from(point.y!, "base64url"),
+  ]);
+  const keyId = passkeyKeyId(publicKey);
+  const link = {
+    type: DEVICE_LINK_TYPE,
+    userId,
+    chainSeq: 1,
+    prevHash: "",
+    label: "Second Passkey",
+    newKey: { type: "webauthn", keyId, publicKey: publicKey.toString("base64url") },
+  };
+  const cli = device(2, hash(link));
+  const links = [implicit, approve(link), approve(cli.link, 5, CONNECT_RP_ORIGIN, other, keyId)];
+  const registered = new Set([rootKeyId]);
+  const verify = (signer: string, ...revoked: ReturnType<typeof stopped>[]) =>
+    verifyMeshChain(
+      { userId, rootKeyId, keyId: signer, links },
+      cose,
+      positions(...revoked),
+      registered,
+    );
+  const at = stopped(keyId, 3, hash(cli.link));
+  assert.equal(await verify(cli.keyId), false);
+  assert.equal(await verify(cli.keyId, at), true);
+  assert.equal(await verify(keyId, at), false);
+});
+
+function signerDirectory(
+  passkeys: Uint8Array[],
+  retiredPublicKey: Uint8Array | null,
+  revoked: ReturnType<typeof stopped>[],
+) {
   return {
-    connectChainRoot: { findUnique: async () => ({ rootKeyId }) },
+    connectChainRoot: { findUnique: async () => ({ rootKeyId, retiredPublicKey }) },
+    user: {
+      findFirst: async () => ({
+        status: "ACTIVE",
+        mfaRecoveryRequired: false,
+        passkeys: passkeys.map((publicKey) => ({ publicKey })),
+      }),
+    },
+    connectKeyRevocation: { findMany: async () => revoked },
+  } as unknown as Parameters<typeof activeMeshSigner>[0];
+}
+
+test("a removed root keeps its chain while it is revoked, and only then", async () => {
+  const cli = device(1, "");
+  const input = { userId, rootKeyId, keyId: cli.keyId, links: [implicit, approve(cli.link)] };
+  const at = stopped(rootKeyId, 2, hash(cli.link));
+  const proves = async (...directory: Parameters<typeof signerDirectory>) =>
+    Boolean(await activeMeshSigner(signerDirectory(...directory), input));
+  assert.equal(await proves([cose], null, []), true);
+  assert.equal(await proves([cose], null, [at]), true, "revoked, still registered");
+  assert.equal(await proves([], cose, [at]), true, "revoked, then removed");
+  assert.equal(await proves([], cose, []), false, "removed without a revocation");
+  assert.equal(await proves([], null, [at]), false);
+  assert.equal(await proves([], randomBytes(77), [at]), false, "another key is not the root");
+  assert.equal(await proves([], cose, [at, stopped(cli.keyId, 2, hash(cli.link))]), false);
+  const direct = { ...input, keyId: rootKeyId, links: [] };
+  assert.equal(await activeMeshSigner(signerDirectory([], cose, [at]), direct), false);
+});
+
+function approvalDirectory(admin: () => boolean, revoked: () => ReturnType<typeof stopped>[]) {
+  return {
+    connectChainRoot: { findUnique: async () => ({ rootKeyId, retiredPublicKey: null }) },
     user: {
       findFirst: async ({ where }: { where: unknown }) => {
         assert.deepEqual(where, {
@@ -225,7 +348,7 @@ function approvalDirectory(admin: () => boolean, revoked: () => string[]) {
           : null;
       },
     },
-    connectKeyRevocation: { findMany: async () => revoked().map((keyId) => ({ keyId })) },
+    connectKeyRevocation: { findMany: async () => revoked() },
   };
 }
 
@@ -247,7 +370,7 @@ test("LAB approvals persist the verified public signer and survive removal witho
   };
   const input = meshApprovalRequest.parse({ ...ref, approval });
   let admin = true;
-  let revoked: string[] = [];
+  let revoked: ReturnType<typeof stopped>[] = [];
   type RecordRow = {
     machineId: string;
     version: bigint;
@@ -317,9 +440,12 @@ test("LAB approvals persist the verified public signer and survive removal witho
     false,
   );
   assert.equal(meshApprovalRequest.safeParse({ ...ref, version: 0 }).success, false);
-  revoked = [cli.keyId];
+  revoked = [stopped(cli.keyId)];
   assert.equal(await meshApproval(db, input), "denied");
-  revoked = [];
+  revoked = [stopped(rootKeyId, 2, hash(cli.link))];
+  admin = false;
+  assert.equal(await meshApproval(db, input), "denied");
+  admin = true;
   const expected = {
     type: "hsulab.mesh-approval/1",
     ...ref,
@@ -328,7 +454,8 @@ test("LAB approvals persist the verified public signer and survive removal witho
     keyId: cli.keyId,
     publicKey: cli.link.newKey.publicKey,
   };
-  assert.deepEqual(await meshApproval(db, input), expected);
+  assert.deepEqual(await meshApproval(db, input), expected, "a live key under a revoked root");
+  revoked = [];
   assert.deepEqual(await meshApproval(db, input), expected);
   assert.equal(rows.length, 1);
   assert.equal(await meshApproval(db, { ...ref, policyHash: hash("fork") }), "conflict");
@@ -361,7 +488,7 @@ test("LAB approvals persist the verified public signer and survive removal witho
 test("LAB groups require an administrator's signed successor and renew only the current membership", async () => {
   const groupId = randomUUID();
   let admin = true;
-  let revoked: string[] = [];
+  let revoked: ReturnType<typeof stopped>[] = [];
   type Row = {
     groupId: string;
     version: bigint;
@@ -482,7 +609,7 @@ test("LAB groups require an administrator's signed successor and renew only the 
   assert.equal(await meshGroupApproval(db, second.signed), "denied");
   assert.deepEqual(await meshGroupApproval(db, first.ref), first.expected);
   admin = true;
-  revoked = [rootKeyId];
+  revoked = [stopped(rootKeyId)];
   assert.equal(await meshGroupApproval(db, second.signed), "denied");
   revoked = [];
   assert.deepEqual(await meshGroupApproval(db, second.signed), second.expected);

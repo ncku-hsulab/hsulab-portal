@@ -42,7 +42,9 @@ type Transaction = Pick<
   "connectChainRoot" | "user" | "connectKeyRevocation"
 >;
 
-// Both kinds of proof require the same current, unrevoked chain. Only
+// Both kinds of proof require the same current chain and a live signing key.
+// The root only names the chain: it may be revoked, and then also removed
+// from Portal (retiredPublicKey). Only
 // acceptance of a new LAB policy or group additionally requires an administrator
 // and a signature by the exact proven key over the canonical commitment.
 export async function activeMeshSigner(tx: Transaction, input: Input | Signed) {
@@ -50,7 +52,7 @@ export async function activeMeshSigner(tx: Transaction, input: Input | Signed) {
   const signed = "commitment" in input ? input : undefined;
   const root = await tx.connectChainRoot.findUnique({
     where: { userId },
-    select: { rootKeyId: true },
+    select: { rootKeyId: true, retiredPublicKey: true },
   });
   if (root?.rootKeyId !== rootKeyId) return false;
   const user = await tx.user.findFirst({
@@ -58,13 +60,16 @@ export async function activeMeshSigner(tx: Transaction, input: Input | Signed) {
     select: { status: true, mfaRecoveryRequired: true, passkeys: { select: { publicKey: true } } },
   });
   if (!user || user.status !== "ACTIVE" || user.mfaRecoveryRequired) return false;
-  const rootKey = user.passkeys.find((p) => passkeyKeyId(p.publicKey) === rootKeyId)?.publicKey;
-  if (!rootKey) return false;
   const revocations = await tx.connectKeyRevocation.findMany({
     where: { userId },
-    select: { keyId: true },
+    select: { keyId: true, chainSeq: true, headHash: true },
   });
-  const revoked = new Set(revocations.map((r) => r.keyId));
+  const revoked = new Map(revocations.map((r) => [r.keyId, r]));
+  // A removed root that is not revoked ends the chain.
+  const rootKey =
+    user.passkeys.find((p) => passkeyKeyId(p.publicKey) === rootKeyId)?.publicKey ??
+    (revoked.has(rootKeyId) ? root.retiredPublicKey : null);
+  if (!rootKey) return false;
   const active = new Set(signingPasskeyKeyIds(user.passkeys.map((p) => p.publicKey)));
   return meshSignerPublicKey(
     input,

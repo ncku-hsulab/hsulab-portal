@@ -17,7 +17,8 @@ import { registerTrustAnchorRoutes } from "./trust-anchors.ts";
 
 /** The paths connect-api calls with its bridge credential; larger bodies are allowed here. */
 export const BRIDGE_PATH = /^\/api\/v1\/connect-bridge\//;
-export const BRIDGE_BODY_LIMIT = 512 * 1024;
+/** A full device chain (1024 links, about 1.5 MB of JSON) fits. */
+export const BRIDGE_BODY_LIMIT = 2 * 1024 * 1024;
 
 /**
  * Portal's side of HsuLab Connect (docs/CONNECT-BRIDGE.md): P1–P5 and P8 for connect-api, P6/P7 for

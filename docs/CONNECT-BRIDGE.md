@@ -83,7 +83,7 @@ Common answers on every P1–P5 endpoint:
 | 401 `invalid_bridge_credential` | missing, unknown, revoked or past its overlap | stop and alert; do not retry in a loop |
 | 403 `insufficient_scope` | the credential lacks the scope | same |
 | 400 `invalid_request` | malformed query or body | drop (it will never succeed) |
-| 413 `body_too_large` | body over 512 KiB | split |
+| 413 `body_too_large` | body over 2 MiB | split |
 | 429 `rate_limited` | a limit below; `Retry-After` header (seconds) and `retryAfter` in the body | wait at least `Retry-After` |
 | 503 `connect_bridge_not_configured` | Portal has no `CONNECT_SEALING_KEY` | retry with backoff |
 | 5xx | Portal error | retry with backoff |
@@ -147,6 +147,10 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   accepts a chain's `passkeyRoot` only when its key ID is in this list.** Adding, removing or
   reassigning a passkey (and a change of its stored key) bumps the generation (the
   `connect_directory_passkey` trigger: insert, delete, update of `userId` or `publicKey`).
+  A removed passkey that is the member's chain root stays in the list while its key is revoked for
+  signing (`ConnectChainRoot.retiredPublicKey` and `ConnectKeyRevocation`), so the chain stays bound to
+  the member; `hasPasskey` counts registered passkeys only. A removed root that is not revoked is not
+  listed, and a new chain root clears the kept key.
   `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
   ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
   attached to a machine; `host` is the full hostname.
@@ -578,12 +582,15 @@ address `<username>@automation.invalid` is reserved and no mail path sends to it
 
 Connect API calls `POST /api/v1/connect-bridge/mesh-signer` with the existing
 `roster:write` credential. The request supplies userId, rootKeyId, keyId and
-the chain through that key. Portal checks the registered root, current account
-state, signatures and revocations. Only the signed ten-minute
+a chain that introduces that key, up to the full chain. Portal checks the root,
+current account state, signatures and revocations. The signing key must be live,
+and a Passkey registered. The root only names the chain: it may be revoked, and
+then also removed from Portal. A link signed by a revoked key counts below its
+`chainSeq` when the chain replays through its `headHash`. Only the signed ten-minute
 `hsulab.mesh-signer/1` key binding goes to another owner. It contains no
 chain links, machine names, SSH accounts or port permissions. Never log
 request bodies. The receiver still verifies the machine card and enforces
-local grants. A missing current Passkey root prevents issuance.
+local grants.
 
 ### Connect 2 preview — service identity
 
