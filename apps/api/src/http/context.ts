@@ -122,6 +122,14 @@ export type HighRiskRefusal =
   | "recent_login_required"
   | "strong_factor_required";
 
+/** A person's browser session, verified within the sign-in window by any method. */
+function recentCookieRefusal(
+  auth: Pick<Authenticated, "verifiedAt" | "via" | "automation">,
+): HighRiskRefusal | null {
+  if (auth.automation || auth.via !== "cookie") return "cookie_session_required";
+  return isRecentSignIn(auth.verifiedAt) ? null : "recent_login_required";
+}
+
 /**
  * Why a high-risk action is refused, or null when it may proceed. It needs a cookie session verified
  * within the sign-in window by a strong factor. Email alone is accepted for an ordinary high-risk
@@ -136,8 +144,8 @@ export function highRiskRefusal(
   >,
   level: "general" | "admin",
 ): HighRiskRefusal | null {
-  if (auth.automation || auth.via !== "cookie") return "cookie_session_required";
-  if (!isRecentSignIn(auth.verifiedAt)) return "recent_login_required";
+  const refusal = recentCookieRefusal(auth);
+  if (refusal) return refusal;
   if (auth.factor && STRONG_FACTORS.has(auth.factor)) return null;
   if (level === "admin") return "strong_factor_required";
   // The session's own weak method is the strongest it has: accepted only when the account has no strong factor.
@@ -159,10 +167,7 @@ export function factorSetupRefusal(
   >,
 ): HighRiskRefusal | null {
   const recovery = auth.factor === "RECOVERY" || auth.recoveryRequired;
-  if (!recovery) return highRiskRefusal(auth, "general");
-  if (auth.automation || auth.via !== "cookie") return "cookie_session_required";
-  if (!isRecentSignIn(auth.verifiedAt)) return "recent_login_required";
-  return null;
+  return recovery ? recentCookieRefusal(auth) : highRiskRefusal(auth, "general");
 }
 
 /**
@@ -175,9 +180,7 @@ export async function addPasskeyRefusal(
   auth: Parameters<typeof factorSetupRefusal>[0],
   twoFactorOn: () => Promise<boolean>,
 ): Promise<HighRiskRefusal | null> {
-  if (auth.automation || auth.via !== "cookie") return "cookie_session_required";
-  if (!isRecentSignIn(auth.verifiedAt)) return "recent_login_required";
-  return (await twoFactorOn()) ? factorSetupRefusal(auth) : null;
+  return (await twoFactorOn()) ? factorSetupRefusal(auth) : recentCookieRefusal(auth);
 }
 
 /** What every feature's routes receive from the app. */
