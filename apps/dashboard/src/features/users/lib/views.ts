@@ -22,7 +22,7 @@ export const userSectionLabel: Record<UserSection, string> = {
   username: "使用者名稱",
   email: "Email",
   prefix: "個人網址",
-  mfa: "重設登入方式",
+  mfa: "重設驗證器",
 };
 export const sectionTab = (section: UserSection): UserTab =>
   section === "mfa" ? "security" : "overview";
