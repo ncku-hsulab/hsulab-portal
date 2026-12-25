@@ -555,6 +555,8 @@ const api = {
     env("HOST", "0.0.0.0"),
     env("TRUST_PROXY", "true"),
     env("TRUSTED_PROXY_IPS", "127.0.0.1,::1"),
+    // CONNECT_SEALING_KEY, and the optional CONNECT_MEMBER_KEY and CONNECT_RETIRED_MEMBER_KEYS
+    // (README.md, Connect member key), come from portal-runtime.
     // 服務狀態; PROBE_SD_TOKEN (Prometheus target list) comes from portal-runtime.
     env("PROMETHEUS_URL", "http://kube-stack-prometheus-kube-prometheus.monitoring.svc:9090"),
     ...inventoryKeys.filter((key) => !inventorySecretKeys.includes(key)).map(inventoryEnv),

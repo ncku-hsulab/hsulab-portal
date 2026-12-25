@@ -26,6 +26,9 @@ Portal:
   every endpoint above answers `503 {"error":"connect_bridge_not_configured"}` and nothing else in
   Portal changes. Changing it makes the sealed keys unusable: Portal creates new keys at once,
   and Connect picks them up through P2/P7 (an unknown `kid` triggers a refetch).
+- `CONNECT_MEMBER_KEY` (optional, base64 PKCS#8 DER Ed25519 private key) adds a member's new Passkey to
+  the member's chain ("Passkeys for the signing chain" below). `CONNECT_RETIRED_MEMBER_KEYS` lists the
+  raw public keys it replaced; they are never removed. Setup: `deploy/k8s/README.md`, "Connect member key".
 - `CONNECT_AUDIENCE` (default `https://connect.hsulab.net`). The Connect origin: the only allowed
   P6 `resource`, the JWT `aud`, and the origin of the only push action target.
 
@@ -215,11 +218,13 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
 Public. `Cache-Control: public, max-age=3600`, `Content-Type: application/jwk-set+json`:
 
 ```json
-{"keys":[{"kty":"OKP","crv":"Ed25519","x":"<base64url raw 32 bytes>","kid":"sha256:<hex of SHA-256(raw key)>","alg":"EdDSA","use":"sig"}]}
+{"keys":[{"kty":"OKP","crv":"Ed25519","x":"<base64url raw 32 bytes>","kid":"sha256:<hex of SHA-256(raw key)>","alg":"EdDSA","use":"sig"}],"memberKeys":[]}
 ```
 
 The signing key, an upcoming one (published 2 h before use) and ones retired in the last 24 h,
 at most 5. This set is not signed: daemons rely on `streamKeys` in the signed P1 body instead. `kid` follows the PROTOCOL.md key ID convention. Refetch on an unknown `keyId`.
+
+`memberKeys` has the same form: the current member key and every retired one, `[]` when Portal has none.
 
 ### P3 `POST /api/v1/connect-bridge/notify`
 
@@ -511,6 +516,14 @@ data changes it.
 `credentialId` (the WebAuthn credential ID, base64url, as stored) and `publicKey` (the COSE_Key
 bytes exactly as stored, base64url). `sha256:` + hex SHA-256 of the decoded `publicKey` is the key
 ID the signing chain uses for that passkey (PROTOCOL.md §2).
+
+`POST /api/v1/me/passkeys/{id}/chain-link` `{payload}` signs the device link that adds this Passkey to
+the caller's own chain (PROTOCOL.md 12.35). `payload` is Connect's link draft, unchanged. It must be
+canonical, name the caller, add exactly this Passkey and do nothing else (`400 invalid_chain_link`).
+The answer `{"signature": {"type": "portal", "keyId", "signature"}}` goes into the envelope's
+`signatures` for Connect's `POST /device-keys`. Whoever may add a Passkey now may call it, from a browser
+session only; each signature is in the audit log (`passkey.chain_link`). Without a member key it answers
+`503 member_key_not_configured`, and a device that already signs approves the Passkey instead.
 
 
 ## Machine routes (S2R)
