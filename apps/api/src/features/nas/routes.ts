@@ -128,6 +128,8 @@ export function registerNasRoutes({
             .object({
               configured: z.boolean(),
               ...nasLinksSchema,
+              /** The NAS on HsuLab Connect; null when it is not there. */
+              connectMachineId: z.uuid().nullable(),
               account: nasAccountSchema.nullable(),
             })
             .openapi("NasStatus"),
@@ -143,6 +145,7 @@ export function registerNasRoutes({
         {
           configured: nasConfigured(config),
           ...links,
+          connectMachineId: config.NAS_CONNECT_MACHINE_ID ?? null,
           account: account ? accountView(account) : null,
         },
         200,

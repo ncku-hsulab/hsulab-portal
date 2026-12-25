@@ -9,7 +9,8 @@ import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { getMyNas, nasStatus, type NasAccount } from "./client";
 import { PasswordView } from "./password-view";
-import { FolderList, FolderPage, PasswordRows } from "./folders";
+import { useNasConnect } from "./connect";
+import { FolderList, FolderPage, MountAll, PasswordRows } from "./folders";
 import { parseSmbPath, visitorDesktopOs } from "./smb";
 
 const BASE = "/nas";
@@ -44,6 +45,9 @@ export function NasPage() {
   const { view, go, back } = useNestedPages(parseView, viewPath);
   // Kept here, so the next folder opens on the system chosen for the last one.
   const [os, setOs] = useState(visitorDesktopOs);
+  const connect = useNasConnect(
+    resource.status === "ready" ? resource.value.connectMachineId : null,
+  );
   const refreshing = useIsFetching({ queryKey: ["nas", "me"] }) > 0;
   const header = <PageHeader phoneTitle="bar" title={titleOf(view)} refreshing={refreshing} />;
   const skeleton = (
@@ -99,6 +103,7 @@ export function NasPage() {
             target={{ host: home.host, share: view.share }}
             os={os}
             onOs={setOs}
+            connect={connect}
             password={password}
           />
         ) : (
@@ -117,13 +122,16 @@ export function NasPage() {
                 account={account}
                 folders={
                   home && account.status === "ACTIVE" ? (
-                    <FolderList
-                      home={home}
-                      folder={{
-                        href: (share) => viewPath({ name: "folder", share }),
-                        open: (share) => go({ name: "folder", share }),
-                      }}
-                    />
+                    <>
+                      <MountAll connect={connect} os={os} />
+                      <FolderList
+                        home={home}
+                        folder={{
+                          href: (share) => viewPath({ name: "folder", share }),
+                          open: (share) => go({ name: "folder", share }),
+                        }}
+                      />
+                    </>
                   ) : null
                 }
                 password={password}
