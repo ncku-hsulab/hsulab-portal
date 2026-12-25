@@ -419,10 +419,10 @@ Portal does not start when the public key of `CONNECT_MEMBER_KEY` is not in `CON
 
 Everything that reads a chain must know the member keys, because older versions refuse a chain that holds such a link. For the first key, keep this order:
 
-1. Tag the protocol release with `memberKeys`, and release Connect (`api` and `relay`) and `hsulabd` with it.
+1. Tag the protocol release with `memberKeys`.
 2. Set `apps/dashboard/webterm.version` to that tag. An older web terminal cannot open a machine enrolled with such a chain.
 3. Release Portal with that web terminal, and check that it is live.
-4. Update `hsulabd` on every machine.
+4. Release Connect (`api` and `relay`), then update `hsulabd` on every machine.
 5. Publish the public key, wait two hours, then set the private key: [Adding a member key](#adding-a-member-key).
 
 A later key takes only step 5.
