@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { parseStrict, type JsonObject } from "../src/lib/connect-jcs";
+import * as portal from "../src/api/client";
 import * as api from "../src/features/connect/api/client";
 import { ConnectError } from "../src/features/connect/api/request";
 import type {
@@ -224,6 +225,7 @@ async function draftOf(format?: string) {
     version: document.version,
     prevHash: first ? "" : prevHash,
     enrollmentChanged: false,
+    signerRevoked: false,
     address: null,
     chains: [{ links: [] }],
     ...(await signingInput(document as never)),
@@ -304,6 +306,7 @@ beforeEach(() => {
   spyOn(api, "getMachine").mockImplementation(async () => detail());
   spyOn(api, "getPolicyDraft").mockImplementation((_id, format) => draftOf(format) as never);
   spyOn(api, "listDeviceKeys").mockResolvedValue([]);
+  spyOn(portal, "getPasskeys").mockResolvedValue([]);
   spyOn(meshSign, "meshSigners").mockResolvedValue({ passkeys: [], chains: [{}], userId: owner });
   spyOn(signer, "usableSession").mockResolvedValue(null);
 });
@@ -1039,6 +1042,21 @@ describe("a new name", () => {
     expect(next).toMatchObject({ policy: null, renewed: true });
     expect(next.mesh!.prepared.grants).toEqual([ownerRule]);
   });
+});
+
+test("rules whose signer was revoked are signed again as they are", async () => {
+  policy.grants = [];
+  const draft = await draftOf("mesh");
+  spyOn(api, "getPolicyDraft").mockImplementation((async (_id: string, format?: string) =>
+    format === "mesh" ? { ...draft, signerRevoked: true } : draftOf()) as never);
+  expect(await readMesh(detail())).toMatchObject({
+    joined: true,
+    renewed: true,
+    signerRevoked: true,
+  });
+  const next = await plan(joinEdit);
+  expect(next).toMatchObject({ policy: null, renewed: true, signerRevoked: true });
+  expect(next.mesh!.prepared.grants).toEqual([ownerRule]);
 });
 
 describe("the machine's first Mesh version", () => {

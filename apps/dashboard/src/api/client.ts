@@ -226,6 +226,7 @@ export async function request(
       invalid_mfa_code: "驗證器代碼或復原碼不正確，請再試一次。",
       invalid_credential: "這把 Passkey 無法驗證這個帳號，請改用其他方式。",
       invalid_session_key: "這次驗證沒有完成，請再試一次。",
+      passkey_already_registered: "這把 Passkey 已屬於另一個帳號。",
       passkey_cannot_sign: "這把 Passkey 不支援簽署，請改用其他 Passkey。",
       mfa_not_enrolled: "尚未啟用驗證器，請改用 Passkey 或 Email 驗證碼。",
       delivery_failed: "驗證碼暫時無法寄出，請稍後再試或改用 Passkey。",
@@ -398,6 +399,18 @@ export async function revokePasskey(
   id: paths["/api/v1/me/passkeys/{id}/revoke"]["post"]["parameters"]["path"]["id"],
 ): Promise<void> {
   parseOk(await post(`/me/passkeys/${encodeURIComponent(id)}/revoke`));
+}
+
+/**
+ * Portal's signature on the link that adds this Passkey to the person's own Connect chain. `payload`:
+ * the link as Connect drafted it.
+ */
+export async function signPasskeyChainLink(
+  id: paths["/api/v1/me/passkeys/{id}/chain-link"]["post"]["parameters"]["path"]["id"],
+  payload: string,
+): Promise<components["schemas"]["PasskeyChainLinkResult"]["signature"]> {
+  const path = `/me/passkeys/${encodeURIComponent(id)}/chain-link`;
+  return schemas.PasskeyChainLinkResult.parse(await post(path, { payload })).signature;
 }
 
 /** Continuation URLs this long are not looked up (the request line would be too large). */

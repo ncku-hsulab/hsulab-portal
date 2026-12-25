@@ -95,7 +95,19 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 - **檢查存取** (console) answers from what Connect resolved and says 「無法確認」 or 「期限不明」 where an administrator cannot
   read the rules. It never guesses.
 - A new name is signed again before the machine is reachable: renaming opens 重新確認連線 at once, and until it is signed
-  that row is first on 概覽 and 分享.
+  that row is first on 概覽 and 分享. The same row appears once the key that signed the rules is revoked.
+- Whatever revokes a signer (停止簽署, 移除, 撤銷 Passkey) lists 「需要重新確認的機器」 first, each linking to its machine.
+- Only a Passkey ends a Passkey or the chain root; this browser's key ends the others. Each press opens one prompt, the
+  button counts 1／3, 2／3, and nothing is sent before the last one. Cancelling keeps what is confirmed.
+- While a removed Passkey is not stopped, 重新確認連線 on a machine leads to the Passkey page first.
+- A Passkey never confirms its own end. When it is the only one that signs, 停止簽署 opens 「先準備另一把 Passkey」, whose
+  button adds one or turns on another's signing.
+- 撤銷 is never refused, and a removed Passkey signs nothing new. When another Passkey can confirm it, 撤銷 also stops what
+  this one signed. Otherwise, or when stopping fails, it removes the Passkey alone and says which of the two it was and
+  what to do next. Its connections then stay valid, and 「已撤銷，機器仍會連線」 lists it with 停止.
+- 開啟簽署 joins the Passkey to the chain. When Connect answers `chain_root_unbound`, no machine would accept it, so the
+  restart step (`RestartSigningStep`) opens instead.
+- A page adds a Passkey with `useAddPasskey` (`features/account/lib/add-passkey.ts`) only, so each one also joins the chain.
 - Network words: 「連線」, 「可以連到／不能連到」, 「還不能連線」, 「對外網址」, 「經由 HsuLab 轉送」. Never Mesh, 規則 or 中繼 on
   these pages.
 

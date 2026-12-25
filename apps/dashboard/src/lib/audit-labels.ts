@@ -41,6 +41,7 @@ const actions: Record<string, string> = {
   "passkey.register": "新增 Passkey",
   "passkey.rename": "重新命名 Passkey",
   "passkey.revoke": "移除 Passkey",
+  "passkey.chain_link": "開啟 Passkey 簽署",
   "identity.link": "連結外部帳號",
   "identity.unlink": "解除連結外部帳號",
   "mfa.totp.enable": "啟用驗證器",

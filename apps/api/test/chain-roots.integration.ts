@@ -44,14 +44,27 @@ try {
   );
   assert.equal(await generation(), mid);
 
+  // The key of a removed root Passkey stays with its root, and goes when a new root is stored.
+  const retired = () =>
+    db.connectChainRoot
+      .findUniqueOrThrow({ where: { userId: alice } })
+      .then((row) => row.retiredPublicKey);
+  await db.connectChainRoot.update({
+    where: { userId: alice },
+    data: { retiredPublicKey: new Uint8Array([1, 2, 3]) },
+  });
+  await storeChainRoots(db, [{ userId: alice, rootKeyId: rootA, generation: 2 }]);
+  assert.deepEqual([...(await retired())!], [1, 2, 3], "the same root in a new generation");
+
   // A higher generation with a new root replaces the row.
   assert.deepEqual(
-    await storeChainRoots(db, [{ userId: alice, rootKeyId: rootB, generation: 2 }]),
+    await storeChainRoots(db, [{ userId: alice, rootKeyId: rootB, generation: 3 }]),
     { ok: true, stored: 1, refused: [] },
   );
   const row = await db.connectChainRoot.findUniqueOrThrow({ where: { userId: alice } });
   assert.equal(row.rootKeyId, rootB);
-  assert.equal(row.chainGeneration, 2);
+  assert.equal(row.chainGeneration, 3);
+  assert.equal(row.retiredPublicKey, null);
 
   // A lower generation refuses that user only: Bob's new row is stored, Alice's stays, and the refusal is audited.
   const afterAlice = await generation();
@@ -63,7 +76,7 @@ try {
     {
       ok: true,
       stored: 1,
-      refused: [{ userId: alice, error: "chain_root_lower_generation" }],
+      refused: [{ userId: alice, code: "chain_root_lower_generation" }],
     },
   );
   assert.equal(await db.connectChainRoot.count({ where: { userId: bob } }), 1);
@@ -83,8 +96,8 @@ try {
 
   // Another root at the same generation is refused for that user.
   assert.deepEqual(
-    await storeChainRoots(db, [{ userId: alice, rootKeyId: rootA, generation: 2 }]),
-    { ok: true, stored: 0, refused: [{ userId: alice, error: "chain_root_conflict" }] },
+    await storeChainRoots(db, [{ userId: alice, rootKeyId: rootA, generation: 3 }]),
+    { ok: true, stored: 0, refused: [{ userId: alice, code: "chain_root_conflict" }] },
   );
 
   // The database refuses a delete, a truncate, and an update that lowers the generation.

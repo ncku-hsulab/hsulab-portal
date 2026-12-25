@@ -4,6 +4,8 @@
  * SHA-384 the build computed (`webtermAssets` in vite.config.ts): a changed file does not run.
  */
 
+import type { MemberKeys } from "./genesis";
+
 export type WebtermState = "connecting" | "connected" | "closed";
 
 export type WebtermConfig = {
@@ -20,6 +22,8 @@ export type WebtermConfig = {
   genesis: string;
   /** `sha256:` passkey key IDs from Portal for the genesis owner (and LAB administrators). */
   trustAnchors: string[];
+  /** Portal's member keys as `GET /connect-bridge/stream-keys` lists them, unchanged. */
+  memberKeys: MemberKeys;
   /** The page's host: the passkey RP ID the genesis signatures are checked against. */
   rpId: string;
   hostKeys: string;

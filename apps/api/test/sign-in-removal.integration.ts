@@ -2,6 +2,7 @@ import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
+import { passkeyKeyId } from "../src/features/connect-bridge/device-link.ts";
 import type { OAuthProvider, ProviderKey } from "../src/features/auth/oauth.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
@@ -147,6 +148,48 @@ try {
   } finally {
     await db.$executeRaw`ALTER TABLE "AuditEvent" DROP CONSTRAINT IF EXISTS sign_in_removal_failure`;
   }
+  // Removing a Passkey keeps its public key only when it is the member's chain root: the root still names the
+  // chain of the member's machines. No revocation is needed for that.
+  const root = { chainGeneration: 0, retiredPublicKey: null };
+  await db.connectChainRoot.createMany({
+    data: [
+      { userId: user.id, rootKeyId: passkeyKeyId(new Uint8Array([9])), ...root },
+      { userId: other.id, rootKeyId: passkeyKeyId(foreign.publicKey), ...root },
+    ],
+  });
+  const retiredKey = async (userId: string) =>
+    (await db.connectChainRoot.findUniqueOrThrow({ where: { userId } })).retiredPublicKey;
+  assert.equal((await revoke(enabled, passkey.id)).status, 200);
+  assert.equal(await retiredKey(user.id), null, "not the chain root");
+  await db.connectChainRoot.update({
+    where: { userId: user.id },
+    data: { rootKeyId: passkeyKeyId(foreign.publicKey), chainGeneration: 1 },
+  });
+  passkey = await createPasskey();
+  await db.$executeRaw`ALTER TABLE "AuditEvent" ADD CONSTRAINT sign_in_removal_failure CHECK ("action" <> 'passkey.revoke') NOT VALID`;
+  try {
+    assert.equal((await revoke(enabled, passkey.id)).status, 500);
+    assert.equal(await retiredKey(user.id), null, "a failed removal retires nothing");
+  } finally {
+    await db.$executeRaw`ALTER TABLE "AuditEvent" DROP CONSTRAINT IF EXISTS sign_in_removal_failure`;
+  }
+  assert.equal((await revoke(enabled, passkey.id)).status, 200);
+  assert.deepEqual([...(await retiredKey(user.id))!], [1, 2, 3]);
+  assert.equal(await retiredKey(other.id), null, "another member's root is untouched");
+  // The push of a chain root locks that root, then the directory state. A removal takes them in the same order.
+  passkey = await createPasskey();
+  let removing: ReturnType<typeof revoke> | undefined;
+  await db.$transaction(async (tx) => {
+    await tx.connectChainRoot.update({ where: { userId: user.id }, data: { chainGeneration: 2 } });
+    removing = revoke(enabled, passkey.id);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await tx.connectDirectoryState.update({
+      where: { id: 1 },
+      data: { generation: { increment: 1 } },
+    });
+  });
+  assert.equal((await removing!).status, 200, "waits for the push instead of a deadlock");
+  passkey = await createPasskey();
   const auditsBefore = await db.auditEvent.count({ where: { actorId: user.id } });
   const concurrent = await Promise.all([revoke(enabled, passkey.id), unlink(enabled)]);
   assert.deepEqual(concurrent.map((response) => response.status).sort(), [200, 403]);

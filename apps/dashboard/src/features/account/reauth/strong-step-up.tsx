@@ -13,11 +13,10 @@ import {
   passkeyError,
   PRESS_AGAIN,
   refusedWithoutSheet,
-  registerPasskey,
   reverifyWithPasskey,
 } from "@/features/auth/lib/passkeys";
 import { errorMessage, UserFacingError } from "@/lib/errors";
-import { useReauth } from "./reauth-context";
+import { useAddPasskey } from "../lib/add-passkey";
 import { useProviderReauth } from "./use-provider-reauth";
 import { strongMethods, type StrongMethod } from "./reauth-methods";
 import {
@@ -91,7 +90,7 @@ export function StrongStepUp({
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const guard = useReauth();
+  const addPasskey = useAddPasskey();
   const providerReauth = useProviderReauth();
 
   useEffect(() => {
@@ -165,7 +164,7 @@ export function StrongStepUp({
   function setUpPasskey() {
     void run(async () => {
       // A sign-in past the recent window confirms by email first (the account has nothing stronger).
-      await guard(() => registerPasskey());
+      await addPasskey();
       // Then verify with it: the new Passkey is what makes this session strong.
       const status = await getReauthStatus();
       setStep({ name: "ready", status, method: "passkey" });

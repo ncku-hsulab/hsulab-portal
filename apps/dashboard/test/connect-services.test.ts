@@ -21,6 +21,7 @@ import {
   serviceLabels,
   serviceQueryDefaults,
   staysShown,
+  servicesFor,
   usableMachines,
   withPresence,
 } from "../src/features/connect/services/usable";
@@ -190,6 +191,22 @@ const details = new Map(
 const all = usableMachines(machines, network, details);
 const of = (id: string) => all.find((item) => item.id === id)!;
 const keys = (id: string) => of(id).services.map((service) => service.key);
+
+test("my own web page with a public URL is listed without any share", () => {
+  const web = { name: "expose-5273", protocol: "HTTP", port: 5273 };
+  const routes = [{ host: "lab.apps.hsulab.net" }];
+  const listed = (mine: boolean, more: object) =>
+    servicesFor({
+      id: "desk",
+      rules: [],
+      detail: detail(desk, [{ ...web, ...more }]),
+      network,
+      mine,
+    }).map((service) => service.url);
+  expect(listed(true, { routes })).toEqual(["https://lab.apps.hsulab.net"]);
+  expect(listed(true, {})).toEqual([]);
+  expect(listed(false, { routes })).toEqual([]);
+});
 
 test("every service I can use, on my machines and shared ones, and nothing that is not open", () => {
   expect(all.map((item) => item.id)).toEqual(["desk", "laptop", "friend", "gpu", "idle", "nas"]);

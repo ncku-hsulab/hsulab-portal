@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import {
@@ -34,28 +33,7 @@ import {
   connectTopics,
 } from "../src/features/notifications/catalog.ts";
 import { categories, channelEnabled } from "../src/features/notifications/topics.ts";
-
-// The shared vectors are read in place from the public hsulab-connect-protocol checkout (never
-// copied here): HSULAB_CONNECT_VECTORS (the vectors directory itself), or a sibling
-// `hsulab-connect-protocol` of a parent directory, as the dashboard's signing tests find them.
-function vectorsDir(): URL {
-  if (process.env.HSULAB_CONNECT_VECTORS)
-    return new URL(`file://${process.env.HSULAB_CONNECT_VECTORS.replace(/\/$/, "")}/`);
-  let dir = new URL("./", import.meta.url);
-  for (let depth = 0; depth < 8; depth++) {
-    const candidate = new URL("hsulab-connect-protocol/testdata/vectors/", dir);
-    if (existsSync(new URL("jcs.json", candidate))) return candidate;
-    dir = new URL("../", dir);
-  }
-  return new URL("hsulab-connect-protocol/testdata/vectors/", dir);
-}
-const VECTORS = vectorsDir();
-const vectorsPresent = existsSync(new URL("jcs.json", VECTORS));
-const vectors = <T>(name: string): T =>
-  JSON.parse(readFileSync(new URL(name, VECTORS), "utf8")) as T;
-const skip = vectorsPresent
-  ? false
-  : "hsulab-connect-protocol checkout not found next to the worktrees";
+import { vectors, vectorsMissing as skip } from "./support/vectors.ts";
 
 test("JCS vectors: canonical output and rejections", { skip }, () => {
   const suite = vectors<{
@@ -131,9 +109,9 @@ test(
   async () => {
     const chain = vectors<Chain>("device-chain.json");
     const item = chain.cases.find((entry) =>
-      entry.steps.some(
-        (step) =>
-          step.envelope.signatures.some((sig) => sig.type === "webauthn") && step.expect.accept,
+      entry.steps[0]!.envelope.signatures.some(
+        (sig) =>
+          sig.type === "webauthn" && entry.initial.keys.some((key) => key.keyId === sig.keyId),
       ),
     )!;
     const step = item.steps.find((entry) =>

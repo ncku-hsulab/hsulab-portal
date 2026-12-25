@@ -54,11 +54,11 @@ test("chain roots: a lower generation, or another root at the same one, refuses 
   // Bob moves up and is stored; Alice goes back and is refused alone.
   assert.deepEqual(planChainRoots(stored, [item(bob, rootB, 2), item(alice, rootA, 2)]), {
     writes: [item(bob, rootB, 2)],
-    refused: [{ userId: alice, error: "chain_root_lower_generation" }],
+    refused: [{ userId: alice, code: "chain_root_lower_generation" }],
   });
   assert.deepEqual(planChainRoots(stored, [item(alice, rootB, 3)]), {
     writes: [],
-    refused: [{ userId: alice, error: "chain_root_conflict" }],
+    refused: [{ userId: alice, code: "chain_root_conflict" }],
   });
 });
 
@@ -72,7 +72,7 @@ test("chain roots: within a batch the highest generation per user is the one kep
     planChainRoots([], [item(alice, rootA, 2), item(alice, rootB, 2), item(bob, rootA, 1)]),
     {
       writes: [item(bob, rootA, 1)],
-      refused: [{ userId: alice, error: "chain_root_conflict" }],
+      refused: [{ userId: alice, code: "chain_root_conflict" }],
     },
   );
 });

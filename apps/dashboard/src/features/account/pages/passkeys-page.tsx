@@ -29,31 +29,40 @@ import { SaveBar } from "@ncku-hsulab/ui/settings-page";
 import { Button } from "@ncku-hsulab/ui/button";
 import { Input } from "@ncku-hsulab/ui/input";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { useAddPasskey } from "@/features/account/lib/add-passkey";
+import {
+  OnlySigningStopped,
+  removalWords,
+  removeSigningPasskey,
+  requireVerified,
+  signingAfterRemoval,
+} from "@/features/account/lib/revoke-passkey";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
+import { passkeyError } from "@/features/auth/lib/passkeys";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import {
+  ANOTHER_PASSKEY_FIRST,
   commitRevocation,
-  signRevocationDocuments,
+  isStaleRevocation,
+  type RevocationPrep,
   useRevocationPrep,
 } from "@/features/connect/signing/revocation";
 import {
-  LAST_SIGNER_WARNING,
+  LeftoverPasskeysGroup,
   PASSKEY_STOP_WARNING,
-  leavesNoSigner,
   PasskeySigningGroup,
   ResetSigningGroup,
   signerFor,
   useSigningChain,
 } from "@/features/connect/signing-devices/signers";
+import { ReconfirmList, reconfirmWords } from "@/features/connect/signing-devices/reconfirm-list";
+import { passkeyCanSign } from "@/features/connect/signing-devices/linkable-passkey";
+import { useConnectRefresh } from "@/features/connect/lib/query";
 import { useRetiredPasskeys } from "@/features/connect/signing-devices/chain-bootstrap";
 import { Ceremony, CeremonyOverlay } from "@ncku-hsulab/ui/full-screen";
-
-/** Whether HsuLab Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). */
-const passkeyCanSign = (passkey: Passkey) => passkey.canSign !== false;
 
 /** What to call a Passkey: the owner's name, else its known source, else a neutral label. */
 export function passkeyTitle(passkey: Passkey): string {
@@ -65,22 +74,25 @@ const BASE = "/security/passkeys";
 
 type View =
   | { name: "list" }
-  | { name: "passkey"; id: string }
+  // `sign`: turn its signing on when the page opens.
+  | { name: "passkey"; id: string; sign?: boolean }
   | { name: "rename"; id: string; created?: boolean };
 
 function parseView(pathname: string): View {
   const [id, section] = pathname.slice(BASE.length).split("/").filter(Boolean);
+  // Queries, because they survive the section's remount: `?new=1` (just added, so the page offers 略過) and
+  // `?sign=1` (also from the terminal's 開啟這把 Passkey 的簽署).
+  const query = new URLSearchParams(window.location.search);
   if (id && /^[0-9a-f-]{36}$/.test(id))
     return section === "name"
-      ? // `?new=1`: just added, so the page offers 略過 (it survives the section's remount).
-        { name: "rename", id, created: new URLSearchParams(window.location.search).has("new") }
-      : { name: "passkey", id };
+      ? { name: "rename", id, created: query.has("new") }
+      : { name: "passkey", id, sign: query.has("sign") };
   return { name: "list" };
 }
 function viewPath(view: View): string {
   if (view.name === "list") return BASE;
   if (view.name === "rename") return `${BASE}/${view.id}/name${view.created ? "?new=1" : ""}`;
-  return `${BASE}/${view.id}`;
+  return `${BASE}/${view.id}${view.sign ? "?sign=1" : ""}`;
 }
 const depth = (view: View) => (view.name === "list" ? 0 : view.name === "passkey" ? 1 : 2);
 
@@ -96,19 +108,17 @@ export function PasskeysPage() {
   const [error, setError] = useState("");
   const [revoking, setRevoking] = useState<Passkey | null>(null);
   const [working, setWorking] = useState(false);
-  // A Passkey just added turns signing on when its page opens (the second of two prompts).
-  // `?sign=1` (from the terminal's 開啟這把 Passkey 的簽署) does the same for the Passkey shown.
-  const [signNext, setSignNext] = useState<string | null>(() =>
-    view.name === "passkey" && new URLSearchParams(window.location.search).has("sign")
-      ? view.id
-      : null,
-  );
+  // It could not be stopped: the sheet then offers to remove it without that.
+  const [stopFailed, setStopFailed] = useState(false);
   // Signing comes with the list: the page waits for Connect's answer (or its absence) too.
   const { chain, settled: signingSettled, up } = useSigningChain();
-  // Just added: the success step, which offers 開啟簽署 when this Passkey can sign.
-  const [added, setAdded] = useState<Passkey | null>(null);
+  // Just added: the success step, which says it signs, or offers 開啟簽署 when it could.
+  const [added, setAdded] = useState<Added | null>(null);
+  const addPasskey = useAddPasskey();
+  // 停止簽署 on the only Passkey that signs: another one comes first.
+  const [needsAnother, setNeedsAnother] = useState(false);
   const signer = (item: Passkey) =>
-    chain.status === "ready" ? signerFor(chain.value, item.credentialId) : undefined;
+    chain.status === "ready" ? signerFor(chain.value, item) : undefined;
   const retired = useRetiredPasskeys(
     passkeys.status === "ready" ? passkeys.value : null,
     chain.status === "ready" ? chain.value : null,
@@ -121,14 +131,17 @@ export function PasskeysPage() {
     alsoRevokeGrants: false,
   });
 
+  const refreshConnect = useConnectRefresh();
+
   async function add() {
     if (registering) return;
     setRegistering(true);
     setError("");
     try {
-      const created = await reauth(registerPasskey);
+      const { passkey, signs } = await addPasskey();
+      const joined = await signs;
       reload();
-      setAdded(created);
+      setAdded({ passkey, signs: joined });
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled)) setError(passkeyError(failure));
     } finally {
@@ -136,30 +149,80 @@ export function PasskeysPage() {
     }
   }
 
+  const signing = revoking
+    ? signingAfterRemoval(
+        revoking,
+        passkeys.status === "ready" ? passkeys.value : [],
+        chain.status === "ready" ? chain.value : null,
+        stopFailed || Boolean(revocation.error),
+      )
+    : "none";
+
+  function closeRevoke() {
+    setRevoking(null);
+    setStopFailed(false);
+  }
+
   async function revoke() {
     if (!revoking || working) return;
+    const { id } = revoking;
+    const { prep } = revocation;
+    const remove = () => reauth(() => revokePasskey(id));
+    if (signing === "stops" && !prep) {
+      toast.info("正在準備撤銷內容，請稍候再試。");
+      return;
+    }
     setWorking(true);
     try {
-      // Revoking stops its signing too: Connect keeps chain keys apart from Portal's Passkeys.
-      if (revokingSigner) {
-        const prep = revocation.prep;
-        if (!prep) throw new Error("正在準備撤銷內容，請稍候再試。");
-        // Signed before any await, so a Passkey prompt opens inside the click.
-        const documents = await signRevocationDocuments(prep);
-        await commitRevocation(prep, documents);
-      }
-      await reauth(() => revokePasskey(revoking.id));
-      toast.success(revokingSigner ? "已撤銷，不能再用它登入或簽署" : "已撤銷，不能再用它登入");
+      if (signing === "stops" && prep) await stopThenRemove(prep, remove);
+      else await remove();
+      toast.success(
+        signing === "none" ? "已撤銷，不能再用它登入" : "已撤銷，不能再用它登入或簽署",
+        {
+          description:
+            signing === "stops"
+              ? reconfirmWords(prep?.connections ?? [])
+              : removalWords[signing].after,
+        },
+      );
+      closeRevoke();
       replace({ name: "list" });
-      reload();
     } catch (failure) {
-      if (!(failure instanceof ReauthCancelled))
-        toast.error(errorMessage(failure, "暫時無法撤銷 Passkey。"));
+      if (failure instanceof OnlySigningStopped) {
+        closeRevoke();
+        toast.warning("已停止簽署，但 Passkey 還沒撤銷", {
+          description: ["它仍可登入，請再撤銷一次。", reconfirmWords(prep?.connections ?? [])]
+            .filter(Boolean)
+            .join(""),
+        });
+      } else if (failure instanceof ReauthCancelled) closeRevoke();
+      else {
+        const fallback =
+          signing === "stops"
+            ? "沒有停止它簽過的連線。可以先撤銷，之後再停止。"
+            : "暫時無法撤銷 Passkey，請再試一次。";
+        toast.error(errorMessage(failure, fallback));
+        // The sheet stays open. Documents that went stale are prepared again; after any other failure to
+        // stop its signing, it offers the removal alone.
+        if (isStaleRevocation(failure)) revocation.refresh();
+        else if (signing === "stops") setStopFailed(true);
+      }
     } finally {
-      setRevoking(null);
+      reload();
+      void refreshConnect();
       setWorking(false);
     }
   }
+
+  /** Stops its signing first: Connect keeps chain keys apart from Portal's Passkeys. */
+  const stopThenRemove = (prep: RevocationPrep, remove: () => Promise<void>) =>
+    removeSigningPasskey({
+      // Only this Passkey is revoked, so there is one document and one press signs it.
+      sign: async () => (await revocation.sign())!,
+      verify: () => reauth(requireVerified),
+      stopSigning: (documents) => commitRevocation(prep, documents),
+      remove,
+    });
 
   const rows = useRememberedCount(
     "passkeys",
@@ -178,6 +241,10 @@ export function PasskeysPage() {
       />
     );
   const items = passkeys.value;
+  // A Passkey that could sign but does not yet: turning that on is enough, without a new one.
+  const standIn = items.find(
+    (item) => passkeyCanSign(item) && !signer(item) && !retired.has(item.credentialId),
+  );
   const passkey = "id" in view ? items.find((item) => item.id === view.id) : undefined;
   // 帳號安全 › Passkey › …: the Passkey crumb goes back through history when we came from it.
   const addRow = (
@@ -237,9 +304,18 @@ export function PasskeysPage() {
         </Section>
         <PasskeySigningGroup
           passkey={passkey}
-          autoOpen={signNext === passkey.id}
-          onAutoOpened={() => setSignNext(null)}
+          passkeys={items}
+          autoOpen={view.sign}
+          // Once: coming back to this page does not start it again.
+          onAutoOpened={() =>
+            window.history.replaceState(
+              window.history.state,
+              "",
+              viewPath({ name: "passkey", id: passkey.id }),
+            )
+          }
           onAddPasskey={() => void add()}
+          onNeedsAnother={() => setNeedsAnother(true)}
         />
         <Section label="名稱">
           <NavigationRow
@@ -310,6 +386,7 @@ export function PasskeysPage() {
           ))}
           {addRow}
         </Section>
+        <LeftoverPasskeysGroup passkeys={items} onNeedsAnother={() => setNeedsAnother(true)} />
         <ResetSigningGroup passkeys={items} />
       </>
     );
@@ -320,14 +397,13 @@ export function PasskeysPage() {
         {content}
       </ViewTransition>
       <AddedStep
-        passkey={added}
+        added={added}
         // Signing can be offered only when this Passkey signs and Connect answers.
-        offerSigning={Boolean(added && passkeyCanSign(added) && up)}
+        offerSigning={Boolean(added && !added.signs && passkeyCanSign(added.passkey) && up)}
         onSign={(passkey) => {
           setAdded(null);
           // Its page opens 開啟簽署 by itself (PasskeySigningGroup's autoOpen).
-          setSignNext(passkey.id);
-          go({ name: "passkey", id: passkey.id });
+          go({ name: "passkey", id: passkey.id, sign: true });
         }}
         onLater={(passkey) => {
           setAdded(null);
@@ -336,23 +412,31 @@ export function PasskeysPage() {
         }}
       />
       <ConfirmDialog
+        open={needsAnother}
+        onOpenChange={setNeedsAnother}
+        title="先準備另一把 Passkey"
+        description={ANOTHER_PASSKEY_FIRST}
+        confirmLabel={standIn ? `開啟「${passkeyTitle(standIn)}」的簽署` : "新增 Passkey"}
+        onConfirm={() => {
+          setNeedsAnother(false);
+          if (!standIn) return void add();
+          go({ name: "passkey", id: standIn.id, sign: true });
+        }}
+      />
+      <ConfirmDialog
         open={revoking !== null}
-        onOpenChange={(open) => !open && setRevoking(null)}
+        onOpenChange={(open) => !open && closeRevoke()}
         destructive
         busy={working}
         onConfirm={() => void revoke()}
         title={revoking ? `撤銷「${passkeyTitle(revoking)}」？` : "撤銷這把 Passkey？"}
-        description={
-          !revokingSigner
-            ? "之後不能再用它登入；已登入的裝置會保持登入。"
-            : `之後不能再用它登入或簽署；已登入的裝置會保持登入。${PASSKEY_STOP_WARNING}${
-                chain.status === "ready" && leavesNoSigner(chain.value, [revokingSigner.id])
-                  ? LAST_SIGNER_WARNING
-                  : ""
-              }`
-        }
+        description={`${removalWords[signing].before}${signing === "stops" ? PASSKEY_STOP_WARNING : ""}`}
         confirmLabel="撤銷 Passkey"
-      />
+      >
+        {signing === "stops" && revocation.prep && (
+          <ReconfirmList connections={revocation.prep.connections} />
+        )}
+      </ConfirmDialog>
     </PageState>
   );
 }
@@ -426,27 +510,29 @@ function RenameView({
   );
 }
 
+type Added = { passkey: Passkey; signs: boolean };
+
 /**
- * After adding a Passkey: done, and (when it can sign) 開啟簽署 right away, or 之後再說. Signing
- * is its own step (a chain change asks the Passkey again), so this only offers it.
+ * After adding a Passkey: done, and usually it signs already (join-chain.ts). When it could sign but
+ * does not yet, this offers 開啟簽署, or 之後再說.
  */
 function AddedStep({
-  passkey,
+  added,
   offerSigning,
   onSign,
   onLater,
 }: {
-  passkey: Passkey | null;
+  added: Added | null;
   offerSigning: boolean;
   onSign: (passkey: Passkey) => void;
   onLater: (passkey: Passkey) => void;
 }) {
   // Kept while the overlay fades out, so its text does not empty first.
-  const [shown, setShown] = useState(passkey);
-  if (passkey && passkey !== shown) setShown(passkey);
-  const later = () => shown && onLater(shown);
+  const [shown, setShown] = useState(added);
+  if (added && added !== shown) setShown(added);
+  const later = () => shown && onLater(shown.passkey);
   return (
-    <CeremonyOverlay open={passkey !== null} busy={false} onCancel={later}>
+    <CeremonyOverlay open={added !== null} busy={false} onCancel={later}>
       {shown && (
         <Ceremony
           phase="done"
@@ -457,12 +543,14 @@ function AddedStep({
                   title: "已新增 Passkey",
                   line: "開啟簽署後，它也能核准 HsuLab Connect 的變更。",
                   label: "開啟簽署",
-                  onDone: () => onSign(shown),
+                  onDone: () => onSign(shown.passkey),
                   quiet: [{ label: "之後再說", onClick: later }],
                 }
               : {
                   title: "已新增 Passkey",
-                  line: "下次登入就能用它。",
+                  line: shown.signs
+                    ? "可以用它登入，也能簽署 HsuLab Connect 的變更。"
+                    : "下次登入就能用它。",
                   onDone: later,
                 }
           }

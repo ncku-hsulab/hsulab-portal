@@ -35,6 +35,7 @@ import type {
   Permission,
   ReductionKind,
   RoleHit,
+  SignedConnection,
 } from "./types";
 
 /**
@@ -77,6 +78,8 @@ export type DraftResponse = Signable & {
   chains?: unknown[];
   /** The signed version names an identity that is no longer the machine's. */
   enrollmentChanged: boolean;
+  /** The key that signed the newest version is revoked. */
+  signerRevoked: boolean;
   /** The machine's Mesh address, for display. The machine signs it, not the owner. */
   address: string | null;
 };
@@ -99,6 +102,8 @@ export async function getPolicyDraft(
     challenge: str(data.challenge),
     chains: Array.isArray(data.chains) ? data.chains : undefined,
     enrollmentChanged: data.enrollmentChanged === true,
+    // Absent on a Connect before PROTOCOL.md 12.35.
+    signerRevoked: data.signerRevoked === true,
     address: typeof data.address === "string" ? data.address : null,
   };
 }
@@ -457,7 +462,8 @@ export async function revokeDeviceKey(
 
 /**
  * The revocation templates for a key (revoke-preview): one per key the revocation removes, and the
- * chain proof the documents are checked with. Options that remove approved devices change the list.
+ * chain proof the documents are checked with. `connections`: the machines that stop until their rules
+ * are signed again. Options that remove approved devices change both lists.
  */
 export async function getRevocationTemplates(
   keyId: string,
@@ -471,6 +477,11 @@ export async function getRevocationTemplates(
   return {
     templates: revocationTemplates(data.documents),
     chains: Array.isArray(data.chains) ? (data.chains as unknown[]) : [],
+    // Absent on a Connect before PROTOCOL.md 12.35.
+    connections: list(data.connections ?? [], (item): SignedConnection => {
+      const machine = obj(item);
+      return { machineId: str(machine.machineId), name: str(machine.name) };
+    }),
   };
 }
 

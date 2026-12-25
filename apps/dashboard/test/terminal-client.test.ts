@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sshPublicKeyLine } from "../src/features/terminal/client/keys";
-import { genesisOwner } from "../src/features/terminal/client/genesis";
+import { genesisOwner, portalMemberKeys } from "../src/features/terminal/client/genesis";
 import { reasonOfDetail, reasonOfFailure } from "../src/features/terminal/client/reasons";
 
 describe("terminal client", () => {
@@ -65,6 +65,26 @@ describe("terminal genesis", () => {
       "target-unverified",
     );
     expect(refused(bundleOf(approval("OTHER")))).toBe("target-unverified");
+  });
+
+  test("Portal's member keys reach the terminal as Portal lists them", async () => {
+    const original = globalThis.fetch;
+    const memberKeys = [
+      { kty: "OKP", crv: "Ed25519", x: "AA", kid: "sha256:aa", alg: "EdDSA", use: "sig" },
+    ];
+    let asked = "";
+    globalThis.fetch = (async (url: string) => {
+      asked = url;
+      return new Response(JSON.stringify({ keys: [], memberKeys }), {
+        headers: { "content-type": "application/jwk-set+json" },
+      });
+    }) as unknown as typeof fetch;
+    try {
+      expect(await portalMemberKeys()).toEqual(memberKeys);
+      expect(asked).toBe("/api/v1/connect-bridge/stream-keys");
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   test("the target_unverified detail maps to target-unverified", () => {

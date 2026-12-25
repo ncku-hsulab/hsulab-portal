@@ -1,5 +1,6 @@
 import { request } from "@/api/client";
 import { parseAs, schemas } from "@/api/contract";
+import type { components } from "@/api/schema.gen";
 import { fromBase64Url } from "@/features/connect/signing/bytes";
 import { TargetUnverified } from "./reasons";
 
@@ -46,4 +47,14 @@ export async function trustAnchorsOf(owner: GenesisOwner): Promise<string[]> {
     await request(`/connect/trust-anchors?${query}`, { invalidate: false }),
   );
   return data.keyIds;
+}
+
+export type MemberKeys = components["schemas"]["ConnectJwkSet"]["memberKeys"];
+
+/** Portal's member keys, which verify the Passkeys that Portal added to a signer chain (PROTOCOL.md 12.36). */
+export async function portalMemberKeys(): Promise<MemberKeys> {
+  const data = parseAs(schemas.ConnectJwkSet)(
+    await request("/connect-bridge/stream-keys", { invalidate: false }),
+  );
+  return data.memberKeys;
 }

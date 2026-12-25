@@ -202,10 +202,9 @@ assert.equal(relay9100[0].from[0].podSelector.matchLabels["app.kubernetes.io/nam
   try {
     for (const name of ["state", "config", "bin", "fake-bin"]) mkdirSync(join(root, name));
     writeFileSync(join(root, "config/images.env"), "");
-    const script = readFileSync(new URL("./connect-release.sh", import.meta.url), "utf8").replace(
-      "root=/opt/hsulab",
-      `root='${root}'`,
-    );
+    const script = readFileSync(new URL("./connect-release.sh", import.meta.url), "utf8")
+      .replace("root=/opt/hsulab", `root='${root}'`)
+      .replaceAll("sed -i ", process.platform === "darwin" ? "sed -i '' " : "sed -i ");
     writeFileSync(join(root, "connect-release.sh"), script);
     writeFileSync(join(root, "bin/run-backup-job.sh"), '#!/bin/sh\necho backup >> "$FIXTURE_ROOT/events"\n', { mode: 0o700 });
     writeFileSync(

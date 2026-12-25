@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getPasskeys } from "@/api/client";
 import type { DeviceChain } from "../api/types";
+import { passkeyCanSign } from "../signing-devices/linkable-passkey";
 import { readSession } from "./store";
 
 /**
@@ -21,7 +22,7 @@ export async function signInPasskeyToEnable(
   const passkey = (await getPasskeys().catch(() => [])).find(
     (item) => item.credentialId === credentialId,
   );
-  return passkey && passkey.canSign !== false ? { passkeyId: passkey.id } : null;
+  return passkey && passkeyCanSign(passkey) ? { passkeyId: passkey.id } : null;
 }
 
 /** `signInPasskeyToEnable`, read while `active` (a ceremony that found the Passkey does not sign). */

@@ -17,7 +17,12 @@ import { registerTrustAnchorRoutes } from "./trust-anchors.ts";
 
 /** The paths connect-api calls with its bridge credential; larger bodies are allowed here. */
 export const BRIDGE_PATH = /^\/api\/v1\/connect-bridge\//;
-export const BRIDGE_BODY_LIMIT = 512 * 1024;
+/**
+ * The largest body is a set of revocations, about 1.5 KB for each link of their chains. Connect puts at most
+ * 1 MiB of envelopes in one body and sends a larger envelope alone (`maxRevocationsBody` in its portalsync).
+ * Connect v0.1.32 sends the full set in one body: 80 revocations with 50 links fit.
+ */
+export const BRIDGE_BODY_LIMIT = 6 * 1024 * 1024;
 
 /**
  * Portal's side of HsuLab Connect (docs/CONNECT-BRIDGE.md): P1–P5 and P8 for connect-api, P6/P7 for

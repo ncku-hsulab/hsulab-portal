@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { canonicalBytes } from "../../../../../packages/connect-jcs.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
+import type { TrustedMemberKeys } from "./device-chain.ts";
 import {
   approvalSignerFields,
   meshDigest,
@@ -43,7 +44,11 @@ function currentGroup(
 
 // Unlike a machine policy history, a superseded membership must never
 // acquire a new ten-minute proof, including through a duplicate write.
-export async function meshGroupApproval(db: Db, request: z.infer<typeof meshGroupApprovalRequest>) {
+export async function meshGroupApproval(
+  db: Db,
+  request: z.infer<typeof meshGroupApprovalRequest>,
+  memberKeys: TrustedMemberKeys,
+) {
   const { groupId, version, groupHash, approval: signed } = request;
   const dbVersion = BigInt(version);
   if (signed) {
@@ -55,18 +60,23 @@ export async function meshGroupApproval(db: Db, request: z.infer<typeof meshGrou
       createHash("sha256").update(canonicalBytes(commitment)).digest("base64url") !== groupHash
     )
       return "denied";
-    const result = await recordApproval(db, { ...signed, commitment }, async (tx, row) => {
-      const head = await currentGroup(tx, groupId);
-      if (head?.version === dbVersion)
-        return head.groupHash === groupHash ? "accepted" : "conflict";
-      if (dbVersion !== (head?.version ?? 0n) + 1n || prevHash !== head?.groupHash)
-        return "conflict";
-      await tx.connectMeshGroupApproval.createMany({
-        data: [{ groupId, version: dbVersion, groupHash, ...row }],
-        skipDuplicates: true,
-      });
-      return "accepted";
-    });
+    const result = await recordApproval(
+      db,
+      { ...signed, commitment },
+      memberKeys,
+      async (tx, row) => {
+        const head = await currentGroup(tx, groupId);
+        if (head?.version === dbVersion)
+          return head.groupHash === groupHash ? "accepted" : "conflict";
+        if (dbVersion !== (head?.version ?? 0n) + 1n || prevHash !== head?.groupHash)
+          return "conflict";
+        await tx.connectMeshGroupApproval.createMany({
+          data: [{ groupId, version: dbVersion, groupHash, ...row }],
+          skipDuplicates: true,
+        });
+        return "accepted";
+      },
+    );
     if (result !== "accepted") return result;
   }
   // Re-read after commit to resolve concurrent submissions by the stored head.

@@ -2786,7 +2786,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
+        /**
+         * @description Removes a Passkey. It ends its sign-in at once, and HsuLab Connect accepts nothing new it signs. What it signed before stands until it is revoked in Connect, before or after this call. A removed chain root still names the caller's chain, so machines stay connected.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2972,6 +2976,107 @@ export interface paths {
                 };
                 /** @description OK */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/passkeys/{id}/chain-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Signs the device link that adds this Passkey to the caller's own HsuLab Connect chain, with Portal's member key. `payload` is the link Connect drafted (base64url of its canonical bytes); it must name the caller, add exactly this Passkey and do nothing else. Send the signature to Connect in the link's envelope. 503 `member_key_not_configured`: a device that already signs has to approve the Passkey.
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：不限
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PasskeyChainLink"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeyChainLinkResult"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -20027,7 +20132,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. Cacheable for an hour; refetch on an unknown key ID.
+         * @description P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. `memberKeys` are the keys that add a member's Passkey to the member's chain (PROTOCOL.md 12.36), never dropped. Cacheable for an hour; refetch on an unknown key ID.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -20450,7 +20555,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. An entry whose key names another user than before is refused by itself: the answer is `{stored, refused: [{keyId, userId, error: "revocation_user_conflict"}]}` and the rest is stored. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.
+         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope of at most 512 KiB. An entry that cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, keyId, code}]}`, with `code` `invalid_entry` or `envelope_too_large`. Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -20476,11 +20581,11 @@ export interface paths {
                         "application/json": {
                             stored: number;
                             refused: {
-                                keyId: string;
                                 /** Format: uuid */
-                                userId: string;
+                                userId?: string;
+                                keyId?: string;
                                 /** @enum {string} */
-                                error: "revocation_user_conflict";
+                                code: "invalid_entry" | "envelope_too_large";
                             }[];
                         };
                     };
@@ -20548,7 +20653,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, error}]}`, with `error` `chain_root_lower_generation` (below the stored generation) or `chain_root_conflict` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as `chainRoots`.
+         * @description Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, code}]}`, with `code` `chain_root_lower_generation` (below the stored generation) or `chain_root_conflict` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as `chainRoots`.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -20577,7 +20682,7 @@ export interface paths {
                                 /** Format: uuid */
                                 userId: string;
                                 /** @enum {string} */
-                                error: "chain_root_lower_generation" | "chain_root_conflict";
+                                code: "chain_root_lower_generation" | "chain_root_conflict";
                             }[];
                         };
                     };
@@ -21953,6 +22058,17 @@ export interface components {
         } | null;
         RenamePasskey: {
             nickname: string | null;
+        };
+        PasskeyChainLinkResult: {
+            signature: {
+                /** @enum {string} */
+                type: "portal";
+                keyId: string;
+                signature: string;
+            };
+        };
+        PasskeyChainLink: {
+            payload: string;
         };
         LinkedIdentity: {
             /** @enum {string} */
@@ -24523,6 +24639,9 @@ export interface components {
         };
         ConnectJwkSet: {
             keys: {
+                [key: string]: string;
+            }[];
+            memberKeys: {
                 [key: string]: string;
             }[];
         };

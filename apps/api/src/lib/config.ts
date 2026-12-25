@@ -20,6 +20,12 @@ for (const [address, prefix] of [
 ] as const)
   nonPublicWan.addSubnet(address, prefix, "ipv4");
 
+/** 32 bytes in their one base64url form. */
+function isRawEd25519Key(value: string): boolean {
+  const bytes = Buffer.from(value, "base64url");
+  return bytes.length === 32 && bytes.toString("base64url") === value;
+}
+
 const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   PUBLIC_ORIGIN: z.string().url(),
@@ -177,6 +183,22 @@ const envSchema = z.object({
     .regex(/^[A-Za-z0-9_-]{43}$/)
     .optional(),
   CONNECT_SEALING_KEY: z.string().min(32).optional(),
+  // Adds a member's new Passkey to the member's device chain: base64 PKCS#8 DER Ed25519 private key.
+  // Its public half must be in CONNECT_MEMBER_PUBLIC_KEYS. Unset: Portal signs no such link, and a device
+  // that already signs approves the Passkey instead.
+  CONNECT_MEMBER_KEY: z.string().min(40).optional(),
+  // Every raw public member key (base64url, comma-separated) that Connect and the machines may trust. List a
+  // key two hours before CONNECT_MEMBER_KEY uses it, and never remove one: its links would stop verifying.
+  CONNECT_MEMBER_PUBLIC_KEYS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((key) => key.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().refine(isRawEd25519Key, "Not a raw Ed25519 public key"))),
   /** The Connect API origin: the JWT audience, the token resource and push action target. */
   CONNECT_AUDIENCE: z.url().default("https://connect.hsulab.net"),
   // Service status: Portal reads probe and cluster metrics from this Prometheus (HTTP API).
@@ -341,6 +363,8 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
     )
       throw new Error("Invalid S3 endpoint");
   }
+  if (config.CONNECT_MEMBER_KEY && !config.CONNECT_SEALING_KEY)
+    throw new Error("CONNECT_MEMBER_KEY needs CONNECT_SEALING_KEY: Connect could not read the key");
   if (Boolean(config.WEB_PUSH_PUBLIC_KEY) !== Boolean(config.WEB_PUSH_PRIVATE_KEY))
     throw new Error("WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY must be configured together");
   if (Boolean(config.MAIL_WORKER_URL) !== Boolean(config.MAIL_WORKER_TOKEN))

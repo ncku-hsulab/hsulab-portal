@@ -26,6 +26,11 @@ Portal:
   every endpoint above answers `503 {"error":"connect_bridge_not_configured"}` and nothing else in
   Portal changes. Changing it makes the sealed keys unusable: Portal creates new keys at once,
   and Connect picks them up through P2/P7 (an unknown `kid` triggers a refetch).
+- `CONNECT_MEMBER_PUBLIC_KEYS` (optional, raw public keys, base64url, comma-separated) lists the member keys
+  that P2 publishes; none is ever removed. `CONNECT_MEMBER_KEY` (optional, base64 PKCS#8 DER Ed25519 private
+  key) is the one that adds a member's new Passkey to the member's chain ("Passkeys for the signing chain"
+  below). Portal does not start when its public key is not in the list. Publish a key two hours before it
+  signs. Setup: `deploy/k8s/README.md`, "Connect member key".
 - `CONNECT_AUDIENCE` (default `https://connect.hsulab.net`). The Connect origin: the only allowed
   P6 `resource`, the JWT `aud`, and the origin of the only push action target.
 
@@ -83,7 +88,7 @@ Common answers on every P1–P5 endpoint:
 | 401 `invalid_bridge_credential` | missing, unknown, revoked or past its overlap | stop and alert; do not retry in a loop |
 | 403 `insufficient_scope` | the credential lacks the scope | same |
 | 400 `invalid_request` | malformed query or body | drop (it will never succeed) |
-| 413 `body_too_large` | body over 512 KiB | split |
+| 413 `body_too_large` | body over 2 MiB | split |
 | 429 `rate_limited` | a limit below; `Retry-After` header (seconds) and `retryAfter` in the body | wait at least `Retry-After` |
 | 503 `connect_bridge_not_configured` | Portal has no `CONNECT_SEALING_KEY` | retry with backoff |
 | 5xx | Portal error | retry with backoff |
@@ -115,7 +120,7 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   ```
   { format: 1, generation, keyId, issuedAt,
     streamKeys:      [{kid, x, notBefore, notAfter, prevKid, endorsement}],
-    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, passkeyKeyIds: [keyId…], automation: bool, status: "ACTIVE"|"DISABLED"}],
+    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, passkeyKeyIds: [keyId…], retiredRootKeyId?: keyId, automation: bool, status: "ACTIVE"|"DISABLED"}],
     roles:           [{id, name}],
     revokedSessions: [{sid, exp}],
     machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}] }
@@ -147,6 +152,10 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   accepts a chain's `passkeyRoot` only when its key ID is in this list.** Adding, removing or
   reassigning a passkey (and a change of its stored key) bumps the generation (the
   `connect_directory_passkey` trigger: insert, delete, update of `userId` or `publicKey`).
+  A removed passkey that is the member's chain root stays in the list, revoked for signing or not
+  (`ConnectChainRoot.retiredPublicKey`), so the chain stays bound to the member. `retiredRootKeyId` then names it:
+  bound, but not registered, so Connect accepts nothing new it signs. The field is absent while there is none,
+  and a new chain root clears the kept key. `hasPasskey` counts registered passkeys only.
   `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
   ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
   attached to a machine; `host` is the full hostname.
@@ -211,11 +220,14 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
 Public. `Cache-Control: public, max-age=3600`, `Content-Type: application/jwk-set+json`:
 
 ```json
-{"keys":[{"kty":"OKP","crv":"Ed25519","x":"<base64url raw 32 bytes>","kid":"sha256:<hex of SHA-256(raw key)>","alg":"EdDSA","use":"sig"}]}
+{"keys":[{"kty":"OKP","crv":"Ed25519","x":"<base64url raw 32 bytes>","kid":"sha256:<hex of SHA-256(raw key)>","alg":"EdDSA","use":"sig"}],"memberKeys":[]}
 ```
 
 The signing key, an upcoming one (published 2 h before use) and ones retired in the last 24 h,
 at most 5. This set is not signed: daemons rely on `streamKeys` in the signed P1 body instead. `kid` follows the PROTOCOL.md key ID convention. Refetch on an unknown `keyId`.
+
+`memberKeys` has the same form: every key of `CONNECT_MEMBER_PUBLIC_KEYS`, whether it signs yet, still signs
+or was replaced.
 
 ### P3 `POST /api/v1/connect-bridge/notify`
 
@@ -350,7 +362,8 @@ the set.
 The signed roster, its bridge push (formerly P9), its verifier, its tables and the browser's second
 delivery path are gone. Administrators are the `admin` role again, changed through the user screens
 with a recent identity check. Chain roots and device-key revocations still arrive on scope
-`roster:write` (their bridge routes keep the scope name).
+`roster:write` (their bridge routes keep the scope name). Each entry is judged by itself: the answer names the
+refused ones, and the others are stored.
 
 ### P8 `POST /api/v1/connect-bridge/machine-changes`
 
@@ -508,6 +521,20 @@ data changes it.
 bytes exactly as stored, base64url). `sha256:` + hex SHA-256 of the decoded `publicKey` is the key
 ID the signing chain uses for that passkey (PROTOCOL.md §2).
 
+`POST /api/v1/me/passkeys/{id}/chain-link` `{payload}` signs the device link that adds this Passkey to
+the caller's own chain (PROTOCOL.md 12.36). `payload` is Connect's link draft, unchanged. It must be
+canonical, name the caller, add exactly this Passkey and do nothing else (`400 invalid_chain_link`). It
+follows any entry, an implicit root included (`chainSeq` 1 with an empty `prevHash`), and never starts a chain.
+The answer `{"signature": {"type": "portal", "keyId", "signature"}}` goes into the envelope's
+`signatures` for Connect's `POST /device-keys`. Whoever may add a Passkey now may call it, from a browser
+session only; each signature is in the audit log (`passkey.chain_link`). Without a member key it answers
+`503 member_key_not_configured`, and a device that already signs approves the Passkey instead.
+
+`POST /api/v1/me/passkeys/{id}/revoke` ends the Passkey's sign-in at once and is never refused because it signs
+(PROTOCOL.md 12.35, rule 5). From then on Connect accepts nothing new it signs, and Portal attests no signer proof
+made by it. What it signed before stands until it is revoked in Connect, before or after the removal. A public key registered to one account cannot be registered to another
+(`409 passkey_already_registered`).
+
 
 ## Machine routes (S2R)
 
@@ -578,12 +605,15 @@ address `<username>@automation.invalid` is reserved and no mail path sends to it
 
 Connect API calls `POST /api/v1/connect-bridge/mesh-signer` with the existing
 `roster:write` credential. The request supplies userId, rootKeyId, keyId and
-the chain through that key. Portal checks the registered root, current account
-state, signatures and revocations. Only the signed ten-minute
+a chain that introduces that key, up to the full chain. Portal checks the root,
+current account state, signatures and revocations. The signing key must be live,
+and a Passkey registered. The root only names the chain: it may be revoked,
+removed from Portal, or both. A link signed by a revoked key counts below its
+`chainSeq` when the chain replays through its `headHash`. Only the signed ten-minute
 `hsulab.mesh-signer/1` key binding goes to another owner. It contains no
 chain links, machine names, SSH accounts or port permissions. Never log
 request bodies. The receiver still verifies the machine card and enforces
-local grants. A missing current Passkey root prevents issuance.
+local grants.
 
 ### Connect 2 preview — service identity
 

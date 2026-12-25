@@ -40,7 +40,7 @@ export type ChainRootItem = z.infer<typeof chainRootItemSchema>;
 export type StoredChainRoot = { userId: string; rootKeyId: string; chainGeneration: number };
 
 export type ChainRootRefusalCode = "chain_root_lower_generation" | "chain_root_conflict";
-export type ChainRootRefusal = { userId: string; error: ChainRootRefusalCode };
+export type ChainRootRefusal = { userId: string; code: ChainRootRefusalCode };
 
 export type ChainRootPlan = { writes: ChainRootItem[]; refused: ChainRootRefusal[] };
 
@@ -78,10 +78,7 @@ export function planChainRoots(
     writes: writes.filter((item) => !refused.has(item.userId)),
     refused: [...refused]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([userId, error]) => ({
-        userId,
-        error,
-      })),
+      .map(([userId, code]) => ({ userId, code })),
   };
 }
 
@@ -106,12 +103,17 @@ export async function storeChainRoots(
           select: { userId: true, rootKeyId: true, chainGeneration: true },
         });
         const plan = planChainRoots(rows, incoming);
+        const known = new Map(rows.map((row) => [row.userId, row.rootKeyId]));
         for (const item of plan.writes) {
           const data = { rootKeyId: item.rootKeyId, chainGeneration: item.generation };
           await tx.connectChainRoot.upsert({
             where: { userId: item.userId },
             create: { userId: item.userId, ...data },
-            update: data,
+            // The removed Passkey's key belongs to the old root only.
+            update:
+              known.get(item.userId) === item.rootKeyId
+                ? data
+                : { ...data, retiredPublicKey: null },
           });
         }
         if (plan.writes.length) {
@@ -138,7 +140,7 @@ export async function storeChainRoots(
         targetType: "connect_chain_root",
         targetId: refusal.userId,
         outcome: "refused",
-        detail: { refusal: refusal.error, userId: refusal.userId },
+        detail: { refusal: refusal.code, userId: refusal.userId },
       })),
     });
   }
@@ -147,7 +149,7 @@ export async function storeChainRoots(
 
 const refusedSchema = z.object({
   userId: z.uuid(),
-  error: z.enum(["chain_root_lower_generation", "chain_root_conflict"]),
+  code: z.enum(["chain_root_lower_generation", "chain_root_conflict"]),
 });
 
 export function registerChainRootsBridgeRoute(app: OpenAPIHono, deps: BridgeDeps): void {
@@ -157,7 +159,7 @@ export function registerChainRootsBridgeRoute(app: OpenAPIHono, deps: BridgeDeps
       path: CHAIN_ROOTS_PATH,
       tags: ["connect-bridge"],
       security: bridgeSecurity,
-      description: `Each user's current chain root (scope \`roster:write\`): \`{chainRoots: [{userId, rootKeyId, generation}]}\`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is \`{stored, refused: [{userId, error}]}\`, with \`error\` \`chain_root_lower_generation\` (below the stored generation) or \`chain_root_conflict\` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as \`chainRoots\`.`,
+      description: `Each user's current chain root (scope \`roster:write\`): \`{chainRoots: [{userId, rootKeyId, generation}]}\`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is \`{stored, refused: [{userId, code}]}\`, with \`code\` \`chain_root_lower_generation\` (below the stored generation) or \`chain_root_conflict\` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as \`chainRoots\`.`,
       request: { body: { content: { "application/json": { schema: chainRootsBodySchema } } } },
       responses: {
         200: {

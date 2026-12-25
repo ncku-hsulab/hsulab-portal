@@ -426,6 +426,9 @@ export type KeyGrant = {
   relation: "bound" | "signed";
 };
 
+/** A machine whose newest connection rules one of the keys being revoked signed. */
+export type SignedConnection = { machineId: string; name: string };
+
 export type RevokePreview = {
   keyId: string;
   approvedDevices: DeviceKey[];

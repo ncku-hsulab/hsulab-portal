@@ -60,8 +60,9 @@ export type AccessEdit = {
 /** The documents as they are reviewed; null for one that already says so. */
 export type AccessPlan = {
   machine: MachineDetail;
-  /** The Mesh policy was signed for an earlier identity of the machine: all of it is signed again. */
+  /** Nothing of the signed Mesh policy applies any more (`MeshState`): all of it is signed again. */
   renewed: boolean;
+  signerRevoked: boolean;
   policy: {
     prepared: Prepared;
     /** Prepares the same change again: this browser's key signs only a fresh one. */
@@ -173,6 +174,7 @@ export async function planAccess(
   return {
     machine,
     renewed: mesh?.renewed ?? false,
+    signerRevoked: mesh?.signerRevoked ?? false,
     policy:
       changed && prepare
         ? { prepared: changed, prepare, session: usable ? record : null, at: Date.now() }

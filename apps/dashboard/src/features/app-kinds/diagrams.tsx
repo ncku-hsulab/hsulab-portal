@@ -190,7 +190,7 @@ const signing: Spec = {
     {
       path: ["obey"],
       nodes: ["m"],
-      note: "機器只接受簽署裝置的變更，入口無法代替你核准。",
+      note: "機器只接受簽署裝置的變更；入口只能加入你新增的 Passkey，不能代你簽署。",
     },
   ],
 };

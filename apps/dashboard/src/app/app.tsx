@@ -15,6 +15,7 @@ import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
 import { EmailChangeConfirmPage } from "@/features/account/email/email-confirm-page";
 import { ReauthProvider } from "@/features/account/reauth/reauth-context";
+import { joinLatePasskey } from "@/features/account/lib/add-passkey";
 // A verification step reached from another app; most visits never see it.
 const StrongStepUpRoute = lazy(() =>
   import("@/features/account/reauth/strong-step-up").then((module) => ({
@@ -338,6 +339,7 @@ function Dashboard({
   }, [me]);
   const navRoles = navMe.roles;
   const isAdmin = navRoles.includes("admin");
+  useEffect(() => void joinLatePasskey(), []);
   // Rows, tabs, the sidebar and crumbs load a page's code and reads ahead on intent (a press at
   // once, a hover or keyboard focus after 80 ms): DESIGN.md §6.1.
   useEffect(() => {

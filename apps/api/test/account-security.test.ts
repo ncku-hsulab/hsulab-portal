@@ -64,7 +64,17 @@ test("self-service credential changes reject stale sessions before credential wr
       },
       async delete() {
         writes++;
-        return { count: 1 };
+        return { publicKey: new Uint8Array([1]) };
+      },
+    },
+    totpCredential: {
+      async count() {
+        return 0;
+      },
+    },
+    connectChainRoot: {
+      async updateMany() {
+        return { count: 0 };
       },
     },
     nasPasswordVault: {

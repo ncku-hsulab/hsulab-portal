@@ -12573,6 +12573,7 @@
     },
     "/api/v1/me/passkeys/{id}/revoke": {
       "post": {
+        "description": "Removes a Passkey. It ends its sign-in at once, and HsuLab Connect accepts nothing new it signs. What it signed before stands until it is revoked in Connect, before or after this call. A removed chain root still names the caller's chain, so machines stay connected.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -12640,8 +12641,7 @@
         "x-hsulab-callers": [
           "browser",
           "cli"
-        ],
-        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+        ]
       }
     },
     "/api/v1/me/identities": {

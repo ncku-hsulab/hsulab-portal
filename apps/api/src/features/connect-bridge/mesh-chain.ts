@@ -1,261 +1,128 @@
-import { parseAuthenticatorData, verifySignature } from "@simplewebauthn/server/helpers";
-import { createHash, createPublicKey, verify } from "node:crypto";
-import { z } from "zod";
-import { canonicalBytes, isObject, parseStrict } from "../../../../../packages/connect-jcs.ts";
+import type { z } from "zod";
+import { passkeyKeyId } from "./device-link.ts";
 import {
-  CONNECT_RP_ID,
-  CONNECT_RP_ORIGIN,
-  DEVICE_LINK_TYPE,
-  deviceLinkChallenge,
-  passkeyCanSign,
-  passkeyKeyId,
-} from "./device-link.ts";
+  acceptEntry,
+  ChainError,
+  emptyChain,
+  keySignature,
+  verifySignatures,
+  type DeviceChain,
+  type SigningKey,
+  type TrustedMemberKeys,
+} from "./device-chain.ts";
 
-const signature = z.strictObject({
-  type: z.literal("ed25519"),
-  keyId: z.string(),
-  signature: z.string(),
-});
-export const meshSignature = z.discriminatedUnion("type", [
-  signature,
-  signature.extend({
-    type: z.literal("webauthn"),
-    authenticatorData: z.string(),
-    clientDataJSON: z.string(),
-  }),
-]);
-const envelope = z.strictObject({
-  payload: z.string(),
-  signatures: z
-    .array(meshSignature)
-    .nullable()
-    .transform((signatures) => signatures ?? []),
-});
-const timestamp = z.iso.datetime({ precision: 0 });
-const root = z.strictObject({
-  type: z.literal("hsulab.chain-root/1"),
-  userId: z.uuid(),
-  credentialId: z.string(),
-  publicKey: z.string(),
-  issuedAt: timestamp.optional(),
-});
-const link = z.strictObject({
-  type: z.literal(DEVICE_LINK_TYPE),
-  kind: z.enum(["", "MACHINE"]).optional(),
-  userId: z.uuid(),
-  chainSeq: z.number().int(),
-  prevHash: z.string(),
-  newKey: z.strictObject({
-    keyId: z.string(),
-    type: z.enum(["ed25519", "webauthn"]),
-    publicKey: z.string(),
-    label: z.string().optional(),
-  }),
-  noiseKey: z.string().optional(),
-  label: z.string(),
-});
-const approval = z.strictObject({
-  type: z.literal("hsulab.enrollment-approval/1"),
-  machineLink: link,
-  // Only the machine binding matters here. No authority is inferred from policy fields.
-  genesis: z.object({
-    type: z.literal("hsulab.machine-policy/1"),
-    machineId: z.uuid(),
-    version: z.literal(1),
-    prevHash: z.literal(""),
-    ownerUserId: z.uuid(),
-    machineKeyId: z.string(),
-    noiseKeyId: z.string(),
-    issuedAt: timestamp,
-    kind: z.enum(["PERSONAL", "LAB"]),
-    signers: z.array(z.unknown()),
-    services: z.array(z.unknown()),
-    grants: z.array(z.unknown()),
-  }),
-});
+export const meshSignature = keySignature;
 
-type SigningKey = { type: "webauthn" | "ed25519"; bytes: Uint8Array };
+const MAX_CHAIN_LINKS = 1024;
+
 type Input = { userId: string; rootKeyId: string; keyId: string; links: unknown[] };
 
-function decode(value: string) {
-  const bytes = Buffer.from(value, "base64url");
-  if (!bytes.length || bytes.toString("base64url") !== value) throw new Error("Invalid base64url");
-  return bytes;
-}
+/** What Portal knows about the member and its own keys. */
+export type ChainTrust = {
+  rootPublicKey: Uint8Array;
+  /**
+   * Where a revoked key stopped signing: the chain length then, and the head at that length. The
+   * links it signed before stand (PROTOCOL.md 12.35).
+   */
+  revoked: ReadonlyMap<string, { chainSeq: number; headHash: string }>;
+  /** The key IDs of the member's Passkeys in Portal. */
+  registered: ReadonlySet<string>;
+  memberKeys: TrustedMemberKeys;
+};
 
-const rpHash = createHash("sha256").update(CONNECT_RP_ID).digest();
+/** One verified entry: the chain's head after it, and the key IDs that signed it. */
+type Entry = { head: string; signedBy: string[] };
 
-async function verifySignatures(
-  payload: Buffer,
-  signatures: z.infer<typeof envelope>["signatures"],
-  keys: ReadonlyMap<string, SigningKey>,
-  revoked: ReadonlySet<string>,
-) {
-  const seen = new Set<string>();
-  for (const sig of signatures) {
-    const key = keys.get(sig.keyId);
-    if (!key || key.type !== sig.type || seen.has(sig.keyId) || revoked.has(sig.keyId))
-      return false;
-    seen.add(sig.keyId);
-    const bytes = decode(sig.signature);
-    if (sig.type === "ed25519") {
-      const publicKey = createPublicKey({
-        format: "jwk",
-        key: { kty: "OKP", crv: "Ed25519", x: Buffer.from(key.bytes).toString("base64url") },
-      });
-      if (!verify(null, payload, publicKey, bytes)) return false;
-      continue;
-    }
-
-    // Replay a historical assertion. Its counter can be zero or older than the current login.
-    const auth = decode(sig.authenticatorData);
-    const { flags, rpIdHash } = parseAuthenticatorData(auth);
-    const client = decode(sig.clientDataJSON);
-    const data = parseStrict(client.toString("utf8"));
-    if (
-      !flags.up ||
-      !flags.uv ||
-      !rpHash.equals(rpIdHash) ||
-      !isObject(data) ||
-      data.type !== "webauthn.get" ||
-      data.origin !== CONNECT_RP_ORIGIN ||
-      (data.crossOrigin !== undefined && data.crossOrigin !== false) ||
-      data.challenge !== deviceLinkChallenge(payload)
-    )
-      return false;
-    if (
-      !(await verifySignature({
-        credentialPublicKey: new Uint8Array(key.bytes),
-        data: Buffer.concat([auth, createHash("sha256").update(client).digest()]),
-        signature: bytes,
-      }))
-    )
-      return false;
+async function replay({ userId, links }: Input, memberKeys: TrustedMemberKeys) {
+  if (links.length > MAX_CHAIN_LINKS) throw new ChainError("document_invalid");
+  const entries: Entry[] = [];
+  let chain = emptyChain(userId);
+  for (const link of links) {
+    const next = await acceptEntry(chain, link, memberKeys);
+    chain = next.chain;
+    entries.push({ head: chain.head, signedBy: next.signedBy });
   }
-  return seen.size > 0;
+  return { chain, entries };
 }
 
-/** Require exactly the prefix introducing the requested CLI or registered Passkey. */
-export async function verifyMeshChain(
-  input: Input,
-  rootPublicKey: Uint8Array,
-  revoked: ReadonlySet<string>,
-  activePasskeyIDs?: ReadonlySet<string>,
-): Promise<boolean> {
-  return Boolean(await meshSignerPublicKey(input, rootPublicKey, revoked, activePasskeyIDs));
+/**
+ * Whether every link by a revoked key was signed below its position, on the chain it was revoked on
+ * (Go replayState). Links that stop short of that head could be a fork, so they do not count.
+ */
+function revokedLinksStand(entries: readonly Entry[], revoked: ChainTrust["revoked"]): boolean {
+  return entries.every(({ signedBy }, position) =>
+    signedBy.every((keyId) => {
+      const at = revoked.get(keyId);
+      if (!at) return true;
+      return position < at.chainSeq && entries[at.chainSeq - 1]?.head === at.headHash;
+    }),
+  );
 }
 
+/**
+ * Whether Portal knows every Passkey that signed these links: the root, a registered one, or one revoked
+ * for signing, which leaves its earlier links standing. Portal does not verify revocations: a false one can
+ * make only links count that the removed Passkey really signed.
+ */
+function passkeysAreKnown(
+  entries: readonly Entry[],
+  chain: DeviceChain,
+  { registered, revoked }: ChainTrust,
+): boolean {
+  return entries
+    .flatMap(({ signedBy }) => signedBy)
+    .filter((keyId) => chain.signers.get(keyId)?.type === "webauthn")
+    .every((keyId) => keyId === chain.rootKeyId || registered.has(keyId) || revoked.has(keyId));
+}
+
+/** The key that `links` prove to be a signer of the member's chain. Throws when they do not. */
+async function provenSigner(input: Input, trust: ChainTrust): Promise<SigningKey> {
+  const { rootKeyId, keyId, links } = input;
+  if (passkeyKeyId(trust.rootPublicKey) !== rootKeyId) throw new ChainError("root_mismatch");
+  // The root names the chain itself, so it needs no links.
+  if (keyId === rootKeyId && links.length === 0)
+    return { type: "webauthn", bytes: trust.rootPublicKey };
+
+  const { chain, entries } = await replay(input, trust.memberKeys);
+  if (chain.rootKeyId !== rootKeyId) throw new ChainError("root_mismatch");
+  const signer = chain.signers.get(keyId);
+  if (!signer) throw new ChainError("signer_not_in_previous_set");
+  if (!revokedLinksStand(entries, trust.revoked)) throw new ChainError("signer_revoked");
+  // The links after the signer's own are there only to reach a revocation: they say nothing about it.
+  if (!passkeysAreKnown(entries.slice(0, signer.position + 1), chain, trust))
+    throw new ChainError("passkey_not_registered");
+  return signer;
+}
+
+/** The proven signer, if Portal may vouch for it now: not revoked, and still registered when it is a Passkey. */
+async function liveSigner(input: Input, trust: ChainTrust): Promise<SigningKey> {
+  if (trust.revoked.has(input.keyId)) throw new ChainError("signer_revoked");
+  const signer = await provenSigner(input, trust);
+  if (signer.type === "webauthn" && !trust.registered.has(input.keyId))
+    throw new ChainError("passkey_not_registered");
+  return signer;
+}
+
+/**
+ * The public key (base64url) of the live signer `links` prove, or false. With an assertion, that
+ * key must also have signed it.
+ */
 export async function meshSignerPublicKey(
   input: Input,
-  rootPublicKey: Uint8Array,
-  revoked: ReadonlySet<string>,
-  activePasskeyIDs?: ReadonlySet<string>,
+  trust: ChainTrust,
   assertion?: { payload: Buffer; signature: z.infer<typeof meshSignature> },
 ): Promise<string | false> {
   try {
-    const { userId, rootKeyId, keyId, links } = input;
-    if (
-      links.length > 1024 ||
-      revoked.has(keyId) ||
-      revoked.has(rootKeyId) ||
-      passkeyKeyId(rootPublicKey) !== rootKeyId ||
-      !passkeyCanSign(rootPublicKey)
-    )
-      return false;
-    const checkSigner = async (key: SigningKey) => {
-      if (
-        assertion &&
-        (assertion.signature.keyId !== keyId ||
-          !(await verifySignatures(
-            assertion.payload,
-            [assertion.signature],
-            new Map([[keyId, key]]),
-            revoked,
-          )))
-      )
-        return false;
-      return Buffer.from(key.bytes).toString("base64url");
-    };
-    if (keyId === rootKeyId) {
-      return links.length === 0 && (await checkSigner({ type: "webauthn", bytes: rootPublicKey }));
-    }
-    if (links.length < 2) return false;
-    const keys = new Map<string, SigningKey>([
-      [rootKeyId, { type: "webauthn", bytes: rootPublicKey }],
-    ]);
-    const used = new Set([rootKeyId]);
-    let head = "";
-    for (const [index, entry] of links.entries()) {
-      const { payload, signatures } = envelope.parse(entry);
-      const bytes = decode(payload);
-      const doc = parseStrict(bytes.toString("utf8"));
-      if (!isObject(doc) || !bytes.equals(canonicalBytes(doc))) return false;
-
-      if (index === 0) {
-        const anchor = root.parse(doc);
-        if (
-          anchor.userId !== userId ||
-          !decode(anchor.publicKey).equals(rootPublicKey) ||
-          decode(anchor.credentialId).length > 1023
-        )
-          return false;
-        // A nil Go signature slice encodes as null. Only an implicit root can
-        // have no signatures, and it must be authenticated by link 1.
-        if (!anchor.issuedAt) {
-          if (signatures.length !== 0) return false;
-          continue;
-        }
-        if (!(await verifySignatures(bytes, signatures, keys, revoked))) return false;
-        head = deviceLinkChallenge(bytes);
-        continue;
-      }
-
-      const bundle = doc.type === "hsulab.enrollment-approval/1" ? approval.parse(doc) : null;
-      const device = bundle?.machineLink ?? link.parse(doc);
-      const { newKey, noiseKey, kind } = device;
-      const pub = decode(newKey.publicKey);
-      if (
-        device.userId !== userId ||
-        device.chainSeq !== index ||
-        device.prevHash !== head ||
-        used.has(newKey.keyId) ||
-        passkeyKeyId(pub) !== newKey.keyId
-      )
-        return false;
-      if (newKey.type === "ed25519") {
-        if (pub.length !== 32 || !noiseKey || decode(noiseKey).length !== 32) return false;
-      } else if (kind === "MACHINE" || noiseKey !== undefined || !passkeyCanSign(pub)) return false;
-      if (bundle) {
-        const { genesis } = bundle;
-        if (
-          signatures.length !== 1 ||
-          kind !== "MACHINE" ||
-          genesis.ownerUserId !== userId ||
-          genesis.machineKeyId !== newKey.keyId ||
-          !noiseKey ||
-          genesis.noiseKeyId !== passkeyKeyId(decode(noiseKey))
-        )
-          return false;
-      } else if (!head && kind === "MACHINE") return false;
-
-      if (!(await verifySignatures(bytes, signatures, keys, revoked))) return false;
-      const canSign =
-        kind !== "MACHINE" &&
-        (newKey.type === "ed25519" || activePasskeyIDs?.has(newKey.keyId) === true);
-      if (newKey.keyId === keyId)
-        return (
-          canSign &&
-          index === links.length - 1 &&
-          (await checkSigner({ type: newKey.type, bytes: pub }))
-        );
-      used.add(newKey.keyId);
-      if (canSign) keys.set(newKey.keyId, { type: newKey.type, bytes: pub });
-      // A bundle signs the whole approval but only its inner link advances the chain.
-      head = deviceLinkChallenge(bundle ? Buffer.from(canonicalBytes(doc.machineLink!)) : bytes);
-    }
-    return false;
+    const signer = await liveSigner(input, trust);
+    if (assertion)
+      await verifySignatures(
+        assertion.payload,
+        [assertion.signature],
+        new Map([[input.keyId, signer]]),
+      );
+    return Buffer.from(signer.bytes).toString("base64url");
   } catch {
-    // Malformed JCS, envelopes, COSE keys or signatures cannot prove a signer.
+    // Malformed documents and keys throw too: whatever does not verify proves no signer.
     return false;
   }
 }

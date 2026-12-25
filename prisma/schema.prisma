@@ -1649,11 +1649,11 @@ model ConnectDirectoryState {
 }
 
 /// Device-key revocations Connect reports (protocol v0.9.1), served in the signed directory snapshot as
-/// `revocations`. One row per key with the lowest chain position seen; never raised, never deleted (the
-/// migration 202612100600 triggers enforce it). `envelope` is the signed hsulab.key-revocation/1 document
+/// `revocations`. One row per member and key with the lowest chain position seen; never raised, never deleted
+/// (the migration 202612100600 triggers enforce it). `envelope` is the signed hsulab.key-revocation/1 document
 /// when Connect has it; Portal serves it as received.
 model ConnectKeyRevocation {
-  keyId      String   @id @db.VarChar(200)
+  keyId      String   @db.VarChar(200)
   userId     String   @db.Uuid
   chainSeq   Int
   headHash   String   @db.VarChar(100)
@@ -1661,17 +1661,19 @@ model ConnectKeyRevocation {
   receivedAt DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 
-  @@index([userId])
+  @@id([userId, keyId])
 }
 
 /// Each user's current chain root as Connect reports it (round 3). One row per user; the generation
-/// only goes up, so a lower one is refused and a row is never deleted.
+/// only goes up, so a lower one is refused and a row is never deleted. `retiredPublicKey` is the root
+/// Passkey's COSE key once its owner removed it: the root still names the chain (Connect PROTOCOL.md 12.35).
 model ConnectChainRoot {
-  userId          String   @id @db.Uuid
-  rootKeyId       String   @db.VarChar(200)
-  chainGeneration Int
-  receivedAt      DateTime @default(now())
-  updatedAt       DateTime @default(now()) @updatedAt
+  userId           String   @id @db.Uuid
+  rootKeyId        String   @db.VarChar(200)
+  chainGeneration  Int
+  retiredPublicKey Bytes?
+  receivedAt       DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
 }
 
 /// A LAB policy's original approval. It outlives role changes and contains

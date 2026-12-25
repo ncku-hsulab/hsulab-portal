@@ -32,7 +32,11 @@ const signedDirectorySchema = z
   })
   .openapi("ConnectDirectorySnapshot");
 const jwkSetSchema = z
-  .object({ keys: z.array(z.record(z.string(), z.string())) })
+  .object({
+    keys: z.array(z.record(z.string(), z.string())),
+    /** The keys that may sign a member's Passkey into the member's chain, before and after their use too. */
+    memberKeys: z.array(z.record(z.string(), z.string())),
+  })
   .openapi("ConnectJwkSet");
 
 /**
@@ -174,7 +178,7 @@ export function registerStreamRoutes(app: OpenAPIHono, deps: BridgeDeps): void {
       path: STREAM_KEYS_PATH,
       tags: ["connect-bridge"],
       description:
-        "P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. Cacheable for an hour; refetch on an unknown key ID.",
+        "P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. `memberKeys` are the keys that add a member's Passkey to the member's chain (PROTOCOL.md 12.36), never dropped. Cacheable for an hour; refetch on an unknown key ID.",
       responses: {
         200: {
           description: "Key set",
@@ -189,10 +193,10 @@ export function registerStreamRoutes(app: OpenAPIHono, deps: BridgeDeps): void {
   );
   app.get(STREAM_KEYS_PATH, async (c) => {
     if (!deps.keys) return c.json({ error: "connect_bridge_not_configured" }, 503);
-    const keys = await deps.keys.published("STREAM");
+    const { keys } = await deps.keys.published("STREAM");
     c.header("Cache-Control", "public, max-age=3600");
     c.header("Content-Type", "application/jwk-set+json");
-    return c.body(JSON.stringify(keys), 200);
+    return c.body(JSON.stringify({ keys, memberKeys: deps.memberKeys.published }), 200);
   });
 }
 

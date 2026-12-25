@@ -1229,6 +1229,49 @@
           "nickname"
         ]
       },
+      "PasskeyChainLinkResult": {
+        "type": "object",
+        "properties": {
+          "signature": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "portal"
+                ]
+              },
+              "keyId": {
+                "type": "string"
+              },
+              "signature": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "keyId",
+              "signature"
+            ]
+          }
+        },
+        "required": [
+          "signature"
+        ]
+      },
+      "PasskeyChainLink": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "string",
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "additionalProperties": false
+      },
       "LinkedIdentity": {
         "type": "object",
         "properties": {
@@ -12086,10 +12129,20 @@
                 "type": "string"
               }
             }
+          },
+          "memberKeys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
           }
         },
         "required": [
-          "keys"
+          "keys",
+          "memberKeys"
         ]
       },
       "ConnectNotifyResult": {
@@ -12510,18 +12563,16 @@
                 },
                 "keyId": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "pattern": "^sha256:[0-9a-f]{64}$"
                 },
                 "chainSeq": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 9007199254740991
+                  "maximum": 2147483647
                 },
                 "headHash": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 100
+                  "pattern": "^[A-Za-z0-9_-]{43}$"
                 },
                 "envelope": {
                   "type": "object",
@@ -12536,8 +12587,7 @@
                 "envelope"
               ],
               "additionalProperties": false
-            },
-            "maxItems": 5000
+            }
           }
         },
         "required": [
@@ -16561,6 +16611,7 @@
     },
     "/api/v1/me/passkeys/{id}/revoke": {
       "post": {
+        "description": "Removes a Passkey. It ends its sign-in at once, and HsuLab Connect accepts nothing new it signs. What it signed before stands until it is revoked in Connect, before or after this call. A removed chain root still names the caller's chain, so machines stay connected.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -16628,8 +16679,7 @@
         "x-hsulab-callers": [
           "browser",
           "cli"
-        ],
-        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+        ]
       }
     },
     "/api/v1/me/passkeys/options": {
@@ -16802,6 +16852,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -16816,6 +16876,105 @@
           "browser"
         ],
         "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      }
+    },
+    "/api/v1/me/passkeys/{id}/chain-link": {
+      "post": {
+        "description": "Signs the device link that adds this Passkey to the caller's own HsuLab Connect chain, with Portal's member key. `payload` is the link Connect drafted (base64url of its canonical bytes); it must name the caller, add exactly this Passkey and do nothing else. Send the signature to Connect in the link's envelope. 503 `member_key_not_configured`: a device that already signs has to approve the Passkey.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyChainLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyChainLinkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ]
       }
     },
     "/api/v1/me/identities": {
@@ -38145,7 +38304,7 @@
         "tags": [
           "內部"
         ],
-        "description": "P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. Cacheable for an hour; refetch on an unknown key ID.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "description": "P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. `memberKeys` are the keys that add a member's Passkey to the member's chain (PROTOCOL.md 12.36), never dropped. Cacheable for an hour; refetch on an unknown key ID.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "responses": {
           "200": {
             "description": "Key set",
@@ -38556,7 +38715,7 @@
           "內部"
         ],
         "security": [],
-        "description": "P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. An entry whose key names another user than before is refused by itself: the answer is `{stored, refused: [{keyId, userId, error: \"revocation_user_conflict\"}]}` and the rest is stored. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "description": "P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope of at most 512 KiB. An entry that cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, keyId, code}]}`, with `code` `invalid_entry` or `envelope_too_large`. Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "requestBody": {
           "content": {
             "application/json": {
@@ -38582,24 +38741,24 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "keyId": {
-                            "type": "string"
-                          },
                           "userId": {
                             "type": "string",
                             "format": "uuid"
                           },
-                          "error": {
+                          "keyId": {
+                            "type": "string",
+                            "pattern": "^sha256:[0-9a-f]{64}$"
+                          },
+                          "code": {
                             "type": "string",
                             "enum": [
-                              "revocation_user_conflict"
+                              "invalid_entry",
+                              "envelope_too_large"
                             ]
                           }
                         },
                         "required": [
-                          "keyId",
-                          "userId",
-                          "error"
+                          "code"
                         ]
                       }
                     }
@@ -38674,7 +38833,7 @@
           "內部"
         ],
         "security": [],
-        "description": "Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, error}]}`, with `error` `chain_root_lower_generation` (below the stored generation) or `chain_root_conflict` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as `chainRoots`.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "description": "Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, code}]}`, with `code` `chain_root_lower_generation` (below the stored generation) or `chain_root_conflict` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as `chainRoots`.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "requestBody": {
           "content": {
             "application/json": {
@@ -38704,7 +38863,7 @@
                             "type": "string",
                             "format": "uuid"
                           },
-                          "error": {
+                          "code": {
                             "type": "string",
                             "enum": [
                               "chain_root_lower_generation",
@@ -38714,7 +38873,7 @@
                         },
                         "required": [
                           "userId",
-                          "error"
+                          "code"
                         ]
                       }
                     }

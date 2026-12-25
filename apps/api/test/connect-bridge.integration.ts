@@ -1,9 +1,17 @@
 import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
-import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
+import {
+  createHash,
+  createPublicKey,
+  generateKeyPairSync,
+  randomUUID,
+  verify,
+  type KeyObject,
+} from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from "jose";
 import { createApp } from "../src/app.ts";
+import { removeSignInMethod } from "../src/features/account/remove-sign-in-method.ts";
 import { canonicalJson } from "../src/features/app-routes/gateway-config.ts";
 import {
   BRIDGE_TOKEN_PREFIX,
@@ -13,6 +21,9 @@ import {
   advanceRevokedCutoff,
   directoryGeneration,
 } from "../src/features/connect-bridge/directory.ts";
+import { storeChainRoots } from "../src/features/connect-bridge/chain-roots.ts";
+import { storeRevocations } from "../src/features/connect-bridge/revocations.ts";
+import { BRIDGE_BODY_LIMIT } from "../src/features/connect-bridge/routes.ts";
 import { ConnectKeys, endorsementInput } from "../src/features/connect-bridge/keys.ts";
 import { processBatch } from "../src/features/connect-bridge/notify.ts";
 import { catalog } from "../src/features/notifications/catalog.ts";
@@ -39,9 +50,16 @@ const base = {
   GATEWAY_AGENT_TOKEN: agentToken,
 };
 delete (base as Record<string, unknown>).OIDC_ISSUER;
+/** Portal's member keys (P2 `memberKeys`): one that signs and one that only is listed. */
+const [memberKey, oldMemberKey] = [generateKeyPairSync("ed25519"), generateKeyPairSync("ed25519")];
+const rawKey = (key: KeyObject) => String(key.export({ format: "jwk" }).x);
 const config = readConfig({
   ...base,
   CONNECT_SEALING_KEY: "test-only-connect-sealing-key".padEnd(40, "k"),
+  CONNECT_MEMBER_KEY: memberKey.privateKey
+    .export({ format: "der", type: "pkcs8" })
+    .toString("base64"),
+  CONNECT_MEMBER_PUBLIC_KEYS: [memberKey, oldMemberKey].map((key) => rawKey(key.publicKey)).join(),
 });
 const absent = readConfig({ ...base, CONNECT_SEALING_KEY: undefined });
 const origin = config.PUBLIC_ORIGIN;
@@ -65,6 +83,8 @@ const api = createApp({
 });
 const off = createApp({ db, config: absent, mailer });
 const hour = 3_600_000;
+/** The largest directory snapshot a machine can get: one control frame (hsulab-connect PROTOCOL.md 8.3). */
+const CONTROL_FRAME = 16 * 1024 * 1024;
 
 async function person(name: string, roles: string[], verifiedAgoMs = 0) {
   for (const key of roles)
@@ -242,8 +262,15 @@ const streamKeys = async () => {
   assert.equal(response.headers.get("cache-control"), "public, max-age=3600");
   return (await response.json()) as {
     keys: { kid: string; x: string; kty: string; crv: string }[];
+    memberKeys: { x: string }[];
   };
 };
+{
+  const { keys, memberKeys } = await streamKeys();
+  const listed = memberKeys.map((key) => key.x);
+  assert.deepEqual(listed, [rawKey(memberKey.publicKey), rawKey(oldMemberKey.publicKey)]);
+  assert.ok(!keys.some((key) => listed.includes(key.x)), "a STREAM key is never a member key");
+}
 async function checkSnapshot(snapshot: Snapshot) {
   const { keys } = await streamKeys();
   const jwk = keys.find((key) => key.kid === snapshot.keyId);
@@ -270,9 +297,11 @@ async function checkSnapshot(snapshot: Snapshot) {
       admin: boolean;
       hasPasskey: boolean;
       passkeyKeyIds: string[];
+      retiredRootKeyId?: string;
     }[];
     roles: { id: string; name: string }[];
     revokedSessions: { sid: string; exp: number }[];
+    revocations: unknown[];
     machineRoutes: { routeId: string; machineId: string; mode: string; lease: string | null }[];
   };
 }
@@ -518,7 +547,8 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
 // users[].passkeyKeyIds: the signing-capable passkeys (ES256/EdDSA) by COSE key ID, sorted;
 // adding, reassigning and removing one bumps the generation.
 {
-  const keyIds = (id: string) => content.users.find((user) => user.id === id)!.passkeyKeyIds;
+  const listed = (id: string) => content.users.find((user) => user.id === id)!;
+  const keyIds = (id: string) => listed(id).passkeyKeyIds;
   assert.deepEqual(keyIds(member.user.id), []);
   const es256 = (fill: number) =>
     Buffer.concat([
@@ -566,6 +596,77 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   ))!;
   assert.deepEqual(keyIds(member.user.id), [], "removing bumps and clears");
   assert.deepEqual(keyIds(staleAdmin.user.id), []);
+
+  // A chain root stays listed from its registration to a new root, removed or not, revoked or not.
+  const userId = member.user.id;
+  await changeAndPoll(() =>
+    storeChainRoots(db, [{ userId, rootKeyId: keyId(one), generation: 1 }]),
+  );
+  content = (await changeAndPoll(() =>
+    db.passkeyCredential.create({ data: passkey("a2V5LXJvb3Q", one) }),
+  ))!;
+  assert.equal("retiredRootKeyId" in listed(userId), false, "a registered root is not retired");
+  // A verified email: the last Passkey may be removed.
+  const { emailVerifiedAt } = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!emailVerifiedAt)
+    await changeAndPoll(() =>
+      db.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } }),
+    );
+  const credential = await db.passkeyCredential.findUniqueOrThrow({
+    where: { credentialId: "a2V5LXJvb3Q" },
+  });
+  const remove = () => removeSignInMethod(db, userId, { kind: "passkey", id: credential.id }, []);
+  content = (await changeAndPoll(remove))!;
+  assert.deepEqual(keyIds(userId), [keyId(one)], "removed, not revoked: still bound to the member");
+  assert.equal(listed(userId).retiredRootKeyId, keyId(one), "and named as not registered");
+  assert.equal(listed(userId).hasPasskey, false);
+  const revocation = {
+    chainSeq: 2,
+    headHash: "h".repeat(43),
+    envelope: { payload: "", signatures: [] },
+  };
+  content = (await changeAndPoll(() =>
+    storeRevocations(db, [{ userId, keyId: keyId(one), ...revocation }]),
+  ))!;
+  assert.deepEqual(keyIds(userId), [keyId(one)], "a revocation changes nothing about that");
+  assert.equal(listed(userId).retiredRootKeyId, keyId(one));
+  content = (await changeAndPoll(() =>
+    storeChainRoots(db, [{ userId, rootKeyId: keyId(two), generation: 2 }]),
+  ))!;
+  assert.deepEqual(keyIds(userId), [], "a new chain root replaces it");
+  assert.equal("retiredRootKeyId" in listed(userId), false);
+
+  // The largest set one request carries is stored without its bad entry, and Connect can read the snapshot.
+  const link = { payload: "p".repeat(1_100), signatures: [{ type: "webauthn", signature: "s" }] };
+  const signed = { ...revocation.envelope, chains: [{ links: Array(50).fill(link) }] };
+  const entry = (index: number) => ({
+    userId,
+    keyId: `sha256:${index.toString(16).padStart(64, "0")}`,
+    ...revocation,
+    envelope: signed,
+  });
+  const entrySize = JSON.stringify(entry(100)).length + 1;
+  const full = Array.from({ length: Math.floor(BRIDGE_BODY_LIMIT / entrySize) - 1 }, (_, i) =>
+    entry(i),
+  );
+  const send = (revocations: unknown[]) =>
+    api.request(
+      "/api/v1/connect-bridge/revocations",
+      asBridge(first.token, { method: "POST", body: JSON.stringify({ revocations }) }),
+    );
+  const bad = { userId, keyId: `sha256:${"b".repeat(64)}` };
+  content = (await changeAndPoll(async () => {
+    const response = await send([bad, ...full]);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      stored: full.length,
+      refused: [{ ...bad, code: "invalid_entry" }],
+    });
+  }))!;
+  assert.equal(content.revocations.length, full.length + 1);
+  const snapshotSize = Buffer.byteLength(JSON.stringify(current));
+  assert.ok(snapshotSize < CONTROL_FRAME, `the snapshot reaches the machines (${snapshotSize})`);
+  assert.equal((await send([...full, ...full])).status, 413);
 }
 
 // A credential revoked during the long poll gets no snapshot when the wait ends.

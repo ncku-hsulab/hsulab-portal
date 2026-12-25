@@ -13,6 +13,7 @@ import {
   getMachine,
   getPolicyDraft,
   getRequest,
+  getRevocationTemplates,
   denyRequest,
   undoDenyRequest,
   listRequests,
@@ -86,6 +87,36 @@ const machine = {
   mine: true,
   permissions: [],
 };
+
+describe("a revoked signer", () => {
+  const draft = {
+    machineId: machine.id,
+    version: 3,
+    prevHash: "x",
+    payload: "e30",
+    challenge: "c",
+  };
+
+  test("the draft says so; an older Connect says nothing", async () => {
+    answers.push(
+      () => json(200, { ...draft, signerRevoked: true }),
+      () => json(200, draft),
+    );
+    expect((await getPolicyDraft(machine.id, "mesh")).signerRevoked).toBe(true);
+    expect((await getPolicyDraft(machine.id, "mesh")).signerRevoked).toBe(false);
+  });
+
+  test("the preview names the machines that stop, for the choice made; an older Connect none", async () => {
+    const connections = [{ machineId: machine.id, name: "gpu1" }];
+    answers.push(
+      () => json(200, { documents: [], connections }),
+      () => json(200, { documents: [] }),
+    );
+    expect((await getRevocationTemplates("key", true)).connections).toEqual(connections);
+    expect(calls[0]!.url).toEndWith("/revoke-preview?alsoRemoveApproved=true");
+    expect((await getRevocationTemplates("key", false)).connections).toEqual([]);
+  });
+});
 
 describe("Connect requests", () => {
   test("send the bearer in the header only, never cookies", async () => {
@@ -777,6 +808,7 @@ describe("rooting a chain never ends at chain_exists", () => {
   const key = (kind: string, revokedAt: string | null = null) => ({
     id: `${kind}-${revokedAt ?? "active"}`,
     kind,
+    credentialId: "cred",
     label: kind,
     chainSeq: 0,
     publicKey: "AA",
@@ -792,16 +824,32 @@ describe("rooting a chain never ends at chain_exists", () => {
     createdAt: "t",
   });
   const chainRoot = { payload: "p", signatures: [] };
+  // Portal's answer, asked together with the chain and sent first: the Passkey that is still registered.
+  const registered = () =>
+    json(200, [
+      {
+        ...{ id: "p", nickname: null, provider: null, deviceType: "multiDevice", backedUp: true },
+        ...{ createdAt: "t", lastUsedAt: null, credentialId: "cred", publicKey: "AA" },
+        canSign: true,
+      },
+    ]);
 
   test("an ended chain is told apart from an empty one", () => {
-    expect(chainEnded({ keys: [] } as never)).toBe(false);
-    expect(chainEnded({ keys: [{ kind: "PASSKEY", revokedAt: "t" }] } as never)).toBe(true);
-    expect(chainEnded({ keys: [{ kind: "PASSKEY", revokedAt: null }] } as never)).toBe(false);
+    const passkey = (revokedAt: string | null) =>
+      ({ keys: [{ kind: "PASSKEY", credentialId: "a", revokedAt }] }) as never;
+    const registered = [{ credentialId: "a" }];
+    expect(chainEnded({ keys: [] }, registered)).toBe(false);
+    expect(chainEnded(passkey("t"), registered)).toBe(true);
+    expect(chainEnded(passkey(null), registered)).toBe(false);
+    // Portal no longer has it: it signs nothing new. Not known yet: it is not called removed.
+    expect(chainEnded(passkey(null), [])).toBe(true);
+    expect(chainEnded(passkey(null), null)).toBe(false);
   });
 
   test("an ended chain is reset with the same root", async () => {
     answers.push(
       () => json(409, { code: "chain_exists" }),
+      registered,
       () =>
         json(200, {
           userId: "u",
@@ -812,21 +860,33 @@ describe("rooting a chain never ends at chain_exists", () => {
       () => root.clone(),
     );
     await rootChain(chainRoot);
-    expect([0, 1, 2].map(sent)).toEqual([
+    expect([0, 2, 3].map(sent)).toEqual([
       { url: "/device-keys", method: "POST" },
       { url: "/device-keys", method: "GET" },
       { url: "/device-keys/reset", method: "POST" },
     ]);
-    expect(JSON.parse(String(calls[2]!.init.body))).toEqual({ chainRoot });
+    expect(JSON.parse(String(calls[3]!.init.body))).toEqual({ chainRoot });
+  });
+
+  test("a chain whose only Passkey was removed from Portal is reset too", async () => {
+    answers.push(
+      () => json(409, { code: "chain_exists" }),
+      () => json(200, []),
+      () => json(200, { userId: "u", chainRootKeyId: "", links: [], items: [key("PASSKEY")] }),
+      () => root.clone(),
+    );
+    await rootChain(chainRoot);
+    expect(sent(3)).toEqual({ url: "/device-keys/reset", method: "POST" });
   });
 
   test("a chain created meanwhile is used as it is", async () => {
     answers.push(
       () => json(409, { code: "chain_exists" }),
+      registered,
       () => json(200, { userId: "u", chainRootKeyId: "", links: [], items: [key("PASSKEY")] }),
     );
     await rootChain(chainRoot);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
   });
 
   test("other refusals still fail", async () => {

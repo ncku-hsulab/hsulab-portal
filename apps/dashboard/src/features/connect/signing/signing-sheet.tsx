@@ -4,9 +4,8 @@ import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import type { Applied } from "../api/client";
 import type { Envelope } from "./ceremony";
 import { SignStage } from "./sign-stage";
-import { getDeviceChain } from "../api/client";
-import { useConnect } from "../lib/query";
-import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
+import { useSigners } from "../signing-devices/active-signers";
+import { ChainBootstrap } from "../signing-devices/chain-bootstrap";
 import type { Prepared } from "./use-signing";
 import { CeremonyOverlay, Ceremony } from "@ncku-hsulab/ui/full-screen";
 import { FlowHero, type HeroNode } from "@/features/connect/lib/ceremony-hero";
@@ -79,11 +78,9 @@ export function SigningSheet({
   }, [open]);
   const close = () => onOpenChange(false);
   // Every signature needs the person's chain; checked up front, never discovered by an error.
-  const [chain, retryChain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
-    enabled: open && step === "review" && needsChain,
-  });
-  const chainMissing = needsChain && chain.status === "ready" && !hasSigningChain(chain.value);
-  const chainKnown = !needsChain || chain.status === "ready";
+  const [signers, retrySigners] = useSigners({ enabled: open && step === "review" && needsChain });
+  const chainMissing = needsChain && signers.status === "ready" && signers.value.keys.length === 0;
+  const chainKnown = !needsChain || signers.status === "ready";
   const back = form ? () => setStep("form") : close;
   const exitRef = useRef<() => void>(close);
   const ends = hero ?? {
@@ -153,8 +150,8 @@ export function SigningSheet({
         ) : open && step === "review" ? (
           <ChainCheck
             title={title}
-            failed={chain.status === "error"}
-            onRetry={retryChain}
+            failed={signers.status === "error"}
+            onRetry={retrySigners}
             onBack={back}
           />
         ) : null}

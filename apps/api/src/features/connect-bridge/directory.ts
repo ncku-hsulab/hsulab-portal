@@ -7,7 +7,8 @@ import { routeAddress, routeHost, routeSuffixes } from "../app-routes/suffixes.t
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import { CachedGeneration, SignedStream } from "../gateway/signed-stream.ts";
 import { isAdministrator } from "../../lib/administrators.ts";
-import { signingPasskeyKeyIds } from "./device-link.ts";
+import { boundPasskeys, passkeyKeyIds, type BoundPasskeys } from "./bound-passkeys.ts";
+import { passkeyKeyId } from "./device-link.ts";
 import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
 
 /**
@@ -38,9 +39,12 @@ export type DirectoryUser = {
   /**
    * The key IDs (`passkeyKeyId`: `sha256:` + hex SHA-256 of the stored COSE key) of the
    * passkeys that can sign for Connect (`passkeyCanSign`), sorted; [] when none. Connect
-   * accepts a chain's `passkeyRoot` only from this list.
+   * accepts a chain's `passkeyRoot` only from this list, so a removed chain root stays in it,
+   * revoked or not, until a new chain root replaces it.
    */
   passkeyKeyIds: string[];
+  /** That removed chain root: bound to the member, but not registered, so it signs nothing new. */
+  retiredRootKeyId?: string;
   /**
    * An automation test account (signs in only with its key). Connect notifies Portal of every
    * document it signs (P3 connect.automation_signed) and revokes its chain when it stops being ACTIVE.
@@ -85,8 +89,8 @@ export type DirectoryContent = {
   revokedSessions: RevokedSession[];
   machineRoutes: MachineRoute[];
   /**
-   * Device-key revocations Connect reported, ascending by keyId (protocol v0.9.1). Each key carries its
-   * lowest chain position and the signed hsulab.key-revocation/1 document that proves it. Unsigned
+   * Device-key revocations Connect reported, ascending by keyId (protocol v0.9.1). One entry per member
+   * and key, with the lowest chain position and the signed hsulab.key-revocation/1 document that proves it. Unsigned
    * entries are never served (round 3); hsulabd verifies the envelopes itself.
    */
   revocations: DirectoryRevocation[];
@@ -205,9 +209,10 @@ export async function directoryIn(
   // Only signed positions: an entry without its envelope is never served (round 3).
   const revocationRows = await tx.connectKeyRevocation.findMany({
     where: { envelope: { not: Prisma.DbNull } },
-    orderBy: { keyId: "asc" },
+    orderBy: [{ keyId: "asc" }, { userId: "asc" }],
     select: { keyId: true, chainSeq: true, headHash: true, envelope: true },
   });
+  const passkeys = await boundPasskeys(tx, users);
   return {
     // Changing what a snapshot contains (a new field, a new rule) needs a migration that bumps
     // ConnectDirectoryState.generation; otherwise Connect keeps the older snapshot (2026-12-02).
@@ -229,9 +234,7 @@ export async function directoryIn(
           user.roles.map((row) => row.role.key),
         ),
         hasPasskey: user.passkeys.length > 0,
-        passkeyKeyIds: signingPasskeyKeyIds(
-          user.passkeys.map((row) => new Uint8Array(row.publicKey)),
-        ),
+        ...passkeyFields(passkeys.get(user.id)),
         automation: user.kind === "AUTOMATION",
         // An account that must recover its sign-in methods gets no Connect tokens either.
         status:
@@ -276,6 +279,15 @@ export async function directoryIn(
           : [],
       )
       .sort(byKey((row) => row.routeId)),
+  };
+}
+
+function passkeyFields(
+  bound?: BoundPasskeys,
+): Pick<DirectoryUser, "passkeyKeyIds" | "retiredRootKeyId"> {
+  return {
+    passkeyKeyIds: passkeyKeyIds(bound?.publicKeys ?? []),
+    ...(bound?.retiredRoot && { retiredRootKeyId: passkeyKeyId(bound.retiredRoot) }),
   };
 }
 

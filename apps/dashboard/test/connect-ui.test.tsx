@@ -26,11 +26,11 @@ import {
   retiredRefusal,
   RETIRED_PASSKEY,
   unusable,
-  hasSigningChain,
-  passkeyCanSign,
   rootCandidate,
   signingPasskeys,
 } from "../src/features/connect/signing-devices/chain-bootstrap";
+import { passkeyCanSign } from "../src/features/connect/signing-devices/linkable-passkey";
+import { ANOTHER_PASSKEY_FIRST } from "../src/features/connect/signing/revocation";
 import { grantEnd, left, presence } from "../src/features/connect/lib/format";
 import { nextStep, outcome } from "../src/features/connect/requests/request-page";
 import {
@@ -53,8 +53,13 @@ import {
 } from "../src/features/connect/signing-devices/device-link-page";
 import {
   activeSigners,
+  leftoverPasskeys,
+} from "../src/features/connect/signing-devices/active-signers";
+import { gateStep } from "../src/features/connect/signing/passkey-gate";
+import {
   describeChainRoot,
-  leavesNoSigner,
+  needsAnotherPasskey,
+  PASSKEY_STOP_WARNING,
   signerFor,
   signingState,
 } from "../src/features/connect/signing-devices/signers";
@@ -690,7 +695,7 @@ describe("update pass 3: device links, chain roots and contract fields", () => {
 describe("signing lives with Passkey (2026-12-04)", () => {
   const ready = <T,>(value: T) => ({ status: "ready" as const, value, refreshing: false });
   const loading = { status: "loading" as const };
-  const empty = ready({ userId: "u", chainRootKeyId: "", keys: [], sessionKeys: [] });
+  const empty = ready({ keys: [] });
   const none = ready({ items: [] as never[] });
   const noRequests = ready([] as never[]);
   const key = (
@@ -701,13 +706,9 @@ describe("signing lives with Passkey (2026-12-04)", () => {
   ) => ({ id, kind, credentialId, revokedAt }) as never;
 
   test("on with a signer; off and unused hides it", () => {
-    const chain = ready({
-      userId: "u",
-      chainRootKeyId: "sha256:00",
-      keys: [key("a", "PASSKEY")],
-      sessionKeys: [],
-    });
-    expect(signingState(chain, loading, loading, loading)).toBe("chain");
+    expect(signingState(ready({ keys: [key("a", "PASSKEY")] }), loading, loading, loading)).toBe(
+      "chain",
+    );
     expect(signingState(empty, none, noRequests, noRequests)).toBeNull();
     expect(signingState(loading, none, noRequests, noRequests)).toBeNull();
   });
@@ -730,16 +731,48 @@ describe("signing lives with Passkey (2026-12-04)", () => {
         key("c", "CLI"),
       ],
     };
-    expect(signerFor(chain, "cred-1")?.id).toBe("p");
-    expect(signerFor(chain, "cred-2")).toBeUndefined();
-    expect(activeSigners(chain).map((item) => (item as { id: string }).id)).toEqual(["p", "c"]);
+    const registered = [{ credentialId: "cred-1" }, { credentialId: "cred-2" }];
+    expect(signerFor(chain, registered[0]!)?.id).toBe("p");
+    expect(signerFor(chain, registered[1]!)).toBeUndefined();
+    const ids = (passkeys: typeof registered | null) =>
+      activeSigners(chain, passkeys).map((item) => (item as { id: string }).id);
+    expect(ids(registered)).toEqual(["p", "c"]);
+    expect(ids([])).toEqual(["c"]);
+    expect(ids(null)).toEqual(["p", "c"]);
   });
 
-  test("removing the last signer is warned about, never blocked", () => {
-    const chain = { keys: [key("p", "PASSKEY", "cred-1"), key("c", "CLI"), key("m", "MACHINE")] };
-    expect(leavesNoSigner(chain, ["p"])).toBe(false);
-    expect(leavesNoSigner(chain, ["p", "c"])).toBe(true);
-    expect(leavesNoSigner({ keys: [key("p", "PASSKEY", "cred-1")] }, ["p"])).toBe(true);
+  test("a removal needs a Passkey that stays, and says how to get one", () => {
+    const [first, second] = [key("p", "PASSKEY", "cred-1"), key("q", "PASSKEY", "cred-2")];
+    const others = [key("c", "CLI"), key("m", "MACHINE"), key("old", "PASSKEY", "cred-3", "t")];
+    const both = [{ credentialId: "cred-1" }, { credentialId: "cred-2" }] as never[];
+    expect(needsAnotherPasskey({ keys: [first, ...others] }, both, ["p"])).toBe(true);
+    expect(needsAnotherPasskey({ keys: [first, ...others] }, both, ["c"])).toBe(false);
+    expect(needsAnotherPasskey({ keys: [first, second] }, both, ["p"])).toBe(false);
+    expect(needsAnotherPasskey({ keys: [first, second] }, both, ["p", "q"])).toBe(true);
+    // A Passkey that was removed confirms nothing.
+    expect(needsAnotherPasskey({ keys: [first, second] }, both.slice(0, 1), ["p"])).toBe(true);
+    expect(ANOTHER_PASSKEY_FIRST).toContain("請先新增一把");
+    expect(PASSKEY_STOP_WARNING).toContain("其他 Passkey 仍可開啟簽署");
+  });
+
+  test("a removed Passkey is listed until what it signed is stopped", () => {
+    const keys = [
+      key("p", "PASSKEY", "cred-1"),
+      key("gone", "PASSKEY", "cred-2"),
+      key("stopped", "PASSKEY", "cred-3", "t"),
+      key("c", "CLI"),
+    ];
+    const registered = [{ credentialId: "cred-1" }] as never;
+    const left = leftoverPasskeys({ keys }, registered) as unknown as { id: string }[];
+    expect(left.map((item) => item.id)).toEqual(["gone"]);
+  });
+
+  test("the gate sets a Passkey up here when nothing signs or the account has none", () => {
+    const [passkey, computer] = [{ kind: "PASSKEY" }, { kind: "CLI" }] as const;
+    expect(gateStep({ keys: [passkey], passkeys: [1] })).toBe("ready");
+    expect(gateStep({ keys: [], passkeys: [1] })).toBe("chain");
+    expect(gateStep({ keys: [computer], passkeys: [] })).toBe("chain");
+    expect(gateStep({ keys: [computer], passkeys: [1] })).toBe("passkey");
   });
 });
 
@@ -813,19 +846,6 @@ describe("first run: no signing chain is a step, not an error", () => {
     expect(codeEnded(new Error("offline"))).toBe(false);
   });
 
-  test("a chain counts only with a signing key (machine keys do not sign)", () => {
-    const key = (kind: "CLI" | "PASSKEY" | "MACHINE", revokedAt: string | null = null) => ({
-      kind,
-      revokedAt,
-    });
-    expect(hasSigningChain({ keys: [] } as never)).toBe(false);
-    expect(hasSigningChain({ keys: [key("MACHINE")] } as never)).toBe(false);
-    expect(hasSigningChain({ keys: [key("PASSKEY", "2026-11-01T00:00:00Z")] } as never)).toBe(
-      false,
-    );
-    expect(hasSigningChain({ keys: [key("PASSKEY")] } as never)).toBe(true);
-  });
-
   test("the most recently used Passkey roots the chain", () => {
     const passkey = (id: string, createdAt: string, lastUsedAt: string | null) =>
       ({ id, createdAt, lastUsedAt }) as never;
@@ -853,7 +873,7 @@ describe("first run: no signing chain is a step, not an error", () => {
       "older",
     ]);
     expect(passkeyCanSign({ canSign: false })).toBe(false);
-    expect(passkeyCanSign({} as never)).toBe(true);
+    expect(passkeyCanSign({})).toBe(true);
   });
 
   test("the add-a-Passkey step says why: none yet, or none that can sign", () => {

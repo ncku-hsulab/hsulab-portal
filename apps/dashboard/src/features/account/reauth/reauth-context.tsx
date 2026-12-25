@@ -37,10 +37,6 @@ export function reauthLevel(error: unknown): ReauthLevel | null {
   return error.code === "strong_factor_required" ? "strong" : null;
 }
 
-export function isRecentLoginRequired(error: unknown): boolean {
-  return reauthLevel(error) === "recent";
-}
-
 type Guard = <T>(action: () => Promise<T>) => Promise<T>;
 
 /**

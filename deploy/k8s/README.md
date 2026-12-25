@@ -87,6 +87,28 @@ The apps-gateway agent runs from the Portal API image but is pinned separately i
 - To release: bump the agent image in infra to the held release's API image (a new agent reads what the old and new Portal send), wait until the agent reports, and the next poll goes through. Releases that keep the minimum never hold.
 - A plan Job that does not finish holds the release too (`GATEWAY hold preflight unavailable`); check the Job's log in `/opt/hsulab/state/plan-portal-*.log`.
 
+### Rolling Portal back past `202612250200_connect_revocations_per_member`
+
+**Only while Portal has not signed a chain link** (see [The point of no return](#the-point-of-no-return)). After that, fix forward.
+
+Portal v0.1.137 and older store a device-key revocation with `ON CONFLICT ("keyId")`. The migration removed the constraint this needs, so after a rollback every revocation from Connect fails with 500, and Portal gets no new chain roots either. Before the old image starts, give it the index:
+
+```sh
+sudo -n kubectl -n hsulab-production exec -i portal-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_portal -d hsulab_portal <<'SQL'
+SELECT "keyId", count(*) FROM "ConnectKeyRevocation" GROUP BY "keyId" HAVING count(*) > 1;
+CREATE UNIQUE INDEX "ConnectKeyRevocation_keyId_rollback" ON "ConnectKeyRevocation" ("keyId");
+SQL
+```
+
+If the first query lists a key, two members revoked the same key and the index cannot be created. Do not delete a row: that key could sign again. Fix forward with a new Portal release instead.
+
+Before Portal goes forward again, drop the index, or one member's revocation blocks the other's:
+
+```sh
+sudo -n kubectl -n hsulab-production exec -i portal-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_portal -d hsulab_portal \
+  -c 'DROP INDEX IF EXISTS "ConnectKeyRevocation_keyId_rollback"'
+```
+
 **Installing on the node** (agent, through `ssh hsulab-k3s`; the release that carries these scripts needs them in place before it is published; since 2026-12-09 the receiver also needs `/opt/hsulab/bin/cosign`, see "Security hardening"):
 
 ```sh
@@ -384,6 +406,74 @@ sudo -n kubectl -n monitoring logs alertmanager-kube-stack-prometheus-kube-alert
 
 A 401 in the Alertmanager log means the two secret values differ; 404 means Portal has no token (restart `deployment/portal` after patching). Without any administrator with an active account nothing is delivered.
 
+## Connect member key
+
+With a member key, Portal adds a member's new Passkey to the member's HsuLab Connect chain, so the Passkey can sign at once (hsulab-connect PROTOCOL.md 12.36). Both keys are optional entries in the `portal-runtime` Secret, next to `CONNECT_SEALING_KEY`, and the API reads them through `envFrom` at startup:
+
+| Key | Notes |
+| --- | --- |
+| `CONNECT_MEMBER_PUBLIC_KEYS` | every member key that Connect and the machines may trust: raw public keys, base64url, comma-separated |
+| `CONNECT_MEMBER_KEY` | the one that signs: base64 PKCS#8 DER Ed25519 private key, used for nothing else; never in Git, logs or local files. Needs `CONNECT_SEALING_KEY` |
+
+Portal does not start when the public key of `CONNECT_MEMBER_KEY` is not in `CONNECT_MEMBER_PUBLIC_KEYS`. Without `CONNECT_MEMBER_KEY`, Portal signs no such link and a device that already signs approves the Passkey instead.
+
+Everything that reads a chain must know the member keys, because older versions refuse a chain that holds such a link. For the first key, keep this order:
+
+1. Tag the protocol release with `memberKeys`.
+2. Set `apps/dashboard/webterm.version` to that tag. An older web terminal cannot open a machine enrolled with such a chain.
+3. Release Portal with that web terminal, and check that it is live.
+4. Release Connect (`api` and `relay`), then update `hsulabd` on every machine.
+5. Publish the public key, wait two hours, then set the private key: [Adding a member key](#adding-a-member-key).
+
+A later key takes only step 5.
+
+### The point of no return
+
+**Once Portal has signed one link, neither Portal nor Connect goes back** to a release from before member keys (Portal v0.1.137, Connect v0.1.32). Fix forward instead:
+
+- The older Portal publishes no `memberKeys`. The machines then drop the key and refuse every chain that holds such a link.
+- The older Connect fails on the member's chain, and the down migration `00053` refuses to run.
+
+Unsetting `CONNECT_MEMBER_KEY` stops new links; the ones already signed stay. Connect's database tells whether there is one (`0`: there is none):
+
+```sh
+sudo -n kubectl -n hsulab-production exec -i portal-postgres-0 -- psql -X -At -U hsulab_portal -d connect \
+  -c 'SELECT count(*) FROM user_device_keys WHERE chain_seq > 0 AND signed_by_id IS NULL'
+```
+
+`hsulabd` is never downgraded, with or without such a link: v0.1.42 does not read the revocations that a newer daemon stored.
+
+### Adding a member key
+
+1. **Publish.** Create the key pair. Store the private key under a name that Portal does not read, and add the public key to the list:
+
+   ```sh
+   key=$(openssl genpkey -algorithm ed25519 -outform DER | base64 | tr -d '\n')
+   public=$(printf %s "$key" | base64 -d | openssl pkey -inform DER -pubout -outform DER | tail -c 32 | base64 | tr '+/' '-_' | tr -d '=\n')
+   listed=$(sudo -n kubectl -n hsulab-production get secret portal-runtime -o json |
+     jq -r '.data.CONNECT_MEMBER_PUBLIC_KEYS // "" | @base64d')
+   printf %s "$key" | jq -Rs --arg keys "${listed:+$listed,}$public" \
+     '{stringData:{CONNECT_MEMBER_KEY_NEXT:.,CONNECT_MEMBER_PUBLIC_KEYS:$keys}}' |
+     sudo -n kubectl -n hsulab-production patch secret portal-runtime --type merge --patch-file /dev/stdin
+   unset key
+   sudo -n kubectl -n hsulab-production rollout restart deployment/portal
+   ```
+
+   `GET /api/v1/connect-bridge/stream-keys` now lists it under `memberKeys`.
+
+2. **Wait two hours.** Connect and the machines keep a key set for up to an hour. A machine that meets a link by a key it does not know drops its connections until it reads the keys again.
+
+3. **Sign.** Make it the key that signs:
+
+   ```sh
+   sudo -n kubectl -n hsulab-production get secret portal-runtime -o json |
+     jq '{data:{CONNECT_MEMBER_KEY:.data.CONNECT_MEMBER_KEY_NEXT,CONNECT_MEMBER_KEY_NEXT:null}}' |
+     sudo -n kubectl -n hsulab-production patch secret portal-runtime --type merge --patch-file /dev/stdin
+   sudo -n kubectl -n hsulab-production rollout restart deployment/portal
+   ```
+
+Never remove a public key from the list: links stay in a chain for good, and those it signed must keep verifying. Whoever holds a copy of an old private key can therefore still sign links that verify, so a leaked key is an incident: tell the maintainers of Connect before you replace it.
+
 ## Personal addresses DNS (Cloudflare)
 
 Each member's prefix (個人網址) gets two wildcard records, `*.<prefix>.apps.hsulab.net` and `*.<prefix>.int.hsulab.net`, written by a Portal job in the Cloudflare zone `hsulab.net`. Without the token nothing is written: the admin status row says 未設定 and WAN member addresses fall back to per-host certificates, which internal ones may not get.
@@ -478,6 +568,39 @@ Clients behind egress proxies that re-sign TLS (the Codex cloud's Envoy answered
 3. Apply the rendered Connect manifests (relay env, port 8091 and Secret volume, Service `connect-relay-tunnel`, NetworkPolicy port 8091, the `/v1/tunnel` rule on IngressRoute `connect-api`). A release only swaps images, so this pod-template change needs this manual apply. The relay restarts (Recreate).
 4. Check: `curl -s -o /dev/null -w '%{http_code}' https://connect.hsulab.net/v1/tunnel` returns a 4xx. A plain GET is not an upgrade, and the relay counts it as `relay_tunnel_handshakes_total{result="upgrade"}`. Then `hsulab connect doctor` lists `ws-tunnel` up to `relay_hello ok`, from a normal network and from the Codex cloud.
 5. Renew the leaf before it expires (730 days) with steps 1–2 and `kubectl ... create secret ... --dry-run=client -o yaml | kubectl apply -f -`; the relay reloads it without a restart.
+
+### Rolling Connect back to v0.1.32
+
+**Only while Portal has not signed a chain link** (see [The point of no return](#the-point-of-no-return)). After that, fix forward.
+
+Connect v0.1.32 cannot revoke any key on the schema of `00054_revocations_per_member`. Before it starts, undo that migration and every other one after `00052` completely, newest first, with their rows in `goose_db_version`. **Never drop only the constraint:** v0.1.32 then stores revocations without a member, the migration does not run again on the way forward, and the relay forgets those revocations.
+
+1. On the K3s host, stop every Connect Deployment that exists, so nothing writes meanwhile:
+
+   ```sh
+   for name in connect-api connect-relay connect-gateway connect-web-terminal; do
+     sudo -n kubectl -n hsulab-production get deployment "$name" >/dev/null 2>&1 &&
+       sudo -n kubectl -n hsulab-production scale deployment "$name" --replicas=0
+   done
+   sudo -n kubectl -n hsulab-production wait --for=delete pod -l 'app in (connect-api,connect-relay,connect-gateway,connect-web-terminal)' --timeout=90s
+   sudo -n /opt/hsulab/bin/run-backup-job.sh daily
+   ```
+
+2. From a Connect checkout at the release that is running, run the `Down` parts in one transaction. If Portal has signed a link, `00053` fails and nothing changes:
+
+   ```sh
+   {
+     echo 'BEGIN; SET ROLE connect_owner;'
+     for file in $(ls -r db/migrations/0005[3-9]_*.sql); do
+       version=$(basename "$file" | cut -d_ -f1)
+       sed '1,/^-- +goose Down/d' "$file"
+       echo "DELETE FROM goose_db_version WHERE version_id = $((10#$version));"
+     done
+     echo 'COMMIT;'
+   } | ssh hsulab-k3s 'sudo -n kubectl -n hsulab-production exec -i portal-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_portal -d connect'
+   ```
+
+3. Start the older image on the same Deployments with their earlier replica counts. The next release runs the migrations again and names the member of every revocation stored meanwhile.
 
 ### Decisions (recorded)
 

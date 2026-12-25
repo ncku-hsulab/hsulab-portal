@@ -43,7 +43,7 @@ import {
   sshPublicKeyLine,
   type TerminalKeys,
 } from "./keys";
-import { genesisOwner, trustAnchorsOf } from "./genesis";
+import { genesisOwner, portalMemberKeys, trustAnchorsOf, type MemberKeys } from "./genesis";
 import { signInPasskeyToEnable } from "@/features/connect/session/sign-in-passkey";
 import { browserKeyUnavailable, isNotSigner, reasonOfDetail, reasonOfFailure } from "./reasons";
 import { terminalBinding, needsNewChallenge } from "./freshness";
@@ -82,6 +82,7 @@ type Prepared = {
   userId: string;
   genesis: string;
   trustAnchors: string[];
+  memberKeys: MemberKeys;
   chain: DeviceChain;
 };
 
@@ -139,10 +140,13 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     };
     if (!hostDoc.envelope || !machine.machineKey || !machine.machineKeyId || !machine.noiseKey)
       throw new Error("machine_unprepared");
-    // The owner and kind come from the signed genesis; anchors for them are Portal's. Missing or
+    // The owner and kind come from the signed genesis; their anchors and the member keys are Portal's. Missing or
     // unusable: the session is not opened (target_unverified).
     const owner = genesisOwner(machine.genesisBundle);
-    const trustAnchors = await trustAnchorsOf(owner);
+    const [trustAnchors, memberKeys] = await Promise.all([
+      trustAnchorsOf(owner),
+      portalMemberKeys(),
+    ]);
     const chain = await getDeviceChain();
     const keys = await newTerminalKeys();
     return {
@@ -152,6 +156,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       userId: chain.userId,
       genesis: JSON.stringify(machine.genesisBundle),
       trustAnchors,
+      memberKeys,
       chain,
     };
   }
@@ -239,7 +244,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     mode = "passkey";
     const chain = await getDeviceChain();
     if (prepared) prepared = { ...prepared, chain };
-    const signers = chain.keys.filter((key) => key.kind === "PASSKEY" && !key.revokedAt);
+    const signers = await chainPasskeys(chain.keys);
     const enable = await signInPasskeyToEnable(chain);
     notSigner = { hasSigner: signers.length > 0, enable };
     if (!ended()) set({ kind: "verifying", busy: false, notSigner });
@@ -260,13 +265,12 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     try {
       if (mode === "passkey") {
         // Every signer Passkey is offered (the browser's sheet picks), or a phone's by QR.
-        const { payload, challenge } = await issue(prepared);
+        const [{ payload, challenge }, signers] = await Promise.all([
+          issue(prepared),
+          chainPasskeys(prepared.chain.keys),
+        ]);
         if (ended()) return;
-        const signature = await requestSignature(
-          challenge,
-          await chainPasskeys(prepared.chain.keys),
-          { otherDevice },
-        );
+        const signature = await requestSignature(challenge, signers, { otherDevice });
         return await connect({
           envelope: { payload, signatures: [signature] },
           delegation: null,
@@ -335,6 +339,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
       genesisKeyId: p.machine.machineKeyId!,
       genesis: p.genesis,
       trustAnchors: p.trustAnchors,
+      memberKeys: p.memberKeys,
       rpId: location.hostname,
       hostKeys: p.hostKeys,
       sshUser: account,

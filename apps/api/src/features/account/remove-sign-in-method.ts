@@ -1,6 +1,7 @@
 import type { User } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { providerEnum, type ProviderKey } from "../auth/oauth.ts";
+import { passkeyKeyId } from "../connect-bridge/device-link.ts";
 import { dropUnopenableNasVault } from "../nas/vault.ts";
 import { linkedAccountChanged, passkeyRemoved } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
@@ -46,7 +47,15 @@ export async function removeSignInMethod(
       if (passkeys + identities === 0) return "last_sign_in_method";
     }
     const isPasskey = method.kind === "passkey";
-    if (isPasskey) {
+    if ("publicKey" in credential) {
+      // A chain root still names its chain after it is removed, so its public key stays with the root and
+      // the member's machines stay connected. This comes before the delete: storeChainRoots locks the chain
+      // root before the directory state too, which the delete's trigger updates.
+      // A root that Connect reports only after this is not kept; 開啟簽署 then offers to start again.
+      await tx.connectChainRoot.updateMany({
+        where: { userId, rootKeyId: passkeyKeyId(credential.publicKey) },
+        data: { retiredPublicKey: credential.publicKey },
+      });
       // Its wrap of the NAS password goes with it; a copy nothing can open goes too.
       await tx.passkeyCredential.delete({ where: { id: credential.id } });
       await dropUnopenableNasVault(tx, userId);

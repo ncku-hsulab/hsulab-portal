@@ -1,8 +1,17 @@
-import { passkeyCanSign } from "../connect-bridge/device-link.ts";
+import type { Context } from "hono";
+import { parsePasskeyLink, passkeyCanSign } from "../connect-bridge/device-link.ts";
+import { memberKeys } from "../connect-bridge/member-keys.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import { generateRegistrationOptions, verifyRegistrationResponse } from "@simplewebauthn/server";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
-import { errorSchema, okSchema, passkeySchema, renamePasskeySchema } from "../../http/contracts.ts";
+import {
+  errorSchema,
+  okSchema,
+  passkeyChainLinkResultSchema,
+  passkeyChainLinkSchema,
+  passkeySchema,
+  renamePasskeySchema,
+} from "../../http/contracts.ts";
 import { finalizePasskeyRegistration } from "../auth/passkey-flow.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json, highRiskRefusal, addPasskeyRefusal } from "../../http/context.ts";
@@ -55,8 +64,18 @@ export function registerAccountPasskeyRoutes(
   enabledProviders: ProviderKey[],
 ): void {
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
+  const { sign: signWithMemberKey } = memberKeys(config);
+
   const twoFactorOn = async (userId: string) =>
     (await db.totpCredential.count({ where: { userId, confirmedAt: { not: null } } })) > 0;
+
+  /** The session, when it may add a Passkey now; otherwise the refusal to answer with. */
+  async function mayAddPasskey(c: Context) {
+    const auth = await authenticateRequest(c, true);
+    if (!auth) return { refused: { error: "unauthorized" }, status: 401 as const };
+    const refusal = await addPasskeyRefusal(auth, () => twoFactorOn(auth.user.id));
+    return refusal ? { refused: { error: refusal }, status: 403 as const } : { auth };
+  }
 
   app.openapi(
     createRoute({
@@ -120,6 +139,8 @@ export function registerAccountPasskeyRoutes(
     createRoute({
       method: "post",
       path: "/api/v1/me/passkeys/{id}/revoke",
+      description:
+        "Removes a Passkey. It ends its sign-in at once, and HsuLab Connect accepts nothing new it signs. What it signed before stands until it is revoked in Connect, before or after this call. A removed chain root still names the caller's chain, so machines stay connected.",
       request: { params: z.object({ id: z.uuid() }) },
       responses: {
         200: json(okSchema),
@@ -157,12 +178,9 @@ export function registerAccountPasskeyRoutes(
       responses: { 200: json(optionsSchema), 401: json(errorSchema), 403: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticateRequest(c, true);
-      if (!auth) return c.json({ error: "unauthorized" }, 401);
-      {
-        const refusal = await addPasskeyRefusal(auth, () => twoFactorOn(auth.user.id));
-        if (refusal) return c.json({ error: refusal }, 403);
-      }
+      const session = await mayAddPasskey(c);
+      if (!session.auth) return c.json(session.refused, session.status);
+      const { auth } = session;
       const credentials = await db.passkeyCredential.findMany({ where: { userId: auth.user.id } });
       const options = await generateRegistrationOptions({
         rpName: "HsuLab",
@@ -203,15 +221,13 @@ export function registerAccountPasskeyRoutes(
         400: json(errorSchema),
         401: json(errorSchema),
         403: json(errorSchema),
+        409: json(errorSchema),
       },
     }),
     async (c) => {
-      const auth = await authenticateRequest(c, true);
-      if (!auth) return c.json({ error: "unauthorized" }, 401);
-      {
-        const refusal = await addPasskeyRefusal(auth, () => twoFactorOn(auth.user.id));
-        if (refusal) return c.json({ error: refusal }, 403);
-      }
+      const session = await mayAddPasskey(c);
+      if (!session.auth) return c.json(session.refused, session.status);
+      const { auth } = session;
       const input = c.req.valid("json");
       const challenge = await db.passkeyChallenge.findFirst({
         where: {
@@ -253,9 +269,62 @@ export function registerAccountPasskeyRoutes(
           aaguid: storedAaguid(info.aaguid),
         },
       });
-      if (!saved) return c.json({ error: "invalid_challenge" }, 400);
+      if (saved === "invalid_challenge") return c.json({ error: saved }, 400);
+      if (saved === "passkey_already_registered") return c.json({ error: saved }, 409);
       // The new Passkey, so the page can offer to name it straight away.
       return c.json(passkeyView(saved), 200);
+    },
+  );
+
+  // A member's own Passkey joins the member's device chain without another device (Connect
+  // PROTOCOL.md 12.36). Whoever may add a Passkey may do this: it is the second half of adding one.
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/me/passkeys/{id}/chain-link",
+      description:
+        "Signs the device link that adds this Passkey to the caller's own HsuLab Connect chain, with Portal's member key. `payload` is the link Connect drafted (base64url of its canonical bytes); it must name the caller, add exactly this Passkey and do nothing else. Send the signature to Connect in the link's envelope. 503 `member_key_not_configured`: a device that already signs has to approve the Passkey.",
+      request: { params: z.object({ id: z.uuid() }), body: json(passkeyChainLinkSchema) },
+      responses: {
+        200: json(passkeyChainLinkResultSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+        503: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      // First, so nobody verifies again for something Portal cannot do.
+      if (!signWithMemberKey) return c.json({ error: "member_key_not_configured" }, 503);
+      const session = await mayAddPasskey(c);
+      if (!session.auth) return c.json(session.refused, session.status);
+      const userId = session.auth.user.id;
+      const { id } = c.req.valid("param");
+      const passkey = await db.passkeyCredential.findFirst({
+        where: { id, userId },
+        select: { publicKey: true },
+      });
+      if (!passkey) return c.json({ error: "not_found" }, 404);
+      const { payload } = c.req.valid("json");
+      const link = parsePasskeyLink(payload, { userId, passkey: passkey.publicKey });
+      if (!link) return c.json({ error: "invalid_chain_link" }, 400);
+      const signature = signWithMemberKey(link.bytes);
+      await db.auditEvent.create({
+        data: {
+          actorId: userId,
+          action: "passkey.chain_link",
+          targetType: "passkey",
+          targetId: id,
+          outcome: "success",
+          detail: {
+            keyId: link.document.newKey.keyId,
+            chainSeq: link.document.chainSeq,
+            memberKeyId: signature.keyId,
+          },
+        },
+      });
+      return c.json({ signature }, 200);
     },
   );
 }

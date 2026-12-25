@@ -38,7 +38,8 @@ import { dropWords, hasReported, keepWords, NamedWords, OwnerWords } from "./joi
 import { useFirstAccess } from "../machines/first-access";
 import { canSignMesh } from "../machines/mesh-read";
 import { SignStage } from "../signing/sign-stage";
-import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
+import { useSigners } from "../signing-devices/active-signers";
+import { ChainBootstrap } from "../signing-devices/chain-bootstrap";
 import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
 import {
@@ -269,9 +270,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
   const reduced = Boolean(useReducedMotion());
   const userCode = submitted ? displayCode(submitted) : "";
   // The chain first: without one Connect cannot draft the approval, and the person creates it here.
-  const [chain, retryChain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
-    enabled: Boolean(userCode) && step !== "done",
-  });
+  const [signers, retrySigners] = useSigners({ enabled: Boolean(userCode) && step !== "done" });
   const [bootstrapped, setBootstrapped] = useState(false);
   // Sent: from then on the code is used up, so it is not read again (it would no longer be found).
   const [approved, setApproved] = useState(false);
@@ -281,7 +280,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
   const [unsure, setUnsure] = useState(false);
   /** What is being signed: reading the code again must not change it, or the names beside it. */
   const [target, setTarget] = useState<EnrollmentPreview | null>(null);
-  const chainMissing = chain.status === "ready" && !hasSigningChain(chain.value);
+  const chainMissing = signers.status === "ready" && signers.value.keys.length === 0;
   const [preview, retry] = useConnect(
     ["enrollment", userCode, kind ?? "requested"],
     (signal) => readCode(userCode, kind, signal),
@@ -291,7 +290,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         step !== "done" &&
         !approved &&
         !refused &&
-        chain.status === "ready" &&
+        signers.status === "ready" &&
         !chainMissing,
       refreshMs: CODE_CHECK_MS,
     },
@@ -539,7 +538,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         </form>
       </Ceremony>
     );
-  if (chain.status === "error")
+  if (signers.status === "error")
     return (
       <Ceremony
         phase="idle"
@@ -548,8 +547,8 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
         eyebrow={eyebrow}
         hero={hero()}
         title="暫時無法讀取簽署狀態"
-        lead={chain.unreachable ? "HsuLab Connect 暫時無法連線，會自動重試。" : chain.message}
-        action={{ label: "再試一次", onClick: retryChain }}
+        lead={signers.unreachable ? "HsuLab Connect 暫時無法連線，會自動重試。" : signers.message}
+        action={{ label: "再試一次", onClick: retrySigners }}
         exit={back}
         closeLabel="取消"
       />
@@ -663,7 +662,7 @@ function EnrollFlow({ code, viewer, nav, onAdded }: EnrollProps) {
           ) : (
             <PendingIndicator
               pending
-              label={chain.status === "loading" ? "正在確認簽署" : "正在讀取這台機器"}
+              label={signers.status === "loading" ? "正在確認簽署" : "正在讀取這台機器"}
             />
           )
         }

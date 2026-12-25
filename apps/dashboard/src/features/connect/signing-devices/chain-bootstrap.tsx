@@ -1,35 +1,40 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
+import { useAddPasskey } from "@/features/account/lib/add-passkey";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import {
   getBoundReauthOptions,
   passkeyError,
-  registerPasskey,
   reverifyWithPasskey,
 } from "@/features/auth/lib/passkeys";
 import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import { registerSessionKey } from "../session/binding";
 import { sessionKeysSupported } from "../session/store";
 import { useResource } from "@/hooks/use-resource";
-import {
-  createChainRoot,
-  getDeviceChain,
-  listMachines,
-  resetChain,
-  type PasskeyToLink,
-} from "../api/client";
+import { createChainRoot, getDeviceChain, listMachines, resetChain } from "../api/client";
+import { errorMessage } from "@/lib/errors";
 import { ConnectError, RETIRED_PASSKEY } from "../api/request";
 import { keyIdOf } from "../signing/bytes";
 import type { DeviceChain } from "../api/types";
 import type { Envelope } from "../signing/ceremony";
-import { useConnect } from "../lib/query";
+import { useConnect, useConnectRefresh } from "../lib/query";
 import { portalChainPasskeys } from "../signing/ceremony";
 import { chainRootDocument, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
+import { activeSigners } from "./active-signers";
+import { joinChain } from "./join-chain";
+import { linkablePasskey, passkeyCanSign } from "./linkable-passkey";
 import { Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
 import { DocLink } from "@/features/docs/doc-link";
 import { FlowHero } from "@/features/connect/lib/ceremony-hero";
@@ -42,26 +47,15 @@ import { FlowHero } from "@/features/connect/lib/ceremony-hero";
  * registration, behind the usual re-verification). Never a dead end, never "log in".
  */
 
-/** A Portal passkey as Connect's link draft takes it: its COSE public key and credential ID. */
-export function linkablePasskey(passkey: Passkey): PasskeyToLink {
-  return {
-    label: passkey.nickname ?? passkey.provider?.name ?? "Passkey",
-    publicKey: passkey.publicKey,
-    credentialId: passkey.credentialId,
-  };
-}
-
-/** Signing keys a person can sign with: everything active but machine keys. Pure, for tests. */
-export const hasSigningChain = (chain: Pick<DeviceChain, "keys">) =>
-  chain.keys.some((key) => !key.revokedAt && key.kind !== "MACHINE");
-
 /**
- * A chain whose signers were all revoked (2026-12-04: a person removed their last Passkey). It
+ * A chain whose signers were all revoked or removed (2026-12-04: a person removed their last Passkey). It
  * cannot sign, and Connect keeps its rows, so a new root starts a new generation (a reset), not a
  * first chain. Pure, for tests.
  */
-export const chainEnded = (chain: Pick<DeviceChain, "keys">) =>
-  chain.keys.length > 0 && !hasSigningChain(chain);
+export const chainEnded = (
+  chain: Pick<DeviceChain, "keys">,
+  passkeys: readonly Pick<Passkey, "credentialId">[] | null,
+) => chain.keys.length > 0 && activeSigners(chain, passkeys).length === 0;
 
 /** Codes that mean the chain is not what this screen read: read it again instead of failing. */
 const staleChainCodes = new Set(["chain_exists", "passkey_not_in_chain"]);
@@ -79,20 +73,14 @@ export async function rootChain(envelope: Envelope) {
   } catch (failure) {
     if (!staleChain(failure)) throw failure;
   }
-  if (hasSigningChain(await getDeviceChain())) return;
+  const [chain, passkeys] = await Promise.all([getDeviceChain(), getPasskeys()]);
+  if (activeSigners(chain, passkeys).length > 0) return;
   await resetChain({ chainRoot: envelope });
 }
 
-/**
- * Whether Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). A
- * record without the field (an older Portal) counts as able. Pure, for tests.
- */
-export const passkeyCanSign = (passkey: Pick<Passkey, "canSign"> & { canSign?: boolean }) =>
-  passkey.canSign !== false;
-
 /** The Passkeys that can sign for Connect: the only ones offered as a signer or chain root. */
 export const signingPasskeys = <T extends { canSign?: boolean }>(passkeys: T[]) =>
-  passkeys.filter((passkey) => passkey.canSign !== false);
+  passkeys.filter(passkeyCanSign);
 
 /**
  * The Passkey that roots a new chain: the most recently used one that can sign and never stopped
@@ -224,7 +212,7 @@ export function ChainBootstrap({
   const announced = next && <NextPrompt text={next} />;
   const mechanism = (
     <p>
-      開啟後，這把 Passkey 是你簽署的起點；HsuLab 不能代你簽署。{" "}
+      開啟後，這把 Passkey 是你簽署的起點；HsuLab 只能加入你新增的 Passkey，不能代你簽署其他變更。{" "}
       <DocLink topic="connect-signing" section="chain" />
     </p>
   );
@@ -268,7 +256,9 @@ export function ChainBootstrap({
         purpose={purpose}
         {...unusable(passkeys.value, retired)}
         cancelLabel={cancelLabel}
-        onAdded={reloadPasskeys}
+        // It joined a chain whose signers were all removed: signing is on again. If not, the host looks again
+        // first: it may have another way on (PasskeyGate).
+        onAdded={(signs) => (signs ? onReady() : void reread().then(reloadPasskeys))}
         onCancel={onCancel}
       />
     );
@@ -276,12 +266,12 @@ export function ChainBootstrap({
   const label = linkablePasskey(root).label;
   // One Passkey roots the chain and authorizes this browser (PROTOCOL.md 12.3.4): a change that
   // follows then signs with no prompt. Adding a machine or a computer still asks for the Passkey
-  // (session/signer.ts), which `next` announces. A browser that cannot keep a key signs the root document, and
-  // so does an ended chain: Connect roots only an empty chain from a delegation, so that one resets.
-  const ended = chain.status === "ready" && chainEnded(chain.value);
+  // (session/signer.ts), which `next` announces. A browser that cannot keep a key signs the root
+  // document. An ended chain is not rooted again: a Passkey joins it.
+  const ended = chain.status === "ready" && chainEnded(chain.value, passkeys.value);
   if (ended)
     return (
-      <RestartSigningStep
+      <ReopenSigningStep
         key={root.credentialId}
         stepKey={stepKey}
         enterFrom={enterFrom}
@@ -367,7 +357,59 @@ const NextPrompt = ({ text }: { text: string }) => (
 );
 
 /**
- * Every signer was removed (an ended chain): one Passkey signs a new root, which Connect takes as a
+ * Every signer was removed (an ended chain): a Passkey joins the same chain, so the machines keep
+ * trusting it. When it cannot join, the Passkey starts a new chain (`RestartSigningStep`).
+ */
+export function ReopenSigningStep(props: Omit<ComponentProps<typeof RestartSigningStep>, "first">) {
+  const { passkey, purpose, next, stepKey, enterFrom, eyebrow, cancelLabel, onDone, onCancel } =
+    props;
+  const reauth = useReauth();
+  const refresh = useConnectRefresh();
+  const [restart, setRestart] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  if (restart) return <RestartSigningStep {...props} />;
+
+  async function reopen() {
+    setWorking(true);
+    setError("");
+    try {
+      if ((await reauth(() => joinChain(passkey))) !== "joined") return setRestart(true);
+      await refresh();
+      onDone();
+    } catch (failure) {
+      if (failure instanceof ReauthCancelled) return;
+      // It stopped signing before: the host goes on with another Passkey.
+      if (retiredRefusal(failure)) markRetired(passkey.credentialId);
+      setError(errorMessage(failure, "暫時無法開啟簽署，請再試一次。"));
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <Ceremony
+      phase="idle"
+      stepKey={stepKey}
+      enterFrom={enterFrom}
+      eyebrow={eyebrow}
+      title="重新開啟簽署"
+      lead={`讓「${linkablePasskey(passkey).label}」能簽署，就能${purpose}。`}
+      meta={next && <NextPrompt text={next} />}
+      problem={error || undefined}
+      action={{
+        label: working ? "請稍候…" : "開啟簽署",
+        disabled: working,
+        onClick: () => void reopen(),
+      }}
+      exit={working ? undefined : onCancel}
+      closeLabel={cancelLabel}
+    />
+  );
+}
+
+/**
+ * A chain that a Passkey cannot join: one Passkey signs a new root, which Connect takes as a
  * reset, the same request and the same connect.chain_reset notice as 重設. Machines that trusted the
  * old signers say so here, as the reset ceremony does: each needs `hsulab connect machine reset-lock`.
  * The sign-in's browser key is registered right after, so what follows needs no further prompt
@@ -381,6 +423,7 @@ export function RestartSigningStep({
   purpose,
   next,
   first = false,
+  replace = false,
   cancelLabel = "取消",
   onDone,
   onCancel,
@@ -395,6 +438,8 @@ export function RestartSigningStep({
   next?: string;
   /** No signer was ever added (an empty chain): 開啟, not 重新開啟, and no machine to re-lock. */
   first?: boolean;
+  /** The chain is of no use even if it still has signers (`restart` in join-chain.ts). */
+  replace?: boolean;
   cancelLabel?: string;
   onDone: () => void;
   onCancel: () => void;
@@ -443,7 +488,7 @@ export function RestartSigningStep({
       }}
       submit={async (envelope) => {
         try {
-          await rootChain(envelope);
+          await (replace ? resetChain({ chainRoot: envelope }) : rootChain(envelope));
         } catch (failure) {
           // It stopped signing before: the host offers 新增 Passkey and goes on with the new one.
           if (retiredRefusal(failure)) markRetired(passkey.credentialId);
@@ -579,10 +624,11 @@ export function AddPasskeyStep({
   /** How many of them stopped signing for good (停止簽署). */
   retired?: number;
   cancelLabel?: string;
-  onAdded: () => void;
+  /** `signs`: it can sign already. */
+  onAdded: (signs: boolean) => void;
   onCancel: () => void;
 }) {
-  const reauth = useReauth();
+  const addPasskey = useAddPasskey();
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -604,8 +650,10 @@ export function AddPasskeyStep({
         onClick: () => {
           setAdding(true);
           setError("");
-          void reauth(registerPasskey)
-            .then(() => onAdded())
+          void addPasskey()
+            // What comes next depends on whether it signs.
+            .then(({ signs }) => signs)
+            .then(onAdded)
             .catch((failure: unknown) => {
               if (!(failure instanceof ReauthCancelled)) setError(passkeyError(failure));
             })

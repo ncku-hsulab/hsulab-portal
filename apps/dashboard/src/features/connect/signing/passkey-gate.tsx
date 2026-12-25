@@ -1,16 +1,30 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { Ceremony, CeremonyOverlay } from "@ncku-hsulab/ui/full-screen";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
-import { getDeviceChain } from "../api/client";
-import { useConnect } from "../lib/query";
+import type { DeviceKey } from "../api/types";
 import { enableSigningHref, useSignInPasskeyToEnable } from "../session/sign-in-passkey";
-import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
-import { signerPasskeys } from "./mesh-sign";
+import { useSigners } from "../signing-devices/active-signers";
+import { ChainBootstrap } from "../signing-devices/chain-bootstrap";
+
+/**
+ * What comes before a Passkey can sign. `chain`: nothing signs, or the account has no Passkey, so one is set up
+ * here. `passkey`: only computers sign, and a Passkey of the account has to be turned on. Pure, for tests.
+ */
+export function gateStep({
+  keys,
+  passkeys,
+}: {
+  keys: readonly Pick<DeviceKey, "kind">[];
+  passkeys: readonly unknown[];
+}): "ready" | "chain" | "passkey" {
+  if (keys.some((key) => key.kind === "PASSKEY")) return "ready";
+  return keys.length === 0 || passkeys.length === 0 ? "chain" : "passkey";
+}
 
 /**
  * In front of anything a Passkey has to sign: shows `children` once the person has a Passkey that
- * signs. Without a signing chain it is set up here and the task goes on; when only computers sign,
+ * signs. Without one to turn on it is set up here and the task goes on; when only computers sign,
  * one action opens the Passkey page in a new tab, and this goes on by itself once it is turned on.
  */
 export function PasskeyGate({
@@ -24,32 +38,13 @@ export function PasskeyGate({
   children: ReactNode;
 }) {
   const [waiting, setWaiting] = useState(false);
-  const [chain, retry] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
-    refreshMs: waiting ? 3000 : undefined,
-  });
-  const value = chain.status === "ready" ? chain.value : null;
-  const [state, setState] = useState<"checking" | "chain" | "passkey" | "ready">("checking");
-  useEffect(() => {
-    if (!value) return;
-    let live = true;
-    void (async () => {
-      const next = !hasSigningChain(value)
-        ? "chain"
-        : (await signerPasskeys(value)).length
-          ? "ready"
-          : "passkey";
-      if (!live) return;
-      setState(next);
-      setWaiting(next === "passkey");
-    })();
-    return () => {
-      live = false;
-    };
-  }, [value]);
+  const [signers, retry] = useSigners({ refreshMs: waiting ? 3000 : undefined });
+  const state = signers.status === "ready" ? gateStep(signers.value) : "checking";
+  if (waiting !== (state === "passkey")) setWaiting(state === "passkey");
   const enable = useSignInPasskeyToEnable(state === "passkey");
 
   if (state === "ready") return children;
-  const failed = chain.status === "error";
+  const failed = signers.status === "error";
   return (
     <CeremonyOverlay open busy={false} onCancel={onCancel}>
       {state === "chain" ? (

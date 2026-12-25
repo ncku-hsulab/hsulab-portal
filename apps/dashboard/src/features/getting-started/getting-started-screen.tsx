@@ -21,7 +21,8 @@ import { providerLabel } from "@/components/provider-icons";
 import { Button } from "@ncku-hsulab/ui/button";
 import { TotpSetupFlow } from "@/features/account/components/totp-setup";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
+import { passkeyError } from "@/features/auth/lib/passkeys";
+import { useAddPasskey } from "@/features/account/lib/add-passkey";
 import { BLOCKED_TEXT, useProviderHop } from "@/features/auth/lib/use-provider-hop";
 import { ChainBootstrap } from "@/features/connect/signing-devices/chain-bootstrap";
 import { browserToOpen, deniedHelp } from "@/features/device-setup/model";
@@ -281,6 +282,7 @@ function ItemRow({
 }) {
   const reduced = useReducedMotion();
   const reauth = useReauth();
+  const addPasskey = useAddPasskey();
   const hop = useProviderHop();
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
@@ -346,7 +348,10 @@ function ItemRow({
           run: () =>
             run(async () => {
               try {
-                await reauth(registerPasskey);
+                // The next row is 開啟簽署: whether it is still to do is known then.
+                await (
+                  await addPasskey()
+                ).signs;
               } catch (failure) {
                 if (failure instanceof ReauthCancelled) throw failure;
                 throw new Error(passkeyError(failure));
