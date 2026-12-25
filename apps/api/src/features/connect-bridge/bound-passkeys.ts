@@ -31,19 +31,38 @@ export async function boundPasskeys(
 export const passkeyKeyIds = (publicKeys: Iterable<Uint8Array>): string[] =>
   [...new Set([...publicKeys].map(passkeyKeyId))].sort();
 
+/**
+ * Whether removing this Passkey would unbind the member's chain: it is the chain root, and Portal does
+ * not hold its revocation yet (PROTOCOL.md 12.34, rule 5).
+ */
+export async function isUnrevokedRoot(
+  db: Client,
+  userId: string,
+  publicKey: Uint8Array,
+): Promise<boolean> {
+  const keyId = passkeyKeyId(publicKey);
+  const root = await db.connectChainRoot.findUnique({ where: { userId } });
+  if (root?.rootKeyId !== keyId) return false;
+  // Another member's revocation of the same key says nothing about this chain.
+  return !(await db.connectKeyRevocation.findUnique({
+    where: { userId_keyId: { userId, keyId } },
+  }));
+}
+
 async function revokedRetiredRoots(db: Client, userIds: string[]) {
   const roots = await db.connectChainRoot.findMany({
     where: { userId: { in: userIds }, retiredPublicKey: { not: null } },
     select: { userId: true, rootKeyId: true, retiredPublicKey: true },
   });
   const revocations = await db.connectKeyRevocation.findMany({
-    where: { keyId: { in: roots.map((root) => root.rootKeyId) } },
-    select: { keyId: true, userId: true },
+    where: { OR: roots.map(({ userId, rootKeyId }) => ({ userId, keyId: rootKeyId })) },
+    select: { userId: true },
   });
-  const revokedBy = new Map(revocations.map((row) => [row.keyId, row.userId]));
+  // A member has one root, so the member alone names the pair.
+  const revoked = new Set(revocations.map((row) => row.userId));
   return new Map(
     roots
-      .filter((root) => revokedBy.get(root.rootKeyId) === root.userId)
+      .filter((root) => revoked.has(root.userId))
       .map((root) => [root.userId, [root.retiredPublicKey!]]),
   );
 }

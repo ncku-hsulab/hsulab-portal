@@ -86,8 +86,8 @@ export type DirectoryContent = {
   revokedSessions: RevokedSession[];
   machineRoutes: MachineRoute[];
   /**
-   * Device-key revocations Connect reported, ascending by keyId (protocol v0.9.1). Each key carries its
-   * lowest chain position and the signed hsulab.key-revocation/1 document that proves it. Unsigned
+   * Device-key revocations Connect reported, ascending by keyId (protocol v0.9.1). One entry per member
+   * and key, with the lowest chain position and the signed hsulab.key-revocation/1 document that proves it. Unsigned
    * entries are never served (round 3); hsulabd verifies the envelopes itself.
    */
   revocations: DirectoryRevocation[];
@@ -206,8 +206,8 @@ export async function directoryIn(
   // Only signed positions: an entry without its envelope is never served (round 3).
   const revocationRows = await tx.connectKeyRevocation.findMany({
     where: { envelope: { not: Prisma.DbNull } },
-    orderBy: { keyId: "asc" },
-    select: { keyId: true, userId: true, chainSeq: true, headHash: true, envelope: true },
+    orderBy: [{ keyId: "asc" }, { userId: "asc" }],
+    select: { keyId: true, chainSeq: true, headHash: true, envelope: true },
   });
   const passkeys = await boundPasskeys(tx, users);
   return {

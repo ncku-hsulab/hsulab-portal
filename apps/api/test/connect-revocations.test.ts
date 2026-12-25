@@ -21,55 +21,34 @@ const item = (userId: string, keyId: string, chainSeq: number, headHash = "h"): 
   envelope,
 });
 
-test("a new key is written; a higher or equal position for a stored key is not", () => {
+const written = (...args: Parameters<typeof planRevocations>) =>
+  planRevocations(...args).map((row) => [row.userId, row.keyId, row.chainSeq, row.headHash]);
+
+test("each member's key keeps its lowest position, whatever the order", () => {
   const stored = [{ keyId: "sha256:a", userId: alice, chainSeq: 3 }];
-  const plan = planRevocations(stored, [
-    item(alice, "sha256:a", 3),
-    item(alice, "sha256:a", 5),
-    item(bob, "sha256:b", 2),
-  ]);
-  assert.deepEqual(
-    plan.writes.map((w) => [w.keyId, w.chainSeq]),
-    [["sha256:b", 2]],
-  );
-  assert.deepEqual(plan.refused, []);
+  const incoming = [item(alice, "sha256:a", 3), item(alice, "sha256:a", 5)];
+  assert.deepEqual(written(stored, incoming), [], "not lower than the stored one");
+  const lower = [
+    item(alice, "sha256:a", 2, "two"),
+    item(alice, "sha256:a", 1, "one"),
+    item(alice, "sha256:a", 2, "two"),
+  ];
+  assert.deepEqual(written(stored, lower), [[alice, "sha256:a", 1, "one"]]);
+  assert.deepEqual(written([], [item(bob, "sha256:b", 2)]), [[bob, "sha256:b", 2, "h"]]);
 });
 
-test("a lower position for a stored key is written (the lowest is kept)", () => {
-  const stored = [{ keyId: "sha256:a", userId: alice, chainSeq: 5 }];
-  const plan = planRevocations(stored, [item(alice, "sha256:a", 2, "lower")]);
+test("another member's revocation of the same key never holds a member's own one back", () => {
+  const key = "sha256:a";
+  const stored = [{ keyId: key, userId: bob, chainSeq: 1 }];
+  assert.deepEqual(written(stored, [item(alice, key, 3)]), [[alice, key, 3, "h"]]);
+  const both = written([], [item(bob, key, 1), item(alice, key, 3)]);
   assert.deepEqual(
-    plan.writes.map((w) => [w.chainSeq, w.headHash]),
-    [[2, "lower"]],
+    both.sort(),
+    [
+      [alice, key, 3, "h"],
+      [bob, key, 1, "h"],
+    ].sort(),
   );
-});
-
-test("within one batch the lowest position per key wins", () => {
-  const plan = planRevocations([], [item(alice, "sha256:a", 4), item(alice, "sha256:a", 1)]);
-  assert.deepEqual(
-    plan.writes.map((w) => w.chainSeq),
-    [1],
-  );
-});
-
-test("a key that names another user refuses that entry only, the rest is stored", () => {
-  const stored = [{ keyId: "sha256:a", userId: alice, chainSeq: 3 }];
-  const plan = planRevocations(stored, [item(bob, "sha256:a", 1), item(bob, "sha256:c", 1)]);
-  assert.deepEqual(
-    plan.writes.map((w) => w.keyId),
-    ["sha256:c"],
-  );
-  assert.deepEqual(plan.refused, [
-    { keyId: "sha256:a", userId: bob, error: "revocation_user_conflict" },
-  ]);
-  const inBatch = planRevocations([], [item(alice, "sha256:x", 2), item(bob, "sha256:x", 1)]);
-  assert.deepEqual(
-    inBatch.writes.map((w) => [w.userId, w.chainSeq]),
-    [[alice, 2]],
-  );
-  assert.deepEqual(inBatch.refused, [
-    { keyId: "sha256:x", userId: bob, error: "revocation_user_conflict" },
-  ]);
 });
 
 test("the body must name a user, a key, a position of at least 1, a head hash and its envelope", () => {
@@ -91,5 +70,5 @@ test("the body must name a user, a key, a position of at least 1, a head hash an
 test("an empty full set is accepted: Connect sends the chain roots only after this batch", () => {
   assert.equal(revocationsBodySchema.safeParse({ revocations: [] }).success, true);
   assert.equal(revocationsBodySchema.safeParse({}).success, false);
-  assert.deepEqual(planRevocations([], []), { writes: [], refused: [] });
+  assert.deepEqual(planRevocations([], []), []);
 });

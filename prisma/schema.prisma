@@ -1649,11 +1649,11 @@ model ConnectDirectoryState {
 }
 
 /// Device-key revocations Connect reports (protocol v0.9.1), served in the signed directory snapshot as
-/// `revocations`. One row per key with the lowest chain position seen; never raised, never deleted (the
-/// migration 202612100600 triggers enforce it). `envelope` is the signed hsulab.key-revocation/1 document
+/// `revocations`. One row per member and key with the lowest chain position seen; never raised, never deleted
+/// (the migration 202612100600 triggers enforce it). `envelope` is the signed hsulab.key-revocation/1 document
 /// when Connect has it; Portal serves it as received.
 model ConnectKeyRevocation {
-  keyId      String   @id @db.VarChar(200)
+  keyId      String   @db.VarChar(200)
   userId     String   @db.Uuid
   chainSeq   Int
   headHash   String   @db.VarChar(100)
@@ -1661,7 +1661,7 @@ model ConnectKeyRevocation {
   receivedAt DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 
-  @@index([userId])
+  @@id([userId, keyId])
 }
 
 /// Each user's current chain root as Connect reports it (round 3). One row per user; the generation

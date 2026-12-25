@@ -14,10 +14,10 @@ import { bridgeLimits, take } from "./rate.ts";
 /**
  * Device-key revocations from HsuLab Connect (protocol v0.9.1). Connect posts the revocations it knows
  * (the full set, or the ones that changed) and Portal keeps them in the signed directory snapshot as
- * `revocations: [{keyId, chainSeq, headHash, envelope}]`, which hsulabd reads. The store only lowers a
- * key's position and never deletes a row (ConnectKeyRevocation triggers). Every entry must carry its
- * signed envelope; Portal does not verify it (hsulabd does), but it refuses and never serves an unsigned one.
- * A key that names another user than the stored row is refused by itself: the rest of the batch is stored.
+ * `revocations: [{keyId, chainSeq, headHash, envelope}]`, which hsulabd reads. The store keeps one row per
+ * member and key, only lowers its position and never deletes it (ConnectKeyRevocation triggers). A key is not
+ * secret, so another member may hold it in their own chain: their revocation is theirs alone. Every entry must
+ * carry its signed envelope; Portal does not verify it (hsulabd does), but it refuses an unsigned one.
  */
 
 export const REVOCATIONS_PATH = "/api/v1/connect-bridge/revocations";
@@ -42,90 +42,58 @@ export const revocationsBodySchema = z
   .openapi("ConnectRevocationsBatch");
 
 export type RevocationItem = z.infer<typeof revocationItemSchema>;
-export type StoredKeyPosition = { keyId: string; userId: string; chainSeq: number };
+type KeyPosition = Pick<RevocationItem, "userId" | "keyId" | "chainSeq">;
 
-export const REVOCATION_USER_CONFLICT = "revocation_user_conflict" as const;
-export type RevocationRefusal = {
-  keyId: string;
-  userId: string;
-  error: typeof REVOCATION_USER_CONFLICT;
-};
+const pairOf = ({ userId, keyId }: Pick<KeyPosition, "userId" | "keyId">) => `${userId} ${keyId}`;
 
-export type RevocationPlan = { writes: RevocationItem[]; refused: RevocationRefusal[] };
-
-/**
- * Which rows to write, per entry. Each key keeps its lowest position: an incoming position is written when
- * the key is new or lower than the stored one; a higher or equal one changes nothing. A key belongs to one
- * user: an entry that names another user than the stored row, or than an earlier entry of the same batch
- * for that key, is refused by itself. The lowest position per key wins within the accepted entries.
- */
+/** The entries to write, ordered: the lowest position per member and key, when it is new or below the stored one. */
 export function planRevocations(
-  stored: readonly StoredKeyPosition[],
+  stored: readonly KeyPosition[],
   incoming: readonly RevocationItem[],
-): RevocationPlan {
-  const known = new Map(stored.map((row) => [row.keyId, row]));
-  const batchOwner = new Map<string, string>();
-  const best = new Map<string, RevocationItem>();
-  const refused: RevocationRefusal[] = [];
+): RevocationItem[] {
+  const lowest = new Map(stored.map((row) => [pairOf(row), row.chainSeq]));
+  const writes = new Map<string, RevocationItem>();
   for (const item of incoming) {
-    const owner = known.get(item.keyId)?.userId ?? batchOwner.get(item.keyId);
-    if (owner === undefined) batchOwner.set(item.keyId, item.userId);
-    else if (owner !== item.userId) {
-      refused.push({ keyId: item.keyId, userId: item.userId, error: REVOCATION_USER_CONFLICT });
-      continue;
-    }
-    const seen = best.get(item.keyId);
-    if (!seen || item.chainSeq < seen.chainSeq) best.set(item.keyId, item);
+    const pair = pairOf(item);
+    if (item.chainSeq >= (lowest.get(pair) ?? Infinity)) continue;
+    lowest.set(pair, item.chainSeq);
+    writes.set(pair, item);
   }
-  const writes: RevocationItem[] = [];
-  for (const item of best.values()) {
-    const row = known.get(item.keyId);
-    if (!row || item.chainSeq < row.chainSeq) writes.push(item);
-  }
-  return { writes: writes.sort((a, b) => a.keyId.localeCompare(b.keyId)), refused };
+  return [...writes].sort(([a], [b]) => a.localeCompare(b)).map(([, item]) => item);
 }
 
 export type RevocationStoreResult =
-  | { ok: true; stored: number; refused: RevocationRefusal[] }
+  | { ok: true; stored: number }
   | { ok: false; refusal: "revocation_conflict" };
 
-/**
- * Stores the batch in one serializable transaction and bumps the directory generation when it changed.
- * Refused entries are audited after it, so the record survives.
- */
+/** Stores the batch in one serializable transaction and bumps the directory generation when it changed. */
 export async function storeRevocations(
   db: Db,
   incoming: readonly RevocationItem[],
 ): Promise<RevocationStoreResult> {
-  let result: RevocationStoreResult;
   try {
-    result = await db.$transaction(
+    return await db.$transaction(
       async (tx) => {
         const rows = await tx.connectKeyRevocation.findMany({
           where: { keyId: { in: [...new Set(incoming.map((item) => item.keyId))] } },
           select: { keyId: true, userId: true, chainSeq: true },
         });
-        const plan = planRevocations(rows, incoming);
-        for (const item of plan.writes) {
-          const data = {
-            userId: item.userId,
-            chainSeq: item.chainSeq,
-            headHash: item.headHash,
-            envelope: item.envelope as Prisma.InputJsonValue,
-          };
+        const writes = planRevocations(rows, incoming);
+        for (const { userId, keyId, chainSeq, headHash, envelope } of writes) {
+          const position = { chainSeq, headHash, envelope: envelope as Prisma.InputJsonValue };
           await tx.connectKeyRevocation.upsert({
-            where: { keyId: item.keyId },
-            create: { keyId: item.keyId, ...data },
-            update: data,
+            where: { userId_keyId: { userId, keyId } },
+            create: { userId, keyId, ...position },
+            update: position,
           });
         }
-        if (plan.writes.length) {
+        if (writes.length) {
           await tx.connectDirectoryState.update({
             where: { id: 1 },
             data: { generation: { increment: 1 } },
           });
         }
-        return { ok: true as const, stored: plan.writes.length, refused: plan.refused };
+        return { ok: true as const, stored: writes.length };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -134,27 +102,7 @@ export async function storeRevocations(
       return { ok: false, refusal: "revocation_conflict" };
     throw error;
   }
-  if (result.refused.length) {
-    console.error("connect revocations refused", result.refused.length);
-    await db.auditEvent.createMany({
-      data: result.refused.map((refusal) => ({
-        actorId: null,
-        action: "connect.revocations.refused",
-        targetType: "connect_revocation",
-        targetId: refusal.keyId,
-        outcome: "refused",
-        detail: { refusal: refusal.error, keyId: refusal.keyId, userId: refusal.userId },
-      })),
-    });
-  }
-  return result;
 }
-
-const refusedSchema = z.object({
-  keyId: z.string(),
-  userId: z.uuid(),
-  error: z.literal(REVOCATION_USER_CONFLICT),
-});
 
 export function registerRevocationsBridgeRoute(app: OpenAPIHono, deps: BridgeDeps): void {
   app.openAPIRegistry.registerPath(
@@ -163,14 +111,14 @@ export function registerRevocationsBridgeRoute(app: OpenAPIHono, deps: BridgeDep
       path: REVOCATIONS_PATH,
       tags: ["connect-bridge"],
       security: bridgeSecurity,
-      description: `P10. Device-key revocations (scope \`roster:write\`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. An entry whose key names another user than before is refused by itself: the answer is \`{stored, refused: [{keyId, userId, error: "revocation_user_conflict"}]}\` and the rest is stored. Portal serves them in the directory snapshot as \`revocations\` and does not verify the envelopes.`,
+      description: `P10. Device-key revocations (scope \`roster:write\`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. The answer is \`{stored}\`. Portal serves them in the directory snapshot as \`revocations\` and does not verify the envelopes.`,
       request: { body: { content: { "application/json": { schema: revocationsBodySchema } } } },
       responses: {
         200: {
-          description: "Processed: the stored count and the refused entries",
+          description: "Processed: the stored count",
           content: {
             "application/json": {
-              schema: z.object({ stored: z.number().int(), refused: z.array(refusedSchema) }),
+              schema: z.object({ stored: z.number().int() }),
             },
           },
         },
@@ -210,6 +158,6 @@ export function registerRevocationsBridgeRoute(app: OpenAPIHono, deps: BridgeDep
     if (!allowed.ok) return rateLimited(c, allowed.retryAfterSeconds);
     const result = await storeRevocations(deps.db, body.data.revocations);
     if (!result.ok) return c.json({ error: result.refusal }, 503);
-    return c.json({ stored: result.stored, refused: result.refused }, 200);
+    return c.json({ stored: result.stored }, 200);
   });
 }
