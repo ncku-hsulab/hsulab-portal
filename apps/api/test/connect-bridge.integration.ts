@@ -4,6 +4,7 @@ import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from "jose";
 import { createApp } from "../src/app.ts";
+import { removeSignInMethod } from "../src/features/account/remove-sign-in-method.ts";
 import { canonicalJson } from "../src/features/app-routes/gateway-config.ts";
 import {
   BRIDGE_TOKEN_PREFIX,
@@ -13,6 +14,8 @@ import {
   advanceRevokedCutoff,
   directoryGeneration,
 } from "../src/features/connect-bridge/directory.ts";
+import { storeChainRoots } from "../src/features/connect-bridge/chain-roots.ts";
+import { storeRevocations } from "../src/features/connect-bridge/revocations.ts";
 import { ConnectKeys, endorsementInput } from "../src/features/connect-bridge/keys.ts";
 import { processBatch } from "../src/features/connect-bridge/notify.ts";
 import { catalog } from "../src/features/notifications/catalog.ts";
@@ -566,6 +569,36 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   ))!;
   assert.deepEqual(keyIds(member.user.id), [], "removing bumps and clears");
   assert.deepEqual(keyIds(staleAdmin.user.id), []);
+
+  // A removed chain root is listed while its key is revoked for signing, and only then.
+  const userId = member.user.id;
+  await changeAndPoll(() =>
+    storeChainRoots(db, [{ userId, rootKeyId: keyId(one), generation: 1 }]),
+  );
+  await changeAndPoll(() => db.passkeyCredential.create({ data: passkey("a2V5LXJvb3Q", one) }));
+  // A verified email: the last Passkey may be removed.
+  const { emailVerifiedAt } = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!emailVerifiedAt)
+    await changeAndPoll(() =>
+      db.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } }),
+    );
+  const credential = await db.passkeyCredential.findUniqueOrThrow({
+    where: { credentialId: "a2V5LXJvb3Q" },
+  });
+  content = (await changeAndPoll(() =>
+    removeSignInMethod(db, userId, { kind: "passkey", id: credential.id }, []),
+  ))!;
+  assert.deepEqual(keyIds(userId), [], "removed, not revoked: the chain stops");
+  const revocation = { chainSeq: 2, headHash: "head", envelope: { payload: "", signatures: [] } };
+  content = (await changeAndPoll(() =>
+    storeRevocations(db, [{ userId, keyId: keyId(one), ...revocation }]),
+  ))!;
+  assert.deepEqual(keyIds(userId), [keyId(one)], "removed and revoked: still bound to the member");
+  assert.equal(content.users.find((user) => user.id === userId)!.hasPasskey, false);
+  content = (await changeAndPoll(() =>
+    storeChainRoots(db, [{ userId, rootKeyId: keyId(two), generation: 2 }]),
+  ))!;
+  assert.deepEqual(keyIds(userId), [], "a new chain root replaces it");
 }
 
 // A credential revoked during the long poll gets no snapshot when the wait ends.

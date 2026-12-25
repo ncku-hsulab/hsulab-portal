@@ -1,6 +1,7 @@
 import type { User } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { providerEnum, type ProviderKey } from "../auth/oauth.ts";
+import { passkeyKeyId } from "../connect-bridge/device-link.ts";
 import { dropUnopenableNasVault } from "../nas/vault.ts";
 import { linkedAccountChanged, passkeyRemoved } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
@@ -48,7 +49,12 @@ export async function removeSignInMethod(
     const isPasskey = method.kind === "passkey";
     if (isPasskey) {
       // Its wrap of the NAS password goes with it; a copy nothing can open goes too.
-      await tx.passkeyCredential.delete({ where: { id: credential.id } });
+      const removed = await tx.passkeyCredential.delete({ where: { id: credential.id } });
+      // A chain root still names its chain after it is removed, so its public key stays with the root.
+      await tx.connectChainRoot.updateMany({
+        where: { userId, rootKeyId: passkeyKeyId(removed.publicKey) },
+        data: { retiredPublicKey: removed.publicKey },
+      });
       await dropUnopenableNasVault(tx, userId);
     } else await tx.externalIdentity.delete({ where: { id: credential.id } });
     await tx.auditEvent.create({

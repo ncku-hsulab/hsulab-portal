@@ -106,12 +106,17 @@ export async function storeChainRoots(
           select: { userId: true, rootKeyId: true, chainGeneration: true },
         });
         const plan = planChainRoots(rows, incoming);
+        const known = new Map(rows.map((row) => [row.userId, row.rootKeyId]));
         for (const item of plan.writes) {
           const data = { rootKeyId: item.rootKeyId, chainGeneration: item.generation };
           await tx.connectChainRoot.upsert({
             where: { userId: item.userId },
             create: { userId: item.userId, ...data },
-            update: data,
+            // The removed Passkey's key belongs to the old root only.
+            update:
+              known.get(item.userId) === item.rootKeyId
+                ? data
+                : { ...data, retiredPublicKey: null },
           });
         }
         if (plan.writes.length) {

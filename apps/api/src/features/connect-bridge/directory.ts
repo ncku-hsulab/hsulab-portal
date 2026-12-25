@@ -38,7 +38,8 @@ export type DirectoryUser = {
   /**
    * The key IDs (`passkeyKeyId`: `sha256:` + hex SHA-256 of the stored COSE key) of the
    * passkeys that can sign for Connect (`passkeyCanSign`), sorted; [] when none. Connect
-   * accepts a chain's `passkeyRoot` only from this list.
+   * accepts a chain's `passkeyRoot` only from this list, so a removed chain root stays in it
+   * while its key is revoked for signing: it names the chain and signs nothing new.
    */
   passkeyKeyIds: string[];
   /**
@@ -200,14 +201,20 @@ export async function directoryIn(
   const suffixes = routeSuffixes(config);
   const chainRootRows = await tx.connectChainRoot.findMany({
     orderBy: { userId: "asc" },
-    select: { userId: true, rootKeyId: true, chainGeneration: true },
+    select: { userId: true, rootKeyId: true, chainGeneration: true, retiredPublicKey: true },
   });
   // Only signed positions: an entry without its envelope is never served (round 3).
   const revocationRows = await tx.connectKeyRevocation.findMany({
     where: { envelope: { not: Prisma.DbNull } },
     orderBy: { keyId: "asc" },
-    select: { keyId: true, chainSeq: true, headHash: true, envelope: true },
+    select: { keyId: true, userId: true, chainSeq: true, headHash: true, envelope: true },
   });
+  const revokedBy = new Map(revocationRows.map((row) => [row.keyId, row.userId]));
+  const retiredRoots = new Map(
+    chainRootRows
+      .filter((row) => revokedBy.get(row.rootKeyId) === row.userId)
+      .map((row) => [row.userId, row.retiredPublicKey]),
+  );
   return {
     // Changing what a snapshot contains (a new field, a new rule) needs a migration that bumps
     // ConnectDirectoryState.generation; otherwise Connect keeps the older snapshot (2026-12-02).
@@ -230,7 +237,9 @@ export async function directoryIn(
         ),
         hasPasskey: user.passkeys.length > 0,
         passkeyKeyIds: signingPasskeyKeyIds(
-          user.passkeys.map((row) => new Uint8Array(row.publicKey)),
+          [...user.passkeys.map((row) => row.publicKey), retiredRoots.get(user.id)]
+            .filter((key) => key != null)
+            .map((key) => new Uint8Array(key)),
         ),
         automation: user.kind === "AUTOMATION",
         // An account that must recover its sign-in methods gets no Connect tokens either.
