@@ -388,26 +388,43 @@ A 401 in the Alertmanager log means the two secret values differ; 404 means Port
 
 With a member key, Portal adds a member's new Passkey to the member's HsuLab Connect chain, so the Passkey can sign at once (hsulab-connect PROTOCOL.md 12.35). Both keys are optional entries in the `portal-runtime` Secret, next to `CONNECT_SEALING_KEY`, and the API reads them through `envFrom` at startup:
 
-| Key                           | Notes                                                                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `CONNECT_MEMBER_KEY`          | base64 PKCS#8 DER Ed25519 private key, used for nothing else; never in Git, logs or local files. Needs `CONNECT_SEALING_KEY` |
-| `CONNECT_RETIRED_MEMBER_KEYS` | the raw public keys (base64url, comma-separated) of the keys it replaced                                                 |
+| Key | Notes |
+| --- | --- |
+| `CONNECT_MEMBER_PUBLIC_KEYS` | every member key that Connect and the machines may trust: raw public keys, base64url, comma-separated |
+| `CONNECT_MEMBER_KEY` | the one that signs: base64 PKCS#8 DER Ed25519 private key, used for nothing else; never in Git, logs or local files. Needs `CONNECT_SEALING_KEY` |
 
-Without `CONNECT_MEMBER_KEY`, Portal signs no such link and a device that already signs approves the Passkey instead.
+Portal does not start when the public key of `CONNECT_MEMBER_KEY` is not in `CONNECT_MEMBER_PUBLIC_KEYS`. Without `CONNECT_MEMBER_KEY`, Portal signs no such link and a device that already signs approves the Passkey instead.
 
-- **Set it last.** Older `hsulabd` versions refuse a chain that holds such a link. First update Connect and `hsulabd` on every machine.
-- **Never drop a public key.** Links stay in a chain for good. When you replace the key, add the public key of the old one to `CONNECT_RETIRED_MEMBER_KEYS` in the same change. Whoever holds a copy of the old private key can still sign links that verify, so a leaked key is an incident: tell the maintainers of Connect before you replace it.
+The first key and every later one take the same three steps. Older `hsulabd` versions refuse a chain that holds such a link, so before the first key, update Connect and `hsulabd` on every machine.
 
-Create the key and store it without printing it:
+1. **Publish.** Create the key pair. Store the private key under a name that Portal does not read, and add the public key to the list:
 
-```sh
-openssl genpkey -algorithm ed25519 -outform DER | base64 | tr -d '\n' |
-  jq -Rs '{stringData:{CONNECT_MEMBER_KEY:.}}' |
-  sudo -n kubectl -n hsulab-production patch secret portal-runtime --type merge --patch-file /dev/stdin
-sudo -n kubectl -n hsulab-production rollout restart deployment/portal
-```
+   ```sh
+   key=$(openssl genpkey -algorithm ed25519 -outform DER | base64 | tr -d '\n')
+   public=$(printf %s "$key" | base64 -d | openssl pkey -inform DER -pubout -outform DER | tail -c 32 | base64 | tr '+/' '-_' | tr -d '=\n')
+   listed=$(sudo -n kubectl -n hsulab-production get secret portal-runtime -o json |
+     jq -r '.data.CONNECT_MEMBER_PUBLIC_KEYS // "" | @base64d')
+   printf %s "$key" | jq -Rs --arg keys "${listed:+$listed,}$public" \
+     '{stringData:{CONNECT_MEMBER_KEY_NEXT:.,CONNECT_MEMBER_PUBLIC_KEYS:$keys}}' |
+     sudo -n kubectl -n hsulab-production patch secret portal-runtime --type merge --patch-file /dev/stdin
+   unset key
+   sudo -n kubectl -n hsulab-production rollout restart deployment/portal
+   ```
 
-`GET /api/v1/connect-bridge/stream-keys` then lists it under `memberKeys`. Its `x` is the value for `CONNECT_RETIRED_MEMBER_KEYS` when you replace the key.
+   `GET /api/v1/connect-bridge/stream-keys` now lists it under `memberKeys`.
+
+2. **Wait two hours.** Connect and the machines keep a key set for up to an hour. A machine that meets a link by a key it does not know drops its connections until it reads the keys again.
+
+3. **Sign.** Make it the key that signs:
+
+   ```sh
+   sudo -n kubectl -n hsulab-production get secret portal-runtime -o json |
+     jq '{data:{CONNECT_MEMBER_KEY:.data.CONNECT_MEMBER_KEY_NEXT,CONNECT_MEMBER_KEY_NEXT:null}}' |
+     sudo -n kubectl -n hsulab-production patch secret portal-runtime --type merge --patch-file /dev/stdin
+   sudo -n kubectl -n hsulab-production rollout restart deployment/portal
+   ```
+
+Never remove a public key from the list: links stay in a chain for good, and those it signed must keep verifying. Whoever holds a copy of an old private key can therefore still sign links that verify, so a leaked key is an incident: tell the maintainers of Connect before you replace it.
 
 ## Personal addresses DNS (Cloudflare)
 

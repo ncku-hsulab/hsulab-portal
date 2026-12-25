@@ -34,7 +34,7 @@ const signedDirectorySchema = z
 const jwkSetSchema = z
   .object({
     keys: z.array(z.record(z.string(), z.string())),
-    /** The keys that sign a member's Passkey into the member's chain, retired ones included. */
+    /** The keys that may sign a member's Passkey into the member's chain, before and after their use too. */
     memberKeys: z.array(z.record(z.string(), z.string())),
   })
   .openapi("ConnectJwkSet");

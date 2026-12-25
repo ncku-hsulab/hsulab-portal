@@ -13,12 +13,12 @@ import { readConfig } from "../src/lib/config.ts";
 const secret = (key: KeyObject) => key.export({ format: "der", type: "pkcs8" }).toString("base64");
 const raw = (key: KeyObject) => String(key.export({ format: "jwk" }).x);
 const current = generateKeyPairSync("ed25519");
-const retired = generateKeyPairSync("ed25519");
+const other = generateKeyPairSync("ed25519");
 
-test("the current member key signs; the retired ones stay trusted and published", () => {
+test("the listed keys are published and trusted, and the private key signs with one of them", () => {
   const keys = memberKeys({
     CONNECT_MEMBER_KEY: secret(current.privateKey),
-    CONNECT_RETIRED_MEMBER_KEYS: [raw(retired.publicKey)],
+    CONNECT_MEMBER_PUBLIC_KEYS: [other, current, other].map((pair) => raw(pair.publicKey)),
   });
   const payload = Buffer.from("link");
   const signature = keys.sign!(payload);
@@ -28,30 +28,40 @@ test("the current member key signs; the retired ones stay trusted and published"
   );
   assert.deepEqual(
     keys.published.map((jwk) => jwk.x),
-    [raw(current.publicKey), raw(retired.publicKey)],
+    [raw(other.publicKey), raw(current.publicKey)],
   );
   assert.deepEqual(
     keys.published.map((jwk) => jwk.kid),
     [...keys.trusted.keys()],
   );
-  assert.equal(signature.keyId, keys.published[0]!.kid);
+  assert.equal(signature.keyId, keys.published[1]!.kid);
   const jwk = keys.published[0]!;
   assert.deepEqual(Object.keys(jwk).sort(), ["alg", "crv", "kid", "kty", "use", "x"]);
   assert.ok(createPublicKey({ format: "jwk", key: { ...jwk } }));
 });
 
-test("without a member key Portal signs nothing, and still trusts the retired ones", () => {
-  const keys = memberKeys({ CONNECT_RETIRED_MEMBER_KEYS: [raw(retired.publicKey)] });
+test("a key is published before it signs: without the private key Portal signs nothing", () => {
+  const keys = memberKeys({ CONNECT_MEMBER_PUBLIC_KEYS: [raw(current.publicKey)] });
   assert.equal(keys.sign, null);
   assert.equal(keys.trusted.size, 1);
+  assert.equal(keys.published.length, 1);
 });
 
-test("a bad member key stops Portal at start", () => {
+test("a member key that verifiers would not trust stops Portal at start", () => {
+  const CONNECT_MEMBER_KEY = secret(current.privateKey);
+  for (const CONNECT_MEMBER_PUBLIC_KEYS of [[], [raw(other.publicKey)]])
+    assert.throws(
+      () => memberKeys({ CONNECT_MEMBER_KEY, CONNECT_MEMBER_PUBLIC_KEYS }),
+      /must list the public key/,
+    );
   const p256 = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
   assert.throws(
-    () => memberKeys({ CONNECT_MEMBER_KEY: secret(p256), CONNECT_RETIRED_MEMBER_KEYS: [] }),
+    () => memberKeys({ CONNECT_MEMBER_KEY: secret(p256), CONNECT_MEMBER_PUBLIC_KEYS: [] }),
     /Ed25519/,
   );
+});
+
+test("the member key settings are read from the environment", () => {
   const env = {
     DATABASE_URL: "postgresql://localhost/unused",
     PUBLIC_ORIGIN: "http://localhost:5174",
@@ -60,13 +70,13 @@ test("a bad member key stops Portal at start", () => {
   const member = { CONNECT_MEMBER_KEY: secret(current.privateKey) };
   assert.throws(() => readConfig({ ...env, ...member }), /CONNECT_SEALING_KEY/);
   const sealed = { ...env, ...member, CONNECT_SEALING_KEY: "s".repeat(32) };
-  assert.deepEqual(readConfig(sealed).CONNECT_RETIRED_MEMBER_KEYS, []);
-  const two = `${raw(retired.publicKey)}, ${raw(current.publicKey)}`;
+  assert.deepEqual(readConfig(sealed).CONNECT_MEMBER_PUBLIC_KEYS, []);
+  const two = `${raw(other.publicKey)}, ${raw(current.publicKey)}`;
   assert.equal(
-    readConfig({ ...sealed, CONNECT_RETIRED_MEMBER_KEYS: two }).CONNECT_RETIRED_MEMBER_KEYS.length,
+    readConfig({ ...sealed, CONNECT_MEMBER_PUBLIC_KEYS: two }).CONNECT_MEMBER_PUBLIC_KEYS.length,
     2,
   );
-  assert.throws(() => readConfig({ ...sealed, CONNECT_RETIRED_MEMBER_KEYS: "short" }));
+  assert.throws(() => readConfig({ ...sealed, CONNECT_MEMBER_PUBLIC_KEYS: "short" }));
 });
 
 const cose = (alg: string) =>
@@ -94,6 +104,7 @@ test("Portal signs the link that adds the caller's own Passkey, byte for byte", 
   const parsed = parse(encode(link));
   assert.ok(parsed?.bytes.equals(canonicalBytes(link)));
   assert.equal(parsed?.document.chainSeq, 3);
+  assert.ok(parse(encode({ ...link, chainSeq: 1, prevHash: "" })), "after an implicit root");
 });
 
 test("Portal signs no link that does anything else", () => {
@@ -110,7 +121,7 @@ test("Portal signs no link that does anything else", () => {
     ["a machine", { ...link, kind: "MACHINE" }],
     ["a kind at all", { ...link, kind: "" }],
     ["the start of a chain", { ...link, chainSeq: 0, prevHash: "" }],
-    ["the link after an unproven root", { ...link, chainSeq: 1, prevHash: "" }],
+    ["a later link without the head", { ...link, chainSeq: 2, prevHash: "" }],
     ["an unknown member", { ...link, scope: "admin" }],
     ["an unknown key member", { ...link, newKey: { ...link.newKey, admin: true } }],
     ["another document", { ...link, type: "hsulab.key-revocation/1" }],

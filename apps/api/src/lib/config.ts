@@ -184,11 +184,12 @@ const envSchema = z.object({
     .optional(),
   CONNECT_SEALING_KEY: z.string().min(32).optional(),
   // Adds a member's new Passkey to the member's device chain: base64 PKCS#8 DER Ed25519 private key.
-  // Unset: Portal signs no such link, and a device that already signs approves the Passkey instead.
+  // Its public half must be in CONNECT_MEMBER_PUBLIC_KEYS. Unset: Portal signs no such link, and a device
+  // that already signs approves the Passkey instead.
   CONNECT_MEMBER_KEY: z.string().min(40).optional(),
-  // The raw public keys (base64url, comma-separated) CONNECT_MEMBER_KEY replaced. Never remove one:
-  // the links it signed would stop verifying.
-  CONNECT_RETIRED_MEMBER_KEYS: z
+  // Every raw public member key (base64url, comma-separated) that Connect and the machines may trust. List a
+  // key two hours before CONNECT_MEMBER_KEY uses it, and never remove one: its links would stop verifying.
+  CONNECT_MEMBER_PUBLIC_KEYS: z
     .string()
     .default("")
     .transform((value) =>
