@@ -462,6 +462,12 @@ export function ReauthDialog({
           </div>
         )}
 
+        {level === "strong" && methods && (
+          <p className="px-1 text-[13px] leading-relaxed text-muted-foreground">
+            手邊沒有？請管理員重設你的登入方式，再用 Email 登入新增。
+          </p>
+        )}
+
         <Button
           variant="ghost"
           className="h-11 rounded-full text-muted-foreground hover:text-foreground"

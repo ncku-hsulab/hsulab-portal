@@ -227,6 +227,18 @@ try {
     "With a Passkey on the account, the weaker OAuth sign-in may not add another",
   );
 
+  // Erin's only strong factor is a Passkey that is out of reach: an administrator's reset lets an
+  // email sign-in add another. The old Passkey stays on the account.
+  const erinReset = await post(`/api/v1/admin/users/${erin.user.id}/mfa/reset`, admin.cookie, {
+    reason: "Lost the only Passkey",
+  });
+  assert.equal(erinReset.status, 200);
+  const erinEmail = await emailFirstFactor(erin.user.email);
+  assert.equal(erinEmail.status, 200);
+  const erinCookie = `${sessionCookie}=${cookieOf(erinEmail, sessionCookie)!}`;
+  assert.equal((await post("/api/v1/me/passkeys/options", erinCookie)).status, 200);
+  assert.equal(await db.passkeyCredential.count({ where: { userId: erin.user.id } }), 1);
+
   // ── Administrator reset, re-enrolled with a Passkey instead of an authenticator (issue #1) ──
   const frank = await member("frank");
   await enrollTotp(frank.cookie);

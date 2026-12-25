@@ -161,7 +161,7 @@ const mfaChangeText = {
   enabled: "已啟用驗證器，登入時需要輸入驗證碼。",
   disabled: "已關閉驗證器與復原碼。",
   recovery_codes: "已重新產生復原碼，舊的復原碼不能再使用。",
-  admin_reset: "管理員已重設你的驗證器與復原碼，並登出所有裝置。請重新登入後再設定驗證器。",
+  admin_reset: "管理員已重設你的登入方式，並登出所有裝置。重新登入後，新增 Passkey 或驗證器。",
 } as const;
 export const mfaChanged = defineTopic({
   key: "security.mfa_changed",

@@ -182,7 +182,7 @@ export const routeEntries: RouteEntry[] = [
   ...Object.entries(userSectionLabel).map(([section, title]) => ({
     path: `/admin/users/u/:id/${section}`,
     title,
-    // 重設驗證器 sits under 登入與安全; the rest under 概覽 (the member).
+    // 重設登入方式 sits under 登入與安全; the rest under 概覽 (the member).
     parent: section === "mfa" ? "/admin/users/u/:id/security" : "/admin/users/u/:id",
   })),
   { path: "/admin/mailboxes/new", title: "新增信箱" },

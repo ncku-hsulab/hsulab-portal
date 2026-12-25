@@ -234,11 +234,11 @@ export function UserSecurityTab({
       <Section caption="裝置">
         <ValueRow icon={MonitorSmartphone} label="登入中" value={`${value.activeSessions} 個`} />
       </Section>
-      {value.totpEnabled && user.id !== currentUserId && (
-        <Section label="重設驗證器">
+      {user.kind !== "AUTOMATION" && user.id !== currentUserId && (
+        <Section label="重設登入方式">
           <NavigationRow
             icon={RotateCcw}
-            title="重設驗證器"
+            title="重設登入方式"
             destructive
             href={viewPath(reset)}
             onNavigate={() => go(reset)}
@@ -256,7 +256,7 @@ export type UserChange = "status" | "roles" | "nas" | "mfa";
  *
  * - 角色 and NAS are tabs under the account's header: the form stays after saving and saves
  *   with the sticky SaveBar.
- * - 帳號狀態 and 重設驗證器 are pages of their own: `header` draws the page's nav bar with the
+ * - 帳號狀態 and 重設登入方式 are pages of their own: `header` draws the page's nav bar with the
  *   submit on the title's line, and the page returns to its tab when done.
  */
 export function UserChangeForm({
@@ -327,7 +327,7 @@ export function UserChangeForm({
     try {
       if (change === "mfa") {
         await reauth(() => resetUserMfa(user.id, reason.trim()));
-        toast.success("已重設驗證器，通知信已寄出");
+        toast.success("已重設，對方下次登入時新增 Passkey");
       } else if (change === "nas") {
         await reauth(() => updateUser(user.id, input));
         toast.success("已儲存，等待 NAS 同步");
@@ -404,7 +404,7 @@ export function UserChangeForm({
           <Section
             caption="原因"
             info="原因會寫在寄給此人的通知信裡，並留下紀錄。"
-            footer="會移除驗證器與復原碼，並登出此人的所有裝置。"
+            footer="此人的所有裝置會登出。用 Email 登入後，可以新增 Passkey 或驗證器。"
           >
             <li className="px-4 py-1.5">
               <Textarea
@@ -432,7 +432,7 @@ export function UserChangeForm({
         }
         title={
           change === "mfa"
-            ? `重設「${user.displayName}」的驗證器？`
+            ? `重設「${user.displayName}」的登入方式？`
             : change === "nas"
               ? `變更「${user.displayName}」的 NAS 權限？`
               : change === "status"
@@ -441,7 +441,7 @@ export function UserChangeForm({
         }
         description={
           change === "mfa"
-            ? "驗證器與復原碼會被移除，此人的所有裝置會登出。"
+            ? "此人的所有裝置會登出，驗證器與復原碼會移除，Passkey 保留。下次登入要先新增 Passkey 或驗證器。"
             : change === "nas"
               ? `${nasLabel(expectedNasTier)} → ${nasLabel(desiredNasTier)}。${nasTier === "NONE" ? "既有帳號與檔案保留。" : ""}${signOut}`
               : change === "status"
@@ -450,7 +450,7 @@ export function UserChangeForm({
                     grantsAutomationAdmin ? "拿到這個自動化帳號金鑰的人會有管理員權限。" : ""
                   }${signOut}`
         }
-        confirmLabel={change === "mfa" ? "重設驗證器" : "套用"}
+        confirmLabel={change === "mfa" ? "重設登入方式" : "套用"}
         onConfirm={() => void apply()}
       />
     </>
