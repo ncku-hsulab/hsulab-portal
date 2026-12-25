@@ -87,6 +87,26 @@ The apps-gateway agent runs from the Portal API image but is pinned separately i
 - To release: bump the agent image in infra to the held release's API image (a new agent reads what the old and new Portal send), wait until the agent reports, and the next poll goes through. Releases that keep the minimum never hold.
 - A plan Job that does not finish holds the release too (`GATEWAY hold preflight unavailable`); check the Job's log in `/opt/hsulab/state/plan-portal-*.log`.
 
+### Rolling Portal back past `202612250200_connect_revocations_per_member`
+
+Portal v0.1.137 and older store a device-key revocation with `ON CONFLICT ("keyId")`. The migration removed the constraint this needs, so after a rollback every revocation from Connect fails with 500, and Portal gets no new chain roots either. Before the old image starts, give it the index:
+
+```sh
+sudo -n kubectl -n hsulab-production exec -i web-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_web -d hsulab_portal <<'SQL'
+SELECT "keyId", count(*) FROM "ConnectKeyRevocation" GROUP BY "keyId" HAVING count(*) > 1;
+CREATE UNIQUE INDEX "ConnectKeyRevocation_keyId_rollback" ON "ConnectKeyRevocation" ("keyId");
+SQL
+```
+
+If the first query lists a key, two members revoked the same key and the index cannot be created. Do not delete a row: that key could sign again. Fix forward with a new Portal release instead.
+
+Before Portal goes forward again, drop the index, or one member's revocation blocks the other's:
+
+```sh
+sudo -n kubectl -n hsulab-production exec -i web-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_web -d hsulab_portal \
+  -c 'DROP INDEX IF EXISTS "ConnectKeyRevocation_keyId_rollback"'
+```
+
 **Installing on the node** (agent, through `ssh hsulab-k3s`; the release that carries these scripts needs them in place before it is published; since 2026-12-09 the receiver also needs `/opt/hsulab/bin/cosign`, see "Security hardening"):
 
 ```sh
@@ -395,7 +415,13 @@ With a member key, Portal adds a member's new Passkey to the member's HsuLab Con
 
 Portal does not start when the public key of `CONNECT_MEMBER_KEY` is not in `CONNECT_MEMBER_PUBLIC_KEYS`. Without `CONNECT_MEMBER_KEY`, Portal signs no such link and a device that already signs approves the Passkey instead.
 
-The first key and every later one take the same three steps. Older `hsulabd` versions refuse a chain that holds such a link, so before the first key, update Connect and `hsulabd` on every machine.
+The first key and every later one take the same three steps. Everything that reads a chain must know the member keys, because older versions refuse a chain that holds such a link. Before `CONNECT_MEMBER_KEY` is set for the first time, update all of these:
+
+- Connect (`api` and `relay`).
+- `hsulabd` on every machine.
+- The web terminal: a Portal release whose `apps/dashboard/webterm.version` is a protocol release with `memberKeys`. An older one cannot open a machine enrolled with such a chain.
+
+**Once Portal has signed one link, Connect cannot be rolled back** to a release from before member keys: that release fails on the member's chain, and the down migration `00053` refuses to run. Unsetting `CONNECT_MEMBER_KEY` stops new links; the ones already signed stay.
 
 1. **Publish.** Create the key pair. Store the private key under a name that Portal does not read, and add the public key to the list:
 
