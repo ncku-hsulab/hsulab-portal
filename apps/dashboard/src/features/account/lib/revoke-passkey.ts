@@ -42,8 +42,8 @@ export const removalWords: Record<SigningAfterRemoval, { before: string; after?:
   none: { before: "之後不能再用它登入；已登入的裝置會保持登入。" },
   stops: { before: "之後不能再用它登入或簽署；已登入的裝置會保持登入。" },
   onlySigner: {
-    before: "之後不能再用它登入或簽署。你的機器仍會連線，和其他成員共用的連線要重新簽署。",
-    after: "要變更機器或恢復共用的連線，請新增或開啟另一把 Passkey。",
+    before: "之後不能再用它登入或簽署。你的機器仍會連線，和其他成員共用的連線要重新確認。",
+    after: "請新增或開啟另一把 Passkey，用它按「停止」，再到機器重新確認連線。",
   },
   stopFailed: {
     before: "暫時無法停止它簽過的連線。你仍可先撤銷，之後就不能再用它登入或簽署。",

@@ -588,7 +588,7 @@ export function LeftoverPasskeysGroup({
     <>
       <Section
         caption="已撤銷，機器仍會連線"
-        footer="變更要用另一把 Passkey，和其他成員共用的連線要重新簽署。遺失或被盜時，請按「停止」。"
+        footer="請用另一把 Passkey 按「停止」，再到機器重新確認連線。"
       >
         {left.map((key) => (
           <ValueRow

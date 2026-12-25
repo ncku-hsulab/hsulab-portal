@@ -66,7 +66,8 @@ test("it stops first only when another registered Passkey can confirm it; no ans
 
 test("each removal says what stays and what to do next", () => {
   expect(removalWords.onlySigner.before).toContain("仍會連線");
-  expect(removalWords.onlySigner.after).toContain("另一把 Passkey");
+  // Portal counts what the removed one signed again only once it is stopped, so that comes before the machines.
+  expect(removalWords.onlySigner.after).toMatch(/另一把 Passkey.*按「停止」.*重新確認連線/);
   // Another Passkey signs already: the way on is 停止, not a new Passkey.
   expect(removalWords.stopFailed.before).toContain("暫時無法停止");
   expect(removalWords.stopFailed.after).toContain("按「停止」");
