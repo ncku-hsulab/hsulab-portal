@@ -239,6 +239,21 @@ try {
   assert.equal(staleAdd.status, 403);
   assert.deepEqual(await staleAdd.json(), { error: "recent_login_required" });
 
+  // Two-factor on: a session verified by email alone may not add a Passkey; the authenticator may.
+  const gina = await member("gina");
+  await enrollTotp(gina.cookie);
+  const verifiedBy = (factor: "EMAIL" | "TOTP") =>
+    db.session.updateMany({
+      where: { userId: gina.user.id },
+      data: { factor, verifiedAt: new Date() },
+    });
+  await verifiedBy("EMAIL");
+  const weakAdd = await post("/api/v1/me/passkeys/options", gina.cookie);
+  assert.equal(weakAdd.status, 403);
+  assert.deepEqual(await weakAdd.json(), { error: "strong_factor_required" });
+  await verifiedBy("TOTP");
+  assert.equal((await post("/api/v1/me/passkeys/options", gina.cookie)).status, 200);
+
   // ── Administrator reset, re-enrolled with a Passkey instead of an authenticator (issue #1) ──
   const frank = await member("frank");
   await enrollTotp(frank.cookie);

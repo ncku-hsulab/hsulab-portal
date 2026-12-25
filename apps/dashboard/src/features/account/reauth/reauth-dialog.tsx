@@ -462,7 +462,7 @@ export function ReauthDialog({
           </div>
         )}
 
-        {level === "strong" && methods && (
+        {level === "strong" && methods && status && !status.mfa && (
           <p className="px-1 text-[13px] leading-relaxed text-muted-foreground">
             手邊沒有？先到「帳號安全 › Passkey」新增一把。
           </p>
