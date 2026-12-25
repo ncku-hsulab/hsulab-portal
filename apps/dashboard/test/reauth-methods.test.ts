@@ -2,19 +2,37 @@ import { expect, test } from "bun:test";
 import { codeReady, reauthMethods } from "../src/features/account/reauth/reauth-methods";
 
 test("the strongest method is the single primary; the rest are quiet alternatives", () => {
-  expect(reauthMethods({ passkey: true, mfa: true })).toEqual({
+  expect(reauthMethods({ passkey: true, mfa: true, oauth: [] })).toEqual({
     primary: "passkey",
     others: ["email", "totp", "recovery"],
   });
-  expect(reauthMethods({ passkey: false, mfa: true })).toEqual({
+  expect(reauthMethods({ passkey: false, mfa: true, oauth: [] })).toEqual({
     primary: "email",
     others: ["totp", "recovery"],
   });
-  expect(reauthMethods({ passkey: true, mfa: false })).toEqual({
+  expect(reauthMethods({ passkey: true, mfa: false, oauth: [] })).toEqual({
     primary: "passkey",
     others: ["email"],
   });
-  expect(reauthMethods({ passkey: false, mfa: false })).toEqual({ primary: "email", others: [] });
+  expect(reauthMethods({ passkey: false, mfa: false, oauth: [] })).toEqual({
+    primary: "email",
+    others: [],
+  });
+});
+
+test("the strong level never offers email or a recovery code", () => {
+  expect(reauthMethods({ passkey: true, mfa: true, oauth: ["github"] }, "strong")).toEqual({
+    primary: "passkey",
+    others: ["totp", "github"],
+  });
+  expect(reauthMethods({ passkey: false, mfa: false, oauth: ["discord"] }, "strong")).toEqual({
+    primary: "discord",
+    others: [],
+  });
+  expect(reauthMethods({ passkey: false, mfa: false, oauth: [] }, "strong")).toEqual({
+    primary: "setup",
+    others: [],
+  });
 });
 
 test("codes are submittable only when complete for their method", () => {

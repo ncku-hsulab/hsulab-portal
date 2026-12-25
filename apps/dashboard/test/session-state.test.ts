@@ -92,3 +92,32 @@ test("re-verification retries the action once, and never after a cancel or anoth
   });
   expect([runs, asks]).toEqual([1, 0]);
 });
+
+test("an email sign-in on an account with a Passkey is asked for the stronger method", async () => {
+  const { ApiError } = await import("../src/api/client");
+  const { withReauth } = await import("../src/features/account/reauth/reauth-context");
+  const refuse = (code: string) => new ApiError(403, "", code);
+  // Adding a Passkey after signing in by email code: the server wants the existing Passkey first.
+  let refusals = [refuse("strong_factor_required")];
+  const asked: string[] = [];
+  const ask = async (level: string) => (asked.push(level), true);
+  const action = async () => {
+    const next = refusals.shift();
+    if (next) throw next;
+    return "added";
+  };
+  expect(await withReauth(action, ask)).toBe("added");
+  expect(asked).toEqual(["strong"]);
+
+  // Verified by email when asked for a recent one, then asked for the strong one as well.
+  refusals = [refuse("recent_login_required"), refuse("strong_factor_required")];
+  asked.length = 0;
+  expect(await withReauth(action, ask)).toBe("added");
+  expect(asked).toEqual(["recent", "strong"]);
+
+  // Never asked twice for the same level.
+  refusals = [refuse("strong_factor_required"), refuse("strong_factor_required")];
+  asked.length = 0;
+  await expect(withReauth(action, ask)).rejects.toMatchObject({ code: "strong_factor_required" });
+  expect(asked).toEqual(["strong"]);
+});

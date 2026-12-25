@@ -6,11 +6,13 @@ import { toast } from "sonner";
 import {
   ApiError,
   getReauthStatus,
+  startOAuth,
   startReauthEmail,
   verifyReauthEmail,
   verifyReauthMfa,
 } from "@/api/client";
 import type { ReauthResult, ReauthStatus } from "@/api/contract";
+import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { Button } from "@ncku-hsulab/ui/button";
 import {
   Dialog,
@@ -27,14 +29,19 @@ import {
   passkeyError,
   PRESS_AGAIN,
   refusedWithoutSheet,
+  registerPasskey,
   reverifyWithPasskey,
 } from "@/features/auth/lib/passkeys";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
+import type { ReauthLevel } from "./reauth-context";
 import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
 import { DelayedSpinner, PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
-type CodeMethod = Exclude<ReauthMethod, "passkey">;
+type Method = ReauthMethod | "setup";
+type CodeMethod = Extract<ReauthMethod, "email" | "totp" | "recovery">;
+const isCode = (method: Method): method is CodeMethod =>
+  method === "email" || method === "totp" || method === "recovery";
 type Step =
   | { name: "loading" }
   | { name: "ready"; status: ReauthStatus }
@@ -57,14 +64,17 @@ const fieldId = (method: CodeMethod) => `reauth-${method}-code`;
  * Proves it is still the signed-in account before a sensitive change, with any one of its
  * methods: a Passkey, a code sent to its own address, the authenticator or a recovery code.
  * The strongest method is the one primary action; the others open their code field in place.
+ * At the "strong" level a code by email or a recovery code is not enough, so neither is offered.
  * Nothing here signs anyone in or out; on success the caller retries its action once.
  */
 export function ReauthDialog({
   open,
+  level = "recent",
   userId,
   onDone,
 }: {
   open: boolean;
+  level?: ReauthLevel;
   userId: string;
   onDone: (ok: boolean) => void;
 }) {
@@ -72,8 +82,8 @@ export function ReauthDialog({
   const [active, setActive] = useState<CodeMethod | null>(null);
   const [emailSent, setEmailSent] = useState(false);
   const [codes, setCodes] = useState(blankCodes);
-  const [pending, setPending] = useState<ReauthMethod | null>(null);
-  const [error, setError] = useState<{ method: ReauthMethod; text: string } | null>(null);
+  const [pending, setPending] = useState<Method | null>(null);
+  const [error, setError] = useState<{ method: Method; text: string } | null>(null);
   const reduced = useReducedMotion();
 
   useEffect(() => {
@@ -89,8 +99,8 @@ export function ReauthDialog({
       .then((status) => {
         if (controller.signal.aborted) return;
         // Verified meanwhile (e.g. in another tab): nothing to ask.
-        if (status.recentUntil && Date.parse(status.recentUntil) > Date.now() + 5_000)
-          return onDone(true);
+        const recent = status.recentUntil && Date.parse(status.recentUntil) > Date.now() + 5_000;
+        if (recent && (level === "recent" || status.strong)) return onDone(true);
         setStep({ name: "ready", status });
       })
       .catch((failure: unknown) => {
@@ -125,7 +135,7 @@ export function ReauthDialog({
     onDone(true);
   }
 
-  async function run(method: ReauthMethod, task: () => Promise<void>, fallback: string) {
+  async function run(method: Method, task: () => Promise<void>, fallback: string) {
     if (pending) return;
     setPending(method);
     setError(null);
@@ -136,7 +146,10 @@ export function ReauthDialog({
       if (failure instanceof ApiError && failure.status === 401) return onDone(false);
       const known = failure instanceof ApiError ? failure.code && reauthErrors[failure.code] : null;
       const text =
-        known ?? (method === "passkey" ? passkeyError(failure) : errorMessage(failure, fallback));
+        known ??
+        (method === "passkey" || method === "setup"
+          ? passkeyError(failure)
+          : errorMessage(failure, fallback));
       setError({ method, text });
     } finally {
       setPending(null);
@@ -149,7 +162,7 @@ export function ReauthDialog({
     open && step.name === "ready" && step.status.passkey,
   );
 
-  function choose(method: ReauthMethod) {
+  function choose(method: Method) {
     if (pending) return;
     if (method === "passkey")
       return void run(
@@ -168,6 +181,29 @@ export function ReauthDialog({
           }
         },
         "",
+      );
+    if (method === "setup")
+      return void run(
+        "setup",
+        async () => {
+          await registerPasskey();
+          // The new Passkey then verifies this session.
+          setStep((now) =>
+            now.name === "ready" ? { ...now, status: { ...now.status, passkey: true } } : now,
+          );
+        },
+        "",
+      );
+    if (!isCode(method))
+      return void run(
+        method,
+        async () => {
+          const { pathname, search } = window.location;
+          window.location.assign(await startOAuth(method, "reauth", pathname + search));
+          // The page leaves for the provider; stay waiting until it does.
+          await new Promise(() => undefined);
+        },
+        "暫時無法連到登入服務，請稍後再試。",
       );
     setError(null);
     if (method === "email" && !emailSent)
@@ -203,25 +239,29 @@ export function ReauthDialog({
   }
 
   const status = step.name === "ready" ? step.status : null;
-  const methods = status ? reauthMethods(status) : null;
+  const methods = status ? reauthMethods(status, level) : null;
   const busy = pending !== null;
   // While a method runs, the others take no press at once (run() and choose() check it); they
   // grey out only past 300 ms.
   const slow = useDelayedPending(busy);
 
-  const label = (method: ReauthMethod): string =>
+  const label = (method: Method): string =>
     method === "passkey"
       ? "使用 Passkey 驗證"
-      : method === "email"
-        ? emailSent
-          ? `驗證碼已寄到 ${status?.email}`
-          : `寄驗證碼到 ${status?.email}`
-        : method === "totp"
-          ? "驗證器 App 的代碼"
-          : "復原碼";
+      : method === "setup"
+        ? "設定 Passkey"
+        : method === "github" || method === "discord"
+          ? `使用 ${providerLabel[method]} 驗證`
+          : method === "email"
+            ? emailSent
+              ? `驗證碼已寄到 ${status?.email}`
+              : `寄驗證碼到 ${status?.email}`
+            : method === "totp"
+              ? "驗證器 App 的代碼"
+              : "復原碼";
 
-  const panel = (method: ReauthMethod) => {
-    if (method === "passkey" || active !== method) return null;
+  const panel = (method: Method) => {
+    if (!isCode(method) || active !== method) return null;
     const value = codes[method];
     const set = (next: string) => {
       setCodes((current) => ({ ...current, [method]: next }));
@@ -316,7 +356,11 @@ export function ReauthDialog({
         <DialogHeader className="gap-1.5 text-left">
           <DialogTitle className="text-[17px] leading-snug">確認是你本人</DialogTitle>
           <DialogDescription className="text-[15px] leading-relaxed">
-            驗證後會繼續剛才的操作。
+            {methods?.primary === "setup"
+              ? "這項操作需要 Passkey。"
+              : level === "strong" && methods?.primary === "passkey"
+                ? "用這個帳號現有的 Passkey 驗證，在手機上的也可以。"
+                : "驗證後會繼續剛才的操作。"}
           </DialogDescription>
         </DialogHeader>
 
@@ -335,9 +379,7 @@ export function ReauthDialog({
                 className="h-12 w-full rounded-full text-[15px]"
                 disabled={slow}
                 aria-disabled={busy || undefined}
-                aria-expanded={
-                  methods.primary === "passkey" ? undefined : active === methods.primary
-                }
+                aria-expanded={isCode(methods.primary) ? active === methods.primary : undefined}
                 onClick={() => choose(methods.primary)}
               >
                 <DelayedSpinner
@@ -346,18 +388,11 @@ export function ReauthDialog({
                 />
                 <span className="truncate">{label(methods.primary)}</span>
               </Button>
-              {methods.primary === "passkey" && error?.method === "passkey" && (
+              {error?.method === methods.primary && active !== methods.primary && (
                 <div className="px-1 pt-2">
                   <ErrorLine text={error.text} />
                 </div>
               )}
-              {methods.primary !== "passkey" &&
-                error?.method === methods.primary &&
-                active !== methods.primary && (
-                  <div className="px-1 pt-2">
-                    <ErrorLine text={error.text} />
-                  </div>
-                )}
               <AnimatePresence initial={false}>{panel(methods.primary)}</AnimatePresence>
             </div>
 
@@ -372,8 +407,8 @@ export function ReauthDialog({
                         type="button"
                         disabled={slow}
                         aria-disabled={busy || undefined}
-                        aria-expanded={method === "passkey" ? undefined : open}
-                        aria-controls={open ? fieldId(method) : undefined}
+                        aria-expanded={isCode(method) ? open : undefined}
+                        aria-controls={open && isCode(method) ? fieldId(method) : undefined}
                         onClick={() => choose(method)}
                         className={cn(
                           "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] transition-colors hover:bg-muted focus-visible:bg-muted disabled:opacity-60",
@@ -388,7 +423,7 @@ export function ReauthDialog({
                           />
                         </span>
                         <span className="min-w-0 flex-1 truncate">{label(method)}</span>
-                        {method !== "passkey" && (
+                        {isCode(method) && (
                           <ChevronDown
                             aria-hidden
                             className={cn(
@@ -426,9 +461,10 @@ export function ReauthDialog({
   );
 }
 
-function MethodIcon({ method }: { method: ReauthMethod }) {
+function MethodIcon({ method }: { method: Method }) {
+  if (method === "github" || method === "discord") return <ProviderIcon provider={method} />;
   const Icon =
-    method === "passkey"
+    method === "passkey" || method === "setup"
       ? PasskeyIcon
       : method === "email"
         ? Mail

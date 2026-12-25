@@ -18,6 +18,7 @@ import {
 } from "@/features/auth/lib/passkeys";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { useReauth } from "./reauth-context";
+import { strongMethods, type StrongMethod } from "./reauth-methods";
 import {
   Ceremony,
   CeremonyRoute,
@@ -35,7 +36,7 @@ import {
  */
 export type StepUpFor = "admin" | "infra";
 
-type Method = "passkey" | "totp" | "github" | "discord";
+type Method = StrongMethod;
 type Step =
   | { name: "loading" }
   | { name: "unavailable"; message: string }
@@ -54,15 +55,6 @@ const copy: Record<StepUpFor, { eyebrow: string; lead: string; setup: string }> 
     setup: "使用這個服務需要 Passkey。",
   },
 };
-
-/** The account's strong methods, strongest first; none means a Passkey is set up first. */
-export function strongMethods(status: Pick<ReauthStatus, "passkey" | "mfa" | "oauth">): Method[] {
-  return [
-    ...(status.passkey ? (["passkey"] as const) : []),
-    ...(status.mfa ? (["totp"] as const) : []),
-    ...status.oauth,
-  ];
-}
 
 const methodLabel = (method: Method | "setup") =>
   method === "passkey"

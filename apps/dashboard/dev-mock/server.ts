@@ -2530,6 +2530,9 @@ createServer(async (req, res) => {
       appRouteInternalSuffix: null,
     });
   // 新增 Passkey (DEV ONLY): any credential becomes a new signing-capable Passkey.
+  // With MOCK_STEP_UP the session is a recent email sign-in, so the server wants a strong factor first.
+  if (path === "/me/passkeys/options" && req.method === "POST" && stepUp && !strong)
+    return send(res, 403, { error: "strong_factor_required" });
   if (path === "/me/passkeys/options" && req.method === "POST")
     return send(res, 200, {
       challengeId: randomUUID(),
