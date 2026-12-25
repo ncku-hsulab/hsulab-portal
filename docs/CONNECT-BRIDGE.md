@@ -530,8 +530,8 @@ session only; each signature is in the audit log (`passkey.chain_link`). Without
 `503 member_key_not_configured`, and a device that already signs approves the Passkey instead.
 
 `POST /api/v1/me/passkeys/{id}/revoke` ends the Passkey's sign-in at once and is never refused because it signs
-(PROTOCOL.md 12.35, rule 5). It does not end its signing: that takes a revocation in Connect, before or after the
-removal. Portal attests no signer proof made by a removed Passkey. A public key registered to one account cannot be registered to another
+(PROTOCOL.md 12.35, rule 5). From then on Connect accepts nothing new it signs, and Portal attests no signer proof
+made by it. What it signed before stands until it is revoked in Connect, before or after the removal. A public key registered to one account cannot be registered to another
 (`409 passkey_already_registered`).
 
 

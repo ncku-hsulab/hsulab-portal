@@ -140,7 +140,7 @@ export function registerAccountPasskeyRoutes(
       method: "post",
       path: "/api/v1/me/passkeys/{id}/revoke",
       description:
-        "Removes a Passkey, which ends its sign-in at once. It does not end its signing in HsuLab Connect: that takes a revocation there, before or after this call. A removed chain root still names the caller's chain, so machines stay connected.",
+        "Removes a Passkey. It ends its sign-in at once, and HsuLab Connect accepts nothing new it signs. What it signed before stands until it is revoked in Connect, before or after this call. A removed chain root still names the caller's chain, so machines stay connected.",
       request: { params: z.object({ id: z.uuid() }) },
       responses: {
         200: json(okSchema),
