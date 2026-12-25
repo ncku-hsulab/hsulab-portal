@@ -169,7 +169,7 @@ export function factorSetupRefusal(
  * Adding a Passkey needs a browser session verified within the sign-in window, by any method the
  * account signs in with, email included, also when it already has a Passkey (owner decision
  * 2026-12-25): a person whose other Passkey is out of reach can always add one. The other sign-in
- * methods keep the high-risk rule, every device is told, and a new Passkey signs nothing for Connect
+ * methods keep the high-risk rule, the account gets a notice, and a new Passkey signs nothing for Connect
  * until a key of the chain approves it.
  */
 export function addPasskeyRefusal(
