@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import * as portal from "../src/api/client";
 import * as api from "../src/features/connect/api/client";
 import type { MachineDetail } from "../src/features/connect/api/types";
 import { machineUrls } from "../src/features/connect/machines/urls";
@@ -300,6 +301,7 @@ beforeEach(() => {
   );
   spyOn(api, "getPolicyDraft").mockImplementation((_id, format) => draftOf(format) as never);
   spyOn(api, "listDeviceKeys").mockResolvedValue([]);
+  spyOn(portal, "getPasskeys").mockResolvedValue([]);
   spyOn(meshSign, "meshSigners").mockResolvedValue({ passkeys: [], chains: [{}], userId: owner });
   spyOn(signer, "usableSession").mockResolvedValue(null);
 });

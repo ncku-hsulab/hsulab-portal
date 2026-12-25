@@ -31,7 +31,7 @@ export function signingAfterRemoval(
 ): SigningAfterRemoval {
   if (!passkeyCanSign(passkey)) return "none";
   if (!chain) return "unknown";
-  const key = signerFor(chain, passkey.credentialId);
+  const key = signerFor(chain, passkey);
   if (!key) return "none";
   if (needsAnotherPasskey(chain, passkeys, [key.id])) return "onlySigner";
   return stopFailed ? "stopFailed" : "stops";

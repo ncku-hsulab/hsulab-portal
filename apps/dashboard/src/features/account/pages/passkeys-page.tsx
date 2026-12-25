@@ -119,7 +119,7 @@ export function PasskeysPage() {
   // 停止簽署 on the only Passkey that signs: another one comes first.
   const [needsAnother, setNeedsAnother] = useState(false);
   const signer = (item: Passkey) =>
-    chain.status === "ready" ? signerFor(chain.value, item.credentialId) : undefined;
+    chain.status === "ready" ? signerFor(chain.value, item) : undefined;
   const retired = useRetiredPasskeys(
     passkeys.status === "ready" ? passkeys.value : null,
     chain.status === "ready" ? chain.value : null,
@@ -210,6 +210,7 @@ export function PasskeysPage() {
       }
     } finally {
       reload();
+      void refreshConnect();
       setWorking(false);
     }
   }
@@ -219,10 +220,7 @@ export function PasskeysPage() {
     removeSigningPasskey({
       sign: () => signRevocationDocuments(prep),
       verify: () => reauth(requireVerified),
-      stopSigning: async (documents) => {
-        await commitRevocation(prep, documents);
-        void refreshConnect();
-      },
+      stopSigning: (documents) => commitRevocation(prep, documents),
       remove,
     });
 

@@ -244,7 +244,7 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     mode = "passkey";
     const chain = await getDeviceChain();
     if (prepared) prepared = { ...prepared, chain };
-    const signers = chain.keys.filter((key) => key.kind === "PASSKEY" && !key.revokedAt);
+    const signers = await chainPasskeys(chain.keys);
     const enable = await signInPasskeyToEnable(chain);
     notSigner = { hasSigner: signers.length > 0, enable };
     if (!ended()) set({ kind: "verifying", busy: false, notSigner });
@@ -265,13 +265,12 @@ export const openRealTerminal: OpenTerminal = ({ machine: name, account, cols, r
     try {
       if (mode === "passkey") {
         // Every signer Passkey is offered (the browser's sheet picks), or a phone's by QR.
-        const { payload, challenge } = await issue(prepared);
+        const [{ payload, challenge }, signers] = await Promise.all([
+          issue(prepared),
+          chainPasskeys(prepared.chain.keys),
+        ]);
         if (ended()) return;
-        const signature = await requestSignature(
-          challenge,
-          await chainPasskeys(prepared.chain.keys),
-          { otherDevice },
-        );
+        const signature = await requestSignature(challenge, signers, { otherDevice });
         return await connect({
           envelope: { payload, signatures: [signature] },
           delegation: null,

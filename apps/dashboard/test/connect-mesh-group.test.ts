@@ -1,5 +1,7 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
+import * as portal from "../src/api/client";
+import type { Passkey } from "../src/api/contract";
 import * as api from "../src/features/connect/api/client";
 import * as ceremony from "../src/features/connect/signing/ceremony";
 import { prepareMeshGroup, signMeshGroup } from "../src/features/connect/signing/mesh-group";
@@ -43,6 +45,7 @@ async function fixture() {
       },
     ],
   };
+  spyOn(portal, "getPasskeys").mockResolvedValue([{ credentialId: "YWJj" }] as Passkey[]);
   const load = spyOn(api, "getDeviceChain").mockResolvedValue(chain);
   const signature = {
     type: "webauthn" as const,

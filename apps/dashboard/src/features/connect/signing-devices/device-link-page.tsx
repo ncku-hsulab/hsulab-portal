@@ -26,6 +26,7 @@ import {
 } from "./chain-bootstrap";
 import { Terminal, Words } from "../lib/ui";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
+import { activePasskeys } from "./active-signers";
 import type { Review } from "../signing/describe";
 import { openDeviceLinkDraft, ownerChain, signingInput } from "../signing/document";
 import { keyWords } from "../signing/fingerprint";
@@ -229,12 +230,12 @@ function Pending({
   }, [request.publicKey]);
   const draft = request.draft;
   const emptyChain = draft?.emptyChain === true;
-  const chainHasPasskey = chain.keys.some((key) => key.kind === "PASSKEY" && !key.revokedAt);
+  const chainHasPasskey = activePasskeys(chain, passkeys).length > 0;
   const agree = words !== null && words.join(" ") === request.words.join(" ");
   // Every signer was removed (2026-12-04, hsulab connect machine add right after the last Passkey was
   // revoked): nothing can approve the link, and Connect roots only an empty chain from a link. A
   // Passkey turns signing back on first, then this page approves with it.
-  const ended = !emptyChain && chainEnded(chain);
+  const ended = !emptyChain && chainEnded(chain, passkeys);
   const retired = useRetiredPasskeys(passkeys, chain);
   const root = emptyChain || ended ? rootCandidate(passkeys ?? [], retired) : undefined;
 

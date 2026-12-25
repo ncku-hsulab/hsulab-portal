@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { parseStrict, type JsonObject } from "../src/lib/connect-jcs";
+import * as portal from "../src/api/client";
 import * as api from "../src/features/connect/api/client";
 import { ConnectError } from "../src/features/connect/api/request";
 import type {
@@ -305,6 +306,7 @@ beforeEach(() => {
   spyOn(api, "getMachine").mockImplementation(async () => detail());
   spyOn(api, "getPolicyDraft").mockImplementation((_id, format) => draftOf(format) as never);
   spyOn(api, "listDeviceKeys").mockResolvedValue([]);
+  spyOn(portal, "getPasskeys").mockResolvedValue([]);
   spyOn(meshSign, "meshSigners").mockResolvedValue({ passkeys: [], chains: [{}], userId: owner });
   spyOn(signer, "usableSession").mockResolvedValue(null);
 });

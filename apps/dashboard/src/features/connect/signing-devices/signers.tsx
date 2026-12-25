@@ -52,6 +52,7 @@ import {
   rootCandidate,
   useRetiredPasskeys,
 } from "./chain-bootstrap";
+import { activePasskeys, activeSigners, leftoverPasskeys, useSigners } from "./active-signers";
 import { joinChain, type JoinResult } from "./join-chain";
 import { linkablePasskey, passkeyCanSign } from "./linkable-passkey";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -81,19 +82,19 @@ export function useSigningChain() {
 }
 
 /**
- * Whether signing is on (`chain`) or should be (`missing`: off, though the person has used
+ * Whether something signs (`chain`) or should be (`missing`: off, though the person has used
  * Connect): owns or has been shared a machine,
  * or has sent or received an access request. Null for people who never used Connect, and while
  * any of the reads is loading or has failed. Pure, for tests.
  */
 export function signingState(
-  chain: ConnectResource<DeviceChain>,
+  signers: ConnectResource<{ keys: readonly unknown[] }>,
   machines: ConnectResource<{ items: Machine[] }>,
   incoming: ConnectResource<AccessRequest[]>,
   outgoing: ConnectResource<AccessRequest[]>,
 ): "chain" | "missing" | null {
-  if (chain.status !== "ready") return null;
-  if (chain.value.keys.some((key) => !key.revokedAt && key.kind !== "MACHINE")) return "chain";
+  if (signers.status !== "ready") return null;
+  if (signers.value.keys.length > 0) return "chain";
   if (machines.status !== "ready" || incoming.status !== "ready" || outgoing.status !== "ready")
     return null;
   const usedConnect =
@@ -107,14 +108,9 @@ export function signingState(
 function useSigningReads() {
   // Not even the token exchange until Connect has answered the app's one probe.
   const up = useConnectAvailability() === "up";
-  const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
-    enabled: up,
-  });
-  // The Connect-use reads are needed only when there is no chain yet.
-  const enabled =
-    up &&
-    chain.status === "ready" &&
-    !chain.value.keys.some((key) => !key.revokedAt && key.kind !== "MACHINE");
+  const [signers] = useSigners({ enabled: up });
+  // The Connect-use reads are needed only while nothing signs.
+  const enabled = up && signers.status === "ready" && signers.value.keys.length === 0;
   const [machines] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal), {
     enabled,
   });
@@ -128,7 +124,7 @@ function useSigningReads() {
     (signal) => listRequests("outgoing", signal),
     { enabled },
   );
-  return [chain, machines, incoming, outgoing] as const;
+  return [signers, machines, incoming, outgoing] as const;
 }
 
 /** For 帳號安全 › 概覽: whether a chain exists, is missing, or does not apply (null). */
@@ -136,24 +132,11 @@ export function useSigningState(): "chain" | "missing" | null {
   return signingState(...useSigningReads());
 }
 
-/** Keys that can sign now: everything active but machine keys. Pure, for tests. */
-export const activeSigners = (chain: Pick<DeviceChain, "keys">) =>
-  chain.keys.filter((key) => !key.revokedAt && key.kind !== "MACHINE");
-
 /** This Passkey's active place in the chain, if it has one. Pure, for tests. */
-export const signerFor = (chain: Pick<DeviceChain, "keys">, credentialId: string) =>
-  activeSigners(chain).find((key) => key.kind === "PASSKEY" && key.credentialId === credentialId);
-
-/**
- * Passkeys in the chain that Portal no longer has: they sign nothing new, but what they signed stands until
- * they are stopped (PROTOCOL.md 12.35, rule 5). Pure, for tests.
- */
-export const leftoverPasskeys = (chain: Pick<DeviceChain, "keys">, passkeys: readonly Passkey[]) =>
-  activeSigners(chain).filter(
-    (key) =>
-      key.kind === "PASSKEY" &&
-      !passkeys.some((passkey) => passkey.credentialId === key.credentialId),
-  );
+export const signerFor = (
+  chain: Pick<DeviceChain, "keys">,
+  passkey: Pick<Passkey, "credentialId">,
+) => activePasskeys(chain, [passkey])[0];
 
 /**
  * Whether no Passkey is left to confirm the removal of these keys: a key never revokes itself
@@ -165,10 +148,7 @@ export function needsAnotherPasskey(
   passkeys: readonly Passkey[],
   removing: string[],
 ) {
-  const leftover = leftoverPasskeys(chain, passkeys);
-  return !activeSigners(chain).some(
-    (key) => key.kind === "PASSKEY" && !removing.includes(key.id) && !leftover.includes(key),
-  );
+  return !activePasskeys(chain, passkeys).some((key) => !removing.includes(key.id));
 }
 
 /** 停止簽署 is permanent (2026-12-06): said before a Passkey stops signing or is revoked. */
@@ -241,7 +221,7 @@ export function PasskeySigningGroup({
   const refresh = useConnectRefresh();
   const canSign = passkeyCanSign(passkey);
   const ready = chain.status === "ready";
-  const key = ready ? signerFor(chain.value, passkey.credentialId) : undefined;
+  const key = ready ? signerFor(chain.value, passkey) : undefined;
 
   async function turnOn() {
     setJoining(true);
@@ -372,8 +352,7 @@ function TurnOnSigning({
 }) {
   const navigate = useNavigate();
   const linkable = linkablePasskey(passkey);
-  const leftover = leftoverPasskeys(chain, passkeys);
-  const signers = activeSigners(chain).filter((key) => !leftover.includes(key));
+  const signers = activeSigners(chain, passkeys);
   const hasPasskey = signers.some((key) => key.kind === "PASSKEY");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
@@ -384,7 +363,7 @@ function TurnOnSigning({
         <RestartSigningStep
           passkey={passkey}
           first={chain.keys.length === 0}
-          replace={restart || leftover.length > 0}
+          replace={restart}
           purpose="為 HsuLab Connect 的機器簽署"
           onDone={onDone}
           onCancel={onClose}
@@ -482,7 +461,7 @@ export function SignerGroups() {
   const [removing, setRemoving] = useState<DeviceKey | null>(null);
   const refresh = useConnectRefresh();
   if (!up || chain.status !== "ready") return null;
-  const computers = activeSigners(chain.value).filter((key) => key.kind === "CLI");
+  const computers = chain.value.keys.filter((key) => key.kind === "CLI" && !key.revokedAt);
   const browsers = chain.value.sessionKeys;
   return (
     <>
@@ -620,11 +599,11 @@ export function ResetSigningGroup({ passkeys }: { passkeys: Passkey[] }) {
   const [resetting, setResetting] = useState(false);
   const refresh = useConnectRefresh();
   if (!up || chain.status !== "ready" || chain.value.keys.length === 0) return null;
-  const signers = activeSigners(chain.value);
+  const signers = activeSigners(chain.value, passkeys);
   const machines = chain.value.keys.filter((key) => !key.revokedAt && key.kind === "MACHINE");
   // A Passkey that signs now is carried into the new start; one that stopped signing never is.
   const root =
-    passkeys.find((item) => passkeyCanSign(item) && signerFor(chain.value, item.credentialId)) ??
+    passkeys.find((item) => passkeyCanSign(item) && signerFor(chain.value, item)) ??
     rootCandidate(passkeys, retired);
   return (
     <>

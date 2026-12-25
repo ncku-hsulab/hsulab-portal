@@ -32,6 +32,7 @@ import { useConnect, useConnectRefresh } from "../lib/query";
 import { portalChainPasskeys } from "../signing/ceremony";
 import { chainRootDocument, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
+import { activeSigners } from "./active-signers";
 import { joinChain } from "./join-chain";
 import { linkablePasskey, passkeyCanSign } from "./linkable-passkey";
 import { Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
@@ -46,17 +47,15 @@ import { FlowHero } from "@/features/connect/lib/ceremony-hero";
  * registration, behind the usual re-verification). Never a dead end, never "log in".
  */
 
-/** Signing keys a person can sign with: everything active but machine keys. Pure, for tests. */
-export const hasSigningChain = (chain: Pick<DeviceChain, "keys">) =>
-  chain.keys.some((key) => !key.revokedAt && key.kind !== "MACHINE");
-
 /**
- * A chain whose signers were all revoked (2026-12-04: a person removed their last Passkey). It
+ * A chain whose signers were all revoked or removed (2026-12-04: a person removed their last Passkey). It
  * cannot sign, and Connect keeps its rows, so a new root starts a new generation (a reset), not a
  * first chain. Pure, for tests.
  */
-export const chainEnded = (chain: Pick<DeviceChain, "keys">) =>
-  chain.keys.length > 0 && !hasSigningChain(chain);
+export const chainEnded = (
+  chain: Pick<DeviceChain, "keys">,
+  passkeys: readonly Pick<Passkey, "credentialId">[] | null,
+) => chain.keys.length > 0 && activeSigners(chain, passkeys).length === 0;
 
 /** Codes that mean the chain is not what this screen read: read it again instead of failing. */
 const staleChainCodes = new Set(["chain_exists", "passkey_not_in_chain"]);
@@ -74,7 +73,8 @@ export async function rootChain(envelope: Envelope) {
   } catch (failure) {
     if (!staleChain(failure)) throw failure;
   }
-  if (hasSigningChain(await getDeviceChain())) return;
+  const [chain, passkeys] = await Promise.all([getDeviceChain(), getPasskeys()]);
+  if (activeSigners(chain, passkeys).length > 0) return;
   await resetChain({ chainRoot: envelope });
 }
 
@@ -256,8 +256,9 @@ export function ChainBootstrap({
         purpose={purpose}
         {...unusable(passkeys.value, retired)}
         cancelLabel={cancelLabel}
-        // It joined a chain whose signers were all removed: signing is on again.
-        onAdded={(signs) => (signs ? onReady() : reloadPasskeys())}
+        // It joined a chain whose signers were all removed: signing is on again. If not, the host looks again
+        // first: it may have another way on (PasskeyGate).
+        onAdded={(signs) => (signs ? onReady() : void reread().then(reloadPasskeys))}
         onCancel={onCancel}
       />
     );
@@ -267,7 +268,7 @@ export function ChainBootstrap({
   // follows then signs with no prompt. Adding a machine or a computer still asks for the Passkey
   // (session/signer.ts), which `next` announces. A browser that cannot keep a key signs the root
   // document. An ended chain is not rooted again: a Passkey joins it.
-  const ended = chain.status === "ready" && chainEnded(chain.value);
+  const ended = chain.status === "ready" && chainEnded(chain.value, passkeys.value);
   if (ended)
     return (
       <ReopenSigningStep

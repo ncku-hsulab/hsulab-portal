@@ -1,4 +1,6 @@
+import { getPasskeys } from "@/api/client";
 import type { DeviceChain, DeviceKey } from "../api/types";
+import { activePasskeys } from "../signing-devices/active-signers";
 import { fromBase64Url, keyIdOf, toBase64Url } from "./bytes";
 import { ownerChain, SigningError } from "./document";
 
@@ -22,10 +24,10 @@ export type Envelope = {
 /** A passkey of the person's signer chain, ready for `allowCredentials`. */
 export type ChainPasskey = { keyId: string; credentialId?: string; label: string };
 
+/** The Passkeys of the chain that sign now. */
 export async function chainPasskeys(keys: DeviceKey[]): Promise<ChainPasskey[]> {
-  const active = keys.filter((key) => key.kind === "PASSKEY" && !key.revokedAt);
   return Promise.all(
-    active.map(async (key) => ({
+    activePasskeys({ keys }, await getPasskeys()).map(async (key) => ({
       keyId: await keyIdOf(key.publicKey),
       credentialId: key.credentialId ?? undefined,
       label: key.label,
@@ -106,6 +108,11 @@ export function requestSignature(
       id: fromBase64Url(key.credentialId!) as BufferSource,
       transports: ["internal", "hybrid", "usb", "nfc", "ble"] as AuthenticatorTransport[],
     }));
+  // An empty list would let the browser offer any Passkey, a removed one too.
+  if (allow.length === 0)
+    return Promise.reject(
+      new SigningError("not_in_chain", "還沒有能簽署的 Passkey，請先新增或開啟一把。"),
+    );
   const pending = navigator.credentials.get({
     publicKey: {
       challenge: challengeBytes as BufferSource,
