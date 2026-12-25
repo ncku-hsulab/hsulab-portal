@@ -1,7 +1,7 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { AlertCircle, ChevronDown, KeyRound, Mail, Smartphone } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   ApiError,
@@ -34,7 +34,7 @@ import { currentAuthWindowMode } from "@/lib/display-mode";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { ReauthLevel } from "./reauth-context";
-import { markProviderReturn } from "./provider-return";
+import { clearProviderReturn, markProviderReturn } from "./provider-return";
 import { useProviderReauth } from "./use-provider-reauth";
 import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
 import { DelayedSpinner, PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
@@ -72,6 +72,7 @@ export function ReauthDialog({
   open,
   level = "recent",
   request = 0,
+  resumes = false,
   userId,
   onDone,
 }: {
@@ -79,6 +80,8 @@ export function ReauthDialog({
   level?: ReauthLevel;
   /** Changes with every request, so one that follows while the dialog is open starts afresh. */
   request?: number;
+  /** The page behind continues by itself after a GitHub / Discord round trip (the CLI's page). */
+  resumes?: boolean;
   userId: string;
   onDone: (ok: boolean) => void;
 }) {
@@ -91,8 +94,20 @@ export function ReauthDialog({
   const reduced = useReducedMotion();
   const providerReauth = useProviderReauth();
   const leavesPage = currentAuthWindowMode() === "window";
+  // Which request a GitHub / Discord round trip belongs to; a cancelled one no longer counts.
+  const round = useRef(0);
+
+  // Back from the provider with the browser's Back button: the page is as it was left, still waiting.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) setPending(null);
+    };
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, []);
 
   useEffect(() => {
+    round.current += 1;
     if (!open) return;
     const controller = new AbortController();
     setStep({ name: "loading" });
@@ -148,6 +163,7 @@ export function ReauthDialog({
     try {
       await task();
     } catch (failure) {
+      clearProviderReturn();
       // An ended session already returned the app to sign-in.
       if (failure instanceof ApiError && failure.status === 401) return onDone(false);
       const known = failure instanceof ApiError ? failure.code && reauthErrors[failure.code] : null;
@@ -190,8 +206,10 @@ export function ReauthDialog({
         method,
         async () => {
           const { pathname, search } = window.location;
-          if (leavesPage) markProviderReturn();
+          if (leavesPage && !resumes) markProviderReturn();
+          const started = round.current;
           await providerReauth(method, pathname + search);
+          if (round.current !== started) return;
           toast.success("已驗證，繼續剛才的操作。");
           onDone(true);
         },
@@ -234,6 +252,8 @@ export function ReauthDialog({
   const found = status ? reauthMethods(status, level) : null;
   const methods = found?.primary ? { primary: found.primary, others: found.others } : null;
   const busy = pending !== null;
+  // Waiting on another page or window, which may never answer: it can always be cancelled.
+  const held = busy && pending !== "github" && pending !== "discord";
   // While a method runs, the others take no press at once (run() and choose() check it); they
   // grey out only past 300 ms.
   const slow = useDelayedPending(busy);
@@ -330,7 +350,7 @@ export function ReauthDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !busy && onDone(false)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !held && onDone(false)}>
       <DialogContent
         surface="adaptive"
         showCloseButton={false}
@@ -349,7 +369,9 @@ export function ReauthDialog({
           <DialogDescription className="text-[15px] leading-relaxed">
             {found?.primary === null
               ? "這個帳號目前沒有可用的驗證方式，請聯絡管理員。"
-              : leavesPage && (methods?.primary === "github" || methods?.primary === "discord")
+              : leavesPage &&
+                  !resumes &&
+                  (methods?.primary === "github" || methods?.primary === "discord")
                 ? "驗證後會回到這一頁，請再操作一次。"
                 : level === "strong" && methods?.primary === "passkey"
                   ? "用這個帳號現有的 Passkey 驗證，在手機上的也可以。"
@@ -443,9 +465,9 @@ export function ReauthDialog({
         <Button
           variant="ghost"
           className="h-11 rounded-full text-muted-foreground hover:text-foreground"
-          disabled={slow}
-          aria-disabled={busy || undefined}
-          onClick={() => !busy && onDone(false)}
+          disabled={slow && held}
+          aria-disabled={held || undefined}
+          onClick={() => !held && onDone(false)}
         >
           取消
         </Button>

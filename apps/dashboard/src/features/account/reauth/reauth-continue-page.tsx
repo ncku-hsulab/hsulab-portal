@@ -32,6 +32,7 @@ export function ReauthContinuePage({ userId, returnTo }: { userId: string; retur
       <ReauthDialog
         open={asking}
         userId={userId}
+        resumes
         onDone={(ok) => {
           if (ok) window.location.assign(returnTo);
           else setAsking(false);

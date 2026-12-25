@@ -9,6 +9,11 @@ export function markProviderReturn(): void {
   }
 }
 
+/** The round trip did not start, or the action finished another way. */
+export function clearProviderReturn(): void {
+  takeProviderReturn();
+}
+
 /** Whether this load follows such a round trip; true once. */
 export function takeProviderReturn(): boolean {
   try {
