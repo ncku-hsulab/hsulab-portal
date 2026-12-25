@@ -7635,6 +7635,13 @@
               "null"
             ]
           },
+          "connectMachineId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "account": {
             "allOf": [
               {
@@ -7653,6 +7660,7 @@
           "configured",
           "dsmUrl",
           "smbPath",
+          "connectMachineId",
           "account"
         ]
       },
