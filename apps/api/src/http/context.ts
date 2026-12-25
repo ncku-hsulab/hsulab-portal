@@ -165,6 +165,20 @@ export function factorSetupRefusal(
   return null;
 }
 
+/**
+ * Adding a Passkey needs a browser session verified within the sign-in window, by any method the
+ * account signs in with, email included, also when it already has a Passkey (owner decision
+ * 2026-12-25): a person whose other Passkey is out of reach can always add one. The other sign-in
+ * methods keep the high-risk rule, every device is told, and a new Passkey signs nothing for Connect
+ * until a key of the chain approves it.
+ */
+export function addPasskeyRefusal(
+  auth: Pick<Authenticated, "verifiedAt" | "via" | "automation">,
+): HighRiskRefusal | null {
+  if (auth.automation || auth.via !== "cookie") return "cookie_session_required";
+  return isRecentSignIn(auth.verifiedAt) ? null : "recent_login_required";
+}
+
 /** What every feature's routes receive from the app. */
 export type RouteContext = {
   app: OpenAPIHono;

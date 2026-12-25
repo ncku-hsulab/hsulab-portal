@@ -468,6 +468,12 @@ export function ReauthDialog({
           </p>
         )}
 
+        {level === "strong" && methods && (
+          <p className="px-1 text-[13px] leading-relaxed text-muted-foreground">
+            手邊沒有？先到「帳號安全 › Passkey」新增一把。
+          </p>
+        )}
+
         <Button
           variant="ghost"
           className="h-11 rounded-full text-muted-foreground hover:text-foreground"

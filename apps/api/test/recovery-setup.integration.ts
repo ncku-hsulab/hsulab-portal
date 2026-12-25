@@ -223,9 +223,21 @@ try {
   });
   assert.equal(
     (await post("/api/v1/me/passkeys/options", erin.cookie)).status,
-    403,
-    "With a Passkey on the account, the weaker OAuth sign-in may not add another",
+    200,
+    "With a Passkey on the account, any recent sign-in may still add another",
   );
+  assert.equal(
+    (await post("/api/v1/me/mfa/totp/setup", erin.cookie)).status,
+    403,
+    "Every other sign-in method still needs the strong factor",
+  );
+  await db.session.updateMany({
+    where: { userId: erin.user.id },
+    data: { verifiedAt: new Date(Date.now() - 60 * 60_000) },
+  });
+  const staleAdd = await post("/api/v1/me/passkeys/options", erin.cookie);
+  assert.equal(staleAdd.status, 403);
+  assert.deepEqual(await staleAdd.json(), { error: "recent_login_required" });
 
   // Erin's only strong factor is a Passkey that is out of reach: an administrator's reset lets an
   // email sign-in add another. The old Passkey stays on the account.
