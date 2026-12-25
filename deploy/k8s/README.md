@@ -89,10 +89,12 @@ The apps-gateway agent runs from the Portal API image but is pinned separately i
 
 ### Rolling Portal back past `202612250200_connect_revocations_per_member`
 
+**Only while Portal has not signed a chain link** (see [The point of no return](#the-point-of-no-return)). After that, fix forward.
+
 Portal v0.1.137 and older store a device-key revocation with `ON CONFLICT ("keyId")`. The migration removed the constraint this needs, so after a rollback every revocation from Connect fails with 500, and Portal gets no new chain roots either. Before the old image starts, give it the index:
 
 ```sh
-sudo -n kubectl -n hsulab-production exec -i web-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_web -d hsulab_portal <<'SQL'
+sudo -n kubectl -n hsulab-production exec -i portal-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_portal -d hsulab_portal <<'SQL'
 SELECT "keyId", count(*) FROM "ConnectKeyRevocation" GROUP BY "keyId" HAVING count(*) > 1;
 CREATE UNIQUE INDEX "ConnectKeyRevocation_keyId_rollback" ON "ConnectKeyRevocation" ("keyId");
 SQL
@@ -103,7 +105,7 @@ If the first query lists a key, two members revoked the same key and the index c
 Before Portal goes forward again, drop the index, or one member's revocation blocks the other's:
 
 ```sh
-sudo -n kubectl -n hsulab-production exec -i web-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_web -d hsulab_portal \
+sudo -n kubectl -n hsulab-production exec -i portal-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_portal -d hsulab_portal \
   -c 'DROP INDEX IF EXISTS "ConnectKeyRevocation_keyId_rollback"'
 ```
 
@@ -421,7 +423,23 @@ The first key and every later one take the same three steps. Everything that rea
 - `hsulabd` on every machine.
 - The web terminal: a Portal release whose `apps/dashboard/webterm.version` is a protocol release with `memberKeys`. An older one cannot open a machine enrolled with such a chain.
 
-**Once Portal has signed one link, Connect cannot be rolled back** to a release from before member keys: that release fails on the member's chain, and the down migration `00053` refuses to run. Unsetting `CONNECT_MEMBER_KEY` stops new links; the ones already signed stay.
+### The point of no return
+
+**Once Portal has signed one link, neither Portal nor Connect goes back** to a release from before member keys (Portal v0.1.137, Connect v0.1.32). Fix forward instead:
+
+- The older Portal publishes no `memberKeys`. The machines then drop the key and refuse every chain that holds such a link.
+- The older Connect fails on the member's chain, and the down migration `00053` refuses to run.
+
+Unsetting `CONNECT_MEMBER_KEY` stops new links; the ones already signed stay. Connect's database tells whether there is one (`0`: there is none):
+
+```sh
+sudo -n kubectl -n hsulab-production exec -i portal-postgres-0 -- psql -X -At -U hsulab_portal -d connect \
+  -c 'SELECT count(*) FROM user_device_keys WHERE chain_seq > 0 AND signed_by_id IS NULL'
+```
+
+`hsulabd` is never downgraded, with or without such a link: v0.1.42 does not read the revocations that a newer daemon stored.
+
+### Adding a member key
 
 1. **Publish.** Create the key pair. Store the private key under a name that Portal does not read, and add the public key to the list:
 
@@ -546,6 +564,39 @@ Clients behind egress proxies that re-sign TLS (the Codex cloud's Envoy answered
 3. Apply the rendered Connect manifests (relay env, port 8091 and Secret volume, Service `connect-relay-tunnel`, NetworkPolicy port 8091, the `/v1/tunnel` rule on IngressRoute `connect-api`). A release only swaps images, so this pod-template change needs this manual apply. The relay restarts (Recreate).
 4. Check: `curl -s -o /dev/null -w '%{http_code}' https://connect.hsulab.net/v1/tunnel` returns a 4xx. A plain GET is not an upgrade, and the relay counts it as `relay_tunnel_handshakes_total{result="upgrade"}`. Then `hsulab connect doctor` lists `ws-tunnel` up to `relay_hello ok`, from a normal network and from the Codex cloud.
 5. Renew the leaf before it expires (730 days) with steps 1–2 and `kubectl ... create secret ... --dry-run=client -o yaml | kubectl apply -f -`; the relay reloads it without a restart.
+
+### Rolling Connect back to v0.1.32
+
+**Only while Portal has not signed a chain link** (see [The point of no return](#the-point-of-no-return)). After that, fix forward.
+
+Connect v0.1.32 cannot revoke any key on the schema of `00054_revocations_per_member`. Before it starts, undo that migration and every other one after `00052` completely, newest first, with their rows in `goose_db_version`. **Never drop only the constraint:** v0.1.32 then stores revocations without a member, the migration does not run again on the way forward, and the relay forgets those revocations.
+
+1. On the K3s host, stop every Connect Deployment that exists, so nothing writes meanwhile:
+
+   ```sh
+   for name in connect-api connect-relay connect-gateway connect-web-terminal; do
+     sudo -n kubectl -n hsulab-production get deployment "$name" >/dev/null 2>&1 &&
+       sudo -n kubectl -n hsulab-production scale deployment "$name" --replicas=0
+   done
+   sudo -n kubectl -n hsulab-production wait --for=delete pod -l 'app in (connect-api,connect-relay,connect-gateway,connect-web-terminal)' --timeout=90s
+   sudo -n /opt/hsulab/bin/run-backup-job.sh daily
+   ```
+
+2. From a Connect checkout at the release that is running, run the `Down` parts in one transaction. If Portal has signed a link, `00053` fails and nothing changes:
+
+   ```sh
+   {
+     echo 'BEGIN; SET ROLE connect_owner;'
+     for file in $(ls -r db/migrations/0005[3-9]_*.sql); do
+       version=$(basename "$file" | cut -d_ -f1)
+       sed '1,/^-- +goose Down/d' "$file"
+       echo "DELETE FROM goose_db_version WHERE version_id = $((10#$version));"
+     done
+     echo 'COMMIT;'
+   } | ssh hsulab-k3s 'sudo -n kubectl -n hsulab-production exec -i portal-postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U hsulab_portal -d connect'
+   ```
+
+3. Start the older image on the same Deployments with their earlier replica counts. The next release runs the migrations again and names the member of every revocation stored meanwhile.
 
 ### Decisions (recorded)
 
