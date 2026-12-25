@@ -223,9 +223,36 @@ try {
   });
   assert.equal(
     (await post("/api/v1/me/passkeys/options", erin.cookie)).status,
-    403,
-    "With a Passkey on the account, the weaker OAuth sign-in may not add another",
+    200,
+    "With a Passkey on the account, any recent sign-in may still add another",
   );
+  assert.equal(
+    (await post("/api/v1/me/mfa/totp/setup", erin.cookie)).status,
+    403,
+    "Every other sign-in method still needs the strong factor",
+  );
+  await db.session.updateMany({
+    where: { userId: erin.user.id },
+    data: { verifiedAt: new Date(Date.now() - 60 * 60_000) },
+  });
+  const staleAdd = await post("/api/v1/me/passkeys/options", erin.cookie);
+  assert.equal(staleAdd.status, 403);
+  assert.deepEqual(await staleAdd.json(), { error: "recent_login_required" });
+
+  // Two-factor on: a session verified by email alone may not add a Passkey; the authenticator may.
+  const gina = await member("gina");
+  await enrollTotp(gina.cookie);
+  const verifiedBy = (factor: "EMAIL" | "TOTP") =>
+    db.session.updateMany({
+      where: { userId: gina.user.id },
+      data: { factor, verifiedAt: new Date() },
+    });
+  await verifiedBy("EMAIL");
+  const weakAdd = await post("/api/v1/me/passkeys/options", gina.cookie);
+  assert.equal(weakAdd.status, 403);
+  assert.deepEqual(await weakAdd.json(), { error: "strong_factor_required" });
+  await verifiedBy("TOTP");
+  assert.equal((await post("/api/v1/me/passkeys/options", gina.cookie)).status, 200);
 
   // ── Administrator reset, re-enrolled with a Passkey instead of an authenticator (issue #1) ──
   const frank = await member("frank");

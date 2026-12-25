@@ -2,7 +2,7 @@ import { hasOtherAdministrator, isAdministrator } from "../../lib/administrators
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema, okSchema, resetMfaSchema, userSecuritySchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json } from "../../http/context.ts";
+import { highRiskRefusal, json } from "../../http/context.ts";
 import { mfaChanged } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
 import { hasAdminRole } from "../../lib/security.ts";
@@ -79,6 +79,8 @@ export function registerAdminSecurityRoutes({ app, db, authenticateRequest }: Ro
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      const refusal = highRiskRefusal(auth, "admin");
+      if (refusal) return c.json({ error: refusal }, 403);
       const { id } = c.req.valid("param");
       const { reason } = c.req.valid("json");
       // Persist recovery state atomically with credential/session revocation.

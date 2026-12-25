@@ -165,6 +165,21 @@ export function factorSetupRefusal(
   return null;
 }
 
+/**
+ * Adding a Passkey (owner decisions 2026-12-25). An account without an authenticator may add one after any
+ * sign-in within the window, email included, also when it already has a Passkey: a person whose other
+ * Passkey is out of reach can always add one. An account that turned two-factor on is protected by it here
+ * too: a Passkey, the authenticator, a two-factor GitHub/Discord account or a recovery code comes first.
+ */
+export function addPasskeyRefusal(
+  auth: Parameters<typeof factorSetupRefusal>[0],
+  twoFactorOn: boolean,
+): HighRiskRefusal | null {
+  if (twoFactorOn) return factorSetupRefusal(auth);
+  if (auth.automation || auth.via !== "cookie") return "cookie_session_required";
+  return isRecentSignIn(auth.verifiedAt) ? null : "recent_login_required";
+}
+
 /** What every feature's routes receive from the app. */
 export type RouteContext = {
   app: OpenAPIHono;

@@ -3,7 +3,7 @@ import { Button } from "@ncku-hsulab/ui/button";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, getReauthStatus, startOAuth, verifyReauthMfa } from "@/api/client";
+import { ApiError, getReauthStatus, verifyReauthMfa } from "@/api/client";
 import type { ReauthStatus } from "@/api/contract";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { OtpInput } from "@/features/auth/components/otp-input";
@@ -18,6 +18,8 @@ import {
 } from "@/features/auth/lib/passkeys";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { useReauth } from "./reauth-context";
+import { useProviderReauth } from "./use-provider-reauth";
+import { strongMethods, type StrongMethod } from "./reauth-methods";
 import {
   Ceremony,
   CeremonyRoute,
@@ -35,7 +37,7 @@ import {
  */
 export type StepUpFor = "admin" | "infra";
 
-type Method = "passkey" | "totp" | "github" | "discord";
+type Method = StrongMethod;
 type Step =
   | { name: "loading" }
   | { name: "unavailable"; message: string }
@@ -54,15 +56,6 @@ const copy: Record<StepUpFor, { eyebrow: string; lead: string; setup: string }> 
     setup: "使用這個服務需要 Passkey。",
   },
 };
-
-/** The account's strong methods, strongest first; none means a Passkey is set up first. */
-export function strongMethods(status: Pick<ReauthStatus, "passkey" | "mfa" | "oauth">): Method[] {
-  return [
-    ...(status.passkey ? (["passkey"] as const) : []),
-    ...(status.mfa ? (["totp"] as const) : []),
-    ...status.oauth,
-  ];
-}
 
 const methodLabel = (method: Method | "setup") =>
   method === "passkey"
@@ -99,6 +92,7 @@ export function StrongStepUp({
   const [problem, setProblem] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const guard = useReauth();
+  const providerReauth = useProviderReauth();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -189,9 +183,8 @@ export function StrongStepUp({
 
   function viaProvider(provider: "github" | "discord") {
     void run(async () => {
-      window.location.assign(await startOAuth(provider, "reauth", returnPath));
-      // The page leaves for the provider; stay waiting until it does.
-      await new Promise(() => undefined);
+      await providerReauth(provider, returnPath);
+      onVerified();
     }, "暫時無法連到登入服務，請稍後再試。");
   }
 

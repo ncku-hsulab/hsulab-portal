@@ -145,7 +145,7 @@ export async function request(
             ? "這項操作需要重新驗證。"
             : code === "last_sign_in_method"
               ? "請先驗證信箱或新增另一種可用的登入方式，才能解除最後一種登入方式。"
-              : code === "step_up_required"
+              : code === "step_up_required" || code === "strong_factor_required"
                 ? "這項操作需要重新驗證。"
                 : "目前帳號沒有執行此操作的權限。",
         code,

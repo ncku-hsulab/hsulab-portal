@@ -5,7 +5,7 @@ import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { errorSchema, okSchema, passkeySchema, renamePasskeySchema } from "../../http/contracts.ts";
 import { finalizePasskeyRegistration } from "../auth/passkey-flow.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json, highRiskRefusal, factorSetupRefusal } from "../../http/context.ts";
+import { json, highRiskRefusal, addPasskeyRefusal } from "../../http/context.ts";
 import { optionsSchema, passkeyResponseSchema } from "../auth/passkey.ts";
 import type { ProviderKey } from "../auth/oauth.ts";
 import { removeSignInMethod } from "./remove-sign-in-method.ts";
@@ -55,6 +55,8 @@ export function registerAccountPasskeyRoutes(
   enabledProviders: ProviderKey[],
 ): void {
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
+  const twoFactorOn = async (userId: string) =>
+    (await db.totpCredential.count({ where: { userId, confirmedAt: { not: null } } })) > 0;
 
   app.openapi(
     createRoute({
@@ -158,7 +160,7 @@ export function registerAccountPasskeyRoutes(
       const auth = await authenticateRequest(c, true);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       {
-        const refusal = factorSetupRefusal(auth);
+        const refusal = addPasskeyRefusal(auth, await twoFactorOn(auth.user.id));
         if (refusal) return c.json({ error: refusal }, 403);
       }
       const credentials = await db.passkeyCredential.findMany({ where: { userId: auth.user.id } });
@@ -207,7 +209,7 @@ export function registerAccountPasskeyRoutes(
       const auth = await authenticateRequest(c, true);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       {
-        const refusal = factorSetupRefusal(auth);
+        const refusal = addPasskeyRefusal(auth, await twoFactorOn(auth.user.id));
         if (refusal) return c.json({ error: refusal }, 403);
       }
       const input = c.req.valid("json");

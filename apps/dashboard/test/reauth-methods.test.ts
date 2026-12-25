@@ -1,20 +1,38 @@
 import { expect, test } from "bun:test";
 import { codeReady, reauthMethods } from "../src/features/account/reauth/reauth-methods";
 
-test("the strongest method is the single primary; the rest are quiet alternatives", () => {
-  expect(reauthMethods({ passkey: true, mfa: true })).toEqual({
+const none = { passkey: false, mfa: false, oauth: [], strong: false };
+
+test("strong methods come first; email and the recovery code follow", () => {
+  expect(reauthMethods({ ...none, passkey: true, mfa: true })).toEqual({
     primary: "passkey",
-    others: ["email", "totp", "recovery"],
+    others: ["totp", "email", "recovery"],
   });
-  expect(reauthMethods({ passkey: false, mfa: true })).toEqual({
-    primary: "email",
-    others: ["totp", "recovery"],
+  expect(reauthMethods({ ...none, mfa: true })).toEqual({
+    primary: "totp",
+    others: ["email", "recovery"],
   });
-  expect(reauthMethods({ passkey: true, mfa: false })).toEqual({
-    primary: "passkey",
+  expect(reauthMethods({ ...none, oauth: ["github"] })).toEqual({
+    primary: "github",
     others: ["email"],
   });
-  expect(reauthMethods({ passkey: false, mfa: false })).toEqual({ primary: "email", others: [] });
+  expect(reauthMethods(none)).toEqual({ primary: "email", others: [] });
+});
+
+test("a strong session is never offered a method that would weaken it", () => {
+  expect(reauthMethods({ ...none, mfa: true, strong: true })).toEqual({
+    primary: "totp",
+    others: [],
+  });
+  // Its strong method was removed meanwhile: email is what is left.
+  expect(reauthMethods({ ...none, strong: true })).toEqual({ primary: "email", others: [] });
+});
+
+test("the strong level never offers email or a recovery code", () => {
+  expect(reauthMethods({ ...none, passkey: true, mfa: true, oauth: ["github"] }, "strong")).toEqual(
+    { primary: "passkey", others: ["totp", "github"] },
+  );
+  expect(reauthMethods(none, "strong")).toEqual({ primary: null, others: [] });
 });
 
 test("codes are submittable only when complete for their method", () => {

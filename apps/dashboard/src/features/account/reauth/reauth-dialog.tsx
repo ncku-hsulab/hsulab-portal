@@ -1,7 +1,7 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { AlertCircle, ChevronDown, KeyRound, Mail, Smartphone } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   ApiError,
@@ -11,6 +11,7 @@ import {
   verifyReauthMfa,
 } from "@/api/client";
 import type { ReauthResult, ReauthStatus } from "@/api/contract";
+import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { Button } from "@ncku-hsulab/ui/button";
 import {
   Dialog,
@@ -29,12 +30,19 @@ import {
   refusedWithoutSheet,
   reverifyWithPasskey,
 } from "@/features/auth/lib/passkeys";
+import { currentAuthWindowMode } from "@/lib/display-mode";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
+import type { ReauthLevel } from "./reauth-context";
+import { clearProviderReturn, markProviderReturn } from "./provider-return";
+import { useProviderReauth } from "./use-provider-reauth";
 import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
 import { DelayedSpinner, PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
-type CodeMethod = Exclude<ReauthMethod, "passkey">;
+type Method = ReauthMethod;
+type CodeMethod = Extract<ReauthMethod, "email" | "totp" | "recovery">;
+const isCode = (method: Method): method is CodeMethod =>
+  method === "email" || method === "totp" || method === "recovery";
 type Step =
   | { name: "loading" }
   | { name: "ready"; status: ReauthStatus }
@@ -57,14 +65,23 @@ const fieldId = (method: CodeMethod) => `reauth-${method}-code`;
  * Proves it is still the signed-in account before a sensitive change, with any one of its
  * methods: a Passkey, a code sent to its own address, the authenticator or a recovery code.
  * The strongest method is the one primary action; the others open their code field in place.
+ * At the "strong" level a code by email or a recovery code is not enough, so neither is offered.
  * Nothing here signs anyone in or out; on success the caller retries its action once.
  */
 export function ReauthDialog({
   open,
+  level = "recent",
+  request = 0,
+  resumes = false,
   userId,
   onDone,
 }: {
   open: boolean;
+  level?: ReauthLevel;
+  /** Changes with every request, so one that follows while the dialog is open starts afresh. */
+  request?: number;
+  /** The page behind continues by itself after a GitHub / Discord round trip (the CLI's page). */
+  resumes?: boolean;
   userId: string;
   onDone: (ok: boolean) => void;
 }) {
@@ -72,11 +89,25 @@ export function ReauthDialog({
   const [active, setActive] = useState<CodeMethod | null>(null);
   const [emailSent, setEmailSent] = useState(false);
   const [codes, setCodes] = useState(blankCodes);
-  const [pending, setPending] = useState<ReauthMethod | null>(null);
-  const [error, setError] = useState<{ method: ReauthMethod; text: string } | null>(null);
+  const [pending, setPending] = useState<Method | null>(null);
+  const [error, setError] = useState<{ method: Method; text: string } | null>(null);
   const reduced = useReducedMotion();
+  const providerReauth = useProviderReauth();
+  const leavesPage = currentAuthWindowMode() === "window";
+  // Which request a GitHub / Discord round trip belongs to; a cancelled one no longer counts.
+  const round = useRef(0);
+
+  // Back from the provider with the browser's Back button: the page is as it was left, still waiting.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) setPending(null);
+    };
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, []);
 
   useEffect(() => {
+    round.current += 1;
     if (!open) return;
     const controller = new AbortController();
     setStep({ name: "loading" });
@@ -89,8 +120,8 @@ export function ReauthDialog({
       .then((status) => {
         if (controller.signal.aborted) return;
         // Verified meanwhile (e.g. in another tab): nothing to ask.
-        if (status.recentUntil && Date.parse(status.recentUntil) > Date.now() + 5_000)
-          return onDone(true);
+        const recent = status.recentUntil && Date.parse(status.recentUntil) > Date.now() + 5_000;
+        if (recent && (level === "recent" || status.strong)) return onDone(true);
         setStep({ name: "ready", status });
       })
       .catch((failure: unknown) => {
@@ -104,7 +135,7 @@ export function ReauthDialog({
     return () => controller.abort();
     // onDone is a fresh closure each render; the dialog restarts only when it opens.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, request]);
 
   // Keyboard and screen-reader users land in the code field as soon as it opens.
   useEffect(() => {
@@ -125,13 +156,14 @@ export function ReauthDialog({
     onDone(true);
   }
 
-  async function run(method: ReauthMethod, task: () => Promise<void>, fallback: string) {
+  async function run(method: Method, task: () => Promise<void>, fallback: string) {
     if (pending) return;
     setPending(method);
     setError(null);
     try {
       await task();
     } catch (failure) {
+      clearProviderReturn();
       // An ended session already returned the app to sign-in.
       if (failure instanceof ApiError && failure.status === 401) return onDone(false);
       const known = failure instanceof ApiError ? failure.code && reauthErrors[failure.code] : null;
@@ -149,7 +181,7 @@ export function ReauthDialog({
     open && step.name === "ready" && step.status.passkey,
   );
 
-  function choose(method: ReauthMethod) {
+  function choose(method: Method) {
     if (pending) return;
     if (method === "passkey")
       return void run(
@@ -168,6 +200,20 @@ export function ReauthDialog({
           }
         },
         "",
+      );
+    if (!isCode(method))
+      return void run(
+        method,
+        async () => {
+          const { pathname, search } = window.location;
+          if (leavesPage && !resumes) markProviderReturn();
+          const started = round.current;
+          await providerReauth(method, pathname + search);
+          if (round.current !== started) return;
+          toast.success("已驗證，繼續剛才的操作。");
+          onDone(true);
+        },
+        "暫時無法連到登入服務，請稍後再試。",
       );
     setError(null);
     if (method === "email" && !emailSent)
@@ -203,25 +249,30 @@ export function ReauthDialog({
   }
 
   const status = step.name === "ready" ? step.status : null;
-  const methods = status ? reauthMethods(status) : null;
+  const found = status ? reauthMethods(status, level) : null;
+  const methods = found?.primary ? { primary: found.primary, others: found.others } : null;
   const busy = pending !== null;
+  // Waiting on another page or window, which may never answer: it can always be cancelled.
+  const held = busy && pending !== "github" && pending !== "discord";
   // While a method runs, the others take no press at once (run() and choose() check it); they
   // grey out only past 300 ms.
   const slow = useDelayedPending(busy);
 
-  const label = (method: ReauthMethod): string =>
+  const label = (method: Method): string =>
     method === "passkey"
       ? "使用 Passkey 驗證"
-      : method === "email"
-        ? emailSent
-          ? `驗證碼已寄到 ${status?.email}`
-          : `寄驗證碼到 ${status?.email}`
-        : method === "totp"
-          ? "驗證器 App 的代碼"
-          : "復原碼";
+      : method === "github" || method === "discord"
+        ? `使用 ${providerLabel[method]} 驗證`
+        : method === "email"
+          ? emailSent
+            ? `驗證碼已寄到 ${status?.email}`
+            : `寄驗證碼到 ${status?.email}`
+          : method === "totp"
+            ? "驗證器 App 的代碼"
+            : "復原碼";
 
-  const panel = (method: ReauthMethod) => {
-    if (method === "passkey" || active !== method) return null;
+  const panel = (method: Method) => {
+    if (!isCode(method) || active !== method) return null;
     const value = codes[method];
     const set = (next: string) => {
       setCodes((current) => ({ ...current, [method]: next }));
@@ -299,7 +350,7 @@ export function ReauthDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !busy && onDone(false)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !held && onDone(false)}>
       <DialogContent
         surface="adaptive"
         showCloseButton={false}
@@ -316,7 +367,15 @@ export function ReauthDialog({
         <DialogHeader className="gap-1.5 text-left">
           <DialogTitle className="text-[17px] leading-snug">確認是你本人</DialogTitle>
           <DialogDescription className="text-[15px] leading-relaxed">
-            驗證後會繼續剛才的操作。
+            {found?.primary === null
+              ? "這個帳號目前沒有可用的驗證方式，請聯絡管理員。"
+              : leavesPage &&
+                  !resumes &&
+                  (methods?.primary === "github" || methods?.primary === "discord")
+                ? "驗證後會回到這一頁，請再操作一次。"
+                : level === "strong" && methods?.primary === "passkey"
+                  ? "用這個帳號現有的 Passkey 驗證，在手機上的也可以。"
+                  : "驗證後會繼續剛才的操作。"}
           </DialogDescription>
         </DialogHeader>
 
@@ -335,9 +394,7 @@ export function ReauthDialog({
                 className="h-12 w-full rounded-full text-[15px]"
                 disabled={slow}
                 aria-disabled={busy || undefined}
-                aria-expanded={
-                  methods.primary === "passkey" ? undefined : active === methods.primary
-                }
+                aria-expanded={isCode(methods.primary) ? active === methods.primary : undefined}
                 onClick={() => choose(methods.primary)}
               >
                 <DelayedSpinner
@@ -346,18 +403,11 @@ export function ReauthDialog({
                 />
                 <span className="truncate">{label(methods.primary)}</span>
               </Button>
-              {methods.primary === "passkey" && error?.method === "passkey" && (
+              {error?.method === methods.primary && active !== methods.primary && (
                 <div className="px-1 pt-2">
                   <ErrorLine text={error.text} />
                 </div>
               )}
-              {methods.primary !== "passkey" &&
-                error?.method === methods.primary &&
-                active !== methods.primary && (
-                  <div className="px-1 pt-2">
-                    <ErrorLine text={error.text} />
-                  </div>
-                )}
               <AnimatePresence initial={false}>{panel(methods.primary)}</AnimatePresence>
             </div>
 
@@ -372,8 +422,8 @@ export function ReauthDialog({
                         type="button"
                         disabled={slow}
                         aria-disabled={busy || undefined}
-                        aria-expanded={method === "passkey" ? undefined : open}
-                        aria-controls={open ? fieldId(method) : undefined}
+                        aria-expanded={isCode(method) ? open : undefined}
+                        aria-controls={open && isCode(method) ? fieldId(method) : undefined}
                         onClick={() => choose(method)}
                         className={cn(
                           "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] transition-colors hover:bg-muted focus-visible:bg-muted disabled:opacity-60",
@@ -388,7 +438,7 @@ export function ReauthDialog({
                           />
                         </span>
                         <span className="min-w-0 flex-1 truncate">{label(method)}</span>
-                        {method !== "passkey" && (
+                        {isCode(method) && (
                           <ChevronDown
                             aria-hidden
                             className={cn(
@@ -412,12 +462,18 @@ export function ReauthDialog({
           </div>
         )}
 
+        {level === "strong" && methods && status && !status.mfa && (
+          <p className="px-1 text-[13px] leading-relaxed text-muted-foreground">
+            手邊沒有？先到「帳號安全 › Passkey」新增一把。
+          </p>
+        )}
+
         <Button
           variant="ghost"
           className="h-11 rounded-full text-muted-foreground hover:text-foreground"
-          disabled={slow}
-          aria-disabled={busy || undefined}
-          onClick={() => !busy && onDone(false)}
+          disabled={slow && held}
+          aria-disabled={held || undefined}
+          onClick={() => !held && onDone(false)}
         >
           取消
         </Button>
@@ -426,7 +482,8 @@ export function ReauthDialog({
   );
 }
 
-function MethodIcon({ method }: { method: ReauthMethod }) {
+function MethodIcon({ method }: { method: Method }) {
+  if (method === "github" || method === "discord") return <ProviderIcon provider={method} />;
   const Icon =
     method === "passkey"
       ? PasskeyIcon
