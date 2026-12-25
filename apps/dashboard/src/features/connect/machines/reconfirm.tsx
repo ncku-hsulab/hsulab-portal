@@ -5,14 +5,15 @@ import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import type { MachineDetail } from "../api/types";
 import { useNetwork, type NetworkSnapshot } from "../network/model";
 import { hasReported } from "../enroll/join-words";
-import { canSignMesh, useMesh, type MeshState } from "./mesh-read";
+import { canSignMesh, SIGNER_REVOKED, useMesh, type MeshState } from "./mesh-read";
 import { joinEdit } from "./share";
 import { useAccessEdit } from "./use-sharing";
 
 /*
  * The rules of a machine name it, its key and its owner. Connect takes the machine out of the
  * network as soon as one of them differs from what was signed (hsulab-connect mesh_neighbor.go), so
- * a new name needs the same rules signed again.
+ * a new name needs the same rules signed again. So does a machine whose signer is revoked: a revoked
+ * key must not keep the last word (PROTOCOL.md 12.34).
  */
 
 /** What a new name does to the machine's connections: nothing, or they stop until someone signs. */
@@ -82,7 +83,7 @@ export function ReconfirmAfterRename({ machine }: { machine: MachineDetail }) {
   return sheet;
 }
 
-/** 重新確認連線, first on 概覽 and 分享 while the machine's rules were signed for its old data. */
+/** 重新確認連線, first on 概覽 and 分享 while the machine's rules no longer apply (`renewed`). */
 export function ReconfirmSection({ machine }: { machine: MachineDetail }) {
   const { confirm, sheet } = useReconfirm(machine);
   const [mesh] = useMesh(machine);
@@ -96,7 +97,11 @@ export function ReconfirmSection({ machine }: { machine: MachineDetail }) {
             <ActionRow
               icon={RefreshCw}
               label="重新確認連線"
-              detail="確認後，其他電腦才能連到這台機器"
+              detail={
+                mesh.value.signerRevoked
+                  ? `${SIGNER_REVOKED}，確認後恢復連線`
+                  : "確認後，其他電腦才能連到這台機器"
+              }
               onClick={confirm}
             />
           </Section>

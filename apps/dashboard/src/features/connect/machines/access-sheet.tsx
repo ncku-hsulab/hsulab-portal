@@ -12,6 +12,7 @@ import { useConnectRefresh } from "../lib/query";
 import { CeremonyCancelled } from "../signing/ceremony";
 import type { Review as PolicyReview } from "../signing/describe";
 import { PasskeyGate } from "../signing/passkey-gate";
+import { SIGNER_REVOKED } from "./mesh-read";
 import { MeshReview } from "./mesh-review";
 import {
   accessSigningIO,
@@ -267,7 +268,9 @@ function Review<P extends AccessPlan>({
               </Section>
             )}
             {plan.mesh && plan.renewed && (
-              <Section footer="機器資料有更新，下面的連線都要重新確認才會生效。">
+              <Section
+                footer={`${plan.signerRevoked ? SIGNER_REVOKED : "機器資料有更新"}，下面的連線都要重新確認才會生效。`}
+              >
                 <ValueRow label="機器" value={plan.machine.name} />
               </Section>
             )}

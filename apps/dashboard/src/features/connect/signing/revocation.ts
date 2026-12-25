@@ -7,6 +7,7 @@ import {
   type RevokeOptions,
 } from "../api/client";
 import { isConnectError } from "../api/request";
+import type { SignedConnection } from "../api/types";
 import { sessionSignature, usableSession, withDelegation } from "../session/signer";
 import type { SessionRecord } from "../session/store";
 import { chainPasskeys, requestSignature, type ChainPasskey, type Envelope } from "./ceremony";
@@ -30,6 +31,8 @@ export type RevocationPrep = {
   inputs: SigningInput[];
   chain: ChainPasskey[];
   chains: unknown[];
+  /** The machines whose connections stop until their rules are signed again. */
+  connections: SignedConnection[];
   /** This browser's session key, when it may sign these documents (none of them is its own passkey). */
   session: SessionRecord | null;
   at: number;
@@ -39,7 +42,7 @@ export async function prepareRevocation(
   keyId: string,
   options: RevokeOptions,
 ): Promise<RevocationPrep> {
-  const [{ templates, chains }, keys] = await Promise.all([
+  const [{ templates, chains, connections }, keys] = await Promise.all([
     getRevocationTemplates(keyId, options.alsoRemoveApproved),
     listDeviceKeys(),
   ]);
@@ -53,7 +56,7 @@ export async function prepareRevocation(
   // A document that revokes the passkey that delegates this browser's session is signed by a passkey.
   const delegates = record !== null && templates.some((t) => t.keyId === record.passkeyKeyId);
   const session = record && !delegates && (await withDelegation(chains, record)) ? record : null;
-  return { keyId, options, inputs, chain, chains, session, at: Date.now() };
+  return { keyId, options, inputs, chain, chains, connections, session, at: Date.now() };
 }
 
 /**

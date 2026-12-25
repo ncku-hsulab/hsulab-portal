@@ -285,6 +285,7 @@ async function draftOf(format?: string) {
     version,
     prevHash: first ? "" : prevHash,
     enrollmentChanged: false,
+    signerRevoked: false,
     address: null,
     chains: [{ links: [] }],
     ...(await signingInput(document as never)),

@@ -49,6 +49,9 @@ import {
   signerFor,
   useSigningChain,
 } from "@/features/connect/signing-devices/signers";
+import { ReconfirmList, reconfirmWords } from "@/features/connect/signing-devices/reconfirm-list";
+import type { SignedConnection } from "@/features/connect/api/types";
+import { useConnectRefresh } from "@/features/connect/lib/query";
 import { useRetiredPasskeys } from "@/features/connect/signing-devices/chain-bootstrap";
 import { Ceremony, CeremonyOverlay } from "@ncku-hsulab/ui/full-screen";
 
@@ -121,6 +124,8 @@ export function PasskeysPage() {
     alsoRevokeGrants: false,
   });
 
+  const refreshConnect = useConnectRefresh();
+
   async function add() {
     if (registering) return;
     setRegistering(true);
@@ -139,6 +144,7 @@ export function PasskeysPage() {
   async function revoke() {
     if (!revoking || working) return;
     setWorking(true);
+    let connections: SignedConnection[] = [];
     try {
       // Revoking stops its signing too: Connect keeps chain keys apart from Portal's Passkeys.
       if (revokingSigner) {
@@ -147,9 +153,13 @@ export function PasskeysPage() {
         // Signed before any await, so a Passkey prompt opens inside the click.
         const documents = await signRevocationDocuments(prep);
         await commitRevocation(prep, documents);
+        connections = prep.connections;
+        void refreshConnect();
       }
       await reauth(() => revokePasskey(revoking.id));
-      toast.success(revokingSigner ? "已撤銷，不能再用它登入或簽署" : "已撤銷，不能再用它登入");
+      toast.success(revokingSigner ? "已撤銷，不能再用它登入或簽署" : "已撤銷，不能再用它登入", {
+        description: reconfirmWords(connections),
+      });
       replace({ name: "list" });
       reload();
     } catch (failure) {
@@ -352,7 +362,11 @@ export function PasskeysPage() {
               }`
         }
         confirmLabel="撤銷 Passkey"
-      />
+      >
+        {revocation.prep && revokingSigner && (
+          <ReconfirmList connections={revocation.prep.connections} />
+        )}
+      </ConfirmDialog>
     </PageState>
   );
 }

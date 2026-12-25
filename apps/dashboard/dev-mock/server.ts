@@ -1300,12 +1300,19 @@ type MeshRule = {
  * machines let the gateway reach 8888. On gpu1 李老師's 所有服務 lacks ollama and
  * 陳同學's SSH is not in the web terminal yet (both 尚未完成), and 王小明 has a port rule of its own, which only a signature stops.
  */
-/** `name`: the one it was signed for. After a rename it opens nothing until it is signed again. */
+/**
+ * `name`: the one it was signed for, `signer`: the key ID that signed it. After a rename, or once
+ * the signer is revoked, it opens nothing until it is signed again.
+ */
 const meshPolicies = new Map<
   string,
-  { version: number; hash: string; name: string; grants: MeshRule[] }
+  { version: number; hash: string; name: string; signer: string; grants: MeshRule[] }
 >();
-const inMesh = (m: MockMachine) => meshPolicies.get(m.id)?.name === m.name;
+const signerRevoked = (m: MockMachine) => {
+  const signer = meshPolicies.get(m.id)?.signer;
+  return chainState.keys.some((key) => key.revokedAt && keyIdOf(key.publicKey) === signer);
+};
+const inMesh = (m: MockMachine) => meshPolicies.get(m.id)?.name === m.name && !signerRevoked(m);
 const meshRule = (type: string, ports: MeshRule["ports"], more = {}): MeshRule => ({
   id: randomUUID(),
   grantee: { type },
@@ -1352,6 +1359,11 @@ for (const m of machines)
     meshPolicies.set(m.id, {
       version: 1,
       name: m.name,
+      // gpu1 by a computer, the rest by the Passkey: removing either stops machines.
+      signer:
+        m.kind === "PERSONAL" && m.owner.id !== me.id
+          ? ""
+          : keyIdOf((m.name === "gpu1" ? rootKey : passkey).publicKey),
       hash: b64(sha(`mesh ${m.name}`)),
       grants:
         m.kind === "LAB"
@@ -3140,6 +3152,7 @@ createServer(async (req, res) => {
       meshPolicies.set(m.id, {
         version: (head?.version ?? 0) + 1,
         name: m.name,
+        signer: head?.signer ?? "",
         hash: b64(sha(randomUUID())),
         grants: [
           ...(head?.grants ?? []),
@@ -3410,7 +3423,8 @@ createServer(async (req, res) => {
           version: proposal.version,
           prevHash: proposal.prevHash ?? "",
           address: "10.77.63.20",
-          enrollmentChanged: meshPolicies.has(m.id) && !inMesh(m),
+          enrollmentChanged: meshPolicies.has(m.id) && meshPolicies.get(m.id)?.name !== m.name,
+          signerRevoked: signerRevoked(m),
           ...signable(proposal as unknown as JsonObject),
         });
       }
@@ -3445,7 +3459,19 @@ createServer(async (req, res) => {
         for (const old of meshPolicies.get(m.id)?.grants ?? [])
           if (!mesh.grants.some((g) => g.id === old.id)) retire(m, old.id);
         const hash = b64(sha(Buffer.from(String(envelope.payload), "base64url")));
-        meshPolicies.set(m.id, { version: mesh.version, hash, name: m.name, grants: mesh.grants });
+        const live = chainState.keys.filter((key) => !key.revokedAt && key.kind !== "MACHINE");
+        const signed = (envelope.signatures as { keyId: string }[] | undefined)?.[0]?.keyId;
+        // This browser's own key signs for the Passkey that authorized it.
+        const by =
+          live.find((key) => keyIdOf(key.publicKey) === signed) ??
+          live.find((key) => key.kind === "PASSKEY");
+        meshPolicies.set(m.id, {
+          version: mesh.version,
+          hash,
+          name: m.name,
+          signer: by ? keyIdOf(by.publicKey) : "",
+          grants: mesh.grants,
+        });
         machineChanged(m.id, ["access"]);
         return send(res, 201, { machineId: m.id, version: mesh.version, headHash: hash });
       }
@@ -4131,10 +4157,26 @@ createServer(async (req, res) => {
   if (parts[0] === "device-keys" && parts[2] === "revoke-preview") {
     const key = chainState.keys.find((k) => k.id === parts[1]);
     const approved = chainState.keys.filter((k) => k.signedById === key?.id && !k.revokedAt);
+    const also = url.searchParams.get("alsoRemoveApproved") === "true";
+    const removed = [...(key ? [key] : []), ...(also ? approved : [])];
     return send(res, 200, {
       keyId: key ? keyIdOf(key.publicKey) : "",
       approvedDevices: approved.map(keyJson),
       grants: [],
+      documents: removed.map((k) => ({
+        keyId: keyIdOf(k.publicKey),
+        document: {
+          type: "hsulab.key-revocation/1",
+          userId: me.id,
+          keyId: keyIdOf(k.publicKey),
+          revokedAtChainSeq: chainState.keys.length,
+          revokedAtHeadHash: headHash(),
+        },
+      })),
+      chains: wholeChain(),
+      connections: machines
+        .filter((m) => removed.some((k) => keyIdOf(k.publicKey) === meshPolicies.get(m.id)?.signer))
+        .map((m) => ({ machineId: m.id, name: m.name })),
     });
   }
   if (parts[0] === "device-keys" && parts[2] === "revoke" && post) {

@@ -41,6 +41,7 @@ import type { Review } from "../signing/describe";
 import { chainRootDocument, LINK_TYPE, openSignable, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
 import { SigningSheet } from "../signing/signing-sheet";
+import { ReconfirmList, reconfirmWords } from "./reconfirm-list";
 import {
   chainEnded,
   linkablePasskey,
@@ -736,6 +737,7 @@ export function RemoveSignerSheet({
             const more = result.revokedDeviceKeyIds.length - 1;
             toast.success(
               `${deviceKey.label} 不能再簽署${more > 0 ? `，另有 ${more} 個裝置` : ""}${result.revokedGrants ? `，結束 ${result.revokedGrants} 項存取` : ""}`,
+              { description: reconfirmWords(prep.connections) },
             );
             onRemoved();
           })
@@ -765,6 +767,7 @@ export function RemoveSignerSheet({
             ]}
           />
         </div>
+        {revocation.prep && <ReconfirmList connections={revocation.prep.connections} />}
         {approved.length > 0 && (
           <Section caption="它核准加入的裝置" className="mb-0">
             {approved.map((key) => (

@@ -95,7 +95,8 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 - **檢查存取** (console) answers from what Connect resolved and says 「無法確認」 or 「期限不明」 where an administrator cannot
   read the rules. It never guesses.
 - A new name is signed again before the machine is reachable: renaming opens 重新確認連線 at once, and until it is signed
-  that row is first on 概覽 and 分享.
+  that row is first on 概覽 and 分享. The same row appears once the key that signed the rules is revoked.
+- Whatever revokes a signer (停止簽署, 移除, 撤銷 Passkey) lists 「需要重新確認的機器」 first, each linking to its machine.
 - Network words: 「連線」, 「可以連到／不能連到」, 「還不能連線」, 「對外網址」, 「經由 HsuLab 轉送」. Never Mesh, 規則 or 中繼 on
   these pages.
 

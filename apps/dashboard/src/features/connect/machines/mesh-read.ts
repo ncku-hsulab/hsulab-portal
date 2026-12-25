@@ -19,13 +19,21 @@ export type MeshState = {
   grants: MeshGrant[];
   /** The machine has a signed Mesh policy. */
   joined: boolean;
-  /** Signed for an earlier identity of the machine: nothing applies until it is signed again. */
+  /**
+   * Signed for an earlier identity of the machine, or by a key revoked since: nothing applies until
+   * it is signed again.
+   */
   renewed: boolean;
+  /** Why it is `renewed`: the key that signed it is revoked. */
+  signerRevoked: boolean;
 };
 
 /** What is known of the rules of a machine that has none yet, also while none can be proposed. */
 export type MeshRules = Pick<MeshState, "grants" | "joined" | "renewed">;
 export const notJoined: MeshRules = { grants: [], joined: false, renewed: false };
+
+/** The reason to sign again when the signer is gone, not the machine's data. */
+export const SIGNER_REVOKED = "原本簽署的裝置已停止簽署";
 
 const PEOPLE = ["user", "role", "group"];
 
@@ -51,7 +59,8 @@ export async function readMesh(
       policy,
       grants,
       joined: policy.version > 1,
-      renewed: draft.enrollmentChanged === true,
+      renewed: draft.enrollmentChanged || draft.signerRevoked,
+      signerRevoked: draft.signerRevoked,
     };
   } catch (failure) {
     if (isConnectError(failure) && failure.httpStatus === 403) return null;

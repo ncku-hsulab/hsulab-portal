@@ -13,6 +13,7 @@ import {
   getMachine,
   getPolicyDraft,
   getRequest,
+  getRevocationTemplates,
   denyRequest,
   undoDenyRequest,
   listRequests,
@@ -86,6 +87,36 @@ const machine = {
   mine: true,
   permissions: [],
 };
+
+describe("a revoked signer", () => {
+  const draft = {
+    machineId: machine.id,
+    version: 3,
+    prevHash: "x",
+    payload: "e30",
+    challenge: "c",
+  };
+
+  test("the draft says so; an older Connect says nothing", async () => {
+    answers.push(
+      () => json(200, { ...draft, signerRevoked: true }),
+      () => json(200, draft),
+    );
+    expect((await getPolicyDraft(machine.id, "mesh")).signerRevoked).toBe(true);
+    expect((await getPolicyDraft(machine.id, "mesh")).signerRevoked).toBe(false);
+  });
+
+  test("the preview names the machines that stop, for the choice made; an older Connect none", async () => {
+    const connections = [{ machineId: machine.id, name: "gpu1" }];
+    answers.push(
+      () => json(200, { documents: [], connections }),
+      () => json(200, { documents: [] }),
+    );
+    expect((await getRevocationTemplates("key", true)).connections).toEqual(connections);
+    expect(calls[0]!.url).toEndWith("/revoke-preview?alsoRemoveApproved=true");
+    expect((await getRevocationTemplates("key", false)).connections).toEqual([]);
+  });
+});
 
 describe("Connect requests", () => {
   test("send the bearer in the header only, never cookies", async () => {
