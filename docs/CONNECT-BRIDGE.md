@@ -152,10 +152,9 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   accepts a chain's `passkeyRoot` only when its key ID is in this list.** Adding, removing or
   reassigning a passkey (and a change of its stored key) bumps the generation (the
   `connect_directory_passkey` trigger: insert, delete, update of `userId` or `publicKey`).
-  A removed passkey that is the member's chain root stays in the list while its key is revoked for
-  signing (`ConnectChainRoot.retiredPublicKey` and `ConnectKeyRevocation`), so the chain stays bound to
-  the member; `hasPasskey` counts registered passkeys only. Portal refuses to remove a root passkey before it
-  holds that revocation (`409 signing_not_stopped`), and a new chain root clears the kept key.
+  A removed passkey that is the member's chain root stays in the list, revoked for signing or not
+  (`ConnectChainRoot.retiredPublicKey`), so the chain stays bound to the member; a new chain root clears the
+  kept key. `hasPasskey` counts registered passkeys only.
   `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
   ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
   attached to a machine; `host` is the full hostname.
@@ -529,9 +528,9 @@ The answer `{"signature": {"type": "portal", "keyId", "signature"}}` goes into t
 session only; each signature is in the audit log (`passkey.chain_link`). Without a member key it answers
 `503 member_key_not_configured`, and a device that already signs approves the Passkey instead.
 
-`POST /api/v1/me/passkeys/{id}/revoke` answers `409 signing_not_stopped` for the root of the caller's chain
-until Connect has sent the revocation of its key (P10). Stop its signing in Connect first; Portal then learns
-of it within seconds. A public key registered to one account cannot be registered to another
+`POST /api/v1/me/passkeys/{id}/revoke` ends the Passkey's sign-in at once and is never refused because it signs
+(PROTOCOL.md 12.35, rule 5). It does not end its signing: that takes a revocation in Connect, before or after the
+removal. Portal attests no signer proof made by a removed Passkey. A public key registered to one account cannot be registered to another
 (`409 passkey_already_registered`).
 
 

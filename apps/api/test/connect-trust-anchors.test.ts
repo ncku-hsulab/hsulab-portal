@@ -11,12 +11,12 @@ const signing = (x: string) => hex(`a5010203262001215820${x.repeat(32)}225820${x
 /** {1: 7, 3: -48 (ML-DSA-44)}: signs in, cannot root a chain. */
 const notSigning = hex("a2010703382f");
 
-type Retired = { userId: string; publicKey: Uint8Array; revokedBy: string | null };
+type Retired = { userId: string; publicKey: Uint8Array };
 
 /**
  * A stand-in for the Prisma queries: it returns the rows the database would return (status,
  * recovery and key filters are applied by the database itself), and the code under test does the
- * rest. `retired`: removed Passkeys that are chain roots, and whose revocation names them.
+ * rest. `retired`: removed Passkeys that are chain roots.
  */
 function fakeDb(
   rows: { id: string; roles: string[]; passkeys: Uint8Array[] }[],
@@ -30,12 +30,6 @@ function fakeDb(
           rootKeyId: passkeyKeyId(publicKey),
           retiredPublicKey: publicKey,
         })),
-    },
-    connectKeyRevocation: {
-      findMany: async () =>
-        retired
-          .filter((root) => root.revokedBy)
-          .map((root) => ({ keyId: passkeyKeyId(root.publicKey), userId: root.revokedBy })),
     },
     user: {
       findMany: async () =>
@@ -84,18 +78,20 @@ test("trust anchors: an owner who is also an administrator is listed once", asyn
   assert.deepEqual(await trustAnchorKeyIds(db, owner, true), [passkeyKeyId(ownerKey)]);
 });
 
-test("a removed chain root binds its member while that member revoked it, and only then", async () => {
-  const member = { id: owner, roles: ["member"], passkeys: [ownerKey, notSigning, ownerKey] };
+test("a removed chain root still binds its member, and nobody else", async () => {
   const removed = signing("dd");
-  const anchors = (revokedBy: string | null) =>
-    trustAnchorKeyIds(
-      fakeDb([member], [{ userId: owner, publicKey: removed, revokedBy }]),
-      owner,
-      false,
-    );
-  assert.deepEqual(await anchors(owner), [ownerKey, removed].map(passkeyKeyId).sort());
-  assert.deepEqual(await anchors(null), [passkeyKeyId(ownerKey)], "removed, not revoked");
-  assert.deepEqual(await anchors(other), [passkeyKeyId(ownerKey)], "revoked by someone else");
+  const db = fakeDb(
+    [{ id: owner, roles: ["member"], passkeys: [ownerKey, notSigning, ownerKey] }],
+    [{ userId: owner, publicKey: removed }],
+  );
+  const ids = [ownerKey, removed].map(passkeyKeyId).sort();
+  assert.deepEqual(await trustAnchorKeyIds(db, owner, false), ids);
+  const bound = await boundPasskeys(db, [
+    { id: owner, passkeys: [] },
+    { id: other, passkeys: [{ publicKey: otherKey }] },
+  ]);
+  assert.deepEqual(bound.get(owner), [removed]);
+  assert.deepEqual(bound.get(other), [otherKey]);
 });
 
 test("bound passkeys: per member, only those that can sign; their key IDs are unique and sorted", async () => {

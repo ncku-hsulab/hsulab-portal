@@ -60,8 +60,9 @@ function revokedLinksStand(entries: readonly Entry[], revoked: ChainTrust["revok
 }
 
 /**
- * Whether Portal knows every Passkey that signed these links: registered, or revoked for signing,
- * which leaves its earlier links standing.
+ * Whether Portal knows every Passkey that signed these links: the root, a registered one, or one revoked
+ * for signing, which leaves its earlier links standing. Portal does not verify revocations: a false one can
+ * make only links count that the removed Passkey really signed.
  */
 function passkeysAreKnown(
   entries: readonly Entry[],
@@ -71,13 +72,12 @@ function passkeysAreKnown(
   return entries
     .flatMap(({ signedBy }) => signedBy)
     .filter((keyId) => chain.signers.get(keyId)?.type === "webauthn")
-    .every((keyId) => registered.has(keyId) || revoked.has(keyId));
+    .every((keyId) => keyId === chain.rootKeyId || registered.has(keyId) || revoked.has(keyId));
 }
 
-/** The live key that `links` prove to be a signer of the member's chain. Throws when they do not. */
-async function liveSigner(input: Input, trust: ChainTrust): Promise<SigningKey> {
+/** The key that `links` prove to be a signer of the member's chain. Throws when they do not. */
+async function provenSigner(input: Input, trust: ChainTrust): Promise<SigningKey> {
   const { rootKeyId, keyId, links } = input;
-  if (trust.revoked.has(keyId)) throw new ChainError("signer_revoked");
   if (passkeyKeyId(trust.rootPublicKey) !== rootKeyId) throw new ChainError("root_mismatch");
   // The root names the chain itself, so it needs no links.
   if (keyId === rootKeyId && links.length === 0)
@@ -87,11 +87,18 @@ async function liveSigner(input: Input, trust: ChainTrust): Promise<SigningKey> 
   if (chain.rootKeyId !== rootKeyId) throw new ChainError("root_mismatch");
   const signer = chain.signers.get(keyId);
   if (!signer) throw new ChainError("signer_not_in_previous_set");
-  if (signer.type === "webauthn" && !trust.registered.has(keyId))
-    throw new ChainError("passkey_not_registered");
   if (!revokedLinksStand(entries, trust.revoked)) throw new ChainError("signer_revoked");
   // The links after the signer's own are there only to reach a revocation: they say nothing about it.
   if (!passkeysAreKnown(entries.slice(0, signer.position + 1), chain, trust))
+    throw new ChainError("passkey_not_registered");
+  return signer;
+}
+
+/** The proven signer, if Portal may vouch for it now: not revoked, and still registered when it is a Passkey. */
+async function liveSigner(input: Input, trust: ChainTrust): Promise<SigningKey> {
+  if (trust.revoked.has(input.keyId)) throw new ChainError("signer_revoked");
+  const signer = await provenSigner(input, trust);
+  if (signer.type === "webauthn" && !trust.registered.has(input.keyId))
     throw new ChainError("passkey_not_registered");
   return signer;
 }

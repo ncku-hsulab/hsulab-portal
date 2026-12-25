@@ -591,7 +591,7 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   assert.deepEqual(keyIds(member.user.id), [], "removing bumps and clears");
   assert.deepEqual(keyIds(staleAdmin.user.id), []);
 
-  // A chain root stays listed from its registration to a new root: it is removed only once it is revoked.
+  // A chain root stays listed from its registration to a new root, removed or not, revoked or not.
   const userId = member.user.id;
   await changeAndPoll(() =>
     storeChainRoots(db, [{ userId, rootKeyId: keyId(one), generation: 1 }]),
@@ -607,15 +607,14 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
     where: { credentialId: "a2V5LXJvb3Q" },
   });
   const remove = () => removeSignInMethod(db, userId, { kind: "passkey", id: credential.id }, []);
-  assert.equal(await remove(), "signing_not_stopped", "Connect has not sent the revocation yet");
+  content = (await changeAndPoll(remove))!;
+  assert.deepEqual(keyIds(userId), [keyId(one)], "removed, not revoked: still bound to the member");
+  assert.equal(content.users.find((user) => user.id === userId)!.hasPasskey, false);
   const revocation = { chainSeq: 2, headHash: "head", envelope: { payload: "", signatures: [] } };
   content = (await changeAndPoll(() =>
     storeRevocations(db, [{ userId, keyId: keyId(one), ...revocation }]),
   ))!;
-  assert.deepEqual(keyIds(userId), [keyId(one)], "revoked, still registered");
-  content = (await changeAndPoll(remove))!;
-  assert.deepEqual(keyIds(userId), [keyId(one)], "removed and revoked: still bound to the member");
-  assert.equal(content.users.find((user) => user.id === userId)!.hasPasskey, false);
+  assert.deepEqual(keyIds(userId), [keyId(one)], "a revocation changes nothing about that");
   content = (await changeAndPoll(() =>
     storeChainRoots(db, [{ userId, rootKeyId: keyId(two), generation: 2 }]),
   ))!;

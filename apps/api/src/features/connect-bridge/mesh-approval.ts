@@ -45,8 +45,8 @@ type Transaction = Pick<
 >;
 
 // Both kinds of proof require the same current chain and a live signing key.
-// The root only names the chain: it may be revoked, and then also removed from
-// Portal (bound-passkeys.ts). Only acceptance of a new LAB policy or group
+// The root only names the chain: it may be revoked or removed from Portal
+// (bound-passkeys.ts). Only acceptance of a new LAB policy or group
 // additionally requires an administrator and a signature by the exact proven
 // key over the canonical commitment.
 export async function activeMeshSigner(

@@ -539,7 +539,7 @@ function signerDirectory(
   } as unknown as Parameters<typeof activeMeshSigner>[0];
 }
 
-test("a removed root keeps its chain while it is revoked, and only then", async () => {
+test("a removed root keeps its chain, revoked or not, and proves no signer of its own", async () => {
   const cli = device(1, "");
   const input = { userId, rootKeyId, keyId: cli.keyId, links: [implicit, approve(cli.link)] };
   const at = stopped(rootKeyId, 2, hash(cli.link));
@@ -548,12 +548,19 @@ test("a removed root keeps its chain while it is revoked, and only then", async 
   assert.equal(await proves([cose], null, []), true);
   assert.equal(await proves([cose], null, [at]), true, "revoked, still registered");
   assert.equal(await proves([], cose, [at]), true, "revoked, then removed");
-  assert.equal(await proves([], cose, []), false, "removed without a revocation");
+  assert.equal(await proves([], cose, []), true, "removed, not revoked");
   assert.equal(await proves([], null, [at]), false);
   assert.equal(await proves([], randomBytes(77), [at]), false, "another key is not the root");
   assert.equal(await proves([], cose, [at, stopped(cli.keyId, 2, hash(cli.link))]), false);
   const direct = { ...input, keyId: rootKeyId, links: [] };
-  assert.equal(await activeMeshSigner(signerDirectory([], cose, [at]), direct), false);
+  const provesItself = async (...directory: Parameters<typeof signerDirectory>) =>
+    Boolean(await activeMeshSigner(signerDirectory(...directory), direct));
+  assert.equal(await provesItself([cose], null, []), true, "registered");
+  assert.equal(await provesItself([], cose, []), false, "removed");
+  assert.equal(await provesItself([], cose, [at]), false, "removed and revoked");
+  const own = { ...input, keyId: rootKeyId };
+  assert.equal((await activeMeshSigner(signerDirectory([cose], null, []), own)) !== false, true);
+  assert.equal(await activeMeshSigner(signerDirectory([], cose, []), own), false, "with links too");
 });
 
 function approvalDirectory(admin: () => boolean, revoked: () => ReturnType<typeof stopped>[]) {

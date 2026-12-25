@@ -2787,7 +2787,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Removes a Passkey. 409 `signing_not_stopped`: it is the root of the caller's HsuLab Connect chain and still signs. Stop its signing in Connect first, then repeat the call: Portal learns of it within seconds.
+         * @description Removes a Passkey, which ends its sign-in at once. It does not end its signing in HsuLab Connect: that takes a revocation there, before or after this call. A removed chain root still names the caller's chain, so machines stay connected.
          *
          *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
@@ -2831,15 +2831,6 @@ export interface paths {
                 };
                 /** @description OK */
                 404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                409: {
                     headers: {
                         [name: string]: unknown;
                     };
