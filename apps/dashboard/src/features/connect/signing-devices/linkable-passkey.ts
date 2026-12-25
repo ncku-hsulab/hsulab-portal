@@ -14,5 +14,4 @@ export function linkablePasskey(passkey: Passkey): PasskeyToLink {
  * Whether Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). A
  * record without the field (an older Portal) counts as able. Pure, for tests.
  */
-export const passkeyCanSign = (passkey: Pick<Passkey, "canSign"> & { canSign?: boolean }) =>
-  passkey.canSign !== false;
+export const passkeyCanSign = (passkey: { canSign?: boolean }) => passkey.canSign !== false;

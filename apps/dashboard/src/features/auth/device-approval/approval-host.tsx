@@ -3,8 +3,9 @@ import { PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
-import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
+import { useAddPasskey } from "@/features/account/lib/add-passkey";
+import { ReauthCancelled } from "@/features/account/reauth/reauth-context";
+import { passkeyError } from "@/features/auth/lib/passkeys";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { approvalOptions, approvalRequest, approve, deny, type ApprovalRequest } from "./api";
 import { subscribe } from "./live";
@@ -91,7 +92,7 @@ function ApprovalCeremony({
   closedElsewhere: boolean;
   onClose: () => void;
 }) {
-  const reauth = useReauth();
+  const addPasskey = useAddPasskey();
   const reduced = Boolean(useReducedMotion());
   const [request, setRequest] = useState<ApprovalRequest | null>(null);
   const [step, setStep] = useState<"pick" | "confirm">("pick");
@@ -189,7 +190,7 @@ function ApprovalCeremony({
     setProblem(null);
     setBusy(true);
     try {
-      await reauth(registerPasskey);
+      await addPasskey();
       setHasPasskey(true);
       if (picked !== null) await pick(picked);
     } catch (error) {

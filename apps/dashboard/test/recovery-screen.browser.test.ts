@@ -69,6 +69,8 @@ try {
   button("新增 Passkey").click();
   await wait(() => document.body.textContent.includes("已新增 Passkey"), "the done step");
   check(calls.includes("POST /api/v1/me/passkeys/options") && calls.includes("POST /api/v1/me/passkeys/verify"), "the registration ran: " + calls.join(", "));
+  check(!calls.some((call) => call.includes("connect-token")), "this session has no Connect: " + calls.join(", "));
+  check(localStorage.getItem("hsulab:join-passkey") === "6f1e0c4a-2b3f-4a5e-9c6d-8e7f6a5b4c3d", "the Passkey joins after the next sign-in");
   await wait(() => button("重新登入"), "重新登入");
   button("重新登入").click();
   await wait(() => signedOut === 1, "signing out to sign in again");

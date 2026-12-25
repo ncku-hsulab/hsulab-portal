@@ -3,7 +3,7 @@ import type { Passkey } from "../src/api/contract";
 import { reauthLevel } from "../src/features/account/reauth/reauth-context";
 import { setTokenSource } from "../src/features/connect/api/token";
 import { retiredRefusal } from "../src/features/connect/signing-devices/chain-bootstrap";
-import { joinChain } from "../src/features/connect/signing-devices/join-chain";
+import { joinChain, joinNewPasskey } from "../src/features/connect/signing-devices/join-chain";
 
 const passkey = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -31,12 +31,14 @@ const working: Record<string, Answer> = {
 
 const realFetch = globalThis.fetch;
 let asked: { path: string; body: unknown }[] = [];
-function answer(changed: Record<string, Answer> = {}) {
+/** `first` answers the first call of a path only. */
+function answer(changed: Record<string, Answer> = {}, first: Record<string, Answer> = {}) {
   const answers = { ...working, ...changed };
   globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const path = new URL(String(input), "http://localhost").pathname;
     asked.push({ path, body: init.body ? JSON.parse(String(init.body)) : undefined });
-    const [status, body] = answers[path] ?? [500, {}];
+    const [status, body] = first[path] ?? answers[path] ?? [500, {}];
+    delete first[path];
     return Response.json(body, { status });
   }) as typeof fetch;
 }
@@ -87,4 +89,29 @@ test("a verification that Portal asks for reaches the dialog", async () => {
   const failure = await joinChain(passkey).catch((error: unknown) => error);
   expect(reauthLevel(failure)).toBe("strong");
   expect(paths()).toEqual([DRAFT, SIGN]);
+});
+
+test("a Passkey that Connect has not heard of yet joins a moment later, with one signature", async () => {
+  const unknown: Answer = [422, { code: "passkey_not_registered" }];
+  answer({}, { [DRAFT]: unknown, [ADD]: unknown });
+  expect(await joinChain(passkey)).toBe(true);
+  expect(paths().slice(0, 5)).toEqual([DRAFT, DRAFT, SIGN, ADD, ADD]);
+});
+
+test("joining after a Passkey was added never fails and never holds the flow", async () => {
+  answer();
+  expect(await joinNewPasskey(passkey)).toBe(true);
+  for (const refusal of [
+    { [ADD]: [409, { code: "device_key_revoked" }] },
+    { [SIGN]: [403, { error: "recent_login_required" }] },
+    { [DRAFT]: [500, {}] },
+  ] as Record<string, Answer>[]) {
+    answer(refusal);
+    expect(await joinNewPasskey(passkey)).toBe(false);
+  }
+  asked = [];
+  expect(await joinNewPasskey({ ...passkey, canSign: false })).toBe(false);
+  expect(asked).toEqual([]);
+  globalThis.fetch = (() => new Promise(() => undefined)) as unknown as typeof fetch;
+  expect(await joinNewPasskey(passkey, 20)).toBe(false);
 });

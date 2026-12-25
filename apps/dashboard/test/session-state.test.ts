@@ -6,7 +6,7 @@ import {
   verifyMfa,
   verifyPasskeyLogin,
 } from "../src/api/client";
-import { isRecentLoginRequired } from "../src/features/account/reauth/reauth-context";
+import { reauthLevel } from "../src/features/account/reauth/reauth-context";
 import { queryClient, SESSION_EXPIRED } from "../src/lib/query-client";
 
 const originalFetch = globalThis.fetch;
@@ -51,7 +51,7 @@ test("sign-in form failures stay on the form", async () => {
 test("needing a recent verification, a server error or no connection is not a sign-out", async () => {
   respond(403, { error: "recent_login_required" });
   const recent = await revokePasskey("key-1").catch((error: unknown) => error);
-  expect(isRecentLoginRequired(recent)).toBe(true);
+  expect(reauthLevel(recent)).toBe("recent");
   expect((recent as Error).message).toBe("這項操作需要重新驗證。");
   respond(503, { error: "internal_error" });
   await expect(getPasskeys()).rejects.toMatchObject({ status: 503 });

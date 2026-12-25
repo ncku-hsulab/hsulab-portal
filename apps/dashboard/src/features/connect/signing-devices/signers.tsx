@@ -32,6 +32,7 @@ import { Terminal } from "../lib/ui";
 import { forgetSessionKey } from "../session/binding";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import {
+  ANOTHER_PASSKEY_FIRST,
   commitRevocation,
   isStaleRevocation,
   signRevocationDocuments,
@@ -143,18 +144,45 @@ export const signerFor = (chain: Pick<DeviceChain, "keys">, credentialId: string
   activeSigners(chain).find((key) => key.kind === "PASSKEY" && key.credentialId === credentialId);
 
 /**
- * Whether removing these keys leaves nothing that can sign. Removing is never blocked
- * (deletion-never-blocked); the sheet says machine signing stops until it is turned on again.
+ * Whether no Passkey is left to confirm the removal of these keys: a key never revokes itself
+ * (hsulab-connect key-revocation/1). Not a dead end: the person adds another Passkey first. Pure, for tests.
  */
-export const leavesNoSigner = (chain: Pick<DeviceChain, "keys">, removing: string[]) =>
-  activeSigners(chain).every((key) => removing.includes(key.id));
+export const needsAnotherPasskey = (chain: Pick<DeviceChain, "keys">, removing: string[]) =>
+  !activeSigners(chain).some((key) => key.kind === "PASSKEY" && !removing.includes(key.id));
 
-export const LAST_SIGNER_WARNING =
-  "這是最後一個能簽署的裝置。移除後，要用另一把 Passkey 開啟簽署，才能再變更機器的設定與分享。";
+/** Signing Passkeys that Portal no longer has: they still sign until they are stopped. Pure, for tests. */
+export const leftoverPasskeys = (chain: Pick<DeviceChain, "keys">, passkeys: Passkey[]) =>
+  activeSigners(chain).filter(
+    (key) =>
+      key.kind === "PASSKEY" &&
+      !passkeys.some((passkey) => passkey.credentialId === key.credentialId),
+  );
 
 /** 停止簽署 is permanent (2026-12-06): said before a Passkey stops signing or is revoked. */
 export const PASSKEY_STOP_WARNING =
   "停止後，這把 Passkey 永遠不能再簽署。其他 Passkey 仍可開啟簽署。";
+
+/** 停止簽署 for a Passkey: the sheet, or `onNeedsAnother` when no other Passkey could confirm it. */
+function useStopSigning(onNeedsAnother: () => void) {
+  const [stopping, setStopping] = useState<{ key: DeviceKey; chain: DeviceChain } | null>(null);
+  const refresh = useConnectRefresh();
+  const stop = (key: DeviceKey, chain: DeviceChain) =>
+    needsAnotherPasskey(chain, [key.id]) ? onNeedsAnother() : setStopping({ key, chain });
+  const sheet = stopping && (
+    <RemoveSignerSheet
+      deviceKey={stopping.key}
+      chain={stopping.chain}
+      title={`停止「${stopping.key.label}」簽署`}
+      submitLabel="停止簽署"
+      onClose={() => setStopping(null)}
+      onRemoved={() => {
+        setStopping(null);
+        void refresh();
+      }}
+    />
+  );
+  return { stop, sheet };
+}
 
 /** 帳號安全 › Passkey › 詳細: whether this Passkey signs, and turning it on or off. */
 export function PasskeySigningGroup({
@@ -162,6 +190,7 @@ export function PasskeySigningGroup({
   autoOpen = false,
   onAutoOpened,
   onAddPasskey,
+  onNeedsAnother,
 }: {
   passkey: Passkey;
   /** Asked for on the page before: turning signing on starts by itself. */
@@ -169,6 +198,8 @@ export function PasskeySigningGroup({
   onAutoOpened?: () => void;
   /** 新增 Passkey 來簽署, for a Passkey that stopped signing for good. */
   onAddPasskey?: () => void;
+  /** 停止簽署 on the only signing Passkey: another one has to confirm it. */
+  onNeedsAnother: () => void;
 }) {
   const { chain, settled } = useSigningChain();
   const retired = useRetiredPasskeys([passkey], chain.status === "ready" ? chain.value : null);
@@ -178,7 +209,7 @@ export function PasskeySigningGroup({
   const [joining, setJoining] = useState(false);
   const started = useRef(false);
   const reauth = useReauth();
-  const [stopping, setStopping] = useState<DeviceKey | null>(null);
+  const { stop, sheet } = useStopSigning(onNeedsAnother);
   const refresh = useConnectRefresh();
   const canSign = passkeyCanSign(passkey);
   const ready = chain.status === "ready";
@@ -242,7 +273,7 @@ export function PasskeySigningGroup({
               icon={Trash2}
               label="停止簽署"
               destructive
-              onClick={() => setStopping(key)}
+              onClick={() => stop(key, chain.value)}
             />
           </>
         ) : stopped ? (
@@ -283,19 +314,7 @@ export function PasskeySigningGroup({
           }}
         />
       )}
-      {stopping && ready && (
-        <RemoveSignerSheet
-          deviceKey={stopping}
-          chain={chain.value}
-          title={`停止「${stopping.label}」簽署`}
-          submitLabel="停止簽署"
-          onClose={() => setStopping(null)}
-          onRemoved={() => {
-            setStopping(null);
-            void refresh();
-          }}
-        />
-      )}
+      {sheet}
     </>
   );
 }
@@ -510,6 +529,45 @@ export function SignerGroups() {
   );
 }
 
+/** 帳號安全 › Passkey: the removed Passkeys that still sign, each with 停止. */
+export function LeftoverPasskeysGroup({
+  passkeys,
+  onNeedsAnother,
+}: {
+  passkeys: Passkey[];
+  onNeedsAnother: () => void;
+}) {
+  const { up, chain } = useSigningChain();
+  const { stop, sheet } = useStopSigning(onNeedsAnother);
+  if (!up || chain.status !== "ready") return null;
+  const left = leftoverPasskeys(chain.value, passkeys);
+  if (left.length === 0) return null;
+  return (
+    <>
+      <Section caption="已撤銷，但仍能簽署" footer="不再使用的，請停止它簽署。">
+        {left.map((key) => (
+          <ValueRow
+            key={key.id}
+            icon={PenLine}
+            label={key.label}
+            detail={`${formatShortDate(key.createdAt)} 開啟`}
+            trailing={
+              <RowButton
+                destructive
+                label={`停止 ${key.label} 簽署`}
+                onClick={() => stop(key, chain.value)}
+              >
+                停止
+              </RowButton>
+            }
+          />
+        ))}
+      </Section>
+      {sheet}
+    </>
+  );
+}
+
 /** 帳號安全 › Passkey, last group: 重設簽署, the way out when no Passkey can be turned on. */
 export function ResetSigningGroup({ passkeys }: { passkeys: Passkey[] }) {
   const { up, chain } = useSigningChain();
@@ -706,8 +764,8 @@ type Reason = "replace" | "lost";
 
 /**
  * Remove a signer (a Passkey's signing, or a computer): why, then what it approved and what it
- * signed or is bound to. 遺失或被盜 turns both cascades on. Never blocked: removing the last
- * signer says plainly that machine signing stops until it is turned on again.
+ * signed or is bound to. 遺失或被盜 turns both cascades on. When no Passkey is left to confirm it,
+ * the sheet says which step comes first.
  */
 export function RemoveSignerSheet({
   deviceKey,
@@ -743,7 +801,7 @@ export function RemoveSignerSheet({
     alsoRemoveApproved: removeApproved,
     alsoRevokeGrants: revokeGrants,
   });
-  const last = leavesNoSigner(chain, [
+  const needsAnother = needsAnotherPasskey(chain, [
     deviceKey.id,
     ...(removeApproved ? approved.map((key) => key.id) : []),
   ]);
@@ -783,7 +841,7 @@ export function RemoveSignerSheet({
     >
       <div className="grid gap-6">
         {deviceKey.kind === "PASSKEY" && <Notice tone="warning">{PASSKEY_STOP_WARNING}</Notice>}
-        {last && <Notice tone="warning">{LAST_SIGNER_WARNING}</Notice>}
+        {needsAnother && <Notice tone="warning">{ANOTHER_PASSKEY_FIRST}</Notice>}
         <div className="grid gap-2">
           <p className="text-[13px] text-muted-foreground">原因</p>
           <Segmented

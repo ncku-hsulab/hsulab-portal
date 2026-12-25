@@ -2,9 +2,10 @@ import { Ceremony, passkeyWaiting } from "@ncku-hsulab/ui/full-screen";
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useState } from "react";
 import { toast } from "sonner";
-import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
+import { passkeyError } from "@/features/auth/lib/passkeys";
 import { errorMessage } from "@/lib/errors";
-import { ReauthCancelled, useReauth } from "../reauth/reauth-context";
+import { joinAfterSignIn, useAddPasskey } from "../lib/add-passkey";
+import { ReauthCancelled } from "../reauth/reauth-context";
 import { AuthenticatorPage } from "./authenticator-page";
 
 type Step = "choose" | "waiting" | "done" | "authenticator";
@@ -18,7 +19,8 @@ type Step = "choose" | "waiting" | "done" | "authenticator";
 export function RecoveryScreen({ onSignOut }: { onSignOut: () => Promise<void> }) {
   const [step, setStep] = useState<Step>("choose");
   const [problem, setProblem] = useState<string | null>(null);
-  const reauth = useReauth();
+  // This session reaches nothing but the setup, HsuLab Connect included.
+  const register = useAddPasskey(joinAfterSignIn);
 
   function signOut() {
     void onSignOut().catch((failure: unknown) =>
@@ -30,8 +32,7 @@ export function RecoveryScreen({ onSignOut }: { onSignOut: () => Promise<void> }
     if (step === "waiting") return;
     setProblem(null);
     setStep("waiting");
-    // No await before registerPasskey's own request: the browser's sheet opens from this click.
-    void reauth(registerPasskey).then(
+    void register().then(
       () => setStep("done"),
       (failure: unknown) => {
         setStep("choose");

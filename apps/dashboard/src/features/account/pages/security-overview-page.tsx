@@ -25,14 +25,14 @@ import { PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
 import { apiTokenEnded, getApiTokens } from "@/features/api-tokens/client";
-import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
-import { useJoinNewPasskey } from "@/features/connect/signing-devices/join-chain";
+import { passkeyError } from "@/features/auth/lib/passkeys";
+import { useAddPasskey } from "@/features/account/lib/add-passkey";
 import { useSigningState } from "@/features/connect/signing-devices/signers";
 import { DeviceApprovalRow } from "@/features/auth/device-approval/setting-rows";
 import { useResource } from "@/hooks/use-resource";
 import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import { appConsentsKey } from "./app-consents-page";
-import { ReauthCancelled, useReauth } from "../reauth/reauth-context";
+import { ReauthCancelled } from "../reauth/reauth-context";
 import { securityChecks, type SecurityCheck } from "../security-checks";
 
 const value = <T,>(resource: { status: string; value?: T }) =>
@@ -75,8 +75,7 @@ const actionable = (check: SecurityCheck) =>
 export function SecurityOverviewPage() {
   const { checks, loading, input, liveApiTokens } = useSecurityChecks();
   const [consents] = useResource(getAppConsents, appConsentsKey);
-  const reauth = useReauth();
-  const joinNewPasskey = useJoinNewPasskey();
+  const register = useAddPasskey();
   const navigate = useNavigate();
   const client = useQueryClient();
   const [adding, setAdding] = useState(false);
@@ -86,12 +85,12 @@ export function SecurityOverviewPage() {
     if (adding) return;
     setAdding(true);
     try {
-      const created = await reauth(registerPasskey);
-      const signs = await joinNewPasskey(created);
+      const { passkey, signs } = await register();
+      const joined = await signs;
       await client.invalidateQueries({ queryKey: ["account", "passkeys"] });
-      toast.success(signs ? "已新增 Passkey，也能簽署" : "已新增 Passkey");
+      toast.success(joined ? "已新增 Passkey，也能簽署" : "已新增 Passkey");
       // Name it straight away, so it is recognisable later.
-      navigate(`/security/passkeys/${created.id}/name?new=1`);
+      navigate(`/security/passkeys/${passkey.id}/name?new=1`);
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled)) toast.error(passkeyError(failure));
     } finally {

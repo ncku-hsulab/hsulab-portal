@@ -29,39 +29,40 @@ import { SaveBar } from "@ncku-hsulab/ui/settings-page";
 import { Button } from "@ncku-hsulab/ui/button";
 import { Input } from "@ncku-hsulab/ui/input";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { useAddPasskey } from "@/features/account/lib/add-passkey";
 import {
   OnlySigningStopped,
+  removalProblem,
+  removeOnceStopped,
   removeSigningPasskey,
   requireVerified,
 } from "@/features/account/lib/revoke-passkey";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
+import { passkeyError } from "@/features/auth/lib/passkeys";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { formatDate, formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import {
+  ANOTHER_PASSKEY_FIRST,
   commitRevocation,
   signRevocationDocuments,
   useRevocationPrep,
 } from "@/features/connect/signing/revocation";
 import {
-  LAST_SIGNER_WARNING,
+  LeftoverPasskeysGroup,
   PASSKEY_STOP_WARNING,
-  leavesNoSigner,
+  needsAnotherPasskey,
   PasskeySigningGroup,
   ResetSigningGroup,
   signerFor,
   useSigningChain,
 } from "@/features/connect/signing-devices/signers";
 import { ReconfirmList, reconfirmWords } from "@/features/connect/signing-devices/reconfirm-list";
-import { useJoinNewPasskey } from "@/features/connect/signing-devices/join-chain";
+import { passkeyCanSign } from "@/features/connect/signing-devices/linkable-passkey";
 import { useConnectRefresh } from "@/features/connect/lib/query";
 import { useRetiredPasskeys } from "@/features/connect/signing-devices/chain-bootstrap";
 import { Ceremony, CeremonyOverlay } from "@ncku-hsulab/ui/full-screen";
-
-/** Whether HsuLab Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). */
-const passkeyCanSign = (passkey: Passkey) => passkey.canSign !== false;
 
 /** What to call a Passkey: the owner's name, else its known source, else a neutral label. */
 export function passkeyTitle(passkey: Passkey): string {
@@ -115,7 +116,9 @@ export function PasskeysPage() {
   const { chain, settled: signingSettled, up } = useSigningChain();
   // Just added: the success step, which says it signs, or offers 開啟簽署 when it could.
   const [added, setAdded] = useState<Added | null>(null);
-  const joinNewPasskey = useJoinNewPasskey();
+  const addPasskey = useAddPasskey();
+  // The only signing Passkey was to stop: another one comes first.
+  const [needsAnother, setNeedsAnother] = useState(false);
   const signer = (item: Passkey) =>
     chain.status === "ready" ? signerFor(chain.value, item.credentialId) : undefined;
   const retired = useRetiredPasskeys(
@@ -137,10 +140,10 @@ export function PasskeysPage() {
     setRegistering(true);
     setError("");
     try {
-      const created = await reauth(registerPasskey);
-      const signs = await joinNewPasskey(created);
+      const { passkey, signs } = await addPasskey();
+      const joined = await signs;
       reload();
-      setAdded({ passkey: created, signs });
+      setAdded({ passkey, signs: joined });
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled)) setError(passkeyError(failure));
     } finally {
@@ -156,6 +159,8 @@ export function PasskeysPage() {
     const connections = revocation.prep?.connections ?? [];
     try {
       if (revokingSigner) await removeSigner(remove);
+      // Connect says it does not sign, so Portal will hear the same.
+      else if (chain.status === "ready") await removeOnceStopped(remove);
       else await remove();
       toast.success(revokingSigner ? "已撤銷，不能再用它登入或簽署" : "已撤銷，不能再用它登入", {
         description: revokingSigner && reconfirmWords(connections),
@@ -165,19 +170,29 @@ export function PasskeysPage() {
       if (failure instanceof OnlySigningStopped)
         toast.warning("已停止簽署，但 Passkey 還沒撤銷", {
           description: [
-            errorMessage(failure.cause, "它仍可登入，請再撤銷一次。"),
+            failure.cause instanceof ReauthCancelled
+              ? "它仍可登入，請再撤銷一次。"
+              : removalProblem(failure.cause, "stopped"),
             reconfirmWords(connections),
           ]
             .filter(Boolean)
             .join(""),
         });
       else if (!(failure instanceof ReauthCancelled))
-        toast.error(errorMessage(failure, "暫時無法撤銷 Passkey。"));
+        toast.error(removalProblem(failure, chain.status === "ready" ? "stopped" : "unknown"));
     } finally {
       reload();
       setRevoking(null);
       setWorking(false);
     }
+  }
+
+  /** A Passkey cannot stop its own signing, so the only one that signs waits for another. */
+  function askToRevoke(passkey: Passkey) {
+    const key = signer(passkey);
+    if (key && chain.status === "ready" && needsAnotherPasskey(chain.value, [key.id]))
+      setNeedsAnother(true);
+    else setRevoking(passkey);
   }
 
   /** Revoking stops its signing too: Connect keeps chain keys apart from Portal's Passkeys. */
@@ -212,6 +227,10 @@ export function PasskeysPage() {
       />
     );
   const items = passkeys.value;
+  // A Passkey that could sign but does not yet: turning that on is enough, without a new one.
+  const standIn = items.find(
+    (item) => passkeyCanSign(item) && !signer(item) && !retired.has(item.credentialId),
+  );
   const passkey = "id" in view ? items.find((item) => item.id === view.id) : undefined;
   // 帳號安全 › Passkey › …: the Passkey crumb goes back through history when we came from it.
   const addRow = (
@@ -274,6 +293,7 @@ export function PasskeysPage() {
           autoOpen={signNext === passkey.id}
           onAutoOpened={() => setSignNext(null)}
           onAddPasskey={() => void add()}
+          onNeedsAnother={() => setNeedsAnother(true)}
         />
         <Section label="名稱">
           <NavigationRow
@@ -290,7 +310,7 @@ export function PasskeysPage() {
             icon={Trash2}
             label="撤銷這把 Passkey"
             destructive
-            onClick={() => setRevoking(passkey)}
+            onClick={() => askToRevoke(passkey)}
           />
         </Section>
       </>
@@ -344,6 +364,7 @@ export function PasskeysPage() {
           ))}
           {addRow}
         </Section>
+        <LeftoverPasskeysGroup passkeys={items} onNeedsAnother={() => setNeedsAnother(true)} />
         <ResetSigningGroup passkeys={items} />
       </>
     );
@@ -370,6 +391,19 @@ export function PasskeysPage() {
         }}
       />
       <ConfirmDialog
+        open={needsAnother}
+        onOpenChange={setNeedsAnother}
+        title="先準備另一把 Passkey"
+        description={ANOTHER_PASSKEY_FIRST}
+        confirmLabel={standIn ? `開啟「${passkeyTitle(standIn)}」的簽署` : "新增 Passkey"}
+        onConfirm={() => {
+          setNeedsAnother(false);
+          if (!standIn) return void add();
+          setSignNext(standIn.id);
+          go({ name: "passkey", id: standIn.id });
+        }}
+      />
+      <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => !open && setRevoking(null)}
         destructive
@@ -378,12 +412,12 @@ export function PasskeysPage() {
         title={revoking ? `撤銷「${passkeyTitle(revoking)}」？` : "撤銷這把 Passkey？"}
         description={
           !revokingSigner
-            ? "之後不能再用它登入；已登入的裝置會保持登入。"
-            : `之後不能再用它登入或簽署；已登入的裝置會保持登入。${PASSKEY_STOP_WARNING}${
-                chain.status === "ready" && leavesNoSigner(chain.value, [revokingSigner.id])
-                  ? LAST_SIGNER_WARNING
+            ? `之後不能再用它登入；已登入的裝置會保持登入。${
+                revoking && passkeyCanSign(revoking) && chain.status !== "ready"
+                  ? "HsuLab Connect 暫時沒有回應；如果它還能簽署，之後要回到這裡停止。"
                   : ""
               }`
+            : `之後不能再用它登入或簽署；已登入的裝置會保持登入。${PASSKEY_STOP_WARNING}`
         }
         confirmLabel="撤銷 Passkey"
       >

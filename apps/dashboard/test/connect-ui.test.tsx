@@ -31,6 +31,7 @@ import {
   signingPasskeys,
 } from "../src/features/connect/signing-devices/chain-bootstrap";
 import { passkeyCanSign } from "../src/features/connect/signing-devices/linkable-passkey";
+import { ANOTHER_PASSKEY_FIRST } from "../src/features/connect/signing/revocation";
 import { grantEnd, left, presence } from "../src/features/connect/lib/format";
 import { nextStep, outcome } from "../src/features/connect/requests/request-page";
 import {
@@ -54,8 +55,8 @@ import {
 import {
   activeSigners,
   describeChainRoot,
-  LAST_SIGNER_WARNING,
-  leavesNoSigner,
+  leftoverPasskeys,
+  needsAnotherPasskey,
   PASSKEY_STOP_WARNING,
   signerFor,
   signingState,
@@ -737,14 +738,27 @@ describe("signing lives with Passkey (2026-12-04)", () => {
     expect(activeSigners(chain).map((item) => (item as { id: string }).id)).toEqual(["p", "c"]);
   });
 
-  test("removing the last signer is warned about, never blocked", () => {
-    const chain = { keys: [key("p", "PASSKEY", "cred-1"), key("c", "CLI"), key("m", "MACHINE")] };
-    expect(leavesNoSigner(chain, ["p"])).toBe(false);
-    expect(leavesNoSigner(chain, ["p", "c"])).toBe(true);
-    expect(leavesNoSigner({ keys: [key("p", "PASSKEY", "cred-1")] }, ["p"])).toBe(true);
-    // Neither warning is a dead end: another Passkey can turn signing on again.
-    expect(LAST_SIGNER_WARNING).toContain("另一把 Passkey 開啟簽署");
+  test("a removal needs a Passkey that stays, and says how to get one", () => {
+    const [first, second] = [key("p", "PASSKEY", "cred-1"), key("q", "PASSKEY", "cred-2")];
+    const others = [key("c", "CLI"), key("m", "MACHINE"), key("old", "PASSKEY", "cred-3", "t")];
+    expect(needsAnotherPasskey({ keys: [first, ...others] }, ["p"])).toBe(true);
+    expect(needsAnotherPasskey({ keys: [first, ...others] }, ["c"])).toBe(false);
+    expect(needsAnotherPasskey({ keys: [first, second] }, ["p"])).toBe(false);
+    expect(needsAnotherPasskey({ keys: [first, second] }, ["p", "q"])).toBe(true);
+    expect(ANOTHER_PASSKEY_FIRST).toContain("請先新增一把");
     expect(PASSKEY_STOP_WARNING).toContain("其他 Passkey 仍可開啟簽署");
+  });
+
+  test("a removed Passkey that still signs is listed until it stops", () => {
+    const keys = [
+      key("p", "PASSKEY", "cred-1"),
+      key("gone", "PASSKEY", "cred-2"),
+      key("stopped", "PASSKEY", "cred-3", "t"),
+      key("c", "CLI"),
+    ];
+    const registered = [{ credentialId: "cred-1" }] as never;
+    const left = leftoverPasskeys({ keys }, registered) as unknown as { id: string }[];
+    expect(left.map((item) => item.id)).toEqual(["gone"]);
   });
 });
 
@@ -858,7 +872,7 @@ describe("first run: no signing chain is a step, not an error", () => {
       "older",
     ]);
     expect(passkeyCanSign({ canSign: false })).toBe(false);
-    expect(passkeyCanSign({} as never)).toBe(true);
+    expect(passkeyCanSign({})).toBe(true);
   });
 
   test("the add-a-Passkey step says why: none yet, or none that can sign", () => {

@@ -25,6 +25,10 @@ import { revocationDocument, revocationMessage } from "./revocation-documents";
 /** A Passkey signature is only valid for a document issued within the last two minutes. */
 export const REVOCATION_PREPARED_MAX_AGE_MS = 90_000;
 
+/** Why the last signing Passkey cannot stop yet, and the way on. */
+export const ANOTHER_PASSKEY_FIRST =
+  "停止簽署要由另一把 Passkey 確認。請先新增一把，或開啟另一把的簽署。";
+
 export type RevocationPrep = {
   keyId: string;
   options: RevokeOptions;
@@ -51,7 +55,10 @@ export async function prepareRevocation(
   const inputs = await Promise.all(
     templates.map((template) => signingInput(revocationDocument(template, now))),
   );
-  const chain = await chainPasskeys(keys);
+  // A key cannot revoke itself, so the browser offers only the Passkeys that stay.
+  const chain = (await chainPasskeys(keys)).filter(
+    (passkey) => !templates.some((template) => template.keyId === passkey.keyId),
+  );
   const record = await usableSession().catch(() => null);
   // A document that revokes the passkey that delegates this browser's session is signed by a passkey.
   const delegates = record !== null && templates.some((t) => t.keyId === record.passkeyKeyId);
@@ -87,6 +94,9 @@ export function signRevocationDocuments(prep: RevocationPrep): Promise<Envelope[
         "撤銷這些裝置需要此瀏覽器的簽署授權，請重新登入後再試。",
       ),
     );
+  // Nothing left to sign with. An empty list would let the browser offer any Passkey.
+  if (prep.chain.length === 0)
+    return Promise.reject(new SigningError("no_other_passkey", ANOTHER_PASSKEY_FIRST));
   const input = prep.inputs[0]!;
   return requestSignature(input.challengeBytes, prep.chain).then((signature) => [
     {

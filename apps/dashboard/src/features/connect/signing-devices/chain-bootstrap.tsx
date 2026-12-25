@@ -11,11 +11,11 @@ import {
 } from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
+import { useAddPasskey } from "@/features/account/lib/add-passkey";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import {
   getBoundReauthOptions,
   passkeyError,
-  registerPasskey,
   reverifyWithPasskey,
 } from "@/features/auth/lib/passkeys";
 import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
@@ -33,7 +33,7 @@ import { portalChainPasskeys } from "../signing/ceremony";
 import { chainRootDocument, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
 import { joinChain } from "./join-chain";
-import { linkablePasskey } from "./linkable-passkey";
+import { linkablePasskey, passkeyCanSign } from "./linkable-passkey";
 import { Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
 import { DocLink } from "@/features/docs/doc-link";
 import { FlowHero } from "@/features/connect/lib/ceremony-hero";
@@ -80,7 +80,7 @@ export async function rootChain(envelope: Envelope) {
 
 /** The Passkeys that can sign for Connect: the only ones offered as a signer or chain root. */
 export const signingPasskeys = <T extends { canSign?: boolean }>(passkeys: T[]) =>
-  passkeys.filter((passkey) => passkey.canSign !== false);
+  passkeys.filter(passkeyCanSign);
 
 /**
  * The Passkey that roots a new chain: the most recently used one that can sign and never stopped
@@ -256,7 +256,8 @@ export function ChainBootstrap({
         purpose={purpose}
         {...unusable(passkeys.value, retired)}
         cancelLabel={cancelLabel}
-        onAdded={reloadPasskeys}
+        // It joined a chain whose signers were all removed: signing is on again.
+        onAdded={(signs) => (signs ? onReady() : reloadPasskeys())}
         onCancel={onCancel}
       />
     );
@@ -619,10 +620,11 @@ export function AddPasskeyStep({
   /** How many of them stopped signing for good (停止簽署). */
   retired?: number;
   cancelLabel?: string;
-  onAdded: () => void;
+  /** `signs`: it can sign already. */
+  onAdded: (signs: boolean) => void;
   onCancel: () => void;
 }) {
-  const reauth = useReauth();
+  const addPasskey = useAddPasskey();
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -644,8 +646,10 @@ export function AddPasskeyStep({
         onClick: () => {
           setAdding(true);
           setError("");
-          void reauth(registerPasskey)
-            .then(() => onAdded())
+          void addPasskey()
+            // What comes next depends on whether it signs.
+            .then(({ signs }) => signs)
+            .then(onAdded)
             .catch((failure: unknown) => {
               if (!(failure instanceof ReauthCancelled)) setError(passkeyError(failure));
             })

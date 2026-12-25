@@ -1,9 +1,9 @@
 import { ApiError, signPasskeyChainLink } from "@/api/client";
 import type { Passkey } from "@/api/contract";
+import { queryClient } from "@/lib/query-client";
+import { retryWhile } from "@/lib/retry";
 import { addDeviceKey, getPasskeyLinkDraft } from "../api/client";
 import { isConnectError } from "../api/request";
-import { useConnectAvailability } from "../lib/availability";
-import { useConnectRefresh } from "../lib/query";
 import { registerSessionKey } from "../session/binding";
 import { linkablePasskey, passkeyCanSign } from "./linkable-passkey";
 
@@ -18,6 +18,12 @@ function needsOwnSignature(failure: unknown) {
   return isConnectError(failure) && failure.code === "no_signer_chain";
 }
 
+/** Connect learns of a new Passkey from Portal's directory, a moment after it was added. */
+const notInDirectoryYet = (failure: unknown) =>
+  isConnectError(failure) && failure.code === "passkey_not_registered";
+const onceRegistered = <T>(ask: () => Promise<T>) =>
+  retryWhile(notInDirectoryYet, ask, { everyMs: 500, forMs: 4_000 });
+
 /**
  * Adds the Passkey to the chain. False: Portal cannot do it here, so the flows where a Passkey or a
  * device signs take over. Portal may refuse until the person verifies again (`useReauth`).
@@ -25,9 +31,9 @@ function needsOwnSignature(failure: unknown) {
 export async function joinChain(passkey: Passkey): Promise<boolean> {
   const linkable = linkablePasskey(passkey);
   try {
-    const { payload } = await getPasskeyLinkDraft(linkable);
+    const { payload } = await onceRegistered(() => getPasskeyLinkDraft(linkable));
     const signature = await signPasskeyChainLink(passkey.id, payload);
-    await addDeviceKey(linkable, { payload, signatures: [signature] });
+    await onceRegistered(() => addDeviceKey(linkable, { payload, signatures: [signature] }));
   } catch (failure) {
     if (needsOwnSignature(failure)) return false;
     throw failure;
@@ -37,17 +43,21 @@ export async function joinChain(passkey: Passkey): Promise<boolean> {
   return true;
 }
 
+/** How long a flow that shows the answer waits for it at most. */
+const JOIN_WAIT_MS = 5_000;
+
 /**
- * For a Passkey added a moment ago: whether it can sign now. Never fails, because the Passkey itself
- * is added: its page still offers 開啟簽署.
+ * For a Passkey added a moment ago: whether it can sign now. Never fails and never takes long,
+ * because the Passkey itself is added: its page still offers 開啟簽署.
  */
-export function useJoinNewPasskey() {
-  const up = useConnectAvailability() === "up";
-  const refresh = useConnectRefresh();
-  return async (passkey: Passkey): Promise<boolean> => {
-    if (!up || !passkeyCanSign(passkey)) return false;
-    const joined = await joinChain(passkey).catch(() => false);
-    if (joined) await refresh();
-    return joined;
-  };
+export function joinNewPasskey(passkey: Passkey, waitMs = JOIN_WAIT_MS): Promise<boolean> {
+  if (!passkeyCanSign(passkey)) return Promise.resolve(false);
+  const joined = joinChain(passkey)
+    .then(async (signs) => {
+      if (signs) await queryClient.invalidateQueries({ queryKey: ["connect"] });
+      return signs;
+    })
+    .catch(() => false);
+  const late = new Promise<boolean>((resolve) => setTimeout(resolve, waitMs, false));
+  return Promise.race([joined, late]);
 }
