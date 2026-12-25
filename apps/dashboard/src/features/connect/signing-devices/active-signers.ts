@@ -35,10 +35,14 @@ export function activeSigners(chain: Chain, registered: Registered) {
 export const activePasskeys = (chain: Chain, registered: Registered) =>
   activeSigners(chain, registered).filter((key) => key.kind === "PASSKEY");
 
-/** The person's keys that sign now, and their Passkeys, read together. */
+/** The person's keys that sign now, their Passkeys, and the removed ones not stopped yet, read together. */
 async function readSigners(signal: AbortSignal) {
   const [chain, passkeys] = await Promise.all([getDeviceChain(signal), getPasskeys(signal)]);
-  return { keys: activeSigners(chain, passkeys), passkeys };
+  return {
+    keys: activeSigners(chain, passkeys),
+    passkeys,
+    leftover: leftoverPasskeys(chain, passkeys),
+  };
 }
 
 /** `readSigners` for a screen. Whatever re-reads the chain re-reads this too. */

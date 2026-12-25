@@ -1,9 +1,19 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ReconfirmRow } from "../src/features/connect/machines/reconfirm";
 import {
   ReconfirmList,
   reconfirmWords,
 } from "../src/features/connect/signing-devices/reconfirm-list";
+
+test("a removed Passkey that is not stopped comes before the machine", () => {
+  const row = (stopFirst: boolean) =>
+    renderToStaticMarkup(<ReconfirmRow signerRevoked stopFirst={stopFirst} onConfirm={() => {}} />);
+  expect(row(true)).toContain('href="/security/passkeys"');
+  expect(row(true)).toContain("請先停止已撤銷的 Passkey");
+  expect(row(false)).not.toContain("href");
+  expect(row(false)).toContain("確認後恢復連線");
+});
 
 const gpu1 = { machineId: "1", name: "gpu1" };
 const nas = { machineId: "2", name: "lab-nas" };
