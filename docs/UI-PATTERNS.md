@@ -99,8 +99,11 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 - Whatever revokes a signer (停止簽署, 移除, 撤銷 Passkey) lists 「需要重新確認的機器」 first, each linking to its machine.
 - A Passkey never confirms its own end. When it is the only one that signs, 停止簽署 opens 「先準備另一把 Passkey」, whose
   button adds one or turns on another's signing.
-- 撤銷 is never refused. It stops the signing first when another Passkey can confirm that. Otherwise, or when stopping
-  fails, it removes the Passkey alone and says that it still signs; 「已撤銷，但仍能簽署」 keeps it listed with 停止.
+- 撤銷 is never refused, and a removed Passkey signs nothing new. When another Passkey can confirm it, 撤銷 also stops what
+  this one signed. Otherwise, or when stopping fails, it removes the Passkey alone and says which of the two it was and
+  what to do next. Its connections then stay valid, and 「已撤銷，機器仍會連線」 lists it with 停止.
+- 開啟簽署 joins the Passkey to the chain. When Connect answers `chain_root_unbound`, no machine would accept it, so the
+  restart step (`RestartSigningStep`) opens instead.
 - A page adds a Passkey with `useAddPasskey` (`features/account/lib/add-passkey.ts`) only, so each one also joins the chain.
 - Network words: 「連線」, 「可以連到／不能連到」, 「還不能連線」, 「對外網址」, 「經由 HsuLab 轉送」. Never Mesh, 規則 or 中繼 on
   these pages.

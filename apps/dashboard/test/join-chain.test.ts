@@ -57,7 +57,7 @@ afterEach(() => {
 
 test("Connect drafts the link, Portal signs it unchanged, and Connect takes it", async () => {
   answer();
-  expect(await joinChain(passkey)).toBe(true);
+  expect(await joinChain(passkey)).toBe("joined");
   expect(asked.slice(0, 3)).toEqual([
     { path: DRAFT, body: { kind: "PASSKEY", ...linkable } },
     { path: SIGN, body: { payload: "link" } },
@@ -70,12 +70,21 @@ test("Connect drafts the link, Portal signs it unchanged, and Connect takes it",
 
 test("without a member key, or without a chain, the flows of before take over", async () => {
   answer({ [SIGN]: [503, { error: "member_key_not_configured" }] });
-  expect(await joinChain(passkey)).toBe(false);
+  expect(await joinChain(passkey)).toBe("own_signature");
   expect(paths()).toEqual([DRAFT, SIGN]);
   asked = [];
   answer({ [DRAFT]: [422, { code: "no_signer_chain" }] });
-  expect(await joinChain(passkey)).toBe(false);
+  expect(await joinChain(passkey)).toBe("own_signature");
   expect(paths()).toEqual([DRAFT]);
+});
+
+test("a chain whose root Portal no longer knows is not joined: signing starts again", async () => {
+  const unbound: Answer = [409, { code: "chain_root_unbound" }];
+  for (const path of [DRAFT, ADD]) {
+    answer({ [path]: unbound });
+    expect(await joinChain(passkey)).toBe("restart");
+    expect(await joinNewPasskey(passkey)).toBe(false);
+  }
 });
 
 test("a Passkey that stopped signing cannot join again, and it is said", async () => {
@@ -94,7 +103,7 @@ test("a verification that Portal asks for reaches the dialog", async () => {
 test("a Passkey that Connect has not heard of yet joins a moment later, with one signature", async () => {
   const unknown: Answer = [422, { code: "passkey_not_registered" }];
   answer({}, { [DRAFT]: unknown, [ADD]: unknown });
-  expect(await joinChain(passkey)).toBe(true);
+  expect(await joinChain(passkey)).toBe("joined");
   expect(paths().slice(0, 5)).toEqual([DRAFT, DRAFT, SIGN, ADD, ADD]);
 });
 

@@ -12,18 +12,20 @@ export class OnlySigningStopped extends Error {
 }
 
 /**
- * What a removal does to the Passkey's signing in HsuLab Connect. Portal never refuses a removal, and a
- * removal does not end signing (PROTOCOL.md 12.35, rule 5).
+ * What a removal leaves behind in HsuLab Connect. Portal never refuses a removal, and a removed Passkey signs
+ * nothing new. What it signed before stands until the Passkey is also stopped (PROTOCOL.md 12.35, rule 5).
  * - `none`: it does not sign.
- * - `stops`: another Passkey can confirm the end of its signing, so that comes first.
- * - `stays`: it is the only one that signs, or stopping it just failed. It signs until it is stopped later.
+ * - `stops`: another Passkey can confirm the stop, so that comes first.
+ * - `onlySigner`: no other Passkey signs, so nothing can confirm the stop yet.
+ * - `stopFailed`: another Passkey signs, but the stop could not be prepared or sent.
  * - `unknown`: Connect does not answer.
  */
-export type SigningAfterRemoval = "none" | "stops" | "stays" | "unknown";
+export type SigningAfterRemoval = "none" | "stops" | "onlySigner" | "stopFailed" | "unknown";
 
-/** `chain` is null while Connect does not answer. `stopFailed`: its signing could not be stopped just now. */
+/** `chain` is null while Connect does not answer. `stopFailed`: it could not be stopped just now. */
 export function signingAfterRemoval(
   passkey: Passkey,
+  passkeys: readonly Passkey[],
   chain: Pick<DeviceChain, "keys"> | null,
   stopFailed: boolean,
 ): SigningAfterRemoval {
@@ -31,19 +33,25 @@ export function signingAfterRemoval(
   if (!chain) return "unknown";
   const key = signerFor(chain, passkey.credentialId);
   if (!key) return "none";
-  return stopFailed || needsAnotherPasskey(chain, [key.id]) ? "stays" : "stops";
+  if (needsAnotherPasskey(chain, passkeys, [key.id])) return "onlySigner";
+  return stopFailed ? "stopFailed" : "stops";
 }
 
-/** What to say about its signing: before the removal, and after it when something is left to do. */
+/** What to say about it: before the removal, and after it when something is left to do. */
 export const removalWords: Record<SigningAfterRemoval, { before: string; after?: string }> = {
   none: { before: "之後不能再用它登入；已登入的裝置會保持登入。" },
   stops: { before: "之後不能再用它登入或簽署；已登入的裝置會保持登入。" },
-  stays: {
-    before: "之後不能再用它登入，但它還能簽署，你的機器之間仍會連線。",
-    after: "你的機器之間仍會連線。要停止它簽署，請先新增或開啟另一把 Passkey。",
+  onlySigner: {
+    before: "之後不能再用它登入或簽署。你的機器仍會連線，和其他成員共用的連線要重新簽署。",
+    after: "要變更機器或恢復共用的連線，請新增或開啟另一把 Passkey。",
+  },
+  stopFailed: {
+    before: "暫時無法停止它簽過的連線。你仍可先撤銷，之後就不能再用它登入或簽署。",
+    after: "它簽過的連線還沒停止，請到「已撤銷，機器仍會連線」按「停止」。",
   },
   unknown: {
-    before: "之後不能再用它登入。HsuLab Connect 暫時沒有回應；如果它還能簽署，之後要回到這裡停止。",
+    before: "之後不能再用它登入或簽署。HsuLab Connect 暫時沒有回應，它簽過的連線仍有效。",
+    after: "它簽過的連線仍有效，要停止請稍後回到這裡。",
   },
 };
 

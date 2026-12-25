@@ -12,10 +12,21 @@ import { linkablePasskey, passkeyCanSign } from "./linkable-passkey";
  * and without another device (hsulab-connect PROTOCOL.md 12.36). It works for an ended chain too.
  */
 
-/** Portal has no member key yet, or there is no chain to join: a Passkey or a device signs instead. */
-function needsOwnSignature(failure: unknown) {
-  if (failure instanceof ApiError) return failure.code === "member_key_not_configured";
-  return isConnectError(failure) && failure.code === "no_signer_chain";
+/**
+ * - `joined`: the Passkey signs from now on.
+ * - `own_signature`: Portal has no member key yet, or there is no chain. A Passkey or a device signs instead.
+ * - `restart`: Portal no longer knows the Passkey the chain starts with, so no machine accepts what joins it.
+ *   The Passkey starts a new chain instead (`RestartSigningStep`).
+ */
+export type JoinResult = "joined" | "own_signature" | "restart";
+
+/** The other way on that a refusal asks for; undefined for a real failure. */
+function otherWay(failure: unknown): JoinResult | undefined {
+  if (failure instanceof ApiError)
+    return failure.code === "member_key_not_configured" ? "own_signature" : undefined;
+  if (!isConnectError(failure)) return undefined;
+  if (failure.code === "no_signer_chain") return "own_signature";
+  return failure.code === "chain_root_unbound" ? "restart" : undefined;
 }
 
 /** Connect learns of a new Passkey from Portal's directory, a moment after it was added. */
@@ -24,23 +35,21 @@ const notInDirectoryYet = (failure: unknown) =>
 const onceRegistered = <T>(ask: () => Promise<T>) =>
   retryWhile(notInDirectoryYet, ask, { everyMs: 500, forMs: 4_000 });
 
-/**
- * Adds the Passkey to the chain. False: Portal cannot do it here, so the flows where a Passkey or a
- * device signs take over. Portal may refuse until the person verifies again (`useReauth`).
- */
-export async function joinChain(passkey: Passkey): Promise<boolean> {
+/** Adds the Passkey to the chain. Portal may refuse until the person verifies again (`useReauth`). */
+export async function joinChain(passkey: Passkey): Promise<JoinResult> {
   const linkable = linkablePasskey(passkey);
   try {
     const { payload } = await onceRegistered(() => getPasskeyLinkDraft(linkable));
     const signature = await signPasskeyChainLink(passkey.id, payload);
     await onceRegistered(() => addDeviceKey(linkable, { payload, signatures: [signature] }));
   } catch (failure) {
-    if (needsOwnSignature(failure)) return false;
+    const other = otherWay(failure);
+    if (other) return other;
     throw failure;
   }
   // When this browser signed in with this Passkey, it may sign from now on.
   await registerSessionKey().catch(() => undefined);
-  return true;
+  return "joined";
 }
 
 /** How long a flow that shows the answer waits for it at most. */
@@ -53,7 +62,8 @@ const JOIN_WAIT_MS = 5_000;
 export function joinNewPasskey(passkey: Passkey, waitMs = JOIN_WAIT_MS): Promise<boolean> {
   if (!passkeyCanSign(passkey)) return Promise.resolve(false);
   const joined = joinChain(passkey)
-    .then(async (signs) => {
+    .then(async (result) => {
+      const signs = result === "joined";
       if (signs) await queryClient.invalidateQueries({ queryKey: ["connect"] });
       return signs;
     })

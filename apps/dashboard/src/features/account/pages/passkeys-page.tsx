@@ -109,7 +109,7 @@ export function PasskeysPage() {
   const [error, setError] = useState("");
   const [revoking, setRevoking] = useState<Passkey | null>(null);
   const [working, setWorking] = useState(false);
-  // Its signing could not be stopped: the sheet then offers to remove it without that.
+  // It could not be stopped: the sheet then offers to remove it without that.
   const [stopFailed, setStopFailed] = useState(false);
   // Signing comes with the list: the page waits for Connect's answer (or its absence) too.
   const { chain, settled: signingSettled, up } = useSigningChain();
@@ -153,6 +153,7 @@ export function PasskeysPage() {
   const signing = revoking
     ? signingAfterRemoval(
         revoking,
+        passkeys.status === "ready" ? passkeys.value : [],
         chain.status === "ready" ? chain.value : null,
         stopFailed || Boolean(revocation.error),
       )
@@ -177,7 +178,7 @@ export function PasskeysPage() {
       if (signing === "stops" && prep) await stopThenRemove(prep, remove);
       else await remove();
       toast.success(
-        signing === "stops" ? "已撤銷，不能再用它登入或簽署" : "已撤銷，不能再用它登入",
+        signing === "none" ? "已撤銷，不能再用它登入" : "已撤銷，不能再用它登入或簽署",
         {
           description:
             signing === "stops"
@@ -199,7 +200,7 @@ export function PasskeysPage() {
       else {
         const fallback =
           signing === "stops"
-            ? "沒有停止它簽署。可以先撤銷，之後再停止。"
+            ? "沒有停止它簽過的連線。可以先撤銷，之後再停止。"
             : "暫時無法撤銷 Passkey，請再試一次。";
         toast.error(errorMessage(failure, fallback));
         // The sheet stays open. Documents that went stale are prepared again; after any other failure to
@@ -305,6 +306,7 @@ export function PasskeysPage() {
         </Section>
         <PasskeySigningGroup
           passkey={passkey}
+          passkeys={items}
           autoOpen={view.sign}
           // Once: coming back to this page does not start it again.
           onAutoOpened={() =>

@@ -2548,7 +2548,7 @@ createServer(async (req, res) => {
   // With MOCK_STEP_UP the session is a recent email sign-in: it may add a Passkey but not remove one.
   if (/^\/me\/passkeys\/[^/]+\/revoke$/.test(path) && req.method === "POST" && stepUp && !strong)
     return send(res, 403, { error: "strong_factor_required" });
-  // Never refused: a removed Passkey that signs is then listed under 「已撤銷，但仍能簽署」.
+  // Never refused: a removed Passkey in the chain is then listed under 「已撤銷，機器仍會連線」.
   const revokedPasskey = /^\/me\/passkeys\/([^/]+)\/revoke$/.exec(path);
   if (revokedPasskey && req.method === "POST") {
     const index = portalPasskeys.findIndex((item) => item.id === revokedPasskey[1]);

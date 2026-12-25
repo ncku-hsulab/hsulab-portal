@@ -357,7 +357,7 @@ const NextPrompt = ({ text }: { text: string }) => (
 
 /**
  * Every signer was removed (an ended chain): a Passkey joins the same chain, so the machines keep
- * trusting it. Only when Portal cannot add it, the Passkey starts a new chain (`RestartSigningStep`).
+ * trusting it. When it cannot join, the Passkey starts a new chain (`RestartSigningStep`).
  */
 export function ReopenSigningStep(props: Omit<ComponentProps<typeof RestartSigningStep>, "first">) {
   const { passkey, purpose, next, stepKey, enterFrom, eyebrow, cancelLabel, onDone, onCancel } =
@@ -373,7 +373,7 @@ export function ReopenSigningStep(props: Omit<ComponentProps<typeof RestartSigni
     setWorking(true);
     setError("");
     try {
-      if (!(await reauth(() => joinChain(passkey)))) return setRestart(true);
+      if ((await reauth(() => joinChain(passkey))) !== "joined") return setRestart(true);
       await refresh();
       onDone();
     } catch (failure) {
@@ -408,7 +408,7 @@ export function ReopenSigningStep(props: Omit<ComponentProps<typeof RestartSigni
 }
 
 /**
- * An ended chain that Portal cannot add a Passkey to: one Passkey signs a new root, which Connect takes as a
+ * A chain that a Passkey cannot join: one Passkey signs a new root, which Connect takes as a
  * reset, the same request and the same connect.chain_reset notice as 重設. Machines that trusted the
  * old signers say so here, as the reset ceremony does: each needs `hsulab connect machine reset-lock`.
  * The sign-in's browser key is registered right after, so what follows needs no further prompt
@@ -422,6 +422,7 @@ export function RestartSigningStep({
   purpose,
   next,
   first = false,
+  replace = false,
   cancelLabel = "取消",
   onDone,
   onCancel,
@@ -436,6 +437,8 @@ export function RestartSigningStep({
   next?: string;
   /** No signer was ever added (an empty chain): 開啟, not 重新開啟, and no machine to re-lock. */
   first?: boolean;
+  /** The chain is of no use even if it still has signers (`restart` in join-chain.ts). */
+  replace?: boolean;
   cancelLabel?: string;
   onDone: () => void;
   onCancel: () => void;
@@ -484,7 +487,7 @@ export function RestartSigningStep({
       }}
       submit={async (envelope) => {
         try {
-          await rootChain(envelope);
+          await (replace ? resetChain({ chainRoot: envelope }) : rootChain(envelope));
         } catch (failure) {
           // It stopped signing before: the host offers 新增 Passkey and goes on with the new one.
           if (retiredRefusal(failure)) markRetired(passkey.credentialId);

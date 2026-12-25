@@ -741,15 +741,18 @@ describe("signing lives with Passkey (2026-12-04)", () => {
   test("a removal needs a Passkey that stays, and says how to get one", () => {
     const [first, second] = [key("p", "PASSKEY", "cred-1"), key("q", "PASSKEY", "cred-2")];
     const others = [key("c", "CLI"), key("m", "MACHINE"), key("old", "PASSKEY", "cred-3", "t")];
-    expect(needsAnotherPasskey({ keys: [first, ...others] }, ["p"])).toBe(true);
-    expect(needsAnotherPasskey({ keys: [first, ...others] }, ["c"])).toBe(false);
-    expect(needsAnotherPasskey({ keys: [first, second] }, ["p"])).toBe(false);
-    expect(needsAnotherPasskey({ keys: [first, second] }, ["p", "q"])).toBe(true);
+    const both = [{ credentialId: "cred-1" }, { credentialId: "cred-2" }] as never[];
+    expect(needsAnotherPasskey({ keys: [first, ...others] }, both, ["p"])).toBe(true);
+    expect(needsAnotherPasskey({ keys: [first, ...others] }, both, ["c"])).toBe(false);
+    expect(needsAnotherPasskey({ keys: [first, second] }, both, ["p"])).toBe(false);
+    expect(needsAnotherPasskey({ keys: [first, second] }, both, ["p", "q"])).toBe(true);
+    // A Passkey that was removed confirms nothing.
+    expect(needsAnotherPasskey({ keys: [first, second] }, both.slice(0, 1), ["p"])).toBe(true);
     expect(ANOTHER_PASSKEY_FIRST).toContain("請先新增一把");
     expect(PASSKEY_STOP_WARNING).toContain("其他 Passkey 仍可開啟簽署");
   });
 
-  test("a removed Passkey that still signs is listed until it stops", () => {
+  test("a removed Passkey is listed until what it signed is stopped", () => {
     const keys = [
       key("p", "PASSKEY", "cred-1"),
       key("gone", "PASSKEY", "cred-2"),

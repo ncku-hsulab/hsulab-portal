@@ -46,28 +46,35 @@ test("signing that stopped is told apart when the removal then fails", async () 
   expect(refused.done).not.toContain("remove");
 });
 
-test("signing stops first only when another Passkey can confirm it; no answer from Connect blocks nothing", () => {
+test("it stops first only when another registered Passkey can confirm it; no answer from Connect blocks nothing", () => {
   const key = (credentialId: string, more: object = {}) =>
     ({ id: credentialId, kind: "PASSKEY", credentialId, revokedAt: null, ...more }) as DeviceKey;
-  const passkey = { credentialId: "a", canSign: true } as Passkey;
-  const after = (keys: DeviceKey[] | null, stopFailed = false) =>
-    signingAfterRemoval(passkey, keys && { keys }, stopFailed);
+  const [a, b] = ["a", "b"].map((credentialId) => ({ credentialId, canSign: true }) as Passkey);
+  const after = (keys: DeviceKey[] | null, stopFailed = false, passkeys = [a!, b!]) =>
+    signingAfterRemoval(a!, passkeys, keys && { keys }, stopFailed);
   expect(after([key("a"), key("b")])).toBe("stops");
-  expect(after([key("a"), key("b")], true)).toBe("stays");
-  expect(after([key("a")])).toBe("stays");
-  expect(after([key("a"), key("b", { revokedAt: "2026-12-25T00:00:00Z" })])).toBe("stays");
-  expect(after([key("a"), key("pc", { kind: "CLI" })])).toBe("stays");
+  expect(after([key("a"), key("b")], true)).toBe("stopFailed");
+  expect(after([key("a")])).toBe("onlySigner");
+  expect(after([key("a")], true)).toBe("onlySigner");
+  expect(after([key("a"), key("b")], false, [a!])).toBe("onlySigner");
+  expect(after([key("a"), key("b", { revokedAt: "2026-12-25T00:00:00Z" })])).toBe("onlySigner");
+  expect(after([key("a"), key("pc", { kind: "CLI" })])).toBe("onlySigner");
   expect(after([key("b")])).toBe("none");
   expect(after(null)).toBe("unknown");
-  expect(signingAfterRemoval({ ...passkey, canSign: false }, null, false)).toBe("none");
+  expect(signingAfterRemoval({ ...a!, canSign: false }, [a!], null, false)).toBe("none");
 });
 
-test("a removal that leaves the Passkey signing says that machines stay connected, and what to do next", () => {
-  expect(removalWords.stays.before).toContain("還能簽署");
-  expect(removalWords.stays.after).toContain("仍會連線");
-  expect(removalWords.stays.after).toContain("另一把 Passkey");
-  expect(removalWords.unknown.before).toContain("回到這裡停止");
+test("each removal says what stays and what to do next", () => {
+  expect(removalWords.onlySigner.before).toContain("仍會連線");
+  expect(removalWords.onlySigner.after).toContain("另一把 Passkey");
+  // Another Passkey signs already: the way on is 停止, not a new Passkey.
+  expect(removalWords.stopFailed.before).toContain("暫時無法停止");
+  expect(removalWords.stopFailed.after).toContain("按「停止」");
+  expect(removalWords.stopFailed.after).not.toContain("另一把");
+  expect(removalWords.unknown.after).toContain("回到這裡");
   expect(removalWords.stops.after).toBeUndefined();
+  for (const state of ["stops", "onlySigner", "stopFailed", "unknown"] as const)
+    expect(removalWords[state].before).toContain("登入或簽署");
 });
 
 const realFetch = globalThis.fetch;
