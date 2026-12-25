@@ -5,6 +5,8 @@ import { notify } from "../notifications/notify.ts";
 import { noticeNewDevice } from "./new-device.ts";
 import { countSession } from "./sign-in.ts";
 import { completeMfaRecovery } from "./mfa-recovery.ts";
+import { passkeyKeyId } from "../connect-bridge/device-link.ts";
+import type { Prisma } from "../../generated/prisma/client.ts";
 import { RECENT_SIGN_IN_MS, RECOVERY_SESSION_SECONDS } from "../../lib/security.ts";
 
 type RegisteredCredential = {
@@ -29,6 +31,25 @@ export type RegisteredPasskey = {
   publicKey: Uint8Array;
 };
 
+/**
+ * Whether the key belongs to another account: registered there, or kept as its removed chain root. A
+ * registration proves no possession of the key, and a key ID must name one member to HsuLab Connect.
+ */
+async function belongsToAnotherAccount(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  publicKey: Uint8Array,
+): Promise<boolean> {
+  // Two accounts that register the same key at once: the second waits here, then sees the first.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${passkeyKeyId(publicKey)}, 0))`;
+  const others = { userId: { not: userId } };
+  const key = Buffer.from(publicKey);
+  return (
+    (await tx.passkeyCredential.count({ where: { ...others, publicKey: key } })) > 0 ||
+    (await tx.connectChainRoot.count({ where: { ...others, retiredPublicKey: key } })) > 0
+  );
+}
+
 /** Consumes the registration challenge and stores the credential, if the sign-in is recent. */
 export async function finalizePasskeyRegistration(
   db: Db,
@@ -38,12 +59,12 @@ export async function finalizePasskeyRegistration(
     userId: string;
     credential: RegisteredCredential;
   },
-): Promise<RegisteredPasskey | null> {
+): Promise<RegisteredPasskey | "invalid_challenge" | "passkey_already_registered"> {
   return db.$transaction(async (tx) => {
     const now = new Date();
     // Serialized with an MFA reset (the same User row lock): a reset after this point waits.
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;
-    // A recovery session may register: that is how it re-enrolls (factorSetupRefusal let it in).
+    // A recovery session may register: that is how it re-enrolls (addPasskeyRefusal let it in).
     const session = await tx.session.count({
       where: {
         id: input.sessionId,
@@ -54,7 +75,9 @@ export async function finalizePasskeyRegistration(
         user: { status: "ACTIVE" },
       },
     });
-    if (!session) return null;
+    if (!session) return "invalid_challenge";
+    if (await belongsToAnotherAccount(tx, input.userId, input.credential.publicKey))
+      return "passkey_already_registered";
     const consumed = await tx.passkeyChallenge.updateMany({
       where: {
         id: input.challengeId,
@@ -65,7 +88,7 @@ export async function finalizePasskeyRegistration(
       },
       data: { consumedAt: now },
     });
-    if (consumed.count !== 1) return null;
+    if (consumed.count !== 1) return "invalid_challenge";
     const saved = await tx.passkeyCredential.create({
       data: {
         userId: input.userId,

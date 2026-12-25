@@ -12573,6 +12573,7 @@
     },
     "/api/v1/me/passkeys/{id}/revoke": {
       "post": {
+        "description": "Removes a Passkey. 409 `signing_not_stopped`: it is the root of the caller's HsuLab Connect chain and still signs. Stop its signing in Connect first, then repeat the call: Portal learns of it within seconds.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -12624,6 +12625,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -12640,8 +12651,7 @@
         "x-hsulab-callers": [
           "browser",
           "cli"
-        ],
-        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+        ]
       }
     },
     "/api/v1/me/identities": {

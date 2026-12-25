@@ -49,7 +49,7 @@ const base = {
   GATEWAY_AGENT_TOKEN: agentToken,
 };
 delete (base as Record<string, unknown>).OIDC_ISSUER;
-/** Portal's member keys (P2 `memberKeys`): the current one and one it replaced. */
+/** Portal's member keys (P2 `memberKeys`): one that signs and one that only is listed. */
 const [memberKey, oldMemberKey] = [generateKeyPairSync("ed25519"), generateKeyPairSync("ed25519")];
 const rawKey = (key: KeyObject) => String(key.export({ format: "jwk" }).x);
 const config = readConfig({
@@ -58,7 +58,7 @@ const config = readConfig({
   CONNECT_MEMBER_KEY: memberKey.privateKey
     .export({ format: "der", type: "pkcs8" })
     .toString("base64"),
-  CONNECT_RETIRED_MEMBER_KEYS: rawKey(oldMemberKey.publicKey),
+  CONNECT_MEMBER_PUBLIC_KEYS: [memberKey, oldMemberKey].map((key) => rawKey(key.publicKey)).join(),
 });
 const absent = readConfig({ ...base, CONNECT_SEALING_KEY: undefined });
 const origin = config.PUBLIC_ORIGIN;
@@ -591,7 +591,7 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   assert.deepEqual(keyIds(member.user.id), [], "removing bumps and clears");
   assert.deepEqual(keyIds(staleAdmin.user.id), []);
 
-  // A removed chain root is listed while its key is revoked for signing, and only then.
+  // A chain root stays listed from its registration to a new root: it is removed only once it is revoked.
   const userId = member.user.id;
   await changeAndPoll(() =>
     storeChainRoots(db, [{ userId, rootKeyId: keyId(one), generation: 1 }]),
@@ -606,14 +606,14 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   const credential = await db.passkeyCredential.findUniqueOrThrow({
     where: { credentialId: "a2V5LXJvb3Q" },
   });
-  content = (await changeAndPoll(() =>
-    removeSignInMethod(db, userId, { kind: "passkey", id: credential.id }, []),
-  ))!;
-  assert.deepEqual(keyIds(userId), [], "removed, not revoked: the chain stops");
+  const remove = () => removeSignInMethod(db, userId, { kind: "passkey", id: credential.id }, []);
+  assert.equal(await remove(), "signing_not_stopped", "Connect has not sent the revocation yet");
   const revocation = { chainSeq: 2, headHash: "head", envelope: { payload: "", signatures: [] } };
   content = (await changeAndPoll(() =>
     storeRevocations(db, [{ userId, keyId: keyId(one), ...revocation }]),
   ))!;
+  assert.deepEqual(keyIds(userId), [keyId(one)], "revoked, still registered");
+  content = (await changeAndPoll(remove))!;
   assert.deepEqual(keyIds(userId), [keyId(one)], "removed and revoked: still bound to the member");
   assert.equal(content.users.find((user) => user.id === userId)!.hasPasskey, false);
   content = (await changeAndPoll(() =>

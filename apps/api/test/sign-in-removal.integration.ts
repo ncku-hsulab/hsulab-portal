@@ -148,7 +148,8 @@ try {
   } finally {
     await db.$executeRaw`ALTER TABLE "AuditEvent" DROP CONSTRAINT IF EXISTS sign_in_removal_failure`;
   }
-  // Removing a Passkey keeps its public key only when it is the member's chain root.
+  // Removing a Passkey keeps its public key only when it is the member's chain root, and that needs the
+  // revocation from Connect first: without it the member's machines would lose their owner.
   const root = { chainGeneration: 0, retiredPublicKey: null };
   await db.connectChainRoot.createMany({
     data: [
@@ -165,6 +166,26 @@ try {
     data: { rootKeyId: passkeyKeyId(foreign.publicKey), chainGeneration: 1 },
   });
   passkey = await createPasskey();
+  const revoked = (userId: string) =>
+    db.connectKeyRevocation.create({
+      data: {
+        userId,
+        keyId: passkeyKeyId(passkey.publicKey),
+        chainSeq: 1,
+        headHash: "head",
+        envelope: {},
+      },
+    });
+  const signs = async (why: string) => {
+    const refusal = await revoke(enabled, passkey.id);
+    assert.equal(refusal.status, 409, why);
+    assert.deepEqual(await refusal.json(), { error: "signing_not_stopped" });
+    assert.equal(await db.passkeyCredential.count({ where: { id: passkey.id } }), 1);
+  };
+  await signs("the root still signs");
+  await revoked(other.id);
+  await signs("another member revoked the same key");
+  await revoked(user.id);
   await db.$executeRaw`ALTER TABLE "AuditEvent" ADD CONSTRAINT sign_in_removal_failure CHECK ("action" <> 'passkey.revoke') NOT VALID`;
   try {
     assert.equal((await revoke(enabled, passkey.id)).status, 500);

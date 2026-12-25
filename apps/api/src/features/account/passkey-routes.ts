@@ -139,12 +139,15 @@ export function registerAccountPasskeyRoutes(
     createRoute({
       method: "post",
       path: "/api/v1/me/passkeys/{id}/revoke",
+      description:
+        "Removes a Passkey. 409 `signing_not_stopped`: it is the root of the caller's HsuLab Connect chain and still signs. Stop its signing in Connect first, then repeat the call: Portal learns of it within seconds.",
       request: { params: z.object({ id: z.uuid() }) },
       responses: {
         200: json(okSchema),
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
+        409: json(errorSchema),
       },
     }),
     async (c) => {
@@ -163,6 +166,7 @@ export function registerAccountPasskeyRoutes(
         auth.sessionId,
       );
       if (result === "last_sign_in_method") return c.json({ error: result }, 403);
+      if (result === "signing_not_stopped") return c.json({ error: result }, 409);
       return result === "removed"
         ? c.json({ ok: true as const }, 200)
         : c.json({ error: "not_found" }, 404);
@@ -219,6 +223,7 @@ export function registerAccountPasskeyRoutes(
         400: json(errorSchema),
         401: json(errorSchema),
         403: json(errorSchema),
+        409: json(errorSchema),
       },
     }),
     async (c) => {
@@ -266,7 +271,8 @@ export function registerAccountPasskeyRoutes(
           aaguid: storedAaguid(info.aaguid),
         },
       });
-      if (!saved) return c.json({ error: "invalid_challenge" }, 400);
+      if (saved === "invalid_challenge") return c.json({ error: saved }, 400);
+      if (saved === "passkey_already_registered") return c.json({ error: saved }, 409);
       // The new Passkey, so the page can offer to name it straight away.
       return c.json(passkeyView(saved), 200);
     },

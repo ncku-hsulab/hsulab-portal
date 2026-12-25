@@ -26,9 +26,11 @@ Portal:
   every endpoint above answers `503 {"error":"connect_bridge_not_configured"}` and nothing else in
   Portal changes. Changing it makes the sealed keys unusable: Portal creates new keys at once,
   and Connect picks them up through P2/P7 (an unknown `kid` triggers a refetch).
-- `CONNECT_MEMBER_KEY` (optional, base64 PKCS#8 DER Ed25519 private key) adds a member's new Passkey to
-  the member's chain ("Passkeys for the signing chain" below). `CONNECT_RETIRED_MEMBER_KEYS` lists the
-  raw public keys it replaced; they are never removed. Setup: `deploy/k8s/README.md`, "Connect member key".
+- `CONNECT_MEMBER_PUBLIC_KEYS` (optional, raw public keys, base64url, comma-separated) lists the member keys
+  that P2 publishes; none is ever removed. `CONNECT_MEMBER_KEY` (optional, base64 PKCS#8 DER Ed25519 private
+  key) is the one that adds a member's new Passkey to the member's chain ("Passkeys for the signing chain"
+  below). Portal does not start when its public key is not in the list. Publish a key two hours before it
+  signs. Setup: `deploy/k8s/README.md`, "Connect member key".
 - `CONNECT_AUDIENCE` (default `https://connect.hsulab.net`). The Connect origin: the only allowed
   P6 `resource`, the JWT `aud`, and the origin of the only push action target.
 
@@ -152,8 +154,8 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   `connect_directory_passkey` trigger: insert, delete, update of `userId` or `publicKey`).
   A removed passkey that is the member's chain root stays in the list while its key is revoked for
   signing (`ConnectChainRoot.retiredPublicKey` and `ConnectKeyRevocation`), so the chain stays bound to
-  the member; `hasPasskey` counts registered passkeys only. A removed root that is not revoked is not
-  listed, and a new chain root clears the kept key.
+  the member; `hasPasskey` counts registered passkeys only. Portal refuses to remove a root passkey before it
+  holds that revocation (`409 signing_not_stopped`), and a new chain root clears the kept key.
   `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
   ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
   attached to a machine; `host` is the full hostname.
@@ -224,7 +226,8 @@ Public. `Cache-Control: public, max-age=3600`, `Content-Type: application/jwk-se
 The signing key, an upcoming one (published 2 h before use) and ones retired in the last 24 h,
 at most 5. This set is not signed: daemons rely on `streamKeys` in the signed P1 body instead. `kid` follows the PROTOCOL.md key ID convention. Refetch on an unknown `keyId`.
 
-`memberKeys` has the same form: the current member key and every retired one, `[]` when Portal has none.
+`memberKeys` has the same form: every key of `CONNECT_MEMBER_PUBLIC_KEYS`, whether it signs yet, still signs
+or was replaced.
 
 ### P3 `POST /api/v1/connect-bridge/notify`
 
@@ -519,11 +522,17 @@ ID the signing chain uses for that passkey (PROTOCOL.md §2).
 
 `POST /api/v1/me/passkeys/{id}/chain-link` `{payload}` signs the device link that adds this Passkey to
 the caller's own chain (PROTOCOL.md 12.35). `payload` is Connect's link draft, unchanged. It must be
-canonical, name the caller, add exactly this Passkey and do nothing else (`400 invalid_chain_link`).
+canonical, name the caller, add exactly this Passkey and do nothing else (`400 invalid_chain_link`). It
+follows any entry, an implicit root included (`chainSeq` 1 with an empty `prevHash`), and never starts a chain.
 The answer `{"signature": {"type": "portal", "keyId", "signature"}}` goes into the envelope's
 `signatures` for Connect's `POST /device-keys`. Whoever may add a Passkey now may call it, from a browser
 session only; each signature is in the audit log (`passkey.chain_link`). Without a member key it answers
 `503 member_key_not_configured`, and a device that already signs approves the Passkey instead.
+
+`POST /api/v1/me/passkeys/{id}/revoke` answers `409 signing_not_stopped` for the root of the caller's chain
+until Connect has sent the revocation of its key (P10). Stop its signing in Connect first; Portal then learns
+of it within seconds. A public key registered to one account cannot be registered to another
+(`409 passkey_already_registered`).
 
 
 ## Machine routes (S2R)

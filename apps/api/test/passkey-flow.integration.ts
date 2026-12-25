@@ -76,7 +76,11 @@ try {
     where: { id: session.id },
     data: { verifiedAt: new Date(Date.now() - 660_000) },
   });
-  assert.equal(await register(), null, "stale sessions cannot complete Passkey registration");
+  assert.equal(
+    await register(),
+    "invalid_challenge",
+    "stale sessions cannot complete Passkey registration",
+  );
   assert.equal(
     (await db.passkeyChallenge.findUniqueOrThrow({ where: { id: registration.id } })).consumedAt,
     null,
@@ -94,8 +98,8 @@ try {
   } finally {
     await db.$executeRaw`ALTER TABLE "PasskeyCredential" DROP CONSTRAINT IF EXISTS passkey_flow_test_failure`;
   }
-  assert.ok(await register());
-  assert.equal(await register(), null, "registration challenge is one-use");
+  assert.equal(typeof (await register()), "object");
+  assert.equal(await register(), "invalid_challenge", "registration challenge is one-use");
   assert.equal(
     await db.auditEvent.count({ where: { actorId: user.id, action: "passkey.register" } }),
     1,
@@ -113,6 +117,62 @@ try {
     },
   });
   otherUserId = otherUser.id;
+  // A public key belongs to one account: registered there, or kept as its removed chain root.
+  {
+    const verified = await db.session.create({
+      data: {
+        userId: otherUser.id,
+        tokenHash: sessionDigest(sessionToken()),
+        authMethod: "EMAIL",
+        expiresAt: new Date(Date.now() + 600_000),
+      },
+    });
+    const registerFor = async (id: string, publicKey: number[]) => {
+      const challenge = await db.passkeyChallenge.create({
+        data: {
+          userId: otherUser.id,
+          purpose: "REGISTER",
+          challenge: randomUUID(),
+          expiresAt: new Date(Date.now() + 600_000),
+        },
+      });
+      return finalizePasskeyRegistration(db, {
+        challengeId: challenge.id,
+        sessionId: verified.id,
+        userId: otherUser.id,
+        credential: { ...credential, id, publicKey: new Uint8Array(publicKey) },
+      });
+    };
+    const retiredPublicKey = new Uint8Array([7, 7, 7]);
+    await db.connectChainRoot.create({
+      data: { userId: user.id, rootKeyId: "root", chainGeneration: 0, retiredPublicKey },
+    });
+    const taken = "passkey_already_registered";
+    assert.equal(await registerFor(`copy-${suffix}`, [1, 2, 3]), taken);
+    assert.equal(await registerFor(`copy-${suffix}`, [7, 7, 7]), taken);
+    assert.equal(await db.passkeyCredential.count({ where: { userId: otherUser.id } }), 0);
+    // Two accounts at once: a stand-in for the other registration holds the key's lock.
+    const race = db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${passkeyKeyId(new Uint8Array([8]))}, 0))`;
+      const second = registerFor(`race-${suffix}`, [8]);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await tx.passkeyCredential.create({
+        data: {
+          userId: user.id,
+          credentialId: `race-first-${suffix}`,
+          publicKey: new Uint8Array([8]),
+          counter: 0,
+          transports: [],
+          deviceType: "singleDevice",
+          backedUp: false,
+        },
+      });
+      return { second };
+    });
+    assert.equal(await (await race).second, taken, "the second one sees the first");
+    await db.passkeyCredential.delete({ where: { credentialId: `race-first-${suffix}` } });
+    await db.session.delete({ where: { id: verified.id } });
+  }
   const otherCredential = await db.passkeyCredential.create({
     data: {
       userId: otherUser.id,
@@ -217,6 +277,7 @@ try {
         ...process.env,
         DATABASE_URL: databaseUrl.href,
         CONNECT_SEALING_KEY: "s".repeat(32),
+        CONNECT_MEMBER_PUBLIC_KEYS: String(memberKey.publicKey.export({ format: "jwk" }).x),
         CONNECT_MEMBER_KEY: memberKey.privateKey
           .export({ format: "der", type: "pkcs8" })
           .toString("base64"),

@@ -1,6 +1,7 @@
 import type { User } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { providerEnum, type ProviderKey } from "../auth/oauth.ts";
+import { isUnrevokedRoot } from "../connect-bridge/bound-passkeys.ts";
 import { passkeyKeyId } from "../connect-bridge/device-link.ts";
 import { dropUnopenableNasVault } from "../nas/vault.ts";
 import { linkedAccountChanged, passkeyRemoved } from "../notifications/catalog.ts";
@@ -16,7 +17,7 @@ export async function removeSignInMethod(
   enabledProviders: ProviderKey[],
   /** The sign-in that removes it: its own device gets no push about it. */
   sessionId?: string,
-): Promise<"removed" | "not_found" | "last_sign_in_method"> {
+): Promise<"removed" | "not_found" | "last_sign_in_method" | "signing_not_stopped"> {
   return db.$transaction(async (tx) => {
     // Both removal routes lock the same account before reading credentials; counts see prior commits.
     const [user] = await tx.$queryRaw<Array<Pick<User, "status" | "emailVerifiedAt">>>`
@@ -47,6 +48,9 @@ export async function removeSignInMethod(
       if (passkeys + identities === 0) return "last_sign_in_method";
     }
     const isPasskey = method.kind === "passkey";
+    // Without its revocation, a removed root would leave the member's machines with no owner they accept.
+    if ("publicKey" in credential && (await isUnrevokedRoot(tx, userId, credential.publicKey)))
+      return "signing_not_stopped";
     if (isPasskey) {
       // Its wrap of the NAS password goes with it; a copy nothing can open goes too.
       const removed = await tx.passkeyCredential.delete({ where: { id: credential.id } });

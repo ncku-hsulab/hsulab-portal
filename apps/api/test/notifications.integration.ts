@@ -427,7 +427,7 @@ try {
       aaguid: null,
     },
   });
-  assert.ok(passkey);
+  assert.ok(typeof passkey === "object");
   const added = await db.notification.findFirstOrThrow({
     where: { topic: "security.passkey_added", recipientId: member.id },
     include: { deliveries: true },

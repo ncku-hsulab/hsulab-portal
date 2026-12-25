@@ -2786,7 +2786,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
+        /**
+         * @description Removes a Passkey. 409 `signing_not_stopped`: it is the root of the caller's HsuLab Connect chain and still signs. Stop its signing in Connect first, then repeat the call: Portal learns of it within seconds.
+         *
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2827,6 +2831,15 @@ export interface paths {
                 };
                 /** @description OK */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2972,6 +2985,15 @@ export interface paths {
                 };
                 /** @description OK */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -20542,7 +20564,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per key; a position is never raised and a row is never deleted. An entry whose key names another user than before is refused by itself: the answer is `{stored, refused: [{keyId, userId, error: "revocation_user_conflict"}]}` and the rest is stored. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.
+         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. The answer is `{stored}`. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -20559,7 +20581,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Processed: the stored count and the refused entries */
+                /** @description Processed: the stored count */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -20567,13 +20589,6 @@ export interface paths {
                     content: {
                         "application/json": {
                             stored: number;
-                            refused: {
-                                keyId: string;
-                                /** Format: uuid */
-                                userId: string;
-                                /** @enum {string} */
-                                error: "revocation_user_conflict";
-                            }[];
                         };
                     };
                 };

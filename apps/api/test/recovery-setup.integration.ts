@@ -314,7 +314,11 @@ try {
       aaguid: null,
     },
   });
-  assert.ok(registered, "A restricted session may register the replacement Passkey");
+  assert.equal(
+    typeof registered,
+    "object",
+    "A restricted session may register the replacement Passkey",
+  );
   assert.equal(
     (await db.user.findUniqueOrThrow({ where: { id: frank.user.id } })).mfaRecoveryRequired,
     false,
