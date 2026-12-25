@@ -48,7 +48,6 @@ import {
   commitRevocation,
   isStaleRevocation,
   type RevocationPrep,
-  signRevocationDocuments,
   useRevocationPrep,
 } from "@/features/connect/signing/revocation";
 import {
@@ -218,7 +217,8 @@ export function PasskeysPage() {
   /** Stops its signing first: Connect keeps chain keys apart from Portal's Passkeys. */
   const stopThenRemove = (prep: RevocationPrep, remove: () => Promise<void>) =>
     removeSigningPasskey({
-      sign: () => signRevocationDocuments(prep),
+      // Only this Passkey is revoked, so there is one document and one press signs it.
+      sign: async () => (await revocation.sign())!,
       verify: () => reauth(requireVerified),
       stopSigning: (documents) => commitRevocation(prep, documents),
       remove,

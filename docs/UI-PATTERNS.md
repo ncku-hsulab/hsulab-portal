@@ -97,6 +97,9 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 - A new name is signed again before the machine is reachable: renaming opens 重新確認連線 at once, and until it is signed
   that row is first on 概覽 and 分享. The same row appears once the key that signed the rules is revoked.
 - Whatever revokes a signer (停止簽署, 移除, 撤銷 Passkey) lists 「需要重新確認的機器」 first, each linking to its machine.
+- Only a Passkey ends a Passkey or the chain root; this browser's key ends the others. Each press opens one prompt, the
+  button counts 1／3, 2／3, and nothing is sent before the last one. Cancelling keeps what is confirmed.
+- While a removed Passkey is not stopped, 重新確認連線 on a machine leads to the Passkey page first.
 - A Passkey never confirms its own end. When it is the only one that signs, 停止簽署 opens 「先準備另一把 Passkey」, whose
   button adds one or turns on another's signing.
 - 撤銷 is never refused, and a removed Passkey signs nothing new. When another Passkey can confirm it, 撤銷 also stops what

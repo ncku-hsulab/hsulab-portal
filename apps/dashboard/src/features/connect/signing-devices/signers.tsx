@@ -32,12 +32,12 @@ import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/quer
 import { reachesMachine } from "../machines/relation";
 import { Terminal } from "../lib/ui";
 import { forgetSessionKey } from "../session/binding";
-import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
+import { CeremonyCancelled, chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import {
   ANOTHER_PASSKEY_FIRST,
   commitRevocation,
+  confirmationWords,
   isStaleRevocation,
-  signRevocationDocuments,
   useRevocationPrep,
 } from "../signing/revocation";
 import type { Review } from "../signing/describe";
@@ -831,6 +831,8 @@ export function RemoveSignerSheet({
     alsoRemoveApproved: removeApproved,
     alsoRevokeGrants: revokeGrants,
   });
+  const prompts = revocation.prep?.byPasskey.length ?? 0;
+  const progress = confirmationWords(revocation.confirmed, prompts);
   const needsAnother =
     passkeys.status === "ready" &&
     needsAnotherPasskey(chain, passkeys.value, [
@@ -842,7 +844,11 @@ export function RemoveSignerSheet({
       open
       onOpenChange={(open) => !open && onClose()}
       title={title}
-      submitLabel={submitLabel}
+      submitLabel={
+        prompts > 1 && revocation.confirmed < prompts
+          ? `用 Passkey 確認（${revocation.confirmed + 1}／${prompts}）`
+          : submitLabel
+      }
       busy={busy}
       error={error}
       onSubmit={() => {
@@ -854,9 +860,12 @@ export function RemoveSignerSheet({
           setError(revocation.error || "正在準備撤銷內容，請稍候。");
           return;
         }
-        signRevocationDocuments(prep)
-          .then((documents) => commitRevocation(prep, documents))
-          .then((result) => {
+        revocation
+          .sign()
+          .then(async (documents) => {
+            // Another confirmation needs a press of its own; nothing is sent before the last one.
+            if (!documents) return;
+            const result = await commitRevocation(prep, documents);
             const more = result.revokedDeviceKeyIds.length - 1;
             toast.success(
               `${doneTitle}${more > 0 ? `，另有 ${more} 個裝置` : ""}${result.revokedGrants ? `，結束 ${result.revokedGrants} 項存取` : ""}`,
@@ -866,7 +875,11 @@ export function RemoveSignerSheet({
           })
           .catch((failure: unknown) => {
             if (isStaleRevocation(failure)) revocation.refresh();
-            setError(errorMessage(failure, "暫時無法移除。"));
+            setError(
+              failure instanceof CeremonyCancelled
+                ? "這次沒有確認，請再按一次。"
+                : errorMessage(failure, "暫時無法移除。"),
+            );
           })
           .finally(() => setBusy(false));
       }}
@@ -874,12 +887,14 @@ export function RemoveSignerSheet({
       <div className="grid gap-6">
         {warning && <Notice tone="warning">{warning}</Notice>}
         {needsAnother && <Notice tone="warning">{ANOTHER_PASSKEY_FIRST}</Notice>}
+        {!needsAnother && progress && <Notice tone="info">{progress}</Notice>}
         <div className="grid gap-2">
           <p className="text-[13px] text-muted-foreground">原因</p>
           <Segmented
             label="原因"
             value={reason}
             onChange={(value) => {
+              if (busy) return;
               setReason(value);
               setRevokeGrants(value === "lost");
               setRemoveApproved(value === "lost");

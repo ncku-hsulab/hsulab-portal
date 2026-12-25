@@ -1,28 +1,32 @@
 import { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import {
+  getDeviceChain,
   getRevocationTemplates,
-  listDeviceKeys,
   revokeDeviceKey,
   type RevokeOptions,
 } from "../api/client";
 import { isConnectError } from "../api/request";
-import type { SignedConnection } from "../api/types";
+import type { DeviceChain, SignedConnection } from "../api/types";
 import { sessionSignature, usableSession, withDelegation } from "../session/signer";
 import type { SessionRecord } from "../session/store";
+import { keyIdOf } from "./bytes";
 import { chainPasskeys, requestSignature, type ChainPasskey, type Envelope } from "./ceremony";
 import { signingInput, SigningError, type SigningInput } from "./document";
-import { revocationDocument, revocationMessage } from "./revocation-documents";
+import {
+  revocationDocument,
+  revocationMessage,
+  type RevocationTemplate,
+} from "./revocation-documents";
 
 /**
  * Revoking a key signs one `hsulab.key-revocation/1` document per key it removes (protocol v0.9.1).
  * Preparation (the templates, the documents with their issuedAt, the Passkey chain) happens before the
- * click, so a Passkey prompt opens inside the click (WebKit). A document signed with this browser's
- * session key needs no prompt, so any number of documents can go that way. A Passkey signs one
- * document per prompt: with several documents and no session key, the person signs in again first.
+ * click, so a Passkey prompt opens inside the click (WebKit). A Passkey signs one document per prompt, and
+ * a press opens one prompt: `signRevocation` keeps what is confirmed until every document is signed.
  */
 
-/** A Passkey signature is only valid for a document issued within the last two minutes. */
+/** Connect takes a revocation document for two minutes after its issuedAt, whoever signs it. */
 export const REVOCATION_PREPARED_MAX_AGE_MS = 90_000;
 
 /** Why the last signing Passkey cannot stop yet, and the way on. */
@@ -32,79 +36,113 @@ export const ANOTHER_PASSKEY_FIRST =
 export type RevocationPrep = {
   keyId: string;
   options: RevokeOptions;
-  inputs: SigningInput[];
+  /** The documents that a Passkey signs, one prompt each. */
+  byPasskey: SigningInput[];
+  /** The documents that this browser's session key signs, without a prompt. */
+  bySession: SigningInput[];
+  /** The Passkeys that may confirm: they sign now, and this revocation does not end them. */
   chain: ChainPasskey[];
   chains: unknown[];
   /** The machines whose connections stop until their rules are signed again. */
   connections: SignedConnection[];
-  /** This browser's session key, when it may sign these documents (none of them is its own passkey). */
   session: SessionRecord | null;
   at: number;
 };
+
+/**
+ * The keys whose revocation only a Passkey may sign: the chain root and every Passkey (protocol
+ * `targetNeedsPasskey`). The others may be revoked with this browser's session key.
+ */
+async function passkeyOnlyTargets({ chainRootKeyId, keys }: DeviceChain): Promise<Set<string>> {
+  const passkeys = keys.filter((key) => key.kind === "PASSKEY");
+  return new Set([
+    chainRootKeyId,
+    ...(await Promise.all(passkeys.map((key) => keyIdOf(key.publicKey)))),
+  ]);
+}
 
 export async function prepareRevocation(
   keyId: string,
   options: RevokeOptions,
 ): Promise<RevocationPrep> {
-  const [{ templates, chains, connections }, keys] = await Promise.all([
+  const [{ templates, chains, connections }, owner] = await Promise.all([
     getRevocationTemplates(keyId, options.alsoRemoveApproved),
-    listDeviceKeys(),
+    getDeviceChain(),
   ]);
   if (templates.length === 0) throw new SigningError("no_documents", "沒有需要簽署的金鑰。");
   const now = new Date();
-  const inputs = await Promise.all(
-    templates.map((template) => signingInput(revocationDocument(template, now))),
-  );
-  // A key cannot revoke itself, so the browser offers only the Passkeys that stay.
-  const chain = (await chainPasskeys(keys)).filter(
+  // A key cannot revoke itself, so only the Passkeys that stay may confirm.
+  const chain = (await chainPasskeys(owner.keys)).filter(
     (passkey) => !templates.some((template) => template.keyId === passkey.keyId),
   );
+  // The session key signs in the name of the Passkey that delegated it, so that one has to stay too.
   const record = await usableSession().catch(() => null);
-  // A document that revokes the passkey that delegates this browser's session is signed by a passkey.
-  const delegates = record !== null && templates.some((t) => t.keyId === record.passkeyKeyId);
-  const session = record && !delegates && (await withDelegation(chains, record)) ? record : null;
-  return { keyId, options, inputs, chain, chains, connections, session, at: Date.now() };
+  const session =
+    record &&
+    chain.some((passkey) => passkey.keyId === record.passkeyKeyId) &&
+    (await withDelegation(chains, record))
+      ? record
+      : null;
+  const passkeyOnly = await passkeyOnlyTargets(owner);
+  const needsPasskey = ({ keyId: target }: RevocationTemplate) =>
+    session === null || passkeyOnly.has(target);
+  const inputs = (chosen: RevocationTemplate[]) =>
+    Promise.all(chosen.map((template) => signingInput(revocationDocument(template, now))));
+  return {
+    keyId,
+    options,
+    byPasskey: await inputs(templates.filter(needsPasskey)),
+    bySession: await inputs(templates.filter((template) => !needsPasskey(template))),
+    chain,
+    chains,
+    connections,
+    session,
+    at: now.getTime(),
+  };
 }
 
 /**
- * The signed documents for the revocation, in the order of the templates. Called from the click:
- * with a Passkey the prompt opens synchronously, before any await.
+ * One press: a Passkey signs the next document it has to, and the prompt opens before any await.
+ * `confirmed` are the Passkey-signed documents of the presses before; a cancelled prompt adds none.
+ * `documents` is null until every document is signed, and nothing is sent before that.
  */
-export function signRevocationDocuments(prep: RevocationPrep): Promise<Envelope[]> {
+export async function signRevocation(
+  prep: RevocationPrep,
+  confirmed: Envelope[],
+): Promise<{ confirmed: Envelope[]; documents: Envelope[] | null }> {
   if (Date.now() - prep.at > REVOCATION_PREPARED_MAX_AGE_MS)
-    return Promise.reject(new SigningError("stale", "簽署內容已過期，請再試一次。"));
-  if (prep.session) {
-    const record = prep.session;
-    return Promise.all(
-      prep.inputs.map(async (input) => {
-        const signed = await sessionSignature(record, input.payload, prep.chains);
-        if (!signed) throw new SigningError("not_in_chain", "這個瀏覽器還不能簽署這項變更。");
-        return {
-          payload: input.payload,
-          signatures: [signed.signature],
-          chains: signed.chains as unknown[],
-        };
-      }),
-    );
+    throw new SigningError("stale", "簽署內容已過期，請再試一次。");
+  const next = prep.byPasskey[confirmed.length];
+  if (next) {
+    // Nothing left to sign with. An empty list would let the browser offer any Passkey.
+    if (prep.chain.length === 0) throw new SigningError("no_other_passkey", ANOTHER_PASSKEY_FIRST);
+    const signature = await requestSignature(next.challengeBytes, prep.chain);
+    confirmed = [
+      ...confirmed,
+      {
+        payload: next.payload,
+        signatures: [signature],
+        ...(prep.chains.length ? { chains: prep.chains } : {}),
+      },
+    ];
   }
-  if (prep.inputs.length !== 1)
-    return Promise.reject(
-      new SigningError(
-        "multiple_documents",
-        "撤銷這些裝置需要此瀏覽器的簽署授權，請重新登入後再試。",
-      ),
-    );
-  // Nothing left to sign with. An empty list would let the browser offer any Passkey.
-  if (prep.chain.length === 0)
-    return Promise.reject(new SigningError("no_other_passkey", ANOTHER_PASSKEY_FIRST));
-  const input = prep.inputs[0]!;
-  return requestSignature(input.challengeBytes, prep.chain).then((signature) => [
-    {
-      payload: input.payload,
-      signatures: [signature],
-      ...(prep.chains.length ? { chains: prep.chains } : {}),
-    },
-  ]);
+  if (confirmed.length < prep.byPasskey.length) return { confirmed, documents: null };
+  const own = await Promise.all(prep.bySession.map((input) => signWithBrowser(prep, input)));
+  return { confirmed, documents: [...confirmed, ...own] };
+}
+
+async function signWithBrowser(prep: RevocationPrep, { payload }: SigningInput): Promise<Envelope> {
+  const signed = prep.session && (await sessionSignature(prep.session, payload, prep.chains));
+  if (!signed) throw new SigningError("not_in_chain", "這個瀏覽器還不能簽署這項變更。");
+  return { payload, signatures: [signed.signature], chains: signed.chains };
+}
+
+/** How many Passkey confirmations are done and left, when it takes more than one. */
+export function confirmationWords(done: number, total: number): string | undefined {
+  if (total < 2) return undefined;
+  if (done === 0) return `需要用 Passkey 確認 ${total} 次，全部完成才會生效。`;
+  if (done < total) return `已確認 ${done} 次，還要 ${total - done} 次才會生效。請繼續確認。`;
+  return `已確認 ${total} 次，請再按一次送出。`;
 }
 
 /** Posts the revocation with its signed documents. Connect's refusals become one line each. */
@@ -138,11 +176,11 @@ export function isStaleRevocation(failure: unknown): boolean {
 }
 
 /**
- * The prepared revocation for a key and its options, kept fresh while the sheet is open. Changing
- * the key or an option prepares it again; `refresh` does so after the documents have gone stale.
+ * The prepared revocation for a key and its options, and the confirmations so far. Changing the key or
+ * an option prepares it again and starts over; `refresh` does so after the documents have gone stale.
  */
 export function useRevocationPrep(keyId: string | null, options: RevokeOptions) {
-  const [prep, setPrep] = useState<RevocationPrep | null>(null);
+  const [state, setState] = useState<{ prep: RevocationPrep; confirmed: Envelope[] } | null>(null);
   const [error, setError] = useState("");
   const [generation, setGeneration] = useState(0);
   const optionKey = JSON.stringify(options);
@@ -151,15 +189,28 @@ export function useRevocationPrep(keyId: string | null, options: RevokeOptions) 
     let live = true;
     // The sheet's previous documents no longer describe this choice.
     // oxlint-disable-next-line react/set-state-in-effect -- a new key or choice starts a new preparation
-    setPrep(null);
+    setState(null);
     setError("");
     prepareRevocation(keyId, JSON.parse(optionKey) as RevokeOptions).then(
-      (ready) => live && setPrep(ready),
+      (prep) => live && setState({ prep, confirmed: [] }),
       (failure: unknown) => live && setError(errorMessage(failure, "暫時無法準備撤銷內容。")),
     );
     return () => {
       live = false;
     };
   }, [keyId, optionKey, generation]);
-  return { prep, error, refresh: () => setGeneration((value) => value + 1) };
+
+  /** Call straight from the click. Null while more confirmations are needed. */
+  async function sign({ prep, confirmed }: NonNullable<typeof state>) {
+    const result = await signRevocation(prep, confirmed);
+    setState((now) => (now?.prep === prep ? { prep, confirmed: result.confirmed } : now));
+    return result.documents;
+  }
+  return {
+    prep: state?.prep ?? null,
+    confirmed: state?.confirmed.length ?? 0,
+    error,
+    sign: () => (state ? sign(state) : Promise.resolve(null)),
+    refresh: () => setGeneration((value) => value + 1),
+  };
 }
