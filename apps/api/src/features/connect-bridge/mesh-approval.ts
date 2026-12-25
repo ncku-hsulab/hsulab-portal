@@ -67,7 +67,8 @@ export async function activeMeshSigner(
   });
   if (!user || user.status !== "ACTIVE" || user.mfaRecoveryRequired) return false;
   const bound =
-    (await boundPasskeys(tx, [{ id: userId, passkeys: user.passkeys }])).get(userId) ?? [];
+    (await boundPasskeys(tx, [{ id: userId, passkeys: user.passkeys }])).get(userId)?.publicKeys ??
+    [];
   const rootPublicKey = bound.find((publicKey) => passkeyKeyId(publicKey) === rootKeyId);
   if (!rootPublicKey) return false;
   const revocations = await tx.connectKeyRevocation.findMany({

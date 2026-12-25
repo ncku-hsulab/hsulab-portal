@@ -90,8 +90,8 @@ test("a removed chain root still binds its member, and nobody else", async () =>
     { id: owner, passkeys: [] },
     { id: other, passkeys: [{ publicKey: otherKey }] },
   ]);
-  assert.deepEqual(bound.get(owner), [removed]);
-  assert.deepEqual(bound.get(other), [otherKey]);
+  assert.deepEqual(bound.get(owner), { publicKeys: [removed], retiredRoot: removed });
+  assert.deepEqual(bound.get(other), { publicKeys: [otherKey] });
 });
 
 test("bound passkeys: per member, only those that can sign; their key IDs are unique and sorted", async () => {
@@ -100,8 +100,8 @@ test("bound passkeys: per member, only those that can sign; their key IDs are un
     { id: admin, passkeys: [] },
   ];
   const bound = await boundPasskeys(fakeDb([]), members);
-  assert.deepEqual(bound.get(owner), [ownerKey]);
-  assert.deepEqual(bound.get(admin), []);
+  assert.deepEqual(bound.get(owner), { publicKeys: [ownerKey] });
+  assert.deepEqual(bound.get(admin), { publicKeys: [] });
   assert.deepEqual(
     passkeyKeyIds([adminKey, ownerKey, adminKey]),
     [ownerKey, adminKey].map(passkeyKeyId).sort(),

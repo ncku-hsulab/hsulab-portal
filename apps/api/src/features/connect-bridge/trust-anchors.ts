@@ -60,7 +60,8 @@ export async function trustAnchorKeyIds(
           row.roles.map((link) => link.role.key),
         )),
   );
-  return passkeyKeyIds([...(await boundPasskeys(db, counted)).values()].flat());
+  const bound = [...(await boundPasskeys(db, counted)).values()];
+  return passkeyKeyIds(bound.flatMap((member) => member.publicKeys));
 }
 
 export function registerTrustAnchorRoutes({ app, db, authenticateRequest }: RouteContext): void {

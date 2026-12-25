@@ -120,7 +120,7 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   ```
   { format: 1, generation, keyId, issuedAt,
     streamKeys:      [{kid, x, notBefore, notAfter, prevKid, endorsement}],
-    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, passkeyKeyIds: [keyId…], automation: bool, status: "ACTIVE"|"DISABLED"}],
+    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, passkeyKeyIds: [keyId…], retiredRootKeyId?: keyId, automation: bool, status: "ACTIVE"|"DISABLED"}],
     roles:           [{id, name}],
     revokedSessions: [{sid, exp}],
     machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}] }
@@ -153,8 +153,9 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   reassigning a passkey (and a change of its stored key) bumps the generation (the
   `connect_directory_passkey` trigger: insert, delete, update of `userId` or `publicKey`).
   A removed passkey that is the member's chain root stays in the list, revoked for signing or not
-  (`ConnectChainRoot.retiredPublicKey`), so the chain stays bound to the member; a new chain root clears the
-  kept key. `hasPasskey` counts registered passkeys only.
+  (`ConnectChainRoot.retiredPublicKey`), so the chain stays bound to the member. `retiredRootKeyId` then names it:
+  bound, but not registered, so Connect accepts nothing new it signs. The field is absent while there is none,
+  and a new chain root clears the kept key. `hasPasskey` counts registered passkeys only.
   `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
   ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
   attached to a machine; `host` is the full hostname.
@@ -605,8 +606,8 @@ Connect API calls `POST /api/v1/connect-bridge/mesh-signer` with the existing
 `roster:write` credential. The request supplies userId, rootKeyId, keyId and
 a chain that introduces that key, up to the full chain. Portal checks the root,
 current account state, signatures and revocations. The signing key must be live,
-and a Passkey registered. The root only names the chain: it may be revoked, and
-then also removed from Portal. A link signed by a revoked key counts below its
+and a Passkey registered. The root only names the chain: it may be revoked,
+removed from Portal, or both. A link signed by a revoked key counts below its
 `chainSeq` when the chain replays through its `headHash`. Only the signed ten-minute
 `hsulab.mesh-signer/1` key binding goes to another owner. It contains no
 chain links, machine names, SSH accounts or port permissions. Never log

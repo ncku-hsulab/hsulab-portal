@@ -294,6 +294,7 @@ async function checkSnapshot(snapshot: Snapshot) {
       admin: boolean;
       hasPasskey: boolean;
       passkeyKeyIds: string[];
+      retiredRootKeyId?: string;
     }[];
     roles: { id: string; name: string }[];
     revokedSessions: { sid: string; exp: number }[];
@@ -542,7 +543,8 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
 // users[].passkeyKeyIds: the signing-capable passkeys (ES256/EdDSA) by COSE key ID, sorted;
 // adding, reassigning and removing one bumps the generation.
 {
-  const keyIds = (id: string) => content.users.find((user) => user.id === id)!.passkeyKeyIds;
+  const listed = (id: string) => content.users.find((user) => user.id === id)!;
+  const keyIds = (id: string) => listed(id).passkeyKeyIds;
   assert.deepEqual(keyIds(member.user.id), []);
   const es256 = (fill: number) =>
     Buffer.concat([
@@ -596,7 +598,10 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   await changeAndPoll(() =>
     storeChainRoots(db, [{ userId, rootKeyId: keyId(one), generation: 1 }]),
   );
-  await changeAndPoll(() => db.passkeyCredential.create({ data: passkey("a2V5LXJvb3Q", one) }));
+  content = (await changeAndPoll(() =>
+    db.passkeyCredential.create({ data: passkey("a2V5LXJvb3Q", one) }),
+  ))!;
+  assert.equal("retiredRootKeyId" in listed(userId), false, "a registered root is not retired");
   // A verified email: the last Passkey may be removed.
   const { emailVerifiedAt } = await db.user.findUniqueOrThrow({ where: { id: userId } });
   if (!emailVerifiedAt)
@@ -609,16 +614,19 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   const remove = () => removeSignInMethod(db, userId, { kind: "passkey", id: credential.id }, []);
   content = (await changeAndPoll(remove))!;
   assert.deepEqual(keyIds(userId), [keyId(one)], "removed, not revoked: still bound to the member");
-  assert.equal(content.users.find((user) => user.id === userId)!.hasPasskey, false);
+  assert.equal(listed(userId).retiredRootKeyId, keyId(one), "and named as not registered");
+  assert.equal(listed(userId).hasPasskey, false);
   const revocation = { chainSeq: 2, headHash: "head", envelope: { payload: "", signatures: [] } };
   content = (await changeAndPoll(() =>
     storeRevocations(db, [{ userId, keyId: keyId(one), ...revocation }]),
   ))!;
   assert.deepEqual(keyIds(userId), [keyId(one)], "a revocation changes nothing about that");
+  assert.equal(listed(userId).retiredRootKeyId, keyId(one));
   content = (await changeAndPoll(() =>
     storeChainRoots(db, [{ userId, rootKeyId: keyId(two), generation: 2 }]),
   ))!;
   assert.deepEqual(keyIds(userId), [], "a new chain root replaces it");
+  assert.equal("retiredRootKeyId" in listed(userId), false);
 }
 
 // A credential revoked during the long poll gets no snapshot when the wait ends.
