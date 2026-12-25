@@ -115,6 +115,12 @@ test("an email sign-in on an account with a Passkey is asked for the stronger me
   expect(await withReauth(action, ask)).toBe("added");
   expect(asked).toEqual(["recent", "strong"]);
 
+  // A recovery code is recent but too weak for most actions: the server repeats its first answer.
+  refusals = [refuse("recent_login_required"), refuse("recent_login_required")];
+  asked.length = 0;
+  expect(await withReauth(action, ask)).toBe("added");
+  expect(asked).toEqual(["recent", "strong"]);
+
   // Never asked twice for the same level.
   refusals = [refuse("strong_factor_required"), refuse("strong_factor_required")];
   asked.length = 0;

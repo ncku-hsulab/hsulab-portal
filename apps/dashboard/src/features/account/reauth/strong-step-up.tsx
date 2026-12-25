@@ -3,7 +3,7 @@ import { Button } from "@ncku-hsulab/ui/button";
 import { PendingIndicator } from "@ncku-hsulab/ui/loading";
 import { ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, getReauthStatus, startOAuth, verifyReauthMfa } from "@/api/client";
+import { ApiError, getReauthStatus, verifyReauthMfa } from "@/api/client";
 import type { ReauthStatus } from "@/api/contract";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { OtpInput } from "@/features/auth/components/otp-input";
@@ -18,6 +18,7 @@ import {
 } from "@/features/auth/lib/passkeys";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { useReauth } from "./reauth-context";
+import { useProviderReauth } from "./use-provider-reauth";
 import { strongMethods, type StrongMethod } from "./reauth-methods";
 import {
   Ceremony,
@@ -91,6 +92,7 @@ export function StrongStepUp({
   const [problem, setProblem] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const guard = useReauth();
+  const providerReauth = useProviderReauth();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -181,9 +183,8 @@ export function StrongStepUp({
 
   function viaProvider(provider: "github" | "discord") {
     void run(async () => {
-      window.location.assign(await startOAuth(provider, "reauth", returnPath));
-      // The page leaves for the provider; stay waiting until it does.
-      await new Promise(() => undefined);
+      await providerReauth(provider, returnPath);
+      onVerified();
     }, "暫時無法連到登入服務，請稍後再試。");
   }
 

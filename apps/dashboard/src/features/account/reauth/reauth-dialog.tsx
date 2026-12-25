@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import {
   ApiError,
   getReauthStatus,
-  startOAuth,
   startReauthEmail,
   verifyReauthEmail,
   verifyReauthMfa,
@@ -29,16 +28,18 @@ import {
   passkeyError,
   PRESS_AGAIN,
   refusedWithoutSheet,
-  registerPasskey,
   reverifyWithPasskey,
 } from "@/features/auth/lib/passkeys";
+import { currentAuthWindowMode } from "@/lib/display-mode";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { ReauthLevel } from "./reauth-context";
+import { markProviderReturn } from "./provider-return";
+import { useProviderReauth } from "./use-provider-reauth";
 import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
 import { DelayedSpinner, PendingIndicator, useDelayedPending } from "@ncku-hsulab/ui/loading";
 
-type Method = ReauthMethod | "setup";
+type Method = ReauthMethod;
 type CodeMethod = Extract<ReauthMethod, "email" | "totp" | "recovery">;
 const isCode = (method: Method): method is CodeMethod =>
   method === "email" || method === "totp" || method === "recovery";
@@ -70,11 +71,14 @@ const fieldId = (method: CodeMethod) => `reauth-${method}-code`;
 export function ReauthDialog({
   open,
   level = "recent",
+  request = 0,
   userId,
   onDone,
 }: {
   open: boolean;
   level?: ReauthLevel;
+  /** Changes with every request, so one that follows while the dialog is open starts afresh. */
+  request?: number;
   userId: string;
   onDone: (ok: boolean) => void;
 }) {
@@ -85,6 +89,8 @@ export function ReauthDialog({
   const [pending, setPending] = useState<Method | null>(null);
   const [error, setError] = useState<{ method: Method; text: string } | null>(null);
   const reduced = useReducedMotion();
+  const providerReauth = useProviderReauth();
+  const leavesPage = currentAuthWindowMode() === "window";
 
   useEffect(() => {
     if (!open) return;
@@ -114,7 +120,7 @@ export function ReauthDialog({
     return () => controller.abort();
     // onDone is a fresh closure each render; the dialog restarts only when it opens.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, request]);
 
   // Keyboard and screen-reader users land in the code field as soon as it opens.
   useEffect(() => {
@@ -146,10 +152,7 @@ export function ReauthDialog({
       if (failure instanceof ApiError && failure.status === 401) return onDone(false);
       const known = failure instanceof ApiError ? failure.code && reauthErrors[failure.code] : null;
       const text =
-        known ??
-        (method === "passkey" || method === "setup"
-          ? passkeyError(failure)
-          : errorMessage(failure, fallback));
+        known ?? (method === "passkey" ? passkeyError(failure) : errorMessage(failure, fallback));
       setError({ method, text });
     } finally {
       setPending(null);
@@ -182,26 +185,15 @@ export function ReauthDialog({
         },
         "",
       );
-    if (method === "setup")
-      return void run(
-        "setup",
-        async () => {
-          await registerPasskey();
-          // The new Passkey then verifies this session.
-          setStep((now) =>
-            now.name === "ready" ? { ...now, status: { ...now.status, passkey: true } } : now,
-          );
-        },
-        "",
-      );
     if (!isCode(method))
       return void run(
         method,
         async () => {
           const { pathname, search } = window.location;
-          window.location.assign(await startOAuth(method, "reauth", pathname + search));
-          // The page leaves for the provider; stay waiting until it does.
-          await new Promise(() => undefined);
+          if (leavesPage) markProviderReturn();
+          await providerReauth(method, pathname + search);
+          toast.success("已驗證，繼續剛才的操作。");
+          onDone(true);
         },
         "暫時無法連到登入服務，請稍後再試。",
       );
@@ -239,7 +231,8 @@ export function ReauthDialog({
   }
 
   const status = step.name === "ready" ? step.status : null;
-  const methods = status ? reauthMethods(status, level) : null;
+  const found = status ? reauthMethods(status, level) : null;
+  const methods = found?.primary ? { primary: found.primary, others: found.others } : null;
   const busy = pending !== null;
   // While a method runs, the others take no press at once (run() and choose() check it); they
   // grey out only past 300 ms.
@@ -248,17 +241,15 @@ export function ReauthDialog({
   const label = (method: Method): string =>
     method === "passkey"
       ? "使用 Passkey 驗證"
-      : method === "setup"
-        ? "設定 Passkey"
-        : method === "github" || method === "discord"
-          ? `使用 ${providerLabel[method]} 驗證`
-          : method === "email"
-            ? emailSent
-              ? `驗證碼已寄到 ${status?.email}`
-              : `寄驗證碼到 ${status?.email}`
-            : method === "totp"
-              ? "驗證器 App 的代碼"
-              : "復原碼";
+      : method === "github" || method === "discord"
+        ? `使用 ${providerLabel[method]} 驗證`
+        : method === "email"
+          ? emailSent
+            ? `驗證碼已寄到 ${status?.email}`
+            : `寄驗證碼到 ${status?.email}`
+          : method === "totp"
+            ? "驗證器 App 的代碼"
+            : "復原碼";
 
   const panel = (method: Method) => {
     if (!isCode(method) || active !== method) return null;
@@ -356,11 +347,13 @@ export function ReauthDialog({
         <DialogHeader className="gap-1.5 text-left">
           <DialogTitle className="text-[17px] leading-snug">確認是你本人</DialogTitle>
           <DialogDescription className="text-[15px] leading-relaxed">
-            {methods?.primary === "setup"
-              ? "這項操作需要 Passkey。"
-              : level === "strong" && methods?.primary === "passkey"
-                ? "用這個帳號現有的 Passkey 驗證，在手機上的也可以。"
-                : "驗證後會繼續剛才的操作。"}
+            {found?.primary === null
+              ? "這個帳號目前沒有可用的驗證方式，請聯絡管理員。"
+              : leavesPage && (methods?.primary === "github" || methods?.primary === "discord")
+                ? "驗證後會回到這一頁，請再操作一次。"
+                : level === "strong" && methods?.primary === "passkey"
+                  ? "用這個帳號現有的 Passkey 驗證，在手機上的也可以。"
+                  : "驗證後會繼續剛才的操作。"}
           </DialogDescription>
         </DialogHeader>
 
@@ -464,7 +457,7 @@ export function ReauthDialog({
 function MethodIcon({ method }: { method: Method }) {
   if (method === "github" || method === "discord") return <ProviderIcon provider={method} />;
   const Icon =
-    method === "passkey" || method === "setup"
+    method === "passkey"
       ? PasskeyIcon
       : method === "email"
         ? Mail

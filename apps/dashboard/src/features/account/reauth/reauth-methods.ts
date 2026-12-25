@@ -15,26 +15,22 @@ export function strongMethods(
 }
 
 /**
- * The account's ways to re-verify, strongest first. The first one is offered as the dialog's
- * single primary action; the rest are quiet alternatives. Email always exists; the
- * authenticator and its recovery codes only when enrolled. At the "strong" level only the strong
- * methods count; an account without one sets up a Passkey ("setup").
+ * The account's ways to re-verify, strongest first: the first is the dialog's single primary
+ * action, the rest are quiet alternatives. Email and a recovery code answer only a "recent"
+ * request, and never on a strong session, which they would weaken (an administrator would lose
+ * the console). `primary` is null when a strong method is needed and none can be used now.
  */
 export function reauthMethods(
-  status: Pick<ReauthStatus, "passkey" | "mfa" | "oauth">,
+  status: Pick<ReauthStatus, "passkey" | "mfa" | "oauth" | "strong">,
   level: "recent" | "strong" = "recent",
-): { primary: ReauthMethod | "setup"; others: ReauthMethod[] } {
-  if (level === "strong") {
-    const [first, ...rest] = strongMethods(status);
-    return { primary: first ?? "setup", others: rest };
-  }
-  const all: ReauthMethod[] = [
-    ...(status.passkey ? (["passkey"] as const) : []),
-    "email",
-    ...(status.mfa ? (["totp", "recovery"] as const) : []),
-  ];
+): { primary: ReauthMethod | null; others: ReauthMethod[] } {
+  const strong = strongMethods(status);
+  const all: ReauthMethod[] =
+    level === "strong" || (status.strong && strong.length > 0)
+      ? strong
+      : [...strong, "email", ...(status.mfa ? (["recovery"] as const) : [])];
   const [primary, ...others] = all;
-  return { primary: primary ?? "email", others };
+  return { primary: primary ?? null, others };
 }
 
 /** Whether a typed code is complete enough to submit for the given method. */

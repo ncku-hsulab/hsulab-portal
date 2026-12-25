@@ -4,11 +4,14 @@ import {
   Suspense,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { ApiError } from "@/api/client";
+import { toast } from "sonner";
+import { ApiError, getReauthStatus } from "@/api/client";
+import { takeProviderReturn } from "./provider-return";
 
 // The dialog (Passkey, authenticator and password steps) loads the first time it is needed.
 const ReauthDialog = lazy(() =>
@@ -42,8 +45,9 @@ type Guard = <T>(action: () => Promise<T>) => Promise<T>;
 
 /**
  * Runs the action; only when the server asks for a verification, asks for it and runs the action
- * again. Each level is asked at most once: a code by email can satisfy "recent" and still meet
- * "strong" next. A refused or failed verification never runs the action again.
+ * again. Each level is asked at most once. Still refused after a recent verification (a code by
+ * email or a recovery code can be too weak), it asks for a strong one. A refused or failed
+ * verification never runs the action again.
  */
 export async function withReauth<T>(
   action: () => Promise<T>,
@@ -54,8 +58,9 @@ export async function withReauth<T>(
     try {
       return await action();
     } catch (error) {
-      const level = reauthLevel(error);
-      if (!level || asked.has(level) || asked.has("strong")) throw error;
+      const refused = reauthLevel(error);
+      if (!refused || asked.has("strong")) throw error;
+      const level = asked.has(refused) ? "strong" : refused;
       asked.add(level);
       if (!(await ask(level))) throw new ReauthCancelled();
     }
@@ -75,6 +80,8 @@ export function ReauthProvider({ userId, children }: { userId: string; children:
   const [needed, setNeeded] = useState(false);
   if (resolver !== null && !needed) setNeeded(true);
   const [level, setLevel] = useState<ReauthLevel>("recent");
+  // Each request starts the dialog afresh, also one that follows while it is still open.
+  const [request, setRequest] = useState(0);
   const asking = useRef<{ level: ReauthLevel; answer: Promise<boolean> } | null>(null);
 
   const ask = useCallback(async (wanted: ReauthLevel): Promise<boolean> => {
@@ -83,12 +90,23 @@ export function ReauthProvider({ userId, children }: { userId: string; children:
       if (!(await asking.current.answer)) return false;
     if (!asking.current) {
       setLevel(wanted);
+      setRequest((value) => value + 1);
       const answer = new Promise<boolean>((resolve) => setResolver(() => resolve)).finally(() => {
         asking.current = null;
       });
       asking.current = { level: wanted, answer };
     }
     return asking.current.answer;
+  }, []);
+
+  // Back from GitHub / Discord: the page was reloaded, so the action has to be started again.
+  useEffect(() => {
+    if (!takeProviderReturn()) return;
+    getReauthStatus()
+      .then((status) => {
+        if (status.strong && status.recentUntil) toast.success("已驗證，請再操作一次。");
+      })
+      .catch(() => undefined);
   }, []);
 
   const guard = useCallback<Guard>((action) => withReauth(action, ask), [ask]);
@@ -101,6 +119,7 @@ export function ReauthProvider({ userId, children }: { userId: string; children:
           <ReauthDialog
             open={resolver !== null}
             level={level}
+            request={request}
             userId={userId}
             onDone={(ok) => {
               resolver?.(ok);

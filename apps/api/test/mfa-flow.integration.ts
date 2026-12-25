@@ -270,6 +270,20 @@ try {
     headers: { cookie: admin.cookie },
   });
   assert.equal(((await view.json()) as { totpEnabled: boolean }).totpEnabled, true);
+  // An old verification is not enough: the administrator verifies again first.
+  await db.session.updateMany({
+    where: { userId: admin.user.id },
+    data: { verifiedAt: new Date(Date.now() - 60 * 60_000) },
+  });
+  const stale = await post(`/api/v1/admin/users/${alice.user.id}/mfa/reset`, admin.cookie, {
+    reason: "遺失手機",
+  });
+  assert.equal(stale.status, 403);
+  assert.deepEqual(await stale.json(), { error: "recent_login_required" });
+  await db.session.updateMany({
+    where: { userId: admin.user.id },
+    data: { verifiedAt: new Date() },
+  });
   const reset = await post(`/api/v1/admin/users/${alice.user.id}/mfa/reset`, admin.cookie, {
     reason: "遺失手機",
   });
