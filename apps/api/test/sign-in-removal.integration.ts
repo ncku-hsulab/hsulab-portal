@@ -176,6 +176,19 @@ try {
   assert.equal((await revoke(enabled, passkey.id)).status, 200);
   assert.deepEqual([...(await retiredKey(user.id))!], [1, 2, 3]);
   assert.equal(await retiredKey(other.id), null, "another member's root is untouched");
+  // The push of a chain root locks that root, then the directory state. A removal takes them in the same order.
+  passkey = await createPasskey();
+  let removing: ReturnType<typeof revoke> | undefined;
+  await db.$transaction(async (tx) => {
+    await tx.connectChainRoot.update({ where: { userId: user.id }, data: { chainGeneration: 2 } });
+    removing = revoke(enabled, passkey.id);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await tx.connectDirectoryState.update({
+      where: { id: 1 },
+      data: { generation: { increment: 1 } },
+    });
+  });
+  assert.equal((await removing!).status, 200, "waits for the push instead of a deadlock");
   passkey = await createPasskey();
   const auditsBefore = await db.auditEvent.count({ where: { actorId: user.id } });
   const concurrent = await Promise.all([revoke(enabled, passkey.id), unlink(enabled)]);

@@ -47,15 +47,17 @@ export async function removeSignInMethod(
       if (passkeys + identities === 0) return "last_sign_in_method";
     }
     const isPasskey = method.kind === "passkey";
-    if (isPasskey) {
-      // Its wrap of the NAS password goes with it; a copy nothing can open goes too.
-      const removed = await tx.passkeyCredential.delete({ where: { id: credential.id } });
+    if ("publicKey" in credential) {
       // A chain root still names its chain after it is removed, so its public key stays with the root and
-      // the member's machines stay connected.
+      // the member's machines stay connected. This comes before the delete: storeChainRoots locks the chain
+      // root before the directory state too, which the delete's trigger updates.
+      // A root that Connect reports only after this is not kept; 開啟簽署 then offers to start again.
       await tx.connectChainRoot.updateMany({
-        where: { userId, rootKeyId: passkeyKeyId(removed.publicKey) },
-        data: { retiredPublicKey: removed.publicKey },
+        where: { userId, rootKeyId: passkeyKeyId(credential.publicKey) },
+        data: { retiredPublicKey: credential.publicKey },
       });
+      // Its wrap of the NAS password goes with it; a copy nothing can open goes too.
+      await tx.passkeyCredential.delete({ where: { id: credential.id } });
       await dropUnopenableNasVault(tx, userId);
     } else await tx.externalIdentity.delete({ where: { id: credential.id } });
     await tx.auditEvent.create({
