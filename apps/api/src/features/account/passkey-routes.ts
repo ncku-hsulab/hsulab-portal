@@ -66,15 +66,14 @@ export function registerAccountPasskeyRoutes(
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
   const { sign: signWithMemberKey } = memberKeys(config);
 
+  const twoFactorOn = async (userId: string) =>
+    (await db.totpCredential.count({ where: { userId, confirmedAt: { not: null } } })) > 0;
+
   /** The session, when it may add a Passkey now; otherwise the refusal to answer with. */
   async function mayAddPasskey(c: Context) {
     const auth = await authenticateRequest(c, true);
     if (!auth) return { refused: { error: "unauthorized" }, status: 401 as const };
-    const twoFactorOn =
-      (await db.totpCredential.count({
-        where: { userId: auth.user.id, confirmedAt: { not: null } },
-      })) > 0;
-    const refusal = addPasskeyRefusal(auth, twoFactorOn);
+    const refusal = await addPasskeyRefusal(auth, () => twoFactorOn(auth.user.id));
     return refusal ? { refused: { error: refusal }, status: 403 as const } : { auth };
   }
 

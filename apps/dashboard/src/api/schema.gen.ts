@@ -23754,6 +23754,8 @@ export interface components {
             /** Format: uri */
             dsmUrl: string;
             smbPath: string | null;
+            /** Format: uuid */
+            connectMachineId: string | null;
             account: components["schemas"]["NasAccount"] | null;
         };
         NasFolders: {

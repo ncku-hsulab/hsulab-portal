@@ -2501,6 +2501,7 @@ createServer(async (req, res) => {
       configured: true,
       dsmUrl: "https://nas.example.test",
       smbPath: "\\\\nas.example.test\\home",
+      connectMachineId: machines.find((m) => m.name === "lab-nas")?.id ?? null,
       account:
         nas === "none"
           ? null

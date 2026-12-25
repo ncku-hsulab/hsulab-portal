@@ -1,12 +1,15 @@
 import {
   CircleCheck,
+  CloudOff,
   Folder,
   FolderOpen,
   HardDrive,
   House,
   KeyRound,
+  Laptop,
   Network,
   RefreshCcw,
+  ShieldCheck,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@ncku-hsulab/ui/button";
@@ -15,9 +18,11 @@ import { PageState } from "@ncku-hsulab/ui/loading";
 import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { ListSkeleton, RowSkeleton } from "@ncku-hsulab/ui/skeleton";
+import { Terminal } from "@/features/connect/lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
 import { useResource } from "@/hooks/use-resource";
 import { getMyNasFolders, type NasAccount, type NasFolder } from "./client";
+import { smbSetup, type Missing, type NasConnect } from "./connect";
 import { SavedPassword } from "./saved-password";
 import { smbUrl, uncPath, visitorHandheld, type DesktopOs, type SmbTarget } from "./smb";
 
@@ -163,9 +168,10 @@ type GuideProps = {
   os: DesktopOs;
   onOs: (os: DesktopOs) => void;
   password: Open;
+  connect: NasConnect;
 };
 
-/** NAS › one folder: its address and how to open it on the visitor's system. */
+/** NAS › one folder: how to open it on the visitor's system, through Connect where that works. */
 export function FolderPage({ home, ...guide }: GuideProps & { home: SmbTarget }) {
   const { share } = guide.target;
   const [resource, reload] = useFolders();
@@ -206,10 +212,71 @@ export function FolderPage({ home, ...guide }: GuideProps & { home: SmbTarget })
   );
 }
 
-function Guide({ account, target, os, onOs, password }: GuideProps) {
+/** The one thing to do before Connect reaches the NAS from a computer of theirs. */
+function MissingRow({ missing }: { missing: Missing }) {
+  return missing.step === "computer" ? (
+    <NavigationRow
+      icon={Laptop}
+      title="加入這台電腦"
+      subtitle="加入 Connect 後就能連到 NAS"
+      href="/connect/add"
+    />
+  ) : (
+    <NavigationRow
+      icon={ShieldCheck}
+      title="確認電腦的連線"
+      subtitle={`${missing.computer} 還不能連線`}
+      href={`/connect/m/${missing.computer}`}
+    />
+  );
+}
+
+/** One command mounts the folders and connects them again at login. */
+function Mount({
+  connect,
+  share,
+  caption,
+}: {
+  connect: Extract<NasConnect, { status: "ready" }>;
+  share?: string;
+  caption: string;
+}) {
+  const command = smbSetup(connect.name, share);
+  return (
+    <Section
+      caption={caption}
+      info="指令會詢問 NAS 密碼，之後登入電腦時自動連線。"
+      footer={
+        <>
+          {!connect.missing && "在已加入 Connect 的電腦執行。"}
+          <DocLink topic="nas-mount">了解更多</DocLink>
+        </>
+      }
+    >
+      {connect.missing && <MissingRow missing={connect.missing} />}
+      <Terminal lines={[command]} copy={command} />
+    </Section>
+  );
+}
+
+/** On NAS itself: the same command for every folder. Only where it runs. */
+export function MountAll({ connect, os }: { connect: NasConnect; os: DesktopOs }) {
   const [handheld] = useState(visitorHandheld);
-  const url = smbUrl(target)!;
-  const unc = uncPath(target)!;
+  if (os === "windows" || handheld) return null;
+  if (connect.status === "loading") return <ListSkeleton variant="value" caption rows={1} />;
+  if (connect.status !== "ready") return null;
+  return <Mount connect={connect} caption="掛載到電腦" />;
+}
+
+const VpnRow = () => (
+  <DocLink topic="warp-setup" variant="row">
+    安裝 VPN
+  </DocLink>
+);
+
+function Guide({ account, target, os, onOs, password, connect }: GuideProps) {
+  const [handheld] = useState(visitorHandheld);
+  const lan = { url: smbUrl(target)!, unc: uncPath(target)! };
   const guide = guides[os];
   const signIn = (
     <>
@@ -218,14 +285,6 @@ function Guide({ account, target, os, onOs, password }: GuideProps) {
     </>
   );
   const signInInfo = "用 NAS 帳號和 NAS 密碼登入。";
-  const network = (
-    <Section label="網路">
-      <Row icon={Network} label="先連上實驗室網路或 VPN" detail="其他網路連不到這個位址。" />
-      <DocLink topic="warp-setup" variant="row">
-        安裝 VPN
-      </DocLink>
-    </Section>
-  );
   const more = (
     <Section label="說明">
       <DocLink topic="nas-mount" variant="row">
@@ -233,14 +292,41 @@ function Guide({ account, target, os, onOs, password }: GuideProps) {
       </DocLink>
     </Section>
   );
+  const url =
+    connect.status === "ready" ? smbUrl({ host: connect.host, share: target.share }) : null;
+  const finder = (href: string) => (
+    <Row
+      icon={FolderOpen}
+      label="在 Finder 開啟"
+      trailing={
+        <Button asChild size="sm" className="rounded-full">
+          {/* A plain link: the browser hands smb:// to Finder; no new tab to leave behind. */}
+          <a href={href} aria-label={`在 Finder 開啟 ${target.share}`}>
+            開啟
+          </a>
+        </Button>
+      }
+    />
+  );
+  const loading = <ListSkeleton variant="value" caption rows={2} groups={2} />;
 
   if (handheld)
-    return (
+    return connect.status === "loading" ? (
+      loading
+    ) : (
       <>
-        {network}
-        <Section caption="位址" footer="用電腦開啟這一頁，會列出步驟。">
-          <CopyRow label="macOS、Linux" value={url} />
-          <CopyRow label="Windows" value={unc} />
+        {url && (
+          <Section caption="電腦" footer="用電腦開啟這一頁，會列出步驟。">
+            <CopyRow label="macOS、Linux" value={url} />
+          </Section>
+        )}
+        <Section
+          caption="實驗室網路或 VPN"
+          footer={url ? undefined : "用電腦開啟這一頁，會列出步驟。"}
+        >
+          <CopyRow label={url ? "手機和平板" : "macOS、Linux"} value={lan.url} />
+          <CopyRow label="Windows" value={lan.unc} />
+          <VpnRow />
         </Section>
         <Section
           caption="登入"
@@ -255,33 +341,74 @@ function Guide({ account, target, os, onOs, password }: GuideProps) {
         {more}
       </>
     );
+
+  const systemPicker = (
+    <Segmented
+      label="電腦系統"
+      value={os}
+      options={systems}
+      onChange={onOs}
+      stretch
+      className="mb-6"
+    />
+  );
+  // Windows does not find the NAS by its Connect name, and the command is not ready there.
+  if (os !== "windows" && connect.status === "loading")
+    return (
+      <>
+        {systemPicker}
+        {loading}
+      </>
+    );
+  if (os !== "windows" && connect.status === "ready" && url)
+    return (
+      <>
+        {systemPicker}
+        <Mount connect={connect} share={target.share} caption="用 Connect 掛載" />
+        <Section
+          caption="直接開啟"
+          info={os === "linux" ? "需要 systemd-resolved 才找得到這個名稱。" : undefined}
+          footer={guide.open}
+        >
+          {os === "macos" && finder(url)}
+          <CopyRow label="位址" value={url} />
+        </Section>
+        <Section caption="登入" info={signInInfo} footer={guide.signIn}>
+          {signIn}
+        </Section>
+        <Section caption="實驗室網路或 VPN" footer="沒有使用 Connect 時，用這個位址開啟。">
+          <CopyRow label="位址" value={lan.url} />
+          <VpnRow />
+        </Section>
+        {more}
+      </>
+    );
   return (
     <>
-      <Segmented
-        label="電腦系統"
-        value={os}
-        options={systems}
-        onChange={onOs}
-        stretch
-        className="mb-6"
-      />
-      {network}
-      <Section caption="1. 開啟" info={guide.openInfo} footer={guide.open}>
-        {os === "macos" && (
-          <Row
-            icon={FolderOpen}
-            label="在 Finder 開啟"
-            trailing={
-              <Button asChild size="sm" className="rounded-full">
-                {/* A plain link: the browser hands smb:// to Finder; no new tab to leave behind. */}
-                <a href={url} aria-label={`在 Finder 開啟 ${target.share}`}>
-                  開啟
-                </a>
-              </Button>
-            }
+      {systemPicker}
+      <Section label="網路">
+        {os !== "windows" && connect.status === "error" && (
+          <ActionRow
+            icon={CloudOff}
+            label="HsuLab Connect 暫時無法連線"
+            detail="按一下重試"
+            onClick={connect.retry}
           />
         )}
-        <CopyRow label="位址" value={os === "windows" ? unc : url} />
+        <Row
+          icon={Network}
+          label="先連上實驗室網路或 VPN"
+          detail={
+            os === "windows" && connect.status !== "off"
+              ? "Windows 目前用這個方式開啟 NAS。"
+              : "其他網路連不到這個位址。"
+          }
+        />
+        <VpnRow />
+      </Section>
+      <Section caption="1. 開啟" info={guide.openInfo} footer={guide.open}>
+        {os === "macos" && finder(lan.url)}
+        <CopyRow label="位址" value={os === "windows" ? lan.unc : lan.url} />
       </Section>
       <Section caption="2. 登入" info={signInInfo} footer={guide.signIn}>
         {signIn}
