@@ -83,8 +83,8 @@ const api = createApp({
 });
 const off = createApp({ db, config: absent, mailer });
 const hour = 3_600_000;
-/** The largest directory snapshot Connect reads (hsulab-connect internal/directory/stream.go). */
-const CONNECT_READS = 8 * 1024 * 1024;
+/** The largest directory snapshot a machine can get: one control frame (hsulab-connect PROTOCOL.md 8.3). */
+const CONTROL_FRAME = 16 * 1024 * 1024;
 
 async function person(name: string, roles: string[], verifiedAgoMs = 0) {
   for (const key of roles)
@@ -661,7 +661,7 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   }))!;
   assert.equal(content.revocations.length, full.length + 1);
   const snapshotSize = Buffer.byteLength(JSON.stringify(current));
-  assert.ok(snapshotSize < CONNECT_READS, `Connect reads the whole snapshot (${snapshotSize})`);
+  assert.ok(snapshotSize < CONTROL_FRAME, `the snapshot reaches the machines (${snapshotSize})`);
   assert.equal((await send([...full, ...full])).status, 413);
 }
 
