@@ -17,12 +17,13 @@ import { bridgeLimits, take } from "./rate.ts";
  * `revocations: [{keyId, chainSeq, headHash, envelope}]`, which hsulabd reads. The store keeps one row per
  * member and key, only lowers its position and never deletes it (ConnectKeyRevocation triggers). A key is not
  * secret, so another member may hold it in their own chain: their revocation is theirs alone. Every entry must
- * carry its signed envelope; Portal does not verify it (hsulabd does), but it refuses an unsigned one.
+ * carry its signed envelope; Portal does not verify it (hsulabd does), but it refuses an unsigned one. An entry
+ * that Portal refuses is reported by itself and never holds back the others (PROTOCOL.md 12.35, rule 10).
  */
 
 export const REVOCATIONS_PATH = "/api/v1/connect-bridge/revocations";
-const MAX_REVOCATIONS = 5000;
-const MAX_ENVELOPE_BYTES = 16 * 1024;
+/** An envelope carries the member's chain, about 1.5 KB a link: several hundred links fit. */
+const MAX_ENVELOPE_BYTES = 512 * 1024;
 
 export const revocationItemSchema = z
   .object({
@@ -34,14 +35,46 @@ export const revocationItemSchema = z
   })
   .strict();
 
-export const revocationsBodySchema = z
-  // The full set may be empty: Connect pushes only signed revocations, and it sends the chain roots after this
-  // batch is accepted, so refusing an empty set would hold the chain roots back from every snapshot.
-  .object({ revocations: z.array(revocationItemSchema).max(MAX_REVOCATIONS) })
+/** The batch as documented. The route reads it as `batchSchema`, so that one bad entry is refused alone. */
+const revocationsBodySchema = z
+  .object({ revocations: z.array(revocationItemSchema) })
   .strict()
   .openapi("ConnectRevocationsBatch");
+// The full set may be empty: Connect pushes only signed revocations. The bridge's body limit bounds it.
+const batchSchema = z.object({ revocations: z.array(z.unknown()) }).strict();
+
+/** `code` is the field that Connect logs and counts; the IDs are there when the entry has valid ones. */
+const refusalSchema = z.object({
+  userId: revocationItemSchema.shape.userId.optional(),
+  keyId: revocationItemSchema.shape.keyId.optional(),
+  code: z.enum(["invalid_entry", "envelope_too_large"]),
+});
+export type RevocationRefusal = z.infer<typeof refusalSchema>;
 
 export type RevocationItem = z.infer<typeof revocationItemSchema>;
+
+/** Judges each entry by itself: the ones that can be stored, and the others with the reason. */
+export function sortRevocations(entries: readonly unknown[]) {
+  const accepted: RevocationItem[] = [];
+  const refused: RevocationRefusal[] = [];
+  for (const entry of entries) {
+    const item = revocationItemSchema.safeParse(entry);
+    if (!item.success) refused.push({ ...idsOf(entry), code: "invalid_entry" });
+    else if (Buffer.byteLength(JSON.stringify(item.data.envelope)) > MAX_ENVELOPE_BYTES)
+      refused.push({ ...idsOf(entry), code: "envelope_too_large" });
+    else accepted.push(item.data);
+  }
+  return { accepted, refused };
+}
+
+function idsOf(entry: unknown): Omit<RevocationRefusal, "code"> {
+  const { userId, keyId } = (entry ?? {}) as Record<string, unknown>;
+  return {
+    userId: revocationItemSchema.shape.userId.safeParse(userId).data,
+    keyId: revocationItemSchema.shape.keyId.safeParse(keyId).data,
+  };
+}
+
 type KeyPosition = Pick<RevocationItem, "userId" | "keyId" | "chainSeq">;
 
 const pairOf = ({ userId, keyId }: Pick<KeyPosition, "userId" | "keyId">) => `${userId} ${keyId}`;
@@ -111,14 +144,14 @@ export function registerRevocationsBridgeRoute(app: OpenAPIHono, deps: BridgeDep
       path: REVOCATIONS_PATH,
       tags: ["connect-bridge"],
       security: bridgeSecurity,
-      description: `P10. Device-key revocations (scope \`roster:write\`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. The answer is \`{stored}\`. Portal serves them in the directory snapshot as \`revocations\` and does not verify the envelopes.`,
+      description: `P10. Device-key revocations (scope \`roster:write\`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope of at most 512 KiB. An entry that cannot be stored is refused by itself and the rest of the batch is stored: the answer is \`{stored, refused: [{userId, keyId, code}]}\`, with \`code\` \`invalid_entry\` or \`envelope_too_large\`. Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. Portal serves them in the directory snapshot as \`revocations\` and does not verify the envelopes.`,
       request: { body: { content: { "application/json": { schema: revocationsBodySchema } } } },
       responses: {
         200: {
-          description: "Processed: the stored count",
+          description: "Processed: the stored count and the refused entries",
           content: {
             "application/json": {
-              schema: z.object({ stored: z.number().int() }),
+              schema: z.object({ stored: z.number().int(), refused: z.array(refusalSchema) }),
             },
           },
         },
@@ -148,16 +181,14 @@ export function registerRevocationsBridgeRoute(app: OpenAPIHono, deps: BridgeDep
   app.post(REVOCATIONS_PATH, async (c) => {
     const auth = await bridgeCaller(deps, c, "roster:write");
     if ("response" in auth) return auth.response;
-    const body = revocationsBodySchema.safeParse(await c.req.json().catch(() => null));
+    const body = batchSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid_request" }, 400);
-    for (const item of body.data.revocations) {
-      if (JSON.stringify(item.envelope).length > MAX_ENVELOPE_BYTES)
-        return c.json({ error: "invalid_request" }, 400);
-    }
     const allowed = await take(deps.db, bridgeLimits.revocations);
     if (!allowed.ok) return rateLimited(c, allowed.retryAfterSeconds);
-    const result = await storeRevocations(deps.db, body.data.revocations);
+    const { accepted, refused } = sortRevocations(body.data.revocations);
+    if (refused.length) console.error("connect revocations refused", refused.length);
+    const result = await storeRevocations(deps.db, accepted);
     if (!result.ok) return c.json({ error: result.refusal }, 503);
-    return c.json({ stored: result.stored }, 200);
+    return c.json({ stored: result.stored, refused }, 200);
   });
 }

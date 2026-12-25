@@ -1,12 +1,13 @@
 // The planner for device-key revocations from Connect (features/connect-bridge/revocations.ts): each key
 // keeps its lowest chain position, a key never changes user, and nothing is planned when nothing is lower.
+// One entry that cannot be stored holds back no other.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import {
   planRevocations,
-  revocationsBodySchema,
   revocationItemSchema,
+  sortRevocations,
   type RevocationItem,
 } from "../src/features/connect-bridge/revocations.ts";
 
@@ -67,8 +68,31 @@ test("the body must name a user, a key, a position of at least 1, a head hash an
   );
 });
 
-test("an empty full set is accepted: Connect sends the chain roots only after this batch", () => {
-  assert.equal(revocationsBodySchema.safeParse({ revocations: [] }).success, true);
-  assert.equal(revocationsBodySchema.safeParse({}).success, false);
-  assert.deepEqual(planRevocations([], []), []);
+/** A signed revocation with a chain of this many links, each as large as a Passkey-signed one. */
+const chained = (links: number) => ({
+  ...envelope,
+  chains: [{ links: Array.from({ length: links }, () => ({ payload: "p".repeat(1_500) })) }],
+});
+
+test("one bad entry is refused by itself, with the IDs it has, and the others are stored", () => {
+  const long = { ...item(alice, "sha256:long", 50), envelope: chained(50) };
+  const good = [item(alice, "sha256:a", 3), long, item(bob, "sha256:b", 1)];
+  const { envelope: _unsigned, ...unsigned } = item(bob, "sha256:c", 2);
+  const { accepted, refused } = sortRevocations([
+    good[0],
+    unsigned,
+    good[1],
+    { ...good[0], userId: "nobody" },
+    null,
+    { ...good[0], envelope: chained(400) },
+    good[2],
+  ]);
+  assert.deepEqual(accepted, good);
+  assert.deepEqual(JSON.parse(JSON.stringify(refused)), [
+    { userId: bob, keyId: "sha256:c", code: "invalid_entry" },
+    { keyId: "sha256:a", code: "invalid_entry" },
+    { code: "invalid_entry" },
+    { userId: alice, keyId: "sha256:a", code: "envelope_too_large" },
+  ]);
+  assert.equal(sortRevocations([{ ...long, envelope: chained(300) }]).refused.length, 0);
 });

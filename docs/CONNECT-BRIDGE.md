@@ -362,7 +362,8 @@ the set.
 The signed roster, its bridge push (formerly P9), its verifier, its tables and the browser's second
 delivery path are gone. Administrators are the `admin` role again, changed through the user screens
 with a recent identity check. Chain roots and device-key revocations still arrive on scope
-`roster:write` (their bridge routes keep the scope name).
+`roster:write` (their bridge routes keep the scope name). Each entry is judged by itself: the answer names the
+refused ones, and the others are stored.
 
 ### P8 `POST /api/v1/connect-bridge/machine-changes`
 

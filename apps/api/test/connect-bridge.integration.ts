@@ -23,6 +23,7 @@ import {
 } from "../src/features/connect-bridge/directory.ts";
 import { storeChainRoots } from "../src/features/connect-bridge/chain-roots.ts";
 import { storeRevocations } from "../src/features/connect-bridge/revocations.ts";
+import { BRIDGE_BODY_LIMIT } from "../src/features/connect-bridge/routes.ts";
 import { ConnectKeys, endorsementInput } from "../src/features/connect-bridge/keys.ts";
 import { processBatch } from "../src/features/connect-bridge/notify.ts";
 import { catalog } from "../src/features/notifications/catalog.ts";
@@ -82,6 +83,8 @@ const api = createApp({
 });
 const off = createApp({ db, config: absent, mailer });
 const hour = 3_600_000;
+/** The largest directory snapshot Connect reads (hsulab-connect internal/directory/stream.go). */
+const CONNECT_READS = 8 * 1024 * 1024;
 
 async function person(name: string, roles: string[], verifiedAgoMs = 0) {
   for (const key of roles)
@@ -298,6 +301,7 @@ async function checkSnapshot(snapshot: Snapshot) {
     }[];
     roles: { id: string; name: string }[];
     revokedSessions: { sid: string; exp: number }[];
+    revocations: unknown[];
     machineRoutes: { routeId: string; machineId: string; mode: string; lease: string | null }[];
   };
 }
@@ -627,6 +631,38 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   ))!;
   assert.deepEqual(keyIds(userId), [], "a new chain root replaces it");
   assert.equal("retiredRootKeyId" in listed(userId), false);
+
+  // The largest set one request carries is stored without its bad entry, and Connect can read the snapshot.
+  const link = { payload: "p".repeat(1_100), signatures: [{ type: "webauthn", signature: "s" }] };
+  const signed = { ...revocation.envelope, chains: [{ links: Array(50).fill(link) }] };
+  const entry = (index: number) => ({
+    userId,
+    keyId: `sha256:long-${index}`,
+    ...revocation,
+    envelope: signed,
+  });
+  const entrySize = JSON.stringify(entry(100)).length + 1;
+  const full = Array.from({ length: Math.floor(BRIDGE_BODY_LIMIT / entrySize) - 1 }, (_, i) =>
+    entry(i),
+  );
+  const send = (revocations: unknown[]) =>
+    api.request(
+      "/api/v1/connect-bridge/revocations",
+      asBridge(first.token, { method: "POST", body: JSON.stringify({ revocations }) }),
+    );
+  const bad = { userId, keyId: "sha256:bad" };
+  content = (await changeAndPoll(async () => {
+    const response = await send([bad, ...full]);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      stored: full.length,
+      refused: [{ ...bad, code: "invalid_entry" }],
+    });
+  }))!;
+  assert.equal(content.revocations.length, full.length + 1);
+  const snapshotSize = Buffer.byteLength(JSON.stringify(current));
+  assert.ok(snapshotSize < CONNECT_READS, `Connect reads the whole snapshot (${snapshotSize})`);
+  assert.equal((await send([...full, ...full])).status, 413);
 }
 
 // A credential revoked during the long poll gets no snapshot when the wait ends.

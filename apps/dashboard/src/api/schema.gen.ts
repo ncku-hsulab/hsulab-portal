@@ -20555,7 +20555,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. The answer is `{stored}`. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.
+         * @description P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope of at most 512 KiB. An entry that cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, keyId, code}]}`, with `code` `invalid_entry` or `envelope_too_large`. Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -20572,7 +20572,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Processed: the stored count */
+                /** @description Processed: the stored count and the refused entries */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -20580,6 +20580,13 @@ export interface paths {
                     content: {
                         "application/json": {
                             stored: number;
+                            refused: {
+                                /** Format: uuid */
+                                userId?: string;
+                                keyId?: string;
+                                /** @enum {string} */
+                                code: "invalid_entry" | "envelope_too_large";
+                            }[];
                         };
                     };
                 };

@@ -12589,8 +12589,7 @@
                 "envelope"
               ],
               "additionalProperties": false
-            },
-            "maxItems": 5000
+            }
           }
         },
         "required": [
@@ -38718,7 +38717,7 @@
           "內部"
         ],
         "security": [],
-        "description": "P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope (400 otherwise). Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. The answer is `{stored}`. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "description": "P10. Device-key revocations (scope `roster:write`): the revocations Connect knows, as {userId, keyId, chainSeq, headHash, envelope}, the full set (which may be empty) or the changed ones; every entry needs its signed envelope of at most 512 KiB. An entry that cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, keyId, code}]}`, with `code` `invalid_entry` or `envelope_too_large`. Stored as the lowest position per user and key; a position is never raised and a row is never deleted. The same key under another user is another entry. Portal serves them in the directory snapshot as `revocations` and does not verify the envelopes.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "requestBody": {
           "content": {
             "application/json": {
@@ -38730,7 +38729,7 @@
         },
         "responses": {
           "200": {
-            "description": "Processed: the stored count",
+            "description": "Processed: the stored count and the refused entries",
             "content": {
               "application/json": {
                 "schema": {
@@ -38738,10 +38737,38 @@
                   "properties": {
                     "stored": {
                       "type": "integer"
+                    },
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "keyId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "invalid_entry",
+                              "envelope_too_large"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code"
+                        ]
+                      }
                     }
                   },
                   "required": [
-                    "stored"
+                    "stored",
+                    "refused"
                   ]
                 }
               }
