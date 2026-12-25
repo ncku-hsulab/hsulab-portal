@@ -77,25 +77,58 @@ const decodeStrict = (value: string) => {
 export const deviceLinkChallenge = (payloadBytes: Buffer) =>
   createHash("sha256").update(payloadBytes).digest("base64url");
 
-/** The CLI's device-link request, or null when it is not a valid, canonical CLI link. */
-export function parseDeviceLink(raw: unknown): DeviceLink | null {
-  if (typeof raw !== "string" || raw.length > MAX_PAYLOAD_CHARS) return null;
+/** The bytes and the document of a base64url payload, or null unless it is canonical and fits `schema`. */
+function readCanonical<T>(raw: unknown, maxChars: number, schema: z.ZodType<T>) {
+  if (typeof raw !== "string" || raw.length > maxChars) return null;
   const bytes = decodeStrict(raw);
   if (!bytes || !isCanonical(bytes)) return null;
-  let parsed: unknown;
-  try {
-    parsed = parseStrict(bytes.toString("utf8"));
-  } catch {
-    return null;
-  }
-  const document = documentSchema.safeParse(parsed);
-  if (!document.success) return null;
-  const key = decodeStrict(document.data.newKey.publicKey);
-  if (!key || key.length !== 32) return null;
-  if (document.data.newKey.keyId !== `sha256:${createHash("sha256").update(key).digest("hex")}`)
-    return null;
-  if (decodeStrict(document.data.noiseKey)?.length !== 32) return null;
-  return { payload: raw, document: document.data, challenge: deviceLinkChallenge(bytes) };
+  const document = schema.safeParse(parseStrict(bytes.toString("utf8")));
+  return document.success ? { payload: raw, bytes, document: document.data } : null;
+}
+
+/** The CLI's device-link request, or null when it is not a valid, canonical CLI link. */
+export function parseDeviceLink(raw: unknown): DeviceLink | null {
+  const link = readCanonical(raw, MAX_PAYLOAD_CHARS, documentSchema);
+  if (!link) return null;
+  const { payload, bytes, document } = link;
+  const key = decodeStrict(document.newKey.publicKey);
+  if (key?.length !== 32 || document.newKey.keyId !== passkeyKeyId(key)) return null;
+  if (decodeStrict(document.noiseKey)?.length !== 32) return null;
+  return { payload, document, challenge: deviceLinkChallenge(bytes) };
+}
+
+/** Strict, so a link with a `kind`, a `noiseKey` or anything else unknown is refused. */
+const passkeyLinkSchema = z.strictObject({
+  type: z.literal(DEVICE_LINK_TYPE),
+  userId: z.uuid(),
+  // Portal never starts a chain: the link follows an entry, whose hash it names (PROTOCOL §12.35).
+  chainSeq: z.number().int().min(1).max(10_000),
+  prevHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  newKey: z.strictObject({
+    keyId: z.string(),
+    type: z.literal("webauthn"),
+    publicKey: z.string(),
+    label: printable.optional(),
+  }),
+  label: printable,
+});
+
+/**
+ * The device link Portal may sign for a member: canonical, and it adds exactly this Passkey to this
+ * member's chain and does nothing else. Null otherwise.
+ */
+export function parsePasskeyLink(
+  raw: unknown,
+  member: { userId: string; passkey: Uint8Array },
+): { bytes: Buffer; document: z.infer<typeof passkeyLinkSchema> } | null {
+  const link = readCanonical(raw, MAX_PAYLOAD_CHARS, passkeyLinkSchema);
+  if (!link) return null;
+  const { userId, newKey } = link.document;
+  if (userId !== member.userId) return null;
+  if (newKey.publicKey !== Buffer.from(member.passkey).toString("base64url")) return null;
+  if (newKey.keyId !== passkeyKeyId(member.passkey)) return null;
+  if (!passkeyCanSign(member.passkey)) return null;
+  return link;
 }
 
 /**
@@ -118,23 +151,11 @@ export type ConnectKey = z.infer<typeof connectKeySchema> & { keyId: string };
 
 /** The CLI's new key, or null unless it is canonical, exact and complete. */
 export function parseConnectKey(raw: unknown): ConnectKey | null {
-  if (typeof raw !== "string" || raw.length > MAX_KEY_CHARS) return null;
-  const bytes = decodeStrict(raw);
-  if (!bytes || !isCanonical(bytes)) return null;
-  let parsed: unknown;
-  try {
-    parsed = parseStrict(bytes.toString("utf8"));
-  } catch {
-    return null;
-  }
-  const key = connectKeySchema.safeParse(parsed);
-  if (!key.success) return null;
-  const raw32 = decodeStrict(key.data.publicKey);
-  if (raw32?.length !== 32 || decodeStrict(key.data.noiseKey)?.length !== 32) return null;
-  return {
-    ...key.data,
-    keyId: `sha256:${createHash("sha256").update(raw32).digest("hex")}`,
-  };
+  const key = readCanonical(raw, MAX_KEY_CHARS, connectKeySchema)?.document;
+  if (!key) return null;
+  const raw32 = decodeStrict(key.publicKey);
+  if (raw32?.length !== 32 || decodeStrict(key.noiseKey)?.length !== 32) return null;
+  return { ...key, keyId: passkeyKeyId(raw32) };
 }
 
 /** Link 1 of a new chain for `userId`, as canonical bytes in base64url (parseDeviceLink input). */
@@ -200,13 +221,4 @@ export function passkeyCanSign(publicKey: Uint8Array): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * The `passkeyKeyIds` of a person (P1 `users[].passkeyKeyIds`, and the web terminal's trust
- * anchors): the key IDs of the passkeys that can sign for Connect, unique and sorted. [] when none.
- * Every caller uses this one list, so the directory and the anchors never disagree.
- */
-export function signingPasskeyKeyIds(cosePublicKeys: readonly Uint8Array[]): string[] {
-  return [...new Set(cosePublicKeys.filter(passkeyCanSign).map(passkeyKeyId))].sort();
 }

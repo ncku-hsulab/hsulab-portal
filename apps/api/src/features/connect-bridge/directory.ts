@@ -7,7 +7,7 @@ import { routeAddress, routeHost, routeSuffixes } from "../app-routes/suffixes.t
 import type { ChangeSource } from "../../lib/change-listener.ts";
 import { CachedGeneration, SignedStream } from "../gateway/signed-stream.ts";
 import { isAdministrator } from "../../lib/administrators.ts";
-import { signingPasskeyKeyIds } from "./device-link.ts";
+import { boundPasskeys, passkeyKeyIds } from "./bound-passkeys.ts";
 import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
 
 /**
@@ -201,7 +201,7 @@ export async function directoryIn(
   const suffixes = routeSuffixes(config);
   const chainRootRows = await tx.connectChainRoot.findMany({
     orderBy: { userId: "asc" },
-    select: { userId: true, rootKeyId: true, chainGeneration: true, retiredPublicKey: true },
+    select: { userId: true, rootKeyId: true, chainGeneration: true },
   });
   // Only signed positions: an entry without its envelope is never served (round 3).
   const revocationRows = await tx.connectKeyRevocation.findMany({
@@ -209,12 +209,7 @@ export async function directoryIn(
     orderBy: { keyId: "asc" },
     select: { keyId: true, userId: true, chainSeq: true, headHash: true, envelope: true },
   });
-  const revokedBy = new Map(revocationRows.map((row) => [row.keyId, row.userId]));
-  const retiredRoots = new Map(
-    chainRootRows
-      .filter((row) => revokedBy.get(row.rootKeyId) === row.userId)
-      .map((row) => [row.userId, row.retiredPublicKey]),
-  );
+  const passkeys = await boundPasskeys(tx, users);
   return {
     // Changing what a snapshot contains (a new field, a new rule) needs a migration that bumps
     // ConnectDirectoryState.generation; otherwise Connect keeps the older snapshot (2026-12-02).
@@ -236,11 +231,7 @@ export async function directoryIn(
           user.roles.map((row) => row.role.key),
         ),
         hasPasskey: user.passkeys.length > 0,
-        passkeyKeyIds: signingPasskeyKeyIds(
-          [...user.passkeys.map((row) => row.publicKey), retiredRoots.get(user.id)]
-            .filter((key) => key != null)
-            .map((key) => new Uint8Array(key)),
-        ),
+        passkeyKeyIds: passkeyKeyIds(passkeys.get(user.id) ?? []),
         automation: user.kind === "AUTOMATION",
         // An account that must recover its sign-in methods gets no Connect tokens either.
         status:

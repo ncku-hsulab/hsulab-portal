@@ -10,12 +10,15 @@ import {
   type BridgeScope,
 } from "./credentials.ts";
 import { ConnectKeys } from "./keys.ts";
+import { memberKeys, type MemberKeys } from "./member-keys.ts";
 
 /** What every connect-bridge route shares. `keys` is null while CONNECT_SEALING_KEY is unset. */
 export type BridgeDeps = {
   db: Db;
   config: Config;
   keys: ConnectKeys | null;
+  /** The keys that add a member's Passkey to the member's chain. */
+  memberKeys: MemberKeys;
   failures: AuthFailureLog;
   /** Wakes P1 long polls when the directory generation moves (the gateway channel). */
   changes?: ChangeSource | undefined;
@@ -26,6 +29,7 @@ export function bridgeDeps(db: Db, config: Config, changes?: ChangeSource): Brid
     db,
     config,
     keys: config.CONNECT_SEALING_KEY ? new ConnectKeys(db, config.CONNECT_SEALING_KEY) : null,
+    memberKeys: memberKeys(config),
     failures: new AuthFailureLog(db),
     changes,
   };

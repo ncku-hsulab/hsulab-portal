@@ -9,6 +9,7 @@ import {
   rateLimited,
   type BridgeDeps,
 } from "./context.ts";
+import type { TrustedMemberKeys } from "./device-chain.ts";
 import {
   activeMeshSigner,
   meshApproval,
@@ -151,6 +152,7 @@ export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
     approve: (
       db: BridgeDeps["db"],
       input: T,
+      memberKeys: TrustedMemberKeys,
     ) => Promise<"denied" | "conflict" | Record<string, string | number>>,
   ) {
     app.post(endpoint, async (c) => {
@@ -160,7 +162,7 @@ export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
       if (!input.success) return c.json({ error: "invalid_request" }, 400);
       const budget = await take(deps.db, limit);
       if (!budget.ok) return rateLimited(c, budget.retryAfterSeconds);
-      const subject = await approve(deps.db, input.data);
+      const subject = await approve(deps.db, input.data, deps.memberKeys.trusted);
       if (subject === "denied") return c.json({ error: "unverified_mesh_approval" }, 403);
       if (subject === "conflict") return c.json({ error: "mesh_approval_conflict" }, 409);
       return c.json(attest(subject, await auth.keys.signingKey("STREAM"), Date.now()), 200);
@@ -192,9 +194,12 @@ export function registerMeshSignerRoute(app: OpenAPIHono, deps: BridgeDeps) {
     const budget = await take(deps.db, bridgeLimits.meshSigner);
     if (!budget.ok) return rateLimited(c, budget.retryAfterSeconds);
     if (
-      !(await deps.db.$transaction((tx) => activeMeshSigner(tx, input.data), {
-        isolationLevel: "RepeatableRead",
-      }))
+      !(await deps.db.$transaction(
+        (tx) => activeMeshSigner(tx, input.data, deps.memberKeys.trusted),
+        {
+          isolationLevel: "RepeatableRead",
+        },
+      ))
     )
       return c.json({ error: "unverified_mesh_signer" }, 403);
     return c.json(

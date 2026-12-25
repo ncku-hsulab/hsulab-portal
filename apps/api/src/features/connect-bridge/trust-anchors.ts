@@ -3,7 +3,7 @@ import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import type { Db } from "../../lib/db.ts";
 import { administratorWhere, isAdministrator } from "../../lib/administrators.ts";
-import { signingPasskeyKeyIds } from "./device-link.ts";
+import { boundPasskeys, passkeyKeyIds } from "./bound-passkeys.ts";
 
 /**
  * The trust anchors of the web terminal (hsulab-connect PROTOCOL.md 12.8): the passkey key IDs
@@ -28,7 +28,7 @@ const trustAnchorsSchema = z
   .openapi("ConnectTrustAnchors");
 
 /**
- * The key IDs of one person's signing passkeys, plus, with `withAdmins`, those of every current
+ * The key IDs of the signing passkeys that bind one person (bound-passkeys.ts), plus, with `withAdmins`, those of every current
  * administrator. An account that is not ACTIVE, or must recover its sign-in methods, counts as
  * absent (the same test the directory uses for `status`). Read-only and cheap: no writes.
  */
@@ -60,9 +60,7 @@ export async function trustAnchorKeyIds(
           row.roles.map((link) => link.role.key),
         )),
   );
-  return signingPasskeyKeyIds(
-    counted.flatMap((row) => row.passkeys.map((passkey) => new Uint8Array(passkey.publicKey))),
-  );
+  return passkeyKeyIds([...(await boundPasskeys(db, counted)).values()].flat());
 }
 
 export function registerTrustAnchorRoutes({ app, db, authenticateRequest }: RouteContext): void {

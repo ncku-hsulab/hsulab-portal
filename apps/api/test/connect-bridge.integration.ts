@@ -1,6 +1,13 @@
 import { isLocalTestHost } from "./support/local-db.ts";
 import assert from "node:assert/strict";
-import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
+import {
+  createHash,
+  createPublicKey,
+  generateKeyPairSync,
+  randomUUID,
+  verify,
+  type KeyObject,
+} from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from "jose";
 import { createApp } from "../src/app.ts";
@@ -42,9 +49,16 @@ const base = {
   GATEWAY_AGENT_TOKEN: agentToken,
 };
 delete (base as Record<string, unknown>).OIDC_ISSUER;
+/** Portal's member keys (P2 `memberKeys`): the current one and one it replaced. */
+const [memberKey, oldMemberKey] = [generateKeyPairSync("ed25519"), generateKeyPairSync("ed25519")];
+const rawKey = (key: KeyObject) => String(key.export({ format: "jwk" }).x);
 const config = readConfig({
   ...base,
   CONNECT_SEALING_KEY: "test-only-connect-sealing-key".padEnd(40, "k"),
+  CONNECT_MEMBER_KEY: memberKey.privateKey
+    .export({ format: "der", type: "pkcs8" })
+    .toString("base64"),
+  CONNECT_RETIRED_MEMBER_KEYS: rawKey(oldMemberKey.publicKey),
 });
 const absent = readConfig({ ...base, CONNECT_SEALING_KEY: undefined });
 const origin = config.PUBLIC_ORIGIN;
@@ -245,8 +259,15 @@ const streamKeys = async () => {
   assert.equal(response.headers.get("cache-control"), "public, max-age=3600");
   return (await response.json()) as {
     keys: { kid: string; x: string; kty: string; crv: string }[];
+    memberKeys: { x: string }[];
   };
 };
+{
+  const { keys, memberKeys } = await streamKeys();
+  const listed = memberKeys.map((key) => key.x);
+  assert.deepEqual(listed, [rawKey(memberKey.publicKey), rawKey(oldMemberKey.publicKey)]);
+  assert.ok(!keys.some((key) => listed.includes(key.x)), "a STREAM key is never a member key");
+}
 async function checkSnapshot(snapshot: Snapshot) {
   const { keys } = await streamKeys();
   const jwk = keys.find((key) => key.kid === snapshot.keyId);

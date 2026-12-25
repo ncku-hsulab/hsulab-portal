@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { signingPasskeyKeyIds, passkeyKeyId } from "../src/features/connect-bridge/device-link.ts";
+import { boundPasskeys, passkeyKeyIds } from "../src/features/connect-bridge/bound-passkeys.ts";
+import { passkeyKeyId } from "../src/features/connect-bridge/device-link.ts";
 import { trustAnchorKeyIds } from "../src/features/connect-bridge/trust-anchors.ts";
 import type { Db } from "../src/lib/db.ts";
 
@@ -10,22 +11,32 @@ const signing = (x: string) => hex(`a5010203262001215820${x.repeat(32)}225820${x
 /** {1: 7, 3: -48 (ML-DSA-44)}: signs in, cannot root a chain. */
 const notSigning = hex("a2010703382f");
 
-test("signing passkey key IDs: only signing keys, unique and sorted", () => {
-  const a = signing("11");
-  const b = signing("22");
-  const ids = signingPasskeyKeyIds([b, notSigning, a, a]);
-  assert.deepEqual(ids, [passkeyKeyId(a), passkeyKeyId(b)].sort());
-  assert.deepEqual(signingPasskeyKeyIds([notSigning]), []);
-  assert.deepEqual(signingPasskeyKeyIds([]), []);
-});
+type Retired = { userId: string; publicKey: Uint8Array; revokedBy: string | null };
 
 /**
- * A stand-in for the one Prisma query: it returns the rows the database would return for the
- * query (status and recovery filters are applied by the database itself), and the code under
- * test does the rest.
+ * A stand-in for the Prisma queries: it returns the rows the database would return (status,
+ * recovery and key filters are applied by the database itself), and the code under test does the
+ * rest. `retired`: removed Passkeys that are chain roots, and whose revocation names them.
  */
-function fakeDb(rows: { id: string; roles: string[]; passkeys: Uint8Array[] }[]): Db {
+function fakeDb(
+  rows: { id: string; roles: string[]; passkeys: Uint8Array[] }[],
+  retired: Retired[] = [],
+): Db {
   return {
+    connectChainRoot: {
+      findMany: async () =>
+        retired.map(({ userId, publicKey }) => ({
+          userId,
+          rootKeyId: passkeyKeyId(publicKey),
+          retiredPublicKey: publicKey,
+        })),
+    },
+    connectKeyRevocation: {
+      findMany: async () =>
+        retired
+          .filter((root) => root.revokedBy)
+          .map((root) => ({ keyId: passkeyKeyId(root.publicKey), userId: root.revokedBy })),
+    },
     user: {
       findMany: async () =>
         rows.map((row) => ({
@@ -71,4 +82,32 @@ test("trust anchors: an unknown user (no rows) gives an empty list", async () =>
 test("trust anchors: an owner who is also an administrator is listed once", async () => {
   const db = fakeDb([{ id: owner, roles: ["admin"], passkeys: [ownerKey, ownerKey] }]);
   assert.deepEqual(await trustAnchorKeyIds(db, owner, true), [passkeyKeyId(ownerKey)]);
+});
+
+test("a removed chain root binds its member while that member revoked it, and only then", async () => {
+  const member = { id: owner, roles: ["member"], passkeys: [ownerKey, notSigning, ownerKey] };
+  const removed = signing("dd");
+  const anchors = (revokedBy: string | null) =>
+    trustAnchorKeyIds(
+      fakeDb([member], [{ userId: owner, publicKey: removed, revokedBy }]),
+      owner,
+      false,
+    );
+  assert.deepEqual(await anchors(owner), [ownerKey, removed].map(passkeyKeyId).sort());
+  assert.deepEqual(await anchors(null), [passkeyKeyId(ownerKey)], "removed, not revoked");
+  assert.deepEqual(await anchors(other), [passkeyKeyId(ownerKey)], "revoked by someone else");
+});
+
+test("bound passkeys: per member, only those that can sign; their key IDs are unique and sorted", async () => {
+  const members = [
+    { id: owner, passkeys: [{ publicKey: ownerKey }, { publicKey: notSigning }] },
+    { id: admin, passkeys: [] },
+  ];
+  const bound = await boundPasskeys(fakeDb([]), members);
+  assert.deepEqual(bound.get(owner), [ownerKey]);
+  assert.deepEqual(bound.get(admin), []);
+  assert.deepEqual(
+    passkeyKeyIds([adminKey, ownerKey, adminKey]),
+    [ownerKey, adminKey].map(passkeyKeyId).sort(),
+  );
 });

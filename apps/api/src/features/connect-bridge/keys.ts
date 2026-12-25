@@ -33,6 +33,12 @@ export type ConnectJwk =
 
 type KeyRow = { kid: string; sealed: string; sealedFor: string; createdAt: Date };
 
+/** An Ed25519 key in a key set. Its ID is that of hsulab-connect (PROTOCOL.md §2): sha256 of the raw key. */
+export function ed25519Jwk(x: string): Extract<ConnectJwk, { kty: "OKP" }> {
+  const kid = `sha256:${createHash("sha256").update(Buffer.from(x, "base64url")).digest("hex")}`;
+  return { kty: "OKP", crv: "Ed25519", x, kid, alg: "EdDSA", use: "sig" };
+}
+
 /** RFC 7638 thumbprint, the key's id. */
 function thumbprint(members: Record<string, string>): string {
   const ordered = Object.fromEntries(Object.entries(members).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -45,11 +51,8 @@ export function generateConnectKey(purpose: KeyPurpose): {
 } {
   if (purpose === "STREAM") {
     const pair = generateKeyPairSync("ed25519");
-    const x = String(pair.publicKey.export({ format: "jwk" }).x);
-    // The key ID convention of hsulab-connect (PROTOCOL.md §2): sha256 of the raw key.
-    const kid = `sha256:${createHash("sha256").update(Buffer.from(x, "base64url")).digest("hex")}`;
     return {
-      publicJwk: { kty: "OKP", crv: "Ed25519", x, kid, alg: "EdDSA", use: "sig" },
+      publicJwk: ed25519Jwk(String(pair.publicKey.export({ format: "jwk" }).x)),
       privateDer: pair.privateKey.export({ format: "der", type: "pkcs8" }),
     };
   }

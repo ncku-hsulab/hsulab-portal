@@ -3,7 +3,9 @@ import { canonicalBytes, type JsonObject } from "../../../../../packages/connect
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { administratorWhere } from "../../lib/administrators.ts";
 import { isTransactionWriteConflict, type Db } from "../../lib/db.ts";
-import { passkeyKeyId, signingPasskeyKeyIds } from "./device-link.ts";
+import { boundPasskeys, passkeyKeyIds } from "./bound-passkeys.ts";
+import type { TrustedMemberKeys } from "./device-chain.ts";
+import { passkeyKeyId } from "./device-link.ts";
 import { meshSignature, meshSignerPublicKey } from "./mesh-chain.ts";
 
 const keyId = z.string().regex(/^sha256:[0-9a-f]{64}$/);
@@ -43,16 +45,20 @@ type Transaction = Pick<
 >;
 
 // Both kinds of proof require the same current chain and a live signing key.
-// The root only names the chain: it may be revoked, and then also removed
-// from Portal (retiredPublicKey). Only
-// acceptance of a new LAB policy or group additionally requires an administrator
-// and a signature by the exact proven key over the canonical commitment.
-export async function activeMeshSigner(tx: Transaction, input: Input | Signed) {
+// The root only names the chain: it may be revoked, and then also removed from
+// Portal (bound-passkeys.ts). Only acceptance of a new LAB policy or group
+// additionally requires an administrator and a signature by the exact proven
+// key over the canonical commitment.
+export async function activeMeshSigner(
+  tx: Transaction,
+  input: Input | Signed,
+  memberKeys: TrustedMemberKeys,
+) {
   const { userId, rootKeyId } = input;
   const signed = "commitment" in input ? input : undefined;
   const root = await tx.connectChainRoot.findUnique({
     where: { userId },
-    select: { rootKeyId: true, retiredPublicKey: true },
+    select: { rootKeyId: true },
   });
   if (root?.rootKeyId !== rootKeyId) return false;
   const user = await tx.user.findFirst({
@@ -60,28 +66,26 @@ export async function activeMeshSigner(tx: Transaction, input: Input | Signed) {
     select: { status: true, mfaRecoveryRequired: true, passkeys: { select: { publicKey: true } } },
   });
   if (!user || user.status !== "ACTIVE" || user.mfaRecoveryRequired) return false;
+  const bound =
+    (await boundPasskeys(tx, [{ id: userId, passkeys: user.passkeys }])).get(userId) ?? [];
+  const rootPublicKey = bound.find((publicKey) => passkeyKeyId(publicKey) === rootKeyId);
+  if (!rootPublicKey) return false;
   const revocations = await tx.connectKeyRevocation.findMany({
     where: { userId },
     select: { keyId: true, chainSeq: true, headHash: true },
   });
-  const revoked = new Map(revocations.map((r) => [r.keyId, r]));
-  // A removed root that is not revoked ends the chain.
-  const rootKey =
-    user.passkeys.find((p) => passkeyKeyId(p.publicKey) === rootKeyId)?.publicKey ??
-    (revoked.has(rootKeyId) ? root.retiredPublicKey : null);
-  if (!rootKey) return false;
-  const active = new Set(signingPasskeyKeyIds(user.passkeys.map((p) => p.publicKey)));
   return meshSignerPublicKey(
     input,
-    rootKey,
-    revoked,
-    active,
-    signed
-      ? {
-          payload: Buffer.from(canonicalBytes(signed.commitment)),
-          signature: signed.signature,
-        }
-      : undefined,
+    {
+      rootPublicKey,
+      revoked: new Map(revocations.map((row) => [row.keyId, row])),
+      registered: new Set(passkeyKeyIds(user.passkeys.map((passkey) => passkey.publicKey))),
+      memberKeys,
+    },
+    signed && {
+      payload: Buffer.from(canonicalBytes(signed.commitment)),
+      signature: signed.signature,
+    },
   );
 }
 
@@ -99,6 +103,7 @@ type VerifiedApproval = Omit<Signed, "links"> & { publicKey: string };
 export async function recordApproval(
   db: Db,
   signed: Signed,
+  memberKeys: TrustedMemberKeys,
   store: (tx: Prisma.TransactionClient, row: VerifiedApproval) => Promise<"conflict" | "accepted">,
 ) {
   if (signed.signature.keyId !== signed.keyId) return "denied";
@@ -106,7 +111,7 @@ export async function recordApproval(
     try {
       return await db.$transaction(
         async (tx) => {
-          const publicKey = await activeMeshSigner(tx, signed);
+          const publicKey = await activeMeshSigner(tx, signed, memberKeys);
           if (!publicKey) return "denied" as const;
           const { userId, rootKeyId, keyId, commitment, signature } = signed;
           return store(tx, { userId, rootKeyId, keyId, publicKey, commitment, signature });
@@ -124,12 +129,12 @@ export async function recordApproval(
 // machineId and version index an opaque hash. Connect verifies both fields
 // in the salted policy before calling us, and the daemon rechecks them.
 // Never replace a committed row, even if another administrator now signs.
-export async function meshApproval(db: Db, request: Request) {
+export async function meshApproval(db: Db, request: Request, memberKeys: TrustedMemberKeys) {
   const { machineId, version, policyHash, approval: signed } = request;
   const index = { machineId, version: BigInt(version) };
   if (signed) {
     if (signed.commitment.policyHash !== policyHash) return "denied";
-    const result = await recordApproval(db, signed, async (tx, row) => {
+    const result = await recordApproval(db, signed, memberKeys, async (tx, row) => {
       await tx.connectMeshApproval.createMany({
         data: [{ ...index, policyHash, ...row }],
         skipDuplicates: true,
