@@ -709,8 +709,9 @@ try {
   });
   const matchOf = (body: object) => (body as { hsulab_match?: unknown }).hsulab_match;
   for (const body of [hinted, unknownHint]) {
-    assert.equal(typeof matchOf(body), "number");
-    assert.ok((matchOf(body) as number) >= 10 && (matchOf(body) as number) <= 99);
+    // The CLI decodes a string and refuses the whole answer otherwise.
+    assert.equal(typeof matchOf(body), "string");
+    assert.match(matchOf(body) as string, /^[1-9][0-9]$/);
   }
   assert.deepEqual(
     Object.keys(hinted).sort(),
@@ -741,8 +742,8 @@ try {
   };
   // A wrong pick denies the code.
   const ghost = await pickPage(unknownHint.user_code, "198.51.100.3");
-  assert.ok(ghost.picks.includes(matchOf(unknownHint) as number));
-  const wrongPick = ghost.picks.find((pick) => pick !== matchOf(unknownHint))!;
+  assert.ok(ghost.picks.includes(Number(matchOf(unknownHint))));
+  const wrongPick = ghost.picks.find((pick) => pick !== Number(matchOf(unknownHint)))!;
   const wrongPage = await post(
     "/device",
     { ...fields(ghost.html), confirm: "yes", match: String(wrongPick) },

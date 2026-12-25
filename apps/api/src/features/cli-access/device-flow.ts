@@ -259,7 +259,8 @@ export function useCliDeviceFlow(provider: Provider, config: Config, db: Db, iss
     const match = info?.match;
     const hint = loginHint(ctx.oidc.params?.login_hint);
     if (!isMatchNumber(match) || hint === null) return;
-    body[MATCH_RESPONSE_PARAM] = match;
+    // A string: the CLI reads nothing else.
+    body[MATCH_RESPONSE_PARAM] = String(match);
     // After the response, and silent: nobody learns whether the hint named an account.
     const userCode = typeof body.user_code === "string" ? body.user_code : "";
     void promptLoginApproval(db, {
