@@ -74,22 +74,25 @@ const BASE = "/security/passkeys";
 
 type View =
   | { name: "list" }
-  | { name: "passkey"; id: string }
+  // `sign`: turn its signing on when the page opens.
+  | { name: "passkey"; id: string; sign?: boolean }
   | { name: "rename"; id: string; created?: boolean };
 
 function parseView(pathname: string): View {
   const [id, section] = pathname.slice(BASE.length).split("/").filter(Boolean);
+  // Queries, because they survive the section's remount: `?new=1` (just added, so the page offers 略過) and
+  // `?sign=1` (also from the terminal's 開啟這把 Passkey 的簽署).
+  const query = new URLSearchParams(window.location.search);
   if (id && /^[0-9a-f-]{36}$/.test(id))
     return section === "name"
-      ? // `?new=1`: just added, so the page offers 略過 (it survives the section's remount).
-        { name: "rename", id, created: new URLSearchParams(window.location.search).has("new") }
-      : { name: "passkey", id };
+      ? { name: "rename", id, created: query.has("new") }
+      : { name: "passkey", id, sign: query.has("sign") };
   return { name: "list" };
 }
 function viewPath(view: View): string {
   if (view.name === "list") return BASE;
   if (view.name === "rename") return `${BASE}/${view.id}/name${view.created ? "?new=1" : ""}`;
-  return `${BASE}/${view.id}`;
+  return `${BASE}/${view.id}${view.sign ? "?sign=1" : ""}`;
 }
 const depth = (view: View) => (view.name === "list" ? 0 : view.name === "passkey" ? 1 : 2);
 
@@ -105,13 +108,6 @@ export function PasskeysPage() {
   const [error, setError] = useState("");
   const [revoking, setRevoking] = useState<Passkey | null>(null);
   const [working, setWorking] = useState(false);
-  // 開啟簽署 on the success step turns signing on when the Passkey's page opens.
-  // `?sign=1` (from the terminal's 開啟這把 Passkey 的簽署) does the same for the Passkey shown.
-  const [signNext, setSignNext] = useState<string | null>(() =>
-    view.name === "passkey" && new URLSearchParams(window.location.search).has("sign")
-      ? view.id
-      : null,
-  );
   // Signing comes with the list: the page waits for Connect's answer (or its absence) too.
   const { chain, settled: signingSettled, up } = useSigningChain();
   // Just added: the success step, which says it signs, or offers 開啟簽署 when it could.
@@ -290,8 +286,15 @@ export function PasskeysPage() {
         </Section>
         <PasskeySigningGroup
           passkey={passkey}
-          autoOpen={signNext === passkey.id}
-          onAutoOpened={() => setSignNext(null)}
+          autoOpen={view.sign}
+          // Once: coming back to this page does not start it again.
+          onAutoOpened={() =>
+            window.history.replaceState(
+              window.history.state,
+              "",
+              viewPath({ name: "passkey", id: passkey.id }),
+            )
+          }
           onAddPasskey={() => void add()}
           onNeedsAnother={() => setNeedsAnother(true)}
         />
@@ -381,8 +384,7 @@ export function PasskeysPage() {
         onSign={(passkey) => {
           setAdded(null);
           // Its page opens 開啟簽署 by itself (PasskeySigningGroup's autoOpen).
-          setSignNext(passkey.id);
-          go({ name: "passkey", id: passkey.id });
+          go({ name: "passkey", id: passkey.id, sign: true });
         }}
         onLater={(passkey) => {
           setAdded(null);
@@ -399,8 +401,7 @@ export function PasskeysPage() {
         onConfirm={() => {
           setNeedsAnother(false);
           if (!standIn) return void add();
-          setSignNext(standIn.id);
-          go({ name: "passkey", id: standIn.id });
+          go({ name: "passkey", id: standIn.id, sign: true });
         }}
       />
       <ConfirmDialog

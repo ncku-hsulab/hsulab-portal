@@ -97,6 +97,9 @@ sign-in welcome) is built from one module; no feature draws its own `fixed inset
 - A new name is signed again before the machine is reachable: renaming opens 重新確認連線 at once, and until it is signed
   that row is first on 概覽 and 分享. The same row appears once the key that signed the rules is revoked.
 - Whatever revokes a signer (停止簽署, 移除, 撤銷 Passkey) lists 「需要重新確認的機器」 first, each linking to its machine.
+- A Passkey never confirms its own end. When it is the only one that signs, 停止簽署 and 撤銷 open 「先準備另一把 Passkey」,
+  whose button adds one or turns on another's signing. A removal is never refused without the next step.
+- A page adds a Passkey with `useAddPasskey` (`features/account/lib/add-passkey.ts`) only, so each one also joins the chain.
 - Network words: 「連線」, 「可以連到／不能連到」, 「還不能連線」, 「對外網址」, 「經由 HsuLab 轉送」. Never Mesh, 規則 or 中繼 on
   these pages.
 
