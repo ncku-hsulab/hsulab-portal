@@ -212,7 +212,7 @@ export function ChainBootstrap({
   const announced = next && <NextPrompt text={next} />;
   const mechanism = (
     <p>
-      開啟後，這把 Passkey 是你簽署的起點；HsuLab 不能代你簽署。{" "}
+      開啟後，這把 Passkey 是你簽署的起點；HsuLab 只能加入你新增的 Passkey，不能代你簽署其他變更。{" "}
       <DocLink topic="connect-signing" section="chain" />
     </p>
   );
