@@ -400,6 +400,18 @@ export async function revokePasskey(
   parseOk(await post(`/me/passkeys/${encodeURIComponent(id)}/revoke`));
 }
 
+/**
+ * Portal's signature on the link that adds this Passkey to the person's own Connect chain. `payload`:
+ * the link as Connect drafted it.
+ */
+export async function signPasskeyChainLink(
+  id: paths["/api/v1/me/passkeys/{id}/chain-link"]["post"]["parameters"]["path"]["id"],
+  payload: string,
+): Promise<components["schemas"]["PasskeyChainLinkResult"]["signature"]> {
+  const path = `/me/passkeys/${encodeURIComponent(id)}/chain-link`;
+  return schemas.PasskeyChainLinkResult.parse(await post(path, { payload })).signature;
+}
+
 /** Continuation URLs this long are not looked up (the request line would be too large). */
 const DESTINATION_LOOKUP_LIMIT = 12_000;
 

@@ -18,7 +18,7 @@ import { SignStage } from "../signing/sign-stage";
 import {
   AddPasskeyStep,
   chainEnded,
-  RestartSigningStep,
+  ReopenSigningStep,
   rootCandidate,
   signingPasskeys,
   unusable,
@@ -233,7 +233,7 @@ function Pending({
   const agree = words !== null && words.join(" ") === request.words.join(" ");
   // Every signer was removed (2026-12-04, hsulab connect machine add right after the last Passkey was
   // revoked): nothing can approve the link, and Connect roots only an empty chain from a link. A
-  // Passkey turns signing back on first (a reset), then this page approves with it.
+  // Passkey turns signing back on first, then this page approves with it.
   const ended = !emptyChain && chainEnded(chain);
   const retired = useRetiredPasskeys(passkeys, chain);
   const root = emptyChain || ended ? rootCandidate(passkeys ?? [], retired) : undefined;
@@ -283,7 +283,7 @@ function Pending({
 
   if (ended && root && request.kind !== "PASSKEY")
     return (
-      <RestartSigningStep
+      <ReopenSigningStep
         key={root.credentialId}
         stepKey="restart"
         eyebrow={eyebrow}

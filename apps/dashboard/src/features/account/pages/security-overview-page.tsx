@@ -26,6 +26,7 @@ import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
 import { apiTokenEnded, getApiTokens } from "@/features/api-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
+import { useJoinNewPasskey } from "@/features/connect/signing-devices/join-chain";
 import { useSigningState } from "@/features/connect/signing-devices/signers";
 import { DeviceApprovalRow } from "@/features/auth/device-approval/setting-rows";
 import { useResource } from "@/hooks/use-resource";
@@ -75,6 +76,7 @@ export function SecurityOverviewPage() {
   const { checks, loading, input, liveApiTokens } = useSecurityChecks();
   const [consents] = useResource(getAppConsents, appConsentsKey);
   const reauth = useReauth();
+  const joinNewPasskey = useJoinNewPasskey();
   const navigate = useNavigate();
   const client = useQueryClient();
   const [adding, setAdding] = useState(false);
@@ -85,8 +87,9 @@ export function SecurityOverviewPage() {
     setAdding(true);
     try {
       const created = await reauth(registerPasskey);
+      const signs = await joinNewPasskey(created);
       await client.invalidateQueries({ queryKey: ["account", "passkeys"] });
-      toast.success("已新增 Passkey");
+      toast.success(signs ? "已新增 Passkey，也能簽署" : "已新增 Passkey");
       // Name it straight away, so it is recognisable later.
       navigate(`/security/passkeys/${created.id}/name?new=1`);
     } catch (failure) {

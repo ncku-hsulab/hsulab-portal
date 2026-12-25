@@ -1,7 +1,7 @@
 import { Globe, Laptop, PenLine, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { PageState, useDelayedPending } from "@ncku-hsulab/ui/loading";
 import { RowSkeleton } from "@ncku-hsulab/ui/skeleton";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Passkey } from "@/api/contract";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
@@ -44,12 +44,15 @@ import { SigningSheet } from "../signing/signing-sheet";
 import { ReconfirmList, reconfirmWords } from "./reconfirm-list";
 import {
   chainEnded,
-  linkablePasskey,
-  passkeyCanSign,
+  markRetired,
   RestartSigningStep,
+  retiredRefusal,
   rootCandidate,
   useRetiredPasskeys,
 } from "./chain-bootstrap";
+import { joinChain } from "./join-chain";
+import { linkablePasskey, passkeyCanSign } from "./linkable-passkey";
+import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { DocLink } from "@/features/docs/doc-link";
 import { CeremonyOverlay, Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
 import { FlowHero } from "@/features/connect/lib/ceremony-hero";
@@ -147,11 +150,11 @@ export const leavesNoSigner = (chain: Pick<DeviceChain, "keys">, removing: strin
   activeSigners(chain).every((key) => removing.includes(key.id));
 
 export const LAST_SIGNER_WARNING =
-  "這是最後一個能簽署的裝置。移除後，機器的設定與分享會停止簽署，直到重新開啟簽署。";
+  "這是最後一個能簽署的裝置。移除後，要用另一把 Passkey 開啟簽署，才能再變更機器的設定與分享。";
 
 /** 停止簽署 is permanent (2026-12-06): said before a Passkey stops signing or is revoked. */
 export const PASSKEY_STOP_WARNING =
-  "停止後，這把 Passkey 永遠不能再簽署。之後要簽署，需要新增另一把 Passkey。";
+  "停止後，這把 Passkey 永遠不能再簽署。其他 Passkey 仍可開啟簽署。";
 
 /** 帳號安全 › Passkey › 詳細: whether this Passkey signs, and turning it on or off. */
 export function PasskeySigningGroup({
@@ -161,7 +164,7 @@ export function PasskeySigningGroup({
   onAddPasskey,
 }: {
   passkey: Passkey;
-  /** Just added: turning signing on starts by itself (the second of two prompts). */
+  /** Asked for on the page before: turning signing on starts by itself. */
   autoOpen?: boolean;
   onAutoOpened?: () => void;
   /** 新增 Passkey 來簽署, for a Passkey that stopped signing for good. */
@@ -170,16 +173,41 @@ export function PasskeySigningGroup({
   const { chain, settled } = useSigningChain();
   const retired = useRetiredPasskeys([passkey], chain.status === "ready" ? chain.value : null);
   const stopped = retired.has(passkey.credentialId);
+  // Portal could not turn it on: a Passkey or a device signs instead (TurnOnSigning).
   const [opening, setOpening] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const started = useRef(false);
+  const reauth = useReauth();
   const [stopping, setStopping] = useState<DeviceKey | null>(null);
   const refresh = useConnectRefresh();
   const canSign = passkeyCanSign(passkey);
   const ready = chain.status === "ready";
   const key = ready ? signerFor(chain.value, passkey.credentialId) : undefined;
-  if (autoOpen && ready && canSign && !key && !stopped && !opening) {
-    setOpening(true);
-    onAutoOpened?.();
+
+  async function turnOn() {
+    setJoining(true);
+    try {
+      if (!(await reauth(() => joinChain(passkey)))) return setOpening(true);
+      toast.success("已開啟簽署");
+      await refresh();
+    } catch (failure) {
+      if (failure instanceof ReauthCancelled) return;
+      if (retiredRefusal(failure)) markRetired(passkey.credentialId);
+      toast.error(errorMessage(failure, "暫時無法開啟簽署。"));
+    } finally {
+      setJoining(false);
+    }
   }
+
+  const openNow = autoOpen && ready && canSign && !key && !stopped;
+  useEffect(() => {
+    if (!openNow) started.current = false;
+    if (!openNow || started.current) return;
+    started.current = true;
+    onAutoOpened?.();
+    void turnOn();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when the page is ready for it
+  }, [openNow]);
 
   return (
     <>
@@ -236,7 +264,12 @@ export function PasskeySigningGroup({
             )}
           </>
         ) : (
-          <ActionRow icon={PenLine} label="開啟簽署" onClick={() => setOpening(true)} />
+          <ActionRow
+            icon={PenLine}
+            label={joining ? "開啟中…" : "開啟簽署"}
+            busy={joining}
+            onClick={() => void turnOn()}
+          />
         )}
       </Section>
       {opening && ready && (
@@ -268,7 +301,7 @@ export function PasskeySigningGroup({
 }
 
 /**
- * 開啟簽署 for one Passkey, by the chain it joins: none yet (it starts one), every signer removed
+ * 開啟簽署 for one Passkey when Portal cannot add it (join-chain.ts), by the chain it joins: none yet (it starts one), every signer removed
  * (it starts over: a reset), a Passkey in it (that one approves), or only computers (a computer
  * approves with `hsulab device approve`).
  */
@@ -477,7 +510,7 @@ export function SignerGroups() {
   );
 }
 
-/** 帳號安全 › Passkey, last group: 重設簽署, for when every Passkey and computer is lost. */
+/** 帳號安全 › Passkey, last group: 重設簽署, the way out when no Passkey can be turned on. */
 export function ResetSigningGroup({ passkeys }: { passkeys: Passkey[] }) {
   const { up, chain } = useSigningChain();
   const retired = useRetiredPasskeys(passkeys, chain.status === "ready" ? chain.value : null);
@@ -492,7 +525,7 @@ export function ResetSigningGroup({ passkeys }: { passkeys: Passkey[] }) {
     rootCandidate(passkeys, retired);
   return (
     <>
-      <Section label="重設簽署" footer="所有 Passkey 和電腦都遺失時使用。">
+      <Section label="重設簽署" footer="Passkey 無法開啟簽署時才使用。">
         <ActionRow
           icon={RotateCcw}
           label="重設簽署"
@@ -616,7 +649,7 @@ function ResetCeremony({
           eyebrow="重設簽署"
           hero={hero()}
           title="重設簽署"
-          lead="所有裝置都遺失時才使用。重設後無法復原。"
+          lead="Passkey 無法開啟簽署時才使用。重設後無法復原。"
           action={{
             label: "繼續",
             tone: "destructive",

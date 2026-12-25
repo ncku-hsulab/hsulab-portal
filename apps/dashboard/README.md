@@ -43,29 +43,30 @@ Re-verification (`features/account/reauth`) offers the strongest available metho
 
 The API generates `src/api/schema.gen.ts` from its Zod/OpenAPI contract with `bun run openapi` at the portal root. Dashboard response parsers validate the JSON boundary against those generated TypeScript shapes; the dashboard does not import backend runtime code.
 
-| Route                                  | Request                                                        | Response used here                            |
-| -------------------------------------- | -------------------------------------------------------------- | --------------------------------------------- |
-| `GET /api/v1/me`                       | session cookie                                                 | `User`                                        |
-| `POST /api/v1/auth/email/start`        | `{ identity }`                                                 | `{ ok: true }`                                |
-| `POST /api/v1/auth/email/verify`       | `{ identity, code }`, eight-digit code                         | `User`, plus session cookie                   |
-| `POST /api/v1/auth/logout`             | session cookie                                                 | `{ ok: true }`                                |
-| `GET /api/v1/apps`                     | session cookie                                                 | `DirectoryApplication[]`                      |
-| `GET /api/v1/admin/users`              | valid admin session                                            | `User[]`                                      |
-| `POST /api/v1/admin/users`             | `{ username, email, displayName, roles }`; valid admin session | `User`                                        |
-| `PATCH /api/v1/admin/users/{id}`       | generated `UpdateUser` body; valid admin session               | updated `User`                                |
-| `POST /api/v1/auth/passkey/options`    | none                                                           | `{ challengeId, options }`                    |
-| `POST /api/v1/auth/passkey/verify`     | `{ challengeId, credential }`                                  | `User`, plus session cookie                   |
-| `POST /api/v1/me/passkeys/options`     | recent session                                                 | `{ challengeId, options }`                    |
-| `POST /api/v1/me/passkeys/verify`      | `{ challengeId, credential }`                                  | `{ ok: true }`                                |
-| `GET /api/v1/me/passkeys`              | valid session                                                  | `Passkey[]` metadata                          |
-| `POST /api/v1/me/passkeys/{id}/revoke` | valid session, owned Passkey ID                                | `{ ok: true }`                                |
-| `GET /api/v1/admin/apps`               | valid admin session                                            | `AdminApplication[]`                          |
-| `POST /api/v1/admin/apps`              | generated `CreateApplication` body; valid admin session        | `Application` (new draft, initially disabled) |
-| `POST /api/v1/admin/apps/{id}/enable`  | generated path `id`; valid admin session                       | `{ ok: true }`                                |
-| `POST /api/v1/admin/apps/{id}/links`   | `ApplicationLinkInput`; owner or admin                         | `ApplicationLink`; also PATCH/delete/order    |
-| `GET /api/v1/admin/audit`              | valid admin session                                            | `AuditEvent[]`                                |
-| `GET /api/v1/me/onboarding`            | valid session                                                  | `Onboarding` (show, outcome, GitHub org)      |
-| `PUT /api/v1/me/onboarding`            | `{ version, outcome }`; valid session                          | `Onboarding`                                  |
+| Route                                      | Request                                                        | Response used here                            |
+| ------------------------------------------ | -------------------------------------------------------------- | --------------------------------------------- |
+| `GET /api/v1/me`                           | session cookie                                                 | `User`                                        |
+| `POST /api/v1/auth/email/start`            | `{ identity }`                                                 | `{ ok: true }`                                |
+| `POST /api/v1/auth/email/verify`           | `{ identity, code }`, eight-digit code                         | `User`, plus session cookie                   |
+| `POST /api/v1/auth/logout`                 | session cookie                                                 | `{ ok: true }`                                |
+| `GET /api/v1/apps`                         | session cookie                                                 | `DirectoryApplication[]`                      |
+| `GET /api/v1/admin/users`                  | valid admin session                                            | `User[]`                                      |
+| `POST /api/v1/admin/users`                 | `{ username, email, displayName, roles }`; valid admin session | `User`                                        |
+| `PATCH /api/v1/admin/users/{id}`           | generated `UpdateUser` body; valid admin session               | updated `User`                                |
+| `POST /api/v1/auth/passkey/options`        | none                                                           | `{ challengeId, options }`                    |
+| `POST /api/v1/auth/passkey/verify`         | `{ challengeId, credential }`                                  | `User`, plus session cookie                   |
+| `POST /api/v1/me/passkeys/options`         | recent session                                                 | `{ challengeId, options }`                    |
+| `POST /api/v1/me/passkeys/verify`          | `{ challengeId, credential }`                                  | `{ ok: true }`                                |
+| `GET /api/v1/me/passkeys`                  | valid session                                                  | `Passkey[]` metadata                          |
+| `POST /api/v1/me/passkeys/{id}/revoke`     | valid session, owned Passkey ID                                | `{ ok: true }`                                |
+| `POST /api/v1/me/passkeys/{id}/chain-link` | recent session, owned Passkey ID, `{ payload }`                | `{ signature }`                               |
+| `GET /api/v1/admin/apps`                   | valid admin session                                            | `AdminApplication[]`                          |
+| `POST /api/v1/admin/apps`                  | generated `CreateApplication` body; valid admin session        | `Application` (new draft, initially disabled) |
+| `POST /api/v1/admin/apps/{id}/enable`      | generated path `id`; valid admin session                       | `{ ok: true }`                                |
+| `POST /api/v1/admin/apps/{id}/links`       | `ApplicationLinkInput`; owner or admin                         | `ApplicationLink`; also PATCH/delete/order    |
+| `GET /api/v1/admin/audit`                  | valid admin session                                            | `AuditEvent[]`                                |
+| `GET /api/v1/me/onboarding`                | valid session                                                  | `Onboarding` (show, outcome, GitHub org)      |
+| `PUT /api/v1/me/onboarding`                | `{ version, outcome }`; valid session                          | `Onboarding`                                  |
 
 The audit API accepts `before=<event UUID>` to load older events. It returns up to 51 records: the dashboard displays 50 and uses the extra record to determine whether another page exists. Events are ordered by timestamp and event ID. Administrators can return to the previous page or refresh the latest events.
 

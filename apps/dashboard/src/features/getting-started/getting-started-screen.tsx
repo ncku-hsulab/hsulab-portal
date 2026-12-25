@@ -22,6 +22,7 @@ import { Button } from "@ncku-hsulab/ui/button";
 import { TotpSetupFlow } from "@/features/account/components/totp-setup";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
+import { useJoinNewPasskey } from "@/features/connect/signing-devices/join-chain";
 import { BLOCKED_TEXT, useProviderHop } from "@/features/auth/lib/use-provider-hop";
 import { ChainBootstrap } from "@/features/connect/signing-devices/chain-bootstrap";
 import { browserToOpen, deniedHelp } from "@/features/device-setup/model";
@@ -281,6 +282,7 @@ function ItemRow({
 }) {
   const reduced = useReducedMotion();
   const reauth = useReauth();
+  const joinNewPasskey = useJoinNewPasskey();
   const hop = useProviderHop();
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
@@ -346,7 +348,7 @@ function ItemRow({
           run: () =>
             run(async () => {
               try {
-                await reauth(registerPasskey);
+                await joinNewPasskey(await reauth(registerPasskey));
               } catch (failure) {
                 if (failure instanceof ReauthCancelled) throw failure;
                 throw new Error(passkeyError(failure));

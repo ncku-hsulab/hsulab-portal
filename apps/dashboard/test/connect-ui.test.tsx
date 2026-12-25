@@ -27,10 +27,10 @@ import {
   RETIRED_PASSKEY,
   unusable,
   hasSigningChain,
-  passkeyCanSign,
   rootCandidate,
   signingPasskeys,
 } from "../src/features/connect/signing-devices/chain-bootstrap";
+import { passkeyCanSign } from "../src/features/connect/signing-devices/linkable-passkey";
 import { grantEnd, left, presence } from "../src/features/connect/lib/format";
 import { nextStep, outcome } from "../src/features/connect/requests/request-page";
 import {
@@ -54,7 +54,9 @@ import {
 import {
   activeSigners,
   describeChainRoot,
+  LAST_SIGNER_WARNING,
   leavesNoSigner,
+  PASSKEY_STOP_WARNING,
   signerFor,
   signingState,
 } from "../src/features/connect/signing-devices/signers";
@@ -740,6 +742,9 @@ describe("signing lives with Passkey (2026-12-04)", () => {
     expect(leavesNoSigner(chain, ["p"])).toBe(false);
     expect(leavesNoSigner(chain, ["p", "c"])).toBe(true);
     expect(leavesNoSigner({ keys: [key("p", "PASSKEY", "cred-1")] }, ["p"])).toBe(true);
+    // Neither warning is a dead end: another Passkey can turn signing on again.
+    expect(LAST_SIGNER_WARNING).toContain("另一把 Passkey 開啟簽署");
+    expect(PASSKEY_STOP_WARNING).toContain("其他 Passkey 仍可開啟簽署");
   });
 });
 

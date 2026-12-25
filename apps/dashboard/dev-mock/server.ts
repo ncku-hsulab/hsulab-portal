@@ -11,7 +11,8 @@
  * MOCK_PORTAL_PORT, MOCK_CONNECT_PORT and MOCK_ORIGIN override them. MOCK_CHAIN=empty starts
  * with no signer chain (簽名裝置 › 建立簽名鏈, and the passkey-root device link); MOCK_CHAIN=cli
  * starts with a chain of computers only (a Passkey joins through `hsulab device approve`);
- * MOCK_CHAIN=ended keeps the chain with every signer revoked (creating it again resets);
+ * MOCK_CHAIN=ended keeps the chain with every signer revoked (a Passkey joins it again);
+ * MOCK_MEMBER_KEY=off leaves Portal without a member key, so a Passkey joins the chain as before;
  * MOCK_CHAIN=retired also marks every Portal Passkey as stopped (a reset with one answers 409);
  * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|ended|retired|default` switches while running and puts
  * the pending link K7QM3-XPDAB back to waiting. MOCK_CONNECT_DOWN=1 (or
@@ -2573,6 +2574,13 @@ createServer(async (req, res) => {
     portalPasskeys.push(created as unknown as (typeof portalPasskeys)[number]);
     return send(res, 200, created);
   }
+  // Portal's signature on the link that adds a Passkey to the chain (PROTOCOL.md 12.35).
+  if (/^\/me\/passkeys\/[^/]+\/chain-link$/.test(path) && req.method === "POST")
+    return process.env.MOCK_MEMBER_KEY === "off"
+      ? send(res, 503, { error: "member_key_not_configured" })
+      : send(res, 200, {
+          signature: { type: "portal", keyId: keyIdOf(b64(sha("member"))), signature: "bW9jaw" },
+        });
   if (path === "/me/passkeys") {
     // MOCK_SLOW_PASSKEYS=<ms>: a slow read, to watch the loading frames.
     const delay = Number(process.env.MOCK_SLOW_PASSKEYS ?? 0);
@@ -3943,7 +3951,8 @@ createServer(async (req, res) => {
   if (path === "/device-keys/link-draft" && post) {
     const input = await body(req);
     const keys = chainState.keys;
-    const head = keys[keys.length - 1]!;
+    const head = keys[keys.length - 1];
+    if (!head) return problem(res, 422, "no_signer_chain");
     const prevHash = b64(sha(Buffer.from(head.payload, "base64url")));
     return send(res, 200, {
       ...signable({
@@ -3987,8 +3996,12 @@ createServer(async (req, res) => {
       });
       return send(res, 201, keyJson(key));
     }
+    if (retiredKeys.has(keyIdOf(String(input.publicKey))))
+      return problem(res, 409, "device_key_revoked");
+    const byPortal = (input.link as { signatures: { type: string }[] }).signatures[0]?.type === "portal";
     const key = appendLink("PASSKEY", String(input.label), String(input.publicKey), {
       credentialId: String(input.credentialId),
+      ...(byPortal && { signedById: null }),
     });
     return send(res, 201, keyJson(key));
   }

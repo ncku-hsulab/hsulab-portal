@@ -1,0 +1,90 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { Passkey } from "../src/api/contract";
+import { reauthLevel } from "../src/features/account/reauth/reauth-context";
+import { setTokenSource } from "../src/features/connect/api/token";
+import { retiredRefusal } from "../src/features/connect/signing-devices/chain-bootstrap";
+import { joinChain } from "../src/features/connect/signing-devices/join-chain";
+
+const passkey = {
+  id: "11111111-1111-4111-8111-111111111111",
+  nickname: "iPhone",
+  provider: null,
+  publicKey: "cose",
+  credentialId: "cred",
+  canSign: true,
+} as unknown as Passkey;
+const linkable = { label: "iPhone", publicKey: "cose", credentialId: "cred" };
+const signature = { type: "portal", keyId: "sha256:member", signature: "sig" };
+
+const DRAFT = "/api/v1/device-keys/link-draft";
+const SIGN = `/api/v1/me/passkeys/${passkey.id}/chain-link`;
+const ADD = "/api/v1/device-keys";
+type Answer = [status: number, body: unknown];
+const working: Record<string, Answer> = {
+  [DRAFT]: [200, { payload: "link", challenge: "c", chainSeq: 3, prevHash: "h" }],
+  [SIGN]: [200, { signature }],
+  [ADD]: [
+    201,
+    { id: "k", kind: "PASSKEY", label: "iPhone", chainSeq: 3, publicKey: "cose", createdAt: "t" },
+  ],
+};
+
+const realFetch = globalThis.fetch;
+let asked: { path: string; body: unknown }[] = [];
+function answer(changed: Record<string, Answer> = {}) {
+  const answers = { ...working, ...changed };
+  globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const path = new URL(String(input), "http://localhost").pathname;
+    asked.push({ path, body: init.body ? JSON.parse(String(init.body)) : undefined });
+    const [status, body] = answers[path] ?? [500, {}];
+    return Response.json(body, { status });
+  }) as typeof fetch;
+}
+const paths = () => asked.map((call) => call.path);
+
+beforeEach(() => {
+  asked = [];
+  setTokenSource(async () => ({
+    token: "t",
+    expiresAt: new Date(Date.now() + 300_000).toISOString(),
+  }));
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+test("Connect drafts the link, Portal signs it unchanged, and Connect takes it", async () => {
+  answer();
+  expect(await joinChain(passkey)).toBe(true);
+  expect(asked.slice(0, 3)).toEqual([
+    { path: DRAFT, body: { kind: "PASSKEY", ...linkable } },
+    { path: SIGN, body: { payload: "link" } },
+    {
+      path: ADD,
+      body: { kind: "PASSKEY", ...linkable, link: { payload: "link", signatures: [signature] } },
+    },
+  ]);
+});
+
+test("without a member key, or without a chain, the flows of before take over", async () => {
+  answer({ [SIGN]: [503, { error: "member_key_not_configured" }] });
+  expect(await joinChain(passkey)).toBe(false);
+  expect(paths()).toEqual([DRAFT, SIGN]);
+  asked = [];
+  answer({ [DRAFT]: [422, { code: "no_signer_chain" }] });
+  expect(await joinChain(passkey)).toBe(false);
+  expect(paths()).toEqual([DRAFT]);
+});
+
+test("a Passkey that stopped signing cannot join again, and it is said", async () => {
+  answer({ [ADD]: [409, { code: "device_key_revoked" }] });
+  const failure = await joinChain(passkey).catch((error: unknown) => error);
+  expect(retiredRefusal(failure)).toBe(true);
+});
+
+test("a verification that Portal asks for reaches the dialog", async () => {
+  answer({ [SIGN]: [403, { error: "strong_factor_required" }] });
+  const failure = await joinChain(passkey).catch((error: unknown) => error);
+  expect(reauthLevel(failure)).toBe("strong");
+  expect(paths()).toEqual([DRAFT, SIGN]);
+});

@@ -1,7 +1,14 @@
 import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -15,21 +22,18 @@ import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import { registerSessionKey } from "../session/binding";
 import { sessionKeysSupported } from "../session/store";
 import { useResource } from "@/hooks/use-resource";
-import {
-  createChainRoot,
-  getDeviceChain,
-  listMachines,
-  resetChain,
-  type PasskeyToLink,
-} from "../api/client";
+import { createChainRoot, getDeviceChain, listMachines, resetChain } from "../api/client";
+import { errorMessage } from "@/lib/errors";
 import { ConnectError, RETIRED_PASSKEY } from "../api/request";
 import { keyIdOf } from "../signing/bytes";
 import type { DeviceChain } from "../api/types";
 import type { Envelope } from "../signing/ceremony";
-import { useConnect } from "../lib/query";
+import { useConnect, useConnectRefresh } from "../lib/query";
 import { portalChainPasskeys } from "../signing/ceremony";
 import { chainRootDocument, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
+import { joinChain } from "./join-chain";
+import { linkablePasskey } from "./linkable-passkey";
 import { Ceremony, type StagePhase } from "@ncku-hsulab/ui/full-screen";
 import { DocLink } from "@/features/docs/doc-link";
 import { FlowHero } from "@/features/connect/lib/ceremony-hero";
@@ -41,15 +45,6 @@ import { FlowHero } from "@/features/connect/lib/ceremony-hero";
  * flow continues. Without any Passkey it first offers to add one, here (帳號安全's own
  * registration, behind the usual re-verification). Never a dead end, never "log in".
  */
-
-/** A Portal passkey as Connect's link draft takes it: its COSE public key and credential ID. */
-export function linkablePasskey(passkey: Passkey): PasskeyToLink {
-  return {
-    label: passkey.nickname ?? passkey.provider?.name ?? "Passkey",
-    publicKey: passkey.publicKey,
-    credentialId: passkey.credentialId,
-  };
-}
 
 /** Signing keys a person can sign with: everything active but machine keys. Pure, for tests. */
 export const hasSigningChain = (chain: Pick<DeviceChain, "keys">) =>
@@ -82,13 +77,6 @@ export async function rootChain(envelope: Envelope) {
   if (hasSigningChain(await getDeviceChain())) return;
   await resetChain({ chainRoot: envelope });
 }
-
-/**
- * Whether Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). A
- * record without the field (an older Portal) counts as able. Pure, for tests.
- */
-export const passkeyCanSign = (passkey: Pick<Passkey, "canSign"> & { canSign?: boolean }) =>
-  passkey.canSign !== false;
 
 /** The Passkeys that can sign for Connect: the only ones offered as a signer or chain root. */
 export const signingPasskeys = <T extends { canSign?: boolean }>(passkeys: T[]) =>
@@ -276,12 +264,12 @@ export function ChainBootstrap({
   const label = linkablePasskey(root).label;
   // One Passkey roots the chain and authorizes this browser (PROTOCOL.md 12.3.4): a change that
   // follows then signs with no prompt. Adding a machine or a computer still asks for the Passkey
-  // (session/signer.ts), which `next` announces. A browser that cannot keep a key signs the root document, and
-  // so does an ended chain: Connect roots only an empty chain from a delegation, so that one resets.
+  // (session/signer.ts), which `next` announces. A browser that cannot keep a key signs the root
+  // document. An ended chain is not rooted again: a Passkey joins it.
   const ended = chain.status === "ready" && chainEnded(chain.value);
   if (ended)
     return (
-      <RestartSigningStep
+      <ReopenSigningStep
         key={root.credentialId}
         stepKey={stepKey}
         enterFrom={enterFrom}
@@ -367,7 +355,59 @@ const NextPrompt = ({ text }: { text: string }) => (
 );
 
 /**
- * Every signer was removed (an ended chain): one Passkey signs a new root, which Connect takes as a
+ * Every signer was removed (an ended chain): a Passkey joins the same chain, so the machines keep
+ * trusting it. Only when Portal cannot add it, the Passkey starts a new chain (`RestartSigningStep`).
+ */
+export function ReopenSigningStep(props: Omit<ComponentProps<typeof RestartSigningStep>, "first">) {
+  const { passkey, purpose, next, stepKey, enterFrom, eyebrow, cancelLabel, onDone, onCancel } =
+    props;
+  const reauth = useReauth();
+  const refresh = useConnectRefresh();
+  const [restart, setRestart] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  if (restart) return <RestartSigningStep {...props} />;
+
+  async function reopen() {
+    setWorking(true);
+    setError("");
+    try {
+      if (!(await reauth(() => joinChain(passkey)))) return setRestart(true);
+      await refresh();
+      onDone();
+    } catch (failure) {
+      if (failure instanceof ReauthCancelled) return;
+      // It stopped signing before: the host goes on with another Passkey.
+      if (retiredRefusal(failure)) markRetired(passkey.credentialId);
+      setError(errorMessage(failure, "暫時無法開啟簽署，請再試一次。"));
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <Ceremony
+      phase="idle"
+      stepKey={stepKey}
+      enterFrom={enterFrom}
+      eyebrow={eyebrow}
+      title="重新開啟簽署"
+      lead={`讓「${linkablePasskey(passkey).label}」能簽署，就能${purpose}。`}
+      meta={next && <NextPrompt text={next} />}
+      problem={error || undefined}
+      action={{
+        label: working ? "請稍候…" : "開啟簽署",
+        disabled: working,
+        onClick: () => void reopen(),
+      }}
+      exit={working ? undefined : onCancel}
+      closeLabel={cancelLabel}
+    />
+  );
+}
+
+/**
+ * An ended chain that Portal cannot add a Passkey to: one Passkey signs a new root, which Connect takes as a
  * reset, the same request and the same connect.chain_reset notice as 重設. Machines that trusted the
  * old signers say so here, as the reset ceremony does: each needs `hsulab connect machine reset-lock`.
  * The sign-in's browser key is registered right after, so what follows needs no further prompt
