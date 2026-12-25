@@ -1,12 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   OnlySigningStopped,
-  removalProblem,
-  removeOnceStopped,
+  removalWords,
   removeSigningPasskey,
   requireVerified,
+  signingAfterRemoval,
 } from "../src/features/account/lib/revoke-passkey";
-import { ApiError } from "../src/api/client";
+import type { Passkey } from "../src/api/contract";
+import type { DeviceKey } from "../src/features/connect/api/types";
 import { ReauthCancelled, reauthLevel } from "../src/features/account/reauth/reauth-context";
 
 /** The steps, recorded in order; `fails` names the one that throws. */
@@ -45,37 +46,28 @@ test("signing that stopped is told apart when the removal then fails", async () 
   expect(refused.done).not.toContain("remove");
 });
 
-const notStopped = new ApiError(409, "還在簽署", "signing_not_stopped");
-
-test("the removal waits until Portal knows that signing stopped", async () => {
-  let refusals = 2;
-  const done: string[] = [];
-  await removeSigningPasskey({
-    sign: async () => undefined,
-    verify: async () => undefined,
-    stopSigning: async () => void done.push("stopSigning"),
-    remove: async () => {
-      done.push("remove");
-      if (refusals-- > 0) throw notStopped;
-    },
-    wait: { everyMs: 1 },
-  });
-  expect(done).toEqual(["stopSigning", "remove", "remove", "remove"]);
-  const other = new ApiError(403, "最後一種", "last_sign_in_method");
-  let calls = 0;
-  const refused = removeOnceStopped(async () => {
-    calls += 1;
-    throw other;
-  });
-  await expect(refused).rejects.toBe(other);
-  expect(calls).toBe(1);
+test("signing stops first only when another Passkey can confirm it; no answer from Connect blocks nothing", () => {
+  const key = (credentialId: string, more: object = {}) =>
+    ({ id: credentialId, kind: "PASSKEY", credentialId, revokedAt: null, ...more }) as DeviceKey;
+  const passkey = { credentialId: "a", canSign: true } as Passkey;
+  const after = (keys: DeviceKey[] | null, stopFailed = false) =>
+    signingAfterRemoval(passkey, keys && { keys }, stopFailed);
+  expect(after([key("a"), key("b")])).toBe("stops");
+  expect(after([key("a"), key("b")], true)).toBe("stays");
+  expect(after([key("a")])).toBe("stays");
+  expect(after([key("a"), key("b", { revokedAt: "2026-12-25T00:00:00Z" })])).toBe("stays");
+  expect(after([key("a"), key("pc", { kind: "CLI" })])).toBe("stays");
+  expect(after([key("b")])).toBe("none");
+  expect(after(null)).toBe("unknown");
+  expect(signingAfterRemoval({ ...passkey, canSign: false }, null, false)).toBe("none");
 });
 
-test("a Passkey that cannot be removed yet always names the next step", () => {
-  expect(removalProblem(notStopped, "unknown")).toContain("先停止簽署");
-  expect(removalProblem(notStopped, "stopped")).toContain("重設簽署");
-  const other = new ApiError(403, "請先驗證信箱", "last_sign_in_method");
-  expect(removalProblem(other, "stopped")).toBe("請先驗證信箱");
+test("a removal that leaves the Passkey signing says that machines stay connected, and what to do next", () => {
+  expect(removalWords.stays.before).toContain("還能簽署");
+  expect(removalWords.stays.after).toContain("仍會連線");
+  expect(removalWords.stays.after).toContain("另一把 Passkey");
+  expect(removalWords.unknown.before).toContain("回到這裡停止");
+  expect(removalWords.stops.after).toBeUndefined();
 });
 
 const realFetch = globalThis.fetch;

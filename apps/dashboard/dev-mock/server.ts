@@ -12,7 +12,6 @@
  * with no signer chain (簽名裝置 › 建立簽名鏈, and the passkey-root device link); MOCK_CHAIN=cli
  * starts with a chain of computers only (a Passkey joins through `hsulab device approve`);
  * MOCK_CHAIN=ended keeps the chain with every signer revoked (a Passkey joins it again);
- * MOCK_REVOCATION_DELAY=<ms> is how long Portal takes to hear that a Passkey stopped signing (1500);
  * MOCK_MEMBER_KEY=off leaves Portal without a member key, so a Passkey joins the chain as before;
  * MOCK_CHAIN=retired also marks every Portal Passkey as stopped (a reset with one answers 409);
  * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|ended|retired|default` switches while running and puts
@@ -2468,6 +2467,7 @@ createServer(async (req, res) => {
         alg: "EdDSA",
         use: "sig",
       })),
+      memberKeys: [],
     });
   // NAS: an active member account with the password not set yet (see MOCK_NAS).
   const nas = process.env.MOCK_NAS;
@@ -2548,17 +2548,11 @@ createServer(async (req, res) => {
   // With MOCK_STEP_UP the session is a recent email sign-in: it may add a Passkey but not remove one.
   if (/^\/me\/passkeys\/[^/]+\/revoke$/.test(path) && req.method === "POST" && stepUp && !strong)
     return send(res, 403, { error: "strong_factor_required" });
-  // The chain root stays until Portal hears that it stopped signing, MOCK_REVOCATION_DELAY ms later.
+  // Never refused: a removed Passkey that signs is then listed under 「已撤銷，但仍能簽署」.
   const revokedPasskey = /^\/me\/passkeys\/([^/]+)\/revoke$/.exec(path);
   if (revokedPasskey && req.method === "POST") {
     const index = portalPasskeys.findIndex((item) => item.id === revokedPasskey[1]);
     if (index < 0) return send(res, 404, { error: "not_found" });
-    const root = chainState.keys[0];
-    const isRoot = root?.publicKey === portalPasskeys[index]!.publicKey;
-    const heardAt = root?.revokedAt
-      ? Date.parse(root.revokedAt) + Number(process.env.MOCK_REVOCATION_DELAY ?? 1500)
-      : Infinity;
-    if (isRoot && Date.now() < heardAt) return send(res, 409, { error: "signing_not_stopped" });
     portalPasskeys.splice(index, 1);
     return send(res, 200, { ok: true });
   }

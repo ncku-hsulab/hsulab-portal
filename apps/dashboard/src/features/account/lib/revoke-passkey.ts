@@ -1,6 +1,8 @@
 import { ApiError, getReauthStatus } from "@/api/client";
-import { errorMessage } from "@/lib/errors";
-import { retryWhile } from "@/lib/retry";
+import type { Passkey } from "@/api/contract";
+import type { DeviceChain } from "@/features/connect/api/types";
+import { passkeyCanSign } from "@/features/connect/signing-devices/linkable-passkey";
+import { needsAnotherPasskey, signerFor } from "@/features/connect/signing-devices/signers";
 
 /** Signing stopped for good, but the Passkey is still registered in Portal. */
 export class OnlySigningStopped extends Error {
@@ -9,24 +11,41 @@ export class OnlySigningStopped extends Error {
   }
 }
 
-/** Portal keeps the Passkey that is the root of the person's chain until Connect says it stopped signing. */
-const signingNotStopped = (failure: unknown) =>
-  failure instanceof ApiError && failure.code === "signing_not_stopped";
-
-/** Removes a Passkey that stopped signing. Connect's word to Portal takes a few seconds. */
-export const removeOnceStopped = (remove: () => Promise<void>, wait?: { everyMs: number }) =>
-  retryWhile(signingNotStopped, remove, wait);
-
 /**
- * What to say when a Passkey was not removed, with the next step. `signing` is what the page knows from
- * Connect: whether it stopped, or nothing because Connect does not answer.
+ * What a removal does to the Passkey's signing in HsuLab Connect. Portal never refuses a removal, and a
+ * removal does not end signing (PROTOCOL.md 12.35, rule 5).
+ * - `none`: it does not sign.
+ * - `stops`: another Passkey can confirm the end of its signing, so that comes first.
+ * - `stays`: it is the only one that signs, or stopping it just failed. It signs until it is stopped later.
+ * - `unknown`: Connect does not answer.
  */
-export function removalProblem(failure: unknown, signing: "stopped" | "unknown"): string {
-  if (!signingNotStopped(failure)) return errorMessage(failure, "暫時無法撤銷 Passkey。");
-  return signing === "unknown"
-    ? "它還能為機器簽署，要先停止簽署。HsuLab Connect 暫時沒有回應，請稍後再撤銷。"
-    : "停止簽署還沒同步完成，請稍後再撤銷一次。如果一直不行，用另一把 Passkey 重設簽署。";
+export type SigningAfterRemoval = "none" | "stops" | "stays" | "unknown";
+
+/** `chain` is null while Connect does not answer. `stopFailed`: its signing could not be stopped just now. */
+export function signingAfterRemoval(
+  passkey: Passkey,
+  chain: Pick<DeviceChain, "keys"> | null,
+  stopFailed: boolean,
+): SigningAfterRemoval {
+  if (!passkeyCanSign(passkey)) return "none";
+  if (!chain) return "unknown";
+  const key = signerFor(chain, passkey.credentialId);
+  if (!key) return "none";
+  return stopFailed || needsAnotherPasskey(chain, [key.id]) ? "stays" : "stops";
 }
+
+/** What to say about its signing: before the removal, and after it when something is left to do. */
+export const removalWords: Record<SigningAfterRemoval, { before: string; after?: string }> = {
+  none: { before: "之後不能再用它登入；已登入的裝置會保持登入。" },
+  stops: { before: "之後不能再用它登入或簽署；已登入的裝置會保持登入。" },
+  stays: {
+    before: "之後不能再用它登入，但它還能簽署，你的機器之間仍會連線。",
+    after: "你的機器之間仍會連線。要停止它簽署，請先新增或開啟另一把 Passkey。",
+  },
+  unknown: {
+    before: "之後不能再用它登入。HsuLab Connect 暫時沒有回應；如果它還能簽署，之後要回到這裡停止。",
+  },
+};
 
 /**
  * Refuses as the server does before it removes a Passkey: a strong verification within the sign-in
@@ -39,22 +58,19 @@ export async function requireVerified(): Promise<void> {
 }
 
 /**
- * Removes a Passkey that also signs. Stopping the signing cannot be undone, so everything a person can
- * still cancel comes before it: the signature first (its prompt opens inside the click), then the
- * verification.
+ * Stops a Passkey's signing, then removes it. Stopping cannot be undone, so everything a person can still
+ * cancel comes before it: the signature first (its prompt opens inside the click), then the verification.
  */
 export async function removeSigningPasskey<Signed>(steps: {
   sign: () => Promise<Signed>;
   verify: () => Promise<void>;
   stopSigning: (signed: Signed) => Promise<unknown>;
   remove: () => Promise<void>;
-  /** How often to ask again; tests set it. */
-  wait?: { everyMs: number };
 }): Promise<void> {
   const signed = await steps.sign();
   await steps.verify();
   await steps.stopSigning(signed);
-  await removeOnceStopped(steps.remove, steps.wait).catch((cause: unknown) => {
+  await steps.remove().catch((cause: unknown) => {
     throw new OnlySigningStopped(cause);
   });
 }

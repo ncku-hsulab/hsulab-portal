@@ -227,7 +227,6 @@ export async function request(
       invalid_credential: "這把 Passkey 無法驗證這個帳號，請改用其他方式。",
       invalid_session_key: "這次驗證沒有完成，請再試一次。",
       passkey_already_registered: "這把 Passkey 已屬於另一個帳號。",
-      signing_not_stopped: "這把 Passkey 是你機器的簽署起點，要先停止簽署才能撤銷。",
       passkey_cannot_sign: "這把 Passkey 不支援簽署，請改用其他 Passkey。",
       mfa_not_enrolled: "尚未啟用驗證器，請改用 Passkey 或 Email 驗證碼。",
       delivery_failed: "驗證碼暫時無法寄出，請稍後再試或改用 Passkey。",

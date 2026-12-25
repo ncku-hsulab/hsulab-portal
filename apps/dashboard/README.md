@@ -58,7 +58,7 @@ The API generates `src/api/schema.gen.ts` from its Zod/OpenAPI contract with `bu
 | `POST /api/v1/me/passkeys/options`         | recent session                                                 | `{ challengeId, options }`                    |
 | `POST /api/v1/me/passkeys/verify`          | `{ challengeId, credential }`                                  | `{ ok: true }`                                |
 | `GET /api/v1/me/passkeys`                  | valid session                                                  | `Passkey[]` metadata                          |
-| `POST /api/v1/me/passkeys/{id}/revoke`     | recent session, owned Passkey ID that no longer roots a chain  | `{ ok: true }`                                |
+| `POST /api/v1/me/passkeys/{id}/revoke`     | recent session, owned Passkey ID                               | `{ ok: true }`                                |
 | `POST /api/v1/me/passkeys/{id}/chain-link` | recent session, owned Passkey ID, `{ payload }`                | `{ signature }`                               |
 | `GET /api/v1/admin/apps`                   | valid admin session                                            | `AdminApplication[]`                          |
 | `POST /api/v1/admin/apps`                  | generated `CreateApplication` body; valid admin session        | `Application` (new draft, initially disabled) |
