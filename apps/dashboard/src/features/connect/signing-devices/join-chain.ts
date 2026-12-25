@@ -1,5 +1,6 @@
 import { ApiError, signPasskeyChainLink } from "@/api/client";
 import type { Passkey } from "@/api/contract";
+import { UserFacingError } from "@/lib/errors";
 import { queryClient } from "@/lib/query-client";
 import { retryWhile } from "@/lib/retry";
 import { addDeviceKey, getPasskeyLinkDraft } from "../api/client";
@@ -32,6 +33,8 @@ function otherWay(failure: unknown): JoinResult | undefined {
 /** Connect learns of a new Passkey from Portal's directory, a moment after it was added. */
 const notInDirectoryYet = (failure: unknown) =>
   isConnectError(failure) && failure.code === "passkey_not_registered";
+/** It still did not know the Passkey, which is in the account: only time helps. */
+const NOT_READY_YET = "這把 Passkey 還在準備，請一分鐘後再按「開啟簽署」。";
 const onceRegistered = <T>(ask: () => Promise<T>) =>
   retryWhile(notInDirectoryYet, ask, { everyMs: 500, forMs: 4_000 });
 
@@ -45,6 +48,7 @@ export async function joinChain(passkey: Passkey): Promise<JoinResult> {
   } catch (failure) {
     const other = otherWay(failure);
     if (other) return other;
+    if (notInDirectoryYet(failure)) throw new UserFacingError(NOT_READY_YET);
     throw failure;
   }
   // When this browser signed in with this Passkey, it may sign from now on.

@@ -3,6 +3,7 @@ import type { Passkey } from "../src/api/contract";
 import { reauthLevel } from "../src/features/account/reauth/reauth-context";
 import { setTokenSource } from "../src/features/connect/api/token";
 import { retiredRefusal } from "../src/features/connect/signing-devices/chain-bootstrap";
+import { errorMessage } from "../src/lib/errors";
 import { joinChain, joinNewPasskey } from "../src/features/connect/signing-devices/join-chain";
 
 const passkey = {
@@ -106,6 +107,13 @@ test("a Passkey that Connect has not heard of yet joins a moment later, with one
   expect(await joinChain(passkey)).toBe("joined");
   expect(paths().slice(0, 5)).toEqual([DRAFT, DRAFT, SIGN, ADD, ADD]);
 });
+
+test("a Passkey that Connect still does not know is not said to be missing: only time helps", async () => {
+  answer({ [DRAFT]: [422, { code: "passkey_not_registered" }] });
+  const failure = await joinChain(passkey).catch((error: unknown) => error);
+  expect(errorMessage(failure, "")).toBe("這把 Passkey 還在準備，請一分鐘後再按「開啟簽署」。");
+  expect(paths().length).toBeGreaterThan(1);
+}, 10_000);
 
 test("joining after a Passkey was added never fails and never holds the flow", async () => {
   answer();
