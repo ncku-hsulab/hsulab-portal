@@ -4,7 +4,7 @@ import type { TrustedMemberKeys } from "./device-chain.ts";
 import { ed25519Jwk, type ConnectJwk } from "./keys.ts";
 
 /**
- * Portal's member keys (hsulab-connect PROTOCOL.md 12.35): Ed25519 keys that add a member's own
+ * Portal's member keys (hsulab-connect PROTOCOL.md 12.36): Ed25519 keys that add a member's own
  * Passkey to the member's device chain, and sign nothing else. They are not STREAM keys.
  * CONNECT_MEMBER_PUBLIC_KEYS lists every key that verifiers may trust; CONNECT_MEMBER_KEY is the one that signs.
  */

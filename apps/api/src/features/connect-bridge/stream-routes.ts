@@ -178,7 +178,7 @@ export function registerStreamRoutes(app: OpenAPIHono, deps: BridgeDeps): void {
       path: STREAM_KEYS_PATH,
       tags: ["connect-bridge"],
       description:
-        "P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. `memberKeys` are the keys that add a member's Passkey to the member's chain (PROTOCOL.md 12.35), never dropped. Cacheable for an hour; refetch on an unknown key ID.",
+        "P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. `memberKeys` are the keys that add a member's Passkey to the member's chain (PROTOCOL.md 12.36), never dropped. Cacheable for an hour; refetch on an unknown key ID.",
       responses: {
         200: {
           description: "Key set",

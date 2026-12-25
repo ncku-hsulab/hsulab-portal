@@ -1,4 +1,4 @@
--- A device-key revocation belongs to the member whose chain it names (Connect PROTOCOL.md 12.34, rule 5). With one row
+-- A device-key revocation belongs to the member whose chain it names (Connect PROTOCOL.md 12.35, rule 5). With one row
 -- per key, whoever revoked a key first kept its owner from revoking it. Every stored row already names its member, so
 -- the rows stay as they are. The next full send from Connect brings the ones that were refused.
 

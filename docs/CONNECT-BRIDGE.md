@@ -521,7 +521,7 @@ bytes exactly as stored, base64url). `sha256:` + hex SHA-256 of the decoded `pub
 ID the signing chain uses for that passkey (PROTOCOL.md §2).
 
 `POST /api/v1/me/passkeys/{id}/chain-link` `{payload}` signs the device link that adds this Passkey to
-the caller's own chain (PROTOCOL.md 12.35). `payload` is Connect's link draft, unchanged. It must be
+the caller's own chain (PROTOCOL.md 12.36). `payload` is Connect's link draft, unchanged. It must be
 canonical, name the caller, add exactly this Passkey and do nothing else (`400 invalid_chain_link`). It
 follows any entry, an implicit root included (`chainSeq` 1 with an empty `prevHash`), and never starts a chain.
 The answer `{"signature": {"type": "portal", "keyId", "signature"}}` goes into the envelope's

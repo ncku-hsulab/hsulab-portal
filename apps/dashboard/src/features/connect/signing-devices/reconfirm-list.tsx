@@ -5,7 +5,7 @@ import { connectPath } from "../views";
 
 /*
  * Only the newest rules of a machine count, and only while the key that signed them is not revoked
- * (hsulab-connect PROTOCOL.md 12.34). So whoever revokes a signer hears first which machines stop.
+ * (hsulab-connect PROTOCOL.md 12.35). So whoever revokes a signer hears first which machines stop.
  */
 
 /** The machines whose connections stop with the signer being removed. */

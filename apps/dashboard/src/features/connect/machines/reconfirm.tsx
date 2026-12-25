@@ -13,7 +13,7 @@ import { useAccessEdit } from "./use-sharing";
  * The rules of a machine name it, its key and its owner. Connect takes the machine out of the
  * network as soon as one of them differs from what was signed (hsulab-connect mesh_neighbor.go), so
  * a new name needs the same rules signed again. So does a machine whose signer is revoked: a revoked
- * key must not keep the last word (PROTOCOL.md 12.34).
+ * key must not keep the last word (PROTOCOL.md 12.35).
  */
 
 /** What a new name does to the machine's connections: nothing, or they stop until someone signs. */

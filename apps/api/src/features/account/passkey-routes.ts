@@ -279,7 +279,7 @@ export function registerAccountPasskeyRoutes(
   );
 
   // A member's own Passkey joins the member's device chain without another device (Connect
-  // PROTOCOL.md 12.35). Whoever may add a Passkey may do this: it is the second half of adding one.
+  // PROTOCOL.md 12.36). Whoever may add a Passkey may do this: it is the second half of adding one.
   app.openapi(
     createRoute({
       method: "post",

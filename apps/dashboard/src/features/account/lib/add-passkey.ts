@@ -5,7 +5,7 @@ import { registerPasskey } from "@/features/auth/lib/passkeys";
 
 /*
  * The one way a page adds a Passkey (test/add-passkey.test.ts checks it). The new Passkey also joins
- * the person's HsuLab Connect chain, so it can sign at once (hsulab-connect PROTOCOL.md 12.35).
+ * the person's HsuLab Connect chain, so it can sign at once (hsulab-connect PROTOCOL.md 12.36).
  */
 
 /** Tries to let the new Passkey sign; whether it can now. Must never fail. */

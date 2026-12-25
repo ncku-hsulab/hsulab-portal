@@ -20141,7 +20141,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. `memberKeys` are the keys that add a member's Passkey to the member's chain (PROTOCOL.md 12.35), never dropped. Cacheable for an hour; refetch on an unknown key ID.
+         * @description P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. `memberKeys` are the keys that add a member's Passkey to the member's chain (PROTOCOL.md 12.36), never dropped. Cacheable for an hour; refetch on an unknown key ID.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */

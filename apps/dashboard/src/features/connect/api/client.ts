@@ -102,7 +102,7 @@ export async function getPolicyDraft(
     challenge: str(data.challenge),
     chains: Array.isArray(data.chains) ? data.chains : undefined,
     enrollmentChanged: data.enrollmentChanged === true,
-    // Absent on a Connect before PROTOCOL.md 12.34.
+    // Absent on a Connect before PROTOCOL.md 12.35.
     signerRevoked: data.signerRevoked === true,
     address: typeof data.address === "string" ? data.address : null,
   };
@@ -477,7 +477,7 @@ export async function getRevocationTemplates(
   return {
     templates: revocationTemplates(data.documents),
     chains: Array.isArray(data.chains) ? (data.chains as unknown[]) : [],
-    // Absent on a Connect before PROTOCOL.md 12.34.
+    // Absent on a Connect before PROTOCOL.md 12.35.
     connections: list(data.connections ?? [], (item): SignedConnection => {
       const machine = obj(item);
       return { machineId: str(machine.machineId), name: str(machine.name) };

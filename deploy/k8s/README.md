@@ -386,7 +386,7 @@ A 401 in the Alertmanager log means the two secret values differ; 404 means Port
 
 ## Connect member key
 
-With a member key, Portal adds a member's new Passkey to the member's HsuLab Connect chain, so the Passkey can sign at once (hsulab-connect PROTOCOL.md 12.35). Both keys are optional entries in the `portal-runtime` Secret, next to `CONNECT_SEALING_KEY`, and the API reads them through `envFrom` at startup:
+With a member key, Portal adds a member's new Passkey to the member's HsuLab Connect chain, so the Passkey can sign at once (hsulab-connect PROTOCOL.md 12.36). Both keys are optional entries in the `portal-runtime` Secret, next to `CONNECT_SEALING_KEY`, and the API reads them through `envFrom` at startup:
 
 | Key | Notes |
 | --- | --- |

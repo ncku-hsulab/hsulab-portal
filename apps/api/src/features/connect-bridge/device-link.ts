@@ -13,7 +13,7 @@ import { isCanonical, parseStrict } from "../../../../../packages/connect-jcs.ts
  * signature object back to the CLI with its tokens. The CLI then posts the envelope to
  * Connect (`POST /device-keys`). Portal never stores the chain. The only key it can add
  * on its own is a member's registered Passkey, signed with the member key (parsePasskeyLink, PROTOCOL.md
- * 12.35); every other link needs a key of the chain, which hsulabd and Connect verify.
+ * 12.36); every other link needs a key of the chain, which hsulabd and Connect verify.
  */
 
 export const DEVICE_LINK_TYPE = "hsulab.device-link/1";

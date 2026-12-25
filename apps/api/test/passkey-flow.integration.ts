@@ -268,7 +268,7 @@ try {
   );
   await db.session.update({ where: { id: session.id }, data: { verifiedAt: new Date() } });
 
-  // Portal adds the member's own Passkey to the member's Connect chain (PROTOCOL.md 12.35).
+  // Portal adds the member's own Passkey to the member's Connect chain (PROTOCOL.md 12.36).
   {
     const memberKey = generateKeyPairSync("ed25519");
     const signing = createApp({

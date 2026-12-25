@@ -2590,7 +2590,7 @@ createServer(async (req, res) => {
     portalPasskeys.push(created as unknown as (typeof portalPasskeys)[number]);
     return send(res, 200, created);
   }
-  // Portal's signature on the link that adds a Passkey to the chain (PROTOCOL.md 12.35).
+  // Portal's signature on the link that adds a Passkey to the chain (PROTOCOL.md 12.36).
   if (/^\/me\/passkeys\/[^/]+\/chain-link$/.test(path) && req.method === "POST")
     return process.env.MOCK_MEMBER_KEY === "off"
       ? send(res, 503, { error: "member_key_not_configured" })

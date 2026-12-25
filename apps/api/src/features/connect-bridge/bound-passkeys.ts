@@ -6,7 +6,7 @@ type Member = { id: string; passkeys: { publicKey: Uint8Array }[] };
 
 /**
  * The one answer to "which signing Passkeys bind this member": the registered ones, and a removed
- * Passkey that is the member's chain root while its key is revoked for signing (PROTOCOL.md 12.34,
+ * Passkey that is the member's chain root while its key is revoked for signing (PROTOCOL.md 12.35,
  * rule 5). Such a root only names the chain. A removed root that is not revoked binds nothing.
  */
 export async function boundPasskeys(
@@ -33,7 +33,7 @@ export const passkeyKeyIds = (publicKeys: Iterable<Uint8Array>): string[] =>
 
 /**
  * Whether removing this Passkey would unbind the member's chain: it is the chain root, and Portal does
- * not hold its revocation yet (PROTOCOL.md 12.34, rule 5).
+ * not hold its revocation yet (PROTOCOL.md 12.35, rule 5).
  */
 export async function isUnrevokedRoot(
   db: Client,

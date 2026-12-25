@@ -34,7 +34,7 @@ export class ChainError extends Error {
 export type SigningKey = { type: "webauthn" | "ed25519"; bytes: Uint8Array };
 /** A key of the chain and the entry that added it (0 is the root). */
 type Signer = SigningKey & { position: number };
-/** Portal's member keys by key ID (12.35). They sign links that add a Passkey, and nothing else. */
+/** Portal's member keys by key ID (12.36). They sign links that add a Passkey, and nothing else. */
 export type TrustedMemberKeys = ReadonlyMap<string, Uint8Array>;
 
 export type DeviceChain = {
@@ -242,7 +242,7 @@ function checkLink(chain: DeviceChain, link: Link): SigningKey {
 }
 
 /**
- * Portal vouches for its members' Passkeys and for nothing else, and never starts a chain (12.35). Its
+ * Portal vouches for its members' Passkeys and for nothing else, and never starts a chain (12.36). Its
  * link may follow an implicit root: a chain counts only where its root is bound to the member.
  */
 function verifyPortalLink(

@@ -22,7 +22,7 @@ export type ChainTrust = {
   rootPublicKey: Uint8Array;
   /**
    * Where a revoked key stopped signing: the chain length then, and the head at that length. The
-   * links it signed before stand (PROTOCOL.md 12.34).
+   * links it signed before stand (PROTOCOL.md 12.35).
    */
   revoked: ReadonlyMap<string, { chainSeq: number; headHash: string }>;
   /** The key IDs of the member's Passkeys in Portal. */

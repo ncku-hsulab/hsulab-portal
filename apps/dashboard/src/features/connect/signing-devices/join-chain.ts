@@ -9,7 +9,7 @@ import { linkablePasskey, passkeyCanSign } from "./linkable-passkey";
 
 /*
  * A member's own Passkey joins the member's chain with Portal's signature, without a Passkey prompt
- * and without another device (hsulab-connect PROTOCOL.md 12.35). It works for an ended chain too.
+ * and without another device (hsulab-connect PROTOCOL.md 12.36). It works for an ended chain too.
  */
 
 /** Portal has no member key yet, or there is no chain to join: a Passkey or a device signs instead. */
