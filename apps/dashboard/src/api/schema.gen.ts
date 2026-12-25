@@ -20653,7 +20653,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, error}]}`, with `error` `chain_root_lower_generation` (below the stored generation) or `chain_root_conflict` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as `chainRoots`.
+         * @description Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, code}]}`, with `code` `chain_root_lower_generation` (below the stored generation) or `chain_root_conflict` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as `chainRoots`.
          *
          *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
@@ -20682,7 +20682,7 @@ export interface paths {
                                 /** Format: uuid */
                                 userId: string;
                                 /** @enum {string} */
-                                error: "chain_root_lower_generation" | "chain_root_conflict";
+                                code: "chain_root_lower_generation" | "chain_root_conflict";
                             }[];
                         };
                     };

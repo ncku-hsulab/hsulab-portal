@@ -620,7 +620,11 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   assert.deepEqual(keyIds(userId), [keyId(one)], "removed, not revoked: still bound to the member");
   assert.equal(listed(userId).retiredRootKeyId, keyId(one), "and named as not registered");
   assert.equal(listed(userId).hasPasskey, false);
-  const revocation = { chainSeq: 2, headHash: "head", envelope: { payload: "", signatures: [] } };
+  const revocation = {
+    chainSeq: 2,
+    headHash: "h".repeat(43),
+    envelope: { payload: "", signatures: [] },
+  };
   content = (await changeAndPoll(() =>
     storeRevocations(db, [{ userId, keyId: keyId(one), ...revocation }]),
   ))!;
@@ -637,7 +641,7 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
   const signed = { ...revocation.envelope, chains: [{ links: Array(50).fill(link) }] };
   const entry = (index: number) => ({
     userId,
-    keyId: `sha256:long-${index}`,
+    keyId: `sha256:${index.toString(16).padStart(64, "0")}`,
     ...revocation,
     envelope: signed,
   });
@@ -650,7 +654,7 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
       "/api/v1/connect-bridge/revocations",
       asBridge(first.token, { method: "POST", body: JSON.stringify({ revocations }) }),
     );
-  const bad = { userId, keyId: "sha256:bad" };
+  const bad = { userId, keyId: `sha256:${"b".repeat(64)}` };
   content = (await changeAndPoll(async () => {
     const response = await send([bad, ...full]);
     assert.equal(response.status, 200);

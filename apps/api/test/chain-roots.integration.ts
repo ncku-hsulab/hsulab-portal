@@ -76,7 +76,7 @@ try {
     {
       ok: true,
       stored: 1,
-      refused: [{ userId: alice, error: "chain_root_lower_generation" }],
+      refused: [{ userId: alice, code: "chain_root_lower_generation" }],
     },
   );
   assert.equal(await db.connectChainRoot.count({ where: { userId: bob } }), 1);
@@ -97,7 +97,7 @@ try {
   // Another root at the same generation is refused for that user.
   assert.deepEqual(
     await storeChainRoots(db, [{ userId: alice, rootKeyId: rootA, generation: 3 }]),
-    { ok: true, stored: 0, refused: [{ userId: alice, error: "chain_root_conflict" }] },
+    { ok: true, stored: 0, refused: [{ userId: alice, code: "chain_root_conflict" }] },
   );
 
   // The database refuses a delete, a truncate, and an update that lowers the generation.

@@ -22,16 +22,21 @@ import { bridgeLimits, take } from "./rate.ts";
  */
 
 export const REVOCATIONS_PATH = "/api/v1/connect-bridge/revocations";
-/** An envelope carries the member's chain, about 1.5 KB a link: several hundred links fit. */
+/** About 340 links of 1.5 KB. The protocol allows 1024; so long a chain is not expected, and its revocations are refused. */
 const MAX_ENVELOPE_BYTES = 512 * 1024;
+
+/** JSON writes `\u` only for control characters and lone surrogates; PostgreSQL's jsonb refuses some of them. */
+const storable = (envelope: unknown) => !JSON.stringify(envelope).includes("\\u");
 
 export const revocationItemSchema = z
   .object({
     userId: z.uuid(),
-    keyId: z.string().min(1).max(200),
-    chainSeq: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-    headHash: z.string().min(1).max(100),
-    envelope: z.record(z.string(), z.unknown()),
+    keyId: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+    // The column is a 32-bit integer.
+    chainSeq: z.number().int().min(1).max(2_147_483_647),
+    // SHA-256 in base64url.
+    headHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    envelope: z.record(z.string(), z.unknown()).refine(storable),
   })
   .strict();
 

@@ -12563,18 +12563,16 @@
                 },
                 "keyId": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "pattern": "^sha256:[0-9a-f]{64}$"
                 },
                 "chainSeq": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 9007199254740991
+                  "maximum": 2147483647
                 },
                 "headHash": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 100
+                  "pattern": "^[A-Za-z0-9_-]{43}$"
                 },
                 "envelope": {
                   "type": "object",
@@ -38749,8 +38747,7 @@
                           },
                           "keyId": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 200
+                            "pattern": "^sha256:[0-9a-f]{64}$"
                           },
                           "code": {
                             "type": "string",
@@ -38836,7 +38833,7 @@
           "內部"
         ],
         "security": [],
-        "description": "Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, error}]}`, with `error` `chain_root_lower_generation` (below the stored generation) or `chain_root_conflict` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as `chainRoots`.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
+        "description": "Each user's current chain root (scope `roster:write`): `{chainRoots: [{userId, rootKeyId, generation}]}`, the full set or the changed ones. Stored as the latest per user; the generation only goes up. A user whose entry cannot be stored is refused by itself and the rest of the batch is stored: the answer is `{stored, refused: [{userId, code}]}`, with `code` `chain_root_lower_generation` (below the stored generation) or `chain_root_conflict` (another root at the same generation). Each refusal is audited. Served in the directory snapshot as `chainRoots`.\n\n**呼叫方式**：Connect 橋接　**限流**：不限",
         "requestBody": {
           "content": {
             "application/json": {
@@ -38866,7 +38863,7 @@
                             "type": "string",
                             "format": "uuid"
                           },
-                          "error": {
+                          "code": {
                             "type": "string",
                             "enum": [
                               "chain_root_lower_generation",
@@ -38876,7 +38873,7 @@
                         },
                         "required": [
                           "userId",
-                          "error"
+                          "code"
                         ]
                       }
                     }

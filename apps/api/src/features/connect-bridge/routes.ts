@@ -18,8 +18,9 @@ import { registerTrustAnchorRoutes } from "./trust-anchors.ts";
 /** The paths connect-api calls with its bridge credential; larger bodies are allowed here. */
 export const BRIDGE_PATH = /^\/api\/v1\/connect-bridge\//;
 /**
- * The largest body is a set of revocations, about 1.5 KB for each link of their chains: 80 with 50 links fit.
- * Connect v0.1.32 sends the full set in one body; later releases split it.
+ * The largest body is a set of revocations, about 1.5 KB for each link of their chains. Connect puts at most
+ * 1 MiB of envelopes in one body and sends a larger envelope alone (`maxRevocationsBody` in its portalsync).
+ * Connect v0.1.32 sends the full set in one body: 80 revocations with 50 links fit.
  */
 export const BRIDGE_BODY_LIMIT = 6 * 1024 * 1024;
 

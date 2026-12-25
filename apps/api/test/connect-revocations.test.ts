@@ -13,8 +13,15 @@ import {
 
 const alice = randomUUID();
 const bob = randomUUID();
+const key = (hex: string) => `sha256:${hex.repeat(64)}`;
+const head = "h".repeat(43);
 const envelope = { payload: "p", signatures: [{ type: "webauthn", keyId: "sha256:k" }] };
-const item = (userId: string, keyId: string, chainSeq: number, headHash = "h"): RevocationItem => ({
+const item = (
+  userId: string,
+  keyId: string,
+  chainSeq: number,
+  headHash = head,
+): RevocationItem => ({
   userId,
   keyId,
   chainSeq,
@@ -35,25 +42,25 @@ test("each member's key keeps its lowest position, whatever the order", () => {
     item(alice, "sha256:a", 2, "two"),
   ];
   assert.deepEqual(written(stored, lower), [[alice, "sha256:a", 1, "one"]]);
-  assert.deepEqual(written([], [item(bob, "sha256:b", 2)]), [[bob, "sha256:b", 2, "h"]]);
+  assert.deepEqual(written([], [item(bob, "sha256:b", 2)]), [[bob, "sha256:b", 2, head]]);
 });
 
 test("another member's revocation of the same key never holds a member's own one back", () => {
-  const key = "sha256:a";
-  const stored = [{ keyId: key, userId: bob, chainSeq: 1 }];
-  assert.deepEqual(written(stored, [item(alice, key, 3)]), [[alice, key, 3, "h"]]);
-  const both = written([], [item(bob, key, 1), item(alice, key, 3)]);
+  const shared = key("a");
+  const stored = [{ keyId: shared, userId: bob, chainSeq: 1 }];
+  assert.deepEqual(written(stored, [item(alice, shared, 3)]), [[alice, shared, 3, head]]);
+  const both = written([], [item(bob, shared, 1), item(alice, shared, 3)]);
   assert.deepEqual(
     both.sort(),
     [
-      [alice, key, 3, "h"],
-      [bob, key, 1, "h"],
+      [alice, shared, 3, head],
+      [bob, shared, 1, head],
     ].sort(),
   );
 });
 
 test("the body must name a user, a key, a position of at least 1, a head hash and its envelope", () => {
-  const good = { userId: alice, keyId: "sha256:a", chainSeq: 1, headHash: "h", envelope: { p: 1 } };
+  const good = { ...item(alice, key("a"), 1), envelope: { p: 1 } };
   assert.ok(revocationItemSchema.safeParse(good).success);
   // H-4 / round 3: an unsigned entry is refused, and so is the dropped `reason` field.
   const { envelope: _unsigned, ...unsigned } = good;
@@ -68,6 +75,25 @@ test("the body must name a user, a key, a position of at least 1, a head hash an
   );
 });
 
+test("what the database could not store is refused before it holds back the others", () => {
+  const good = item(alice, key("a"), 2_147_483_647);
+  const bad = [
+    { ...good, chainSeq: 2_147_483_648 },
+    { ...good, keyId: `${key("a")}\u0000` },
+    { ...good, keyId: "sha256:a" },
+    { ...good, headHash: `${head.slice(1)}\u0000` },
+    { ...good, headHash: head.slice(1) },
+    { ...good, envelope: { payload: "p\u0000" } },
+    { ...good, envelope: { payload: "p\ud800" } },
+  ];
+  const { accepted, refused } = sortRevocations([...bad, good]);
+  assert.deepEqual(accepted, [good]);
+  assert.deepEqual(
+    refused.map(({ code }) => code),
+    bad.map(() => "invalid_entry"),
+  );
+});
+
 /** A signed revocation with a chain of this many links, each as large as a Passkey-signed one. */
 const chained = (links: number) => ({
   ...envelope,
@@ -75,9 +101,9 @@ const chained = (links: number) => ({
 });
 
 test("one bad entry is refused by itself, with the IDs it has, and the others are stored", () => {
-  const long = { ...item(alice, "sha256:long", 50), envelope: chained(50) };
-  const good = [item(alice, "sha256:a", 3), long, item(bob, "sha256:b", 1)];
-  const { envelope: _unsigned, ...unsigned } = item(bob, "sha256:c", 2);
+  const long = { ...item(alice, key("d"), 50), envelope: chained(50) };
+  const good = [item(alice, key("a"), 3), long, item(bob, key("b"), 1)];
+  const { envelope: _unsigned, ...unsigned } = item(bob, key("c"), 2);
   const { accepted, refused } = sortRevocations([
     good[0],
     unsigned,
@@ -89,10 +115,10 @@ test("one bad entry is refused by itself, with the IDs it has, and the others ar
   ]);
   assert.deepEqual(accepted, good);
   assert.deepEqual(JSON.parse(JSON.stringify(refused)), [
-    { userId: bob, keyId: "sha256:c", code: "invalid_entry" },
-    { keyId: "sha256:a", code: "invalid_entry" },
+    { userId: bob, keyId: key("c"), code: "invalid_entry" },
+    { keyId: key("a"), code: "invalid_entry" },
     { code: "invalid_entry" },
-    { userId: alice, keyId: "sha256:a", code: "envelope_too_large" },
+    { userId: alice, keyId: key("a"), code: "envelope_too_large" },
   ]);
   assert.equal(sortRevocations([{ ...long, envelope: chained(300) }]).refused.length, 0);
 });
