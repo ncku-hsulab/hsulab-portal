@@ -628,7 +628,7 @@ describe.skipIf(!vectors)("one-signature documents (vectors)", () => {
       expect(head.prevHash, entry.name).toBe(entry.expect.headHash!);
       checked++;
     }
-    expect(checked).toBe(3);
+    expect(checked).toBe(4);
   });
 
   test("passkey roots: a broken position is refused (prevHash after an implicit root)", async () => {
@@ -652,7 +652,9 @@ describe.skipIf(!vectors)("one-signature documents (vectors)", () => {
   });
 
   test("pending device link: link 1 after an implicit root opens only for an empty chain", async () => {
-    const entry = roots().find((item) => item.name.startsWith("accepted: implicit passkey root"))!;
+    const entry = roots().find((item) =>
+      item.name.includes("implicit passkey root, first CLI link"),
+    )!;
     const link = entry.links[1]!;
     const document = parseStrict(decode(link.payload)) as JsonObject;
     const publicKey = String((document.newKey as JsonObject).publicKey);
