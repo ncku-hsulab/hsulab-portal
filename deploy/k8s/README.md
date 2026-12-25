@@ -417,11 +417,15 @@ With a member key, Portal adds a member's new Passkey to the member's HsuLab Con
 
 Portal does not start when the public key of `CONNECT_MEMBER_KEY` is not in `CONNECT_MEMBER_PUBLIC_KEYS`. Without `CONNECT_MEMBER_KEY`, Portal signs no such link and a device that already signs approves the Passkey instead.
 
-The first key and every later one take the same three steps. Everything that reads a chain must know the member keys, because older versions refuse a chain that holds such a link. Before `CONNECT_MEMBER_KEY` is set for the first time, update all of these:
+Everything that reads a chain must know the member keys, because older versions refuse a chain that holds such a link. For the first key, keep this order:
 
-- Connect (`api` and `relay`).
-- `hsulabd` on every machine.
-- The web terminal: a Portal release whose `apps/dashboard/webterm.version` is a protocol release with `memberKeys`. An older one cannot open a machine enrolled with such a chain.
+1. Tag the protocol release with `memberKeys`, and release Connect (`api` and `relay`) and `hsulabd` with it.
+2. Set `apps/dashboard/webterm.version` to that tag. An older web terminal cannot open a machine enrolled with such a chain.
+3. Release Portal with that web terminal, and check that it is live.
+4. Update `hsulabd` on every machine.
+5. Publish the public key, wait two hours, then set the private key: [Adding a member key](#adding-a-member-key).
+
+A later key takes only step 5.
 
 ### The point of no return
 
