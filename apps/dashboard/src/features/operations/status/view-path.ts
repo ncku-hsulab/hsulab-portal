@@ -2,9 +2,11 @@ import { ranges, type Range } from "./client";
 
 const BASE = "/status";
 
-export type StatusTab = "services" | "cluster" | "incidents";
+export type StatusTab = "services" | "cluster" | "incidents" | "network" | "waf";
 export const statusTabs: readonly { value: StatusTab; label: string; path: string }[] = [
   { value: "services", label: "服務", path: "/status" },
+  { value: "network", label: "網路", path: "/status/network" },
+  { value: "waf", label: "WAF", path: "/status/waf" },
   { value: "cluster", label: "叢集", path: "/status/cluster" },
   { value: "incidents", label: "事件", path: "/status/incidents" },
 ];
@@ -25,7 +27,13 @@ export type StatusView =
 export function parseView(pathname: string, search = window.location.search): StatusView {
   const [segment, sub] = pathname.slice(BASE.length).split("/").filter(Boolean);
   if (!segment) return { name: "tab", tab: "services" };
-  if (segment === "cluster" || segment === "incidents") return { name: "tab", tab: segment };
+  if (
+    segment === "cluster" ||
+    segment === "incidents" ||
+    segment === "network" ||
+    segment === "waf"
+  )
+    return { name: "tab", tab: segment };
   const asked = new URLSearchParams(search).get("range");
   const range = ranges.find((value) => value === asked) ?? "24h";
   const tab = serviceTabs.find((item) => item.value === sub)?.value;

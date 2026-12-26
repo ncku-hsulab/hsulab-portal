@@ -1,3 +1,6 @@
+import { wanState } from "./network.ts";
+import { failureRuns, INCIDENT_STEP_SECONDS, INCIDENT_WINDOW_SECONDS } from "./incidents.ts";
+import { registerWaf } from "./waf.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
@@ -194,11 +197,61 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
  * multiplies the queries.
  */
 export function registerServiceStatusRoutes(
-  { app, db, config, authenticateRequest }: RouteContext,
-  prometheus: Prometheus | null = config.PROMETHEUS_URL
-    ? prometheusClient(config.PROMETHEUS_URL)
+  context: RouteContext,
+  prometheus: Prometheus | null = context.config.PROMETHEUS_URL
+    ? prometheusClient(context.config.PROMETHEUS_URL)
     : null,
 ) {
+  const { app, db, config, authenticateRequest } = context;
+  registerWaf(context, prometheus);
+
+  const networkCache = shortCache<{
+    state: "unknown" | "down" | "up";
+    stepSeconds: number;
+    incidents: ReturnType<typeof failureRuns>;
+  }>();
+  const networkSchema = z
+    .object({
+      state: z.enum(["unknown", "down", "up"]),
+      stepSeconds: z.number().int(),
+      incidents: z.array(z.object(incidentFields)),
+    })
+    .openapi("NetworkStatus");
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/status/network",
+      responses: { 200: json(networkSchema), 403: json(errorSchema), 503: json(errorSchema) },
+    }),
+    async (c) => {
+      if (!(await viewer(c))) return c.json({ error: "forbidden" }, 403);
+      if (!prometheus) return c.json({ error: "monitoring_unavailable" }, 503);
+      try {
+        return c.json(
+          await networkCache("network", async () => {
+            const end = Math.floor(Date.now() / 60000) * 60;
+            const [current, history] = await Promise.all([
+              prometheus.query(wanState, end),
+              prometheus.queryRange(
+                "max_over_time((" + wanState + ")[5m:1m]) == 1",
+                end - INCIDENT_WINDOW_SECONDS,
+                end,
+                INCIDENT_STEP_SECONDS,
+              ),
+            ]);
+            return {
+              state: current[0]?.value === 1 ? "down" : current[0]?.value === 0 ? "up" : "unknown",
+              stepSeconds: INCIDENT_STEP_SECONDS,
+              incidents: failureRuns(history[0], INCIDENT_STEP_SECONDS, end),
+            };
+          }),
+          200,
+        );
+      } catch {
+        return c.json({ error: "monitoring_unavailable" }, 503);
+      }
+    },
+  );
   const cache = shortCache<Overview>();
   const detailCache = shortCache<ServiceDetail>();
   const clusterCache = shortCache<ClusterDetail>();

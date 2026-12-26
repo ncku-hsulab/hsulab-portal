@@ -188,6 +188,7 @@ const NasPasswordChange = z.looseObject({ "version": z.int(), "password": z.stri
 const NasPasswordStrength = z.looseObject({ "score": z.int(), "entropy": z.number(), "acceptable": z.boolean() });
 const NasStatus = z.looseObject({ "configured": z.boolean(), "dsmUrl": z.string(), "smbPath": z.nullable(z.string()), "connectMachineId": z.nullable(z.string()), "account": z.nullable(NasAccount) });
 const NasVaultOptions = z.looseObject({ "challengeId": z.string(), "options": z.looseObject({ "challenge": z.string() }), "salts": z.array(z.looseObject({ "credentialId": z.string(), "prfSalt": z.string() })) });
+const NetworkStatus = z.looseObject({ "state": z.enum(["unknown", "down", "up"]), "stepSeconds": z.int(), "incidents": z.array(z.looseObject({ "start": z.string(), "end": z.nullable(z.string()), "seconds": z.int() })) });
 const NewAccessToken = z.looseObject({ "name": z.string(), "routeIds": z.array(z.string()), "expiresAt": z.nullable(z.string()) });
 const NewApiToken = z.looseObject({ "name": z.string(), "scopes": z.array(z.enum(["profile:read", "apps:read", "apps:write", "guests:write", "notifications:read", "notifications:write", "announcements:read", "announcements:write", "status:read"])), "expiresInDays": z.int() });
 const NewRouteServiceToken = z.looseObject({ "name": z.string(), "scopes": z.array(z.enum(["GATEWAY", "DIRECTORY"])), "rateLimit": z._default(z.nullable(z.int()), null), "directoryRateLimit": z._default(z.nullable(z.int()), null), "expiresAt": z._default(z.nullable(z.string()), null) });
@@ -296,6 +297,8 @@ const UserListItem = z.intersection(User, z.looseObject({ "passkeys": z.int(), "
 const UserPage = z.looseObject({ "items": z.array(UserListItem), "nextCursor": z.nullable(z.string()), "total": z.int() });
 const UserSecurity = z.looseObject({ "totpEnabled": z.boolean(), "recoveryCodesRemaining": z.int(), "passkeys": z.int(), "identities": z.array(z.enum(["github", "discord"])), "activeSessions": z.int() });
 const VerifyEmail = z.looseObject({ "identity": z.string(), "code": z.string() });
+const WafMode = z.looseObject({ "mode": z.enum(["protect", "monitor"]), "revision": z.string() });
+const WafStatus = z.intersection(WafMode, z.looseObject({ "engine": z.nullable(z.boolean()), "checked": z.nullable(z.number()), "blocked": z.nullable(z.number()), "tests": z.nullable(z.number()), "observed": z.nullable(z.enum(["protect", "monitor"])) }));
 
 type Schemas = components["schemas"];
 /** Each parser yields its generated type; the assignment fails to compile if they differ. */
@@ -478,6 +481,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   NasPasswordStrength,
   NasStatus,
   NasVaultOptions,
+  NetworkStatus,
   NewAccessToken,
   NewApiToken,
   NewRouteServiceToken,
@@ -594,4 +598,6 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   UserPage,
   UserSecurity,
   VerifyEmail,
+  WafMode,
+  WafStatus,
 };

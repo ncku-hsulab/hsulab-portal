@@ -1,5 +1,6 @@
+import { NetworkView, WafView } from "../status/edge-view";
 import { useIsFetching } from "@tanstack/react-query";
-import { Activity, Boxes, Server, TriangleAlert } from "lucide-react";
+import { Activity, Boxes, Server, TriangleAlert, Network, ShieldCheck } from "lucide-react";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { EmptyState, PageHeader, PageState } from "@ncku-hsulab/ui/page-layout";
@@ -56,7 +57,7 @@ export function StatusPage({
     useIsFetching({ queryKey: ["status"] }) + useIsFetching({ queryKey: ["admin", "status"] }) > 0;
   // The cluster (node, namespace and pod names) is for administrators only.
   const asked = view.name === "tab" ? view.tab : "services";
-  const tab = asked === "cluster" && !isAdmin ? "services" : asked;
+  const tab = (asked === "cluster" || asked === "waf") && !isAdmin ? "services" : asked;
 
   let body;
   // The section's own crumb goes back through history when it came from the list.
@@ -84,6 +85,8 @@ export function StatusPage({
       );
     else if (tab === "services")
       ready = <Services monitoring={resource.value} onOpen={open} isAdmin={isAdmin} />;
+    else if (tab === "network") ready = <NetworkView />;
+    else if (tab === "waf") ready = <WafView />;
     else if (tab === "cluster") ready = <ClusterView />;
     else ready = <IncidentsView onOpen={open} />;
     // One PageState for both states: a placeholder that showed keeps its minimum and fades.
@@ -127,9 +130,15 @@ export function StatusPage({
         onSelect={(next) => replace({ name: "tab", tab: next })}
         pages={withIcons(
           statusTabs
-            .filter((item) => isAdmin || item.value !== "cluster")
+            .filter((item) => isAdmin || (item.value !== "cluster" && item.value !== "waf"))
             .map((item) => ({ value: item.value, label: item.label, href: item.path })),
-          { services: Boxes, cluster: Server, incidents: TriangleAlert },
+          {
+            services: Boxes,
+            cluster: Server,
+            incidents: TriangleAlert,
+            network: Network,
+            waf: ShieldCheck,
+          },
           Boxes,
         )}
       >

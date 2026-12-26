@@ -21,7 +21,7 @@ type Incident = {
 /** How incidents are derived: behind the summary's ⓘ. */
 function incidentInfo(stepSeconds: number) {
   const minutes = Math.round(stepSeconds / 60);
-  return `每 ${minutes} 分鐘為一格，格內有一次檢查失敗就算中斷，時間誤差約 ${minutes} 分鐘。沒有資料的期間不計。`;
+  return `每 ${minutes} 分鐘為一格，格內有失敗紀錄就會標記，不代表整格都無法使用。外網異常期間的對外探測失敗另列在網路頁，缺資料不計。`;
 }
 
 /** The last 30 days in a few rows: how many, how long, how many still down. */

@@ -4886,6 +4886,129 @@
           "services"
         ]
       },
+      "WafStatus": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WafMode"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "engine": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "checked": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "blocked": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "tests": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "observed": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "protect",
+                  "monitor",
+                  null
+                ]
+              }
+            },
+            "required": [
+              "engine",
+              "checked",
+              "blocked",
+              "tests",
+              "observed"
+            ]
+          }
+        ]
+      },
+      "WafMode": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "protect",
+              "monitor"
+            ]
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^\\d{1,32}$"
+          }
+        },
+        "required": [
+          "mode",
+          "revision"
+        ]
+      },
+      "NetworkStatus": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "down",
+              "up"
+            ]
+          },
+          "stepSeconds": {
+            "type": "integer"
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "null while ongoing"
+                },
+                "seconds": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "start",
+                "end",
+                "seconds"
+              ]
+            }
+          }
+        },
+        "required": [
+          "state",
+          "stepSeconds",
+          "incidents"
+        ]
+      },
       "ServiceMonitoring": {
         "oneOf": [
           {
@@ -19663,6 +19786,238 @@
           "cli"
         ],
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/admin/status/waf": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WafStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "protect",
+                      "monitor"
+                    ]
+                  },
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^\\d{1,32}$"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "revision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WafMode"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：每小時 120 次（每人）"
+      }
+    },
+    "/api/v1/status/network": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "服務狀態"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "status:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "status:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`status:read`）　**限流**：不限"
       }
     },
     "/api/v1/status/monitoring": {

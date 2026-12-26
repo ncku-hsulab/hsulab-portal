@@ -266,7 +266,9 @@ test("each period has a bounded step and slots that cover it exactly", () => {
   );
   assert.match(queries.latency, /phase=~"processing\|transfer"/);
   assert.match(queries.total, /probe_duration_seconds/);
-  assert.match(query.availability, /avg_over_time\(probe_success\{[^}]*\}\[7200s\]\)/);
+  assert.ok(
+    query.availability.includes("unless on(id)") && query.availability.includes("[7200s:1m]"),
+  );
 });
 
 test("failing 5-minute points become incidents, newest first, ongoing ones open-ended", () => {
@@ -298,9 +300,10 @@ test("failing 5-minute points become incidents, newest first, ongoing ones open-
     ),
     [],
   );
-  assert.match(
-    incidentQuery,
-    /^min by \(id\) \(min_over_time\(probe_success\{job="hsulab-probes"\}\[300s\]\)\) < 1$/,
+  assert.ok(
+    incidentQuery.includes('ingress="wan"') &&
+      incidentQuery.includes(">= bool 3") &&
+      incidentQuery.includes("[300s:1m]"),
   );
 });
 
@@ -971,4 +974,59 @@ test("backup age comes from the backup CronJobs' last success, for administrator
   assert.equal(body.schedules.length, 2);
   assert.deepEqual(await (await harness().backups()).json(), { configured: false });
   assert.equal((await harness({ prometheus: fakePrometheus(true) }).backups()).status, 503);
+});
+
+test("WAF settings require a human administrator and a fresh strong session", async () => {
+  const { registerWaf } = await import("../src/features/service-status/waf.ts");
+  let writes = 0;
+  const events: string[] = [];
+  const app = new OpenAPIHono();
+  let who = member;
+  const select = async (input?: { mode: "monitor" | "protect"; revision: string }) => {
+    if (input) writes++;
+    return { mode: input?.mode ?? ("protect" as const), revision: "1" };
+  };
+  registerWaf(
+    {
+      app,
+      authenticateRequest: async () => who,
+      db: {
+        auditEvent: {
+          create: async () => {
+            events.push("requested");
+            return { id: "1" };
+          },
+          update: async () => {
+            events.push("success");
+          },
+        },
+      },
+    } as unknown as Parameters<typeof registerWaf>[0],
+    null,
+    select,
+  );
+  const url = "/api/v1/admin/status/waf";
+  const set = (revision: string, mode = "monitor") =>
+    app.request(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision, mode }),
+    });
+  assert.equal((await app.request(url)).status, 403);
+  assert.equal((await set("1")).status, 403);
+  who = {
+    ...admin,
+    via: "cookie",
+    user: { id: "admin" },
+    factor: "PASSKEY",
+    verifiedAt: new Date(0),
+  } as Authenticated;
+  assert.equal((await set("1")).status, 403);
+  who = { ...who, verifiedAt: new Date() };
+  assert.equal((await set("1", "invalid")).status, 400);
+  assert.equal((await set("2")).status, 409);
+  assert.equal(writes, 0);
+  assert.equal((await set("1")).status, 200);
+  assert.equal(writes, 1);
+  assert.deepEqual(events, ["requested", "success"]);
 });

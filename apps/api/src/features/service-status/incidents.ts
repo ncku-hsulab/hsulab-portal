@@ -1,3 +1,4 @@
+import { serviceProbe } from "./network.ts";
 import type { Prometheus, Series } from "./prometheus.ts";
 import { promString } from "./prometheus.ts";
 import { iso, minute } from "./series.ts";
@@ -20,7 +21,7 @@ export const INCIDENT_WINDOW_SECONDS = 30 * 86_400;
 /** At most this many incidents in one answer, newest first. */
 export const INCIDENT_LIMIT = 300;
 
-export const incidentQuery = `min by (id) (min_over_time(probe_success{job=${promString(PROBE_JOB)}}[${INCIDENT_STEP_SECONDS}s])) < 1`;
+export const incidentQuery = `min by (id) (min_over_time(${serviceProbe("job=" + promString(PROBE_JOB))}[${INCIDENT_STEP_SECONDS}s:1m])) < 1`;
 
 export type Incident = { start: string; end: string | null; seconds: number };
 export type ServiceIncident = Incident & { serviceId: string; serviceName: string };

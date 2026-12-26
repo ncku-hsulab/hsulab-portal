@@ -482,7 +482,7 @@ const api = {
   resources: limits("1Gi", "2000m", "256Mi"),
   ports: [{ containerPort: 3001 }],
   securityContext: hardened(uid.node),
-  volumeMounts: [tmpMount("api")],
+  volumeMounts: [tmpMount("api"), { name: "waf-control", mountPath: "/var/run/hsulab-waf", readOnly: true }],
   readinessProbe: { httpGet: { path: "/health", port: 3001 }, periodSeconds: 10 },
   lifecycle: drain,
   livenessProbe: {
@@ -532,6 +532,12 @@ deployment(
   [api, inventory, dash, proxy("portal")],
   [...routes("portal"), ...["api", "inventory", "dashboard"].map(tmpVolume)],
 );
+const portalPod=items.findLast(item=>item.kind==="Deployment"&&item.metadata.name==="portal").spec.template.spec;
+portalPod.serviceAccountName="portal-waf";
+portalPod.volumes.push({name:"waf-control",projected:{sources:[
+  {serviceAccountToken:{path:"token", expirationSeconds:3600}},
+  {configMap:{name:"kube-root-ca.crt",items:[{key:"ca.crt",path:"ca.crt"}]}}
+]}});
 // Prometheus scrapes each replica's API port (ScrapeConfig portal-api in infra, bearer
 // PROBE_SD_TOKEN); the annotation turns the job on, so older images are never targets.
 items.findLast(
