@@ -116,6 +116,7 @@ try {
     if (version === "v0.1.9") {
       const worker = containers.find((item) => item.name === "inventory");
       assert.deepEqual(worker.command, ["node", "apps/api/src/features/inventory/worker.ts"]);
+      assert.deepEqual(worker.readinessProbe.exec.command, ["node", "apps/api/src/features/inventory/healthcheck.ts"]);
       assert.ok(worker.env.some((item) => item.name === "SYNC_GITHUB_MEMBERSHIP_ENABLED"));
       assert.ok(worker.env.some((item) => item.name === "SYNC_GITHUB_ADMIN_TEAM"));
       assert.ok(

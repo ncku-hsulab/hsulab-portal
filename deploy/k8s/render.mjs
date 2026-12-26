@@ -514,6 +514,11 @@ const inventory = {
   securityContext: hardened(uid.node),
   // The worker's heartbeat (tmpdir) that its liveness probe reads.
   volumeMounts: [tmpMount("inventory")],
+  readinessProbe: {
+    exec: { command: ["node", "apps/api/src/features/inventory/healthcheck.ts"] },
+    periodSeconds: 10,
+    timeoutSeconds: 5,
+  },
   livenessProbe: {
     exec: { command: ["node", "apps/api/src/features/inventory/healthcheck.ts"] },
     initialDelaySeconds: 180,
