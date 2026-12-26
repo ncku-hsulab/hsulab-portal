@@ -535,6 +535,7 @@ deployment(
 const portalPod=items.findLast(item=>item.kind==="Deployment"&&item.metadata.name==="portal").spec.template.spec;
 portalPod.serviceAccountName="portal-waf";
 portalPod.volumes.push({name:"waf-control",projected:{sources:[
+  {secret:{name:"waf-event-read",items:[{key:"key",path:"event-key"}]}},
   {serviceAccountToken:{path:"token", expirationSeconds:3600}},
   {configMap:{name:"kube-root-ca.crt",items:[{key:"ca.crt",path:"ca.crt"}]}}
 ]}});

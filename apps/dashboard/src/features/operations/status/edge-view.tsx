@@ -1,3 +1,4 @@
+import { WafEvents } from "./waf-events";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ActionRow, Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
@@ -107,6 +108,13 @@ export function WafView() {
           <Row label="測試封鎖頁" href="https://hsulab.net/__hsulab/waf-check" />
         )}
       </Section>
+      <Section
+        caption="IP 封鎖"
+        footer="WAF 只攔截當次請求，不會封鎖整個 IP。登入失敗的限制可在登入防護解除。"
+      >
+        <Row label="登入防護與解除限制" href="/admin/system/sign-in" />
+      </Section>
+      <WafEvents />
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => {

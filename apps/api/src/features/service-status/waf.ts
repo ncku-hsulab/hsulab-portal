@@ -87,12 +87,87 @@ export async function readSelector(update?: Change) {
   };
 }
 
+const filters = z.object({
+  site: z
+    .string()
+    .regex(/^[a-z0-9.-]{1,253}$/)
+    .optional(),
+  rule: z
+    .string()
+    .regex(/^[a-zA-Z0-9_./-]{1,96}$/)
+    .optional(),
+  ref: z
+    .string()
+    .regex(/^WAF-[A-Z0-9]{5,9}-[A-F0-9]{12}$/i)
+    .optional(),
+});
+const recent = z
+  .object({
+    items: z
+      .array(
+        z.object({
+          id: z.string().uuid(),
+          time: z.number().int(),
+          site: z.string().max(253),
+          ip: z.string().max(45),
+          path: z.string().max(512),
+          method: z.string().max(12),
+          blocked: z.boolean(),
+          protocol: z.string().max(12),
+          headers: z.object({
+            "user-agent": z.string().max(180).optional(),
+            "content-type": z.string().max(180).optional(),
+            accept: z.string().max(180).optional(),
+          }),
+          rules: z
+            .array(
+              z.object({ name: z.string().max(96), zones: z.array(z.string().max(40)).max(8) }),
+            )
+            .max(32),
+        }),
+      )
+      .max(50),
+  })
+  .openapi("WafEvents");
+async function readEvents(input: z.infer<typeof filters>) {
+  const key = await readFile(directory + "/event-key", "utf8");
+  const url = new URL("http://waf-events.hsulab-waf.svc:8765/events");
+  for (const [k, v] of Object.entries(input)) if (v) url.searchParams.set(k, v);
+  const response = await fetch(url, {
+    redirect: "error",
+    signal: AbortSignal.timeout(3000),
+    headers: { Authorization: "Bearer " + key.trim() },
+  });
+  if (!response.ok || Number(response.headers.get("content-length") ?? Infinity) > 1500000)
+    throw new Error("event read failed");
+  return recent.parse(await response.json());
+}
 export function registerWaf(
   { app, db, authenticateRequest }: RouteContext,
   prom: Prometheus | null,
   select = readSelector,
+  list = readEvents,
 ) {
   const errors = { 403: json(errorSchema), 503: json(errorSchema) };
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/status/waf/events",
+      request: { query: filters },
+      responses: { 200: json(recent), ...errors },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const user = await authenticateRequest(c);
+      if (!user || user.via !== "cookie" || !hasAdminRole(user))
+        return c.json({ error: "forbidden" }, 403);
+      try {
+        return c.json(await list(c.req.valid("query")), 200);
+      } catch {
+        return c.json({ error: "events_unavailable" }, 503);
+      }
+    },
+  );
   app.openapi(
     createRoute({
       method: "get",

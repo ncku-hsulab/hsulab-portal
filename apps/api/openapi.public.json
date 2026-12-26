@@ -4886,6 +4886,107 @@
           "services"
         ]
       },
+      "WafEvents": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "time": {
+                  "type": "integer"
+                },
+                "site": {
+                  "type": "string",
+                  "maxLength": 253
+                },
+                "ip": {
+                  "type": "string",
+                  "maxLength": 45
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "method": {
+                  "type": "string",
+                  "maxLength": 12
+                },
+                "blocked": {
+                  "type": "boolean"
+                },
+                "protocol": {
+                  "type": "string",
+                  "maxLength": 12
+                },
+                "headers": {
+                  "type": "object",
+                  "properties": {
+                    "user-agent": {
+                      "type": "string",
+                      "maxLength": 180
+                    },
+                    "content-type": {
+                      "type": "string",
+                      "maxLength": 180
+                    },
+                    "accept": {
+                      "type": "string",
+                      "maxLength": 180
+                    }
+                  }
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 96
+                      },
+                      "zones": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "maxItems": 8
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "zones"
+                    ]
+                  },
+                  "maxItems": 32
+                }
+              },
+              "required": [
+                "id",
+                "time",
+                "site",
+                "ip",
+                "path",
+                "method",
+                "blocked",
+                "protocol",
+                "headers",
+                "rules"
+              ]
+            },
+            "maxItems": 50
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "WafStatus": {
         "allOf": [
           {
@@ -19786,6 +19887,124 @@
           "cli"
         ],
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/admin/status/waf/events": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]{1,253}$"
+            },
+            "required": false,
+            "name": "site",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_./-]{1,96}$"
+            },
+            "required": false,
+            "name": "rule",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^WAF-[A-Z0-9]{5,9}-[A-F0-9]{12}$/i"
+            },
+            "required": false,
+            "name": "ref",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WafEvents"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：每小時 120 次（每人）"
       }
     },
     "/api/v1/admin/status/waf": {

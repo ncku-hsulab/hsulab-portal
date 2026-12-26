@@ -1004,8 +1004,10 @@ test("WAF settings require a human administrator and a fresh strong session", as
     } as unknown as Parameters<typeof registerWaf>[0],
     null,
     select,
+    async () => ({ items: [] }),
   );
   const url = "/api/v1/admin/status/waf";
+  assert.equal((await app.request(url + "/events")).status, 403);
   const set = (revision: string, mode = "monitor") =>
     app.request(url, {
       method: "POST",
@@ -1023,6 +1025,10 @@ test("WAF settings require a human administrator and a fresh strong session", as
   } as Authenticated;
   assert.equal((await set("1")).status, 403);
   who = { ...who, verifiedAt: new Date() };
+  const detail = await app.request(url + "/events?site=hsulab.net");
+  assert.equal(detail.status, 200);
+  assert.match(detail.headers.get("cache-control") ?? "", /no-store/);
+  assert.equal((await app.request(url + "/events?ref=bad")).status, 400);
   assert.equal((await set("1", "invalid")).status, 400);
   assert.equal((await set("2")).status, 409);
   assert.equal(writes, 0);

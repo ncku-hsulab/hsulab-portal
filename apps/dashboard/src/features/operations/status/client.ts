@@ -50,3 +50,6 @@ export async function loadWaf(signal: AbortSignal) {
 export async function changeWaf(input: components["schemas"]["WafMode"]) {
   return parseAs(schemas.WafMode)(await request("/admin/status/waf", jsonBody("POST", input)));
 }
+export async function loadEvents(query: string, signal: AbortSignal) {
+  return parseAs(schemas.WafEvents)(await request("/admin/status/waf/events?" + query, { signal }));
+}

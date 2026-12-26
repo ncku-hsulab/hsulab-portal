@@ -2899,6 +2899,7 @@ createServer(async (req, res) => {
       ],
     });
   if (path === "/status/network") return send(res,200,{state:"up",stepSeconds:300,incidents:[]});
+  if (path === "/admin/status/waf/events") return send(res,200,{items:[{time:Math.floor(Date.now()/1000),id:"710204ab-a431-41e5-9627-be0a00001234",ip:"192.0.2.1",method:"GET",site:"hsulab.net",path:"/__hsulab/waf-check/empty-fixture.env",headers:{"user-agent":"Browser"},blocked:true,protocol:"HTTP/1.1",rules:[{name:"crowdsecurity/vpatch-env-access",zones:["REQUEST_FILENAME"]}]}]});
   if (path === "/admin/status/waf") {
     if(req.method==="POST"){
       const input=await body(req);
