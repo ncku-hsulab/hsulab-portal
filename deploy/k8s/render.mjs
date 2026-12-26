@@ -280,6 +280,7 @@ const proxy = () => ({
     ...accessLogArgs,
   ],
   ports: [{ containerPort: 8080 }],
+  readinessProbe: { tcpSocket: { port: 8080 }, periodSeconds: 5 },
   resources: limits("128Mi"),
   securityContext: hardened(uid.traefik),
   volumeMounts: [{ name: "proxy-routes", mountPath: "/etc/traefik", readOnly: true }],
