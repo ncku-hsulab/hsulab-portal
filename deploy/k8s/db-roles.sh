@@ -12,22 +12,20 @@ project=${1:-}
 ns=hsulab-production
 case $project in
   portal | web)
-    pod=$project-postgres-0
+    cluster=pg-$project
     db=hsulab_$project
     app=${db}_app
-    # The image's POSTGRES_USER (render.mjs): a superuser reached over the pod's local socket.
-    superuser=hsulab_$project
     ;;
   connect)
     # Connect's database lives on the Portal instance; its runtime role is `connect`
     # (connect-db-bootstrap.sh), the URL in connect-runtime keeps working unchanged.
-    pod=portal-postgres-0
+    cluster=pg-portal
     db=connect
     app=connect
-    superuser=hsulab_portal
     ;;
   *) echo "usage: $0 portal|web|connect" >&2; exit 2 ;;
 esac
+pod=$(sudo -n kubectl -n "$ns" get cluster.postgresql.cnpg.io "$cluster" -o jsonpath='{.status.currentPrimary}')
 here=$(cd "$(dirname "$0")" && pwd)
 pw=$(sudo -n kubectl -n "$ns" get secret "$project-db-owner" -o jsonpath='{.data.PASSWORD}' | base64 -d)
 [[ ${#pw} -ge 24 ]] || { echo "$project-db-owner needs a PASSWORD of 24+ characters" >&2; exit 1; }
@@ -48,6 +46,6 @@ SELECT has_schema_privilege('$app', 'public', 'CREATE') AS app_can_create,
        pg_get_userbyid(datdba) AS database_owner
   FROM pg_database WHERE datname = '$db';
 SQL
-} | sudo -n kubectl -n "$ns" exec -i "$pod" -- psql -X -q -U "$superuser" -d "$db" -f -
+} | sudo -n kubectl -n "$ns" exec -i "$pod" -c postgres -- psql -X -q -U postgres -d "$db" -f -
 unset esc
 echo "$db: owner ${db}_owner, runtime $app has DML only (password not printed)"

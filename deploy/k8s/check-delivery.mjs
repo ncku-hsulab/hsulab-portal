@@ -138,6 +138,7 @@ try {
   assert.equal(backup.status, 0, backup.stderr);
   for (const item of JSON.parse(backup.stdout).items) {
     if (item.kind !== "CronJob") continue;
+    assert.equal(item.metadata.name, "hsulab-backup-daily");
     assert.equal(item.spec.concurrencyPolicy, "Forbid");
     assert.equal(item.spec.timeZone, "Etc/UTC");
     assert.equal(item.spec.jobTemplate.spec.backoffLimit, 0);

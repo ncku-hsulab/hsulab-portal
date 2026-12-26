@@ -78,7 +78,6 @@ const secretEnv = (name, key, secret = "infra", optional = false) => ({
   valueFrom: { secretKeyRef: { name: secret, key, ...(optional ? { optional: true } : {}) } },
 });
 for (const [mode, schedule] of [
-  ["hourly", "17 * * * *"],
   ["daily", "10 19 * * *"],
 ]) {
   items.push({

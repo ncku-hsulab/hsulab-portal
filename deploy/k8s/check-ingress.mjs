@@ -29,6 +29,7 @@ try {
   const { items } = JSON.parse(
     readFileSync(join(root, "deploy/k8s/generated/workloads.json"), "utf8"),
   );
+  assert.ok(!items.some((item) => /^(web|portal)-(postgres|s3)$/.test(item.metadata.name) && ["Service", "StatefulSet"].includes(item.kind)));
   for (const name of ["web-proxy-routes", "portal-proxy-routes"]) {
     const { http } = JSON.parse(
       items.find((item) => item.kind === "ConfigMap" && item.metadata.name === name).data[
