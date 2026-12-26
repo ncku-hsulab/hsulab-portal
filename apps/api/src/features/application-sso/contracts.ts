@@ -28,6 +28,7 @@ export const oidcSettingsSchema = z
     postLogoutRedirectUris: urls.default([]),
     authMethod: z.enum(["client_secret_basic", "client_secret_post", "none"]),
     pkceRequired: z.boolean().default(true),
+    freshStrongAuth: z.boolean().optional(),
     signingAlgorithm: z.enum(["ES256", "RS256"]),
     scopes: z
       .array(z.enum(["openid", "profile", "email", "roles", "offline_access"]))

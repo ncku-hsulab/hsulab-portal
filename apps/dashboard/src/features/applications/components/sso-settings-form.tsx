@@ -111,6 +111,13 @@ export function SsoSettingsForm({
               ]}
             />
             <ToggleRow
+              label="每次登入都要強驗證"
+              detail="即使已登入單一入口，也要再次使用 Passkey、驗證器或已啟用雙因素驗證的外部帳號。"
+              checked={value.freshStrongAuth ?? false}
+              disabled={disabled}
+              onChange={(freshStrongAuth) => onChange({ ...value, freshStrongAuth })}
+            />
+            <ToggleRow
               label="要求 PKCE"
               detail="建議開啟"
               checked={value.pkceRequired}

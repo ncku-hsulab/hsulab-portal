@@ -22,12 +22,20 @@ import {
   effectiveRoles,
   isActiveSession,
   isRecentSignIn,
+  isStrongFactor,
   sessionCookieName,
   sessionDigest,
 } from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
 import { escapeHtml } from "../lib/html-page.ts";
-import { consentPage, loggedOutPage, logoutPage, returnApp, statusPage } from "./pages.ts";
+import {
+  continuePage,
+  consentPage,
+  loggedOutPage,
+  logoutPage,
+  returnApp,
+  statusPage,
+} from "./pages.ts";
 import { oidcFailureReason } from "./sign-in-errors.ts";
 import {
   dropUnregisteredReturn,
@@ -160,6 +168,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   const adapter = oidcAdapter(db, key, config);
   const bindings = adapter("CentralSessionBinding");
   const policy = interactionPolicy.base();
+  policy.add(new interactionPolicy.Prompt({ name: "select_account", requestable: true }), 1);
   // A member's app without a current consent always goes through the interaction, which asks
   // (also after 撤銷, when the provider would otherwise reuse the earlier grant).
   policy.get("consent")?.checks.add(
@@ -182,6 +191,14 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   );
   const loginPrompt = policy.get("login");
   if (!loginPrompt) throw new Error("OIDC login prompt is unavailable");
+  loginPrompt.checks.add(
+    new interactionPolicy.Check(
+      "fresh_strong_auth",
+      "The application requires a new strong sign-in",
+      (ctx) => !ctx.oidc.result?.login && ctx.oidc.client?.metadata().fresh_strong_auth === true,
+      () => ({ verifyAfter: Date.now() }),
+    ),
+  );
   loginPrompt.checks.add(
     new interactionPolicy.Check(
       "central_session",
@@ -331,10 +348,11 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       },
     },
     extraClientMetadata: {
-      properties: ["require_pkce"],
-      validator: (_ctx, _key, value, metadata) => {
+      properties: ["require_pkce", "fresh_strong_auth"],
+      validator: (_ctx, key, value, metadata) => {
         if (value !== undefined && typeof value !== "boolean")
-          throw new Error("Invalid PKCE policy");
+          throw new Error("Invalid OIDC verification policy");
+        if (key !== "require_pkce") return;
         if (
           value === false &&
           (metadata.token_endpoint_auth_method === "none" ||
@@ -901,7 +919,22 @@ export function createOidcServer(
             403,
             statusPage("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN, back),
           );
+        const verifyAfter = details.prompt.details.verifyAfter;
+        if (
+          typeof verifyAfter === "number" &&
+          (!isStrongFactor(session.factor) || session.verifiedAt.getTime() < verifyAfter)
+        ) {
+          const reauth = new URL("/reauth", config.PUBLIC_ORIGIN);
+          reauth.searchParams.set("strong", "1");
+          reauth.searchParams.set("fresh", "1");
+          reauth.searchParams.set("returnTo", issuer.origin + path);
+          res.writeHead(303, { location: reauth.href, "cache-control": "no-store" });
+          return res.end();
+        }
         // An app a member made asks once per person before it learns who they are (2026-12-09).
+        const selecting = String(details.params.prompt ?? "")
+          .split(" ")
+          .includes("select_account");
         const consentFor = firstPartyClient(config, clientId) ? null : consentOwner(app);
         if (consentFor && !(await hasConsent(db, session.userId, app.id, consentFor))) {
           const scope = typeof details.params.scope === "string" ? details.params.scope : "openid";
@@ -911,6 +944,7 @@ export function createOidcServer(
               200,
               consentPage({
                 appName: app.name,
+                ...(selecting ? { account: session.user.username } : {}),
                 owner: ownerName(app),
                 shared: sharedData(scope),
                 action: path,
@@ -926,16 +960,38 @@ export function createOidcServer(
             );
             return;
           }
-          if (form?.decision !== "allow")
+          if (
+            form?.decision !== "allow" ||
+            (selecting && form.credential !== session.user.username)
+          )
             return respond(
               res,
               400,
               statusPage("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN, back),
             );
           await grantConsent(db, session.userId, app.id, consentFor);
+        } else if (selecting) {
+          if (req.method === "GET")
+            return respond(
+              res,
+              200,
+              continuePage({
+                appName: app.name,
+                action: path,
+                note: "使用 @" + escapeHtml(session.user.username) + " 登入。",
+                hiddenFields: { credential: session.user.username },
+              }),
+            );
+          if ((await readDecisionForm(req))?.credential !== session.user.username)
+            return respond(
+              res,
+              400,
+              statusPage("帳號已變更", "請重新確認登入帳號。", config.PUBLIC_ORIGIN, back),
+            );
         }
         const result: InteractionResults = {};
-        if (details.prompt.name === "login")
+        if (selecting) result.select_account = {};
+        if (details.prompt.name === "login" || details.prompt.name === "select_account")
           result.login = {
             accountId: session.userId,
             amr: [session.authMethod.toLowerCase()],
@@ -953,7 +1009,7 @@ export function createOidcServer(
               back,
             ),
           );
-        if (details.prompt.name === "login" || details.prompt.name === "consent") {
+        if (result.login || details.prompt.name === "consent") {
           // A grant approved by an earlier (ended) central session is discarded with all of its
           // tokens rather than rebound, so revoked tokens never become valid again.
           const previous = details.grantId ? await bindings.find(details.grantId) : undefined;

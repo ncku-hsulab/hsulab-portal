@@ -76,11 +76,13 @@ export function StrongStepUpRoute(props: Parameters<typeof StrongStepUp>[0]) {
 
 export function StrongStepUp({
   purpose,
+  fresh = false,
   returnPath,
   onVerified,
   onCancel,
 }: {
   purpose: StepUpFor;
+  fresh?: boolean;
   /** The dashboard path a GitHub/Discord round trip comes back to. */
   returnPath: string;
   onVerified: () => void;
@@ -99,7 +101,7 @@ export function StrongStepUp({
     getReauthStatus(controller.signal)
       .then((status) => {
         if (controller.signal.aborted) return;
-        if (status.strong) return onVerified();
+        if (status.strong && !fresh) return onVerified();
         setStep({ name: "ready", status, method: strongMethods(status)[0] ?? "setup" });
       })
       .catch((failure: unknown) => {
@@ -112,7 +114,7 @@ export function StrongStepUp({
     return () => controller.abort();
     // onVerified is a fresh closure each render; the status is read once per attempt.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
+  }, [attempt, fresh]);
 
   // Ready before the click, so get() runs inside it (WebKit needs the user activation).
   const ready = step.name === "ready" || step.name === "waiting" ? step : null;

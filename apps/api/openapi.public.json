@@ -6451,6 +6451,9 @@
             "type": "boolean",
             "default": true
           },
+          "freshStrongAuth": {
+            "type": "boolean"
+          },
           "signingAlgorithm": {
             "type": "string",
             "enum": [

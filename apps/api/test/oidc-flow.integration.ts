@@ -1,3 +1,4 @@
+import { legacySettings, prepareSettings } from "../src/features/application-sso/settings.ts";
 import { isLocalTestHost } from "./support/local-db.ts";
 import { freePort } from "./support/free-port.ts";
 import assert from "node:assert/strict";
@@ -199,6 +200,89 @@ try {
         code_verifier: codeVerifier,
       }),
     });
+  const choose = new URL(authorize);
+  choose.searchParams.set("prompt", "select_account");
+  const select = async () => {
+    const response = await request(choose.href);
+    const url = new URL(response.headers.get("location")!, issuer);
+    assert.match(url.pathname, /^\/interaction\//);
+    return url.href;
+  };
+  const confirm = (url: string, credential: string) =>
+    request(url, {
+      method: "POST",
+      headers: { origin: issuer },
+      body: new URLSearchParams({ credential }),
+    });
+  const selection = await select();
+  assert.match(await (await request(selection)).text(), /@flow-user/);
+  assert.equal((await confirm(selection, "wrong-account")).status, 400);
+  const accepted = await confirm(selection, user.username);
+  assert.equal(accepted.status, 303);
+  assert.equal(
+    (
+      await exchangeCode(
+        await authorizationCode(new URL(accepted.headers.get("location")!, issuer).href),
+      )
+    ).status,
+    200,
+  );
+  const protectedApp = await db.application.findUniqueOrThrow({
+    where: { oidcClientId: "flow-client" },
+  });
+  const settings = legacySettings(config, protectedApp);
+  assert.ok(settings?.type === "OIDC");
+  const policy = await db.applicationSso.create({
+    data: {
+      applicationId: protectedApp.id,
+      ...(await prepareSettings(
+        config,
+        protectedApp,
+        { ...settings, freshStrongAuth: true },
+        null,
+      )),
+    },
+  });
+  assert.deepEqual((await prepareSettings(config, protectedApp, settings, policy)).settings, {
+    ...settings,
+    freshStrongAuth: true,
+  });
+  assert.deepEqual(
+    (await prepareSettings(config, protectedApp, { ...settings, freshStrongAuth: false }, policy))
+      .settings,
+    { ...settings, freshStrongAuth: false },
+  );
+  try {
+    const fresh = await select();
+    const step = await request(fresh);
+    const target = new URL(step.headers.get("location")!, issuer);
+    assert.equal(target.pathname, "/reauth");
+    assert.equal(target.searchParams.get("strong"), "1");
+    assert.equal(target.searchParams.get("fresh"), "1");
+    assert.equal(target.searchParams.get("returnTo"), fresh);
+    await db.session.update({
+      where: { tokenHash: sessionDigest(centralToken) },
+      data: { verifiedAt: new Date(), factor: "EMAIL" },
+    });
+    const denied = await confirm(fresh, user.username);
+    assert.equal(new URL(denied.headers.get("location")!, issuer).pathname, "/reauth");
+    await db.session.update({
+      where: { tokenHash: sessionDigest(centralToken) },
+      data: { verifiedAt: new Date(), factor: "PASSKEY" },
+    });
+    assert.match(await (await request(fresh)).text(), /@flow-user/);
+    const done = await confirm(fresh, user.username);
+    assert.equal(
+      (
+        await exchangeCode(
+          await authorizationCode(new URL(done.headers.get("location")!, issuer).href),
+        )
+      ).status,
+      200,
+    );
+  } finally {
+    await db.applicationSso.delete({ where: { applicationId: protectedApp.id } });
+  }
   const tokenResponse = await exchangeCode(await authorizationCode(authorize.href));
   const tokens = (await tokenResponse.json()) as Record<string, string>;
   assert.equal(tokenResponse.status, 200, JSON.stringify(tokens));

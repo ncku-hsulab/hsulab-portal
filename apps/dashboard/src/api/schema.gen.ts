@@ -23475,6 +23475,7 @@ export interface components {
             authMethod: "client_secret_basic" | "client_secret_post" | "none";
             /** @default true */
             pkceRequired: boolean;
+            freshStrongAuth?: boolean;
             /** @enum {string} */
             signingAlgorithm: "ES256" | "RS256";
             scopes: ("openid" | "profile" | "email" | "roles" | "offline_access")[];

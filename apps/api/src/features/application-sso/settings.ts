@@ -199,13 +199,16 @@ export async function prepareSettings(
   let certificate = current?.signingCertPem ?? null;
   let entityId = current?.entityId ?? null;
   if (settings.type === "OIDC") {
+    // Older clients omit the policy when editing unrelated settings.
+    if (current && settings.freshStrongAuth === undefined) {
+      const previous = ssoSettingsSchema.parse(current.settings);
+      if (previous.type === "OIDC" && previous.freshStrongAuth)
+        settings = { ...settings, freshStrongAuth: true };
+    }
     if (!config.OIDC_ISSUER || !app.oidcClientId) throw new SsoError("oidc_not_configured");
     const jwks = JSON.parse(config.OIDC_JWKS_JSON ?? "{}") as { keys?: { kty: string }[] };
-    if (
-      !jwks.keys?.some(
-        (item) => item.kty === (settings.signingAlgorithm === "RS256" ? "RSA" : "EC"),
-      )
-    )
+    const keyType = settings.signingAlgorithm === "RS256" ? "RSA" : "EC";
+    if (!jwks.keys?.some((item) => item.kty === keyType))
       throw new SsoError("signing_algorithm_unavailable");
     if (!current) secret = deploymentClient(config, app.oidcClientId)?.client_secret ?? null;
     secret =
@@ -267,6 +270,7 @@ export async function loadOidcClient(
     response_types: ["code"],
     scope: settings.scopes.join(" "),
     require_pkce: settings.pkceRequired,
+    fresh_strong_auth: settings.freshStrongAuth === true,
     ...(secret ? { client_secret: secret } : { client_secret: undefined }),
   };
 }

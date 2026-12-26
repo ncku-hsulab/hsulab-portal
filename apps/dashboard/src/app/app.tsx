@@ -795,7 +795,8 @@ export function App() {
         <Suspense fallback={null}>
           <StrongStepUpRoute
             purpose="infra"
-            returnPath={window.location.pathname + window.location.search}
+            fresh={new URLSearchParams(window.location.search).get("fresh") === "1"}
+            returnPath={`/reauth?strong=1&returnTo=${encodeURIComponent(continuation()!)}`}
             onVerified={() => window.location.assign(continuation()!)}
             onCancel={() => window.location.assign("/")}
           />
