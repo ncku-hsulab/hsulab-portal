@@ -14,8 +14,6 @@ const images = Object.fromEntries(
     return [key, value];
   }),
 );
-const pgImage =
-  "postgres:17.11@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f";
 const traefikImage =
   "traefik:v3.7.13@sha256:24841fe2de7304c149343d877d2923b4c8800a38ba015dea9174c23b20e344a0";
 const items = [
@@ -169,88 +167,7 @@ function persistent(name, path, size) {
   );
   return { name: "data", persistentVolumeClaim: { claimName: pv } };
 }
-for (const [project, db, key] of [
-  ["web", "hsulab_web", "WEB_DB_PASSWORD"],
-  ["portal", "hsulab_portal", "PORTAL_DB_PASSWORD"],
-]) {
-  const name = `${project}-postgres`;
-  const volume = persistent(`${project}-postgresql-17`, `${project}/postgresql-17`, "20Gi");
-  add("StatefulSet", name, {
-    spec: {
-      serviceName: name,
-      replicas: 1,
-      selector: { matchLabels: { app: name } },
-      template: pod(
-        name,
-        [
-          {
-            name: "postgres",
-            image: pgImage,
-            env: [
-              env("POSTGRES_DB", db),
-              env("POSTGRES_USER", db),
-              sec("POSTGRES_PASSWORD", key),
-              env("PGDATA", "/var/lib/postgresql/data/pgdata"),
-            ],
-            ports: [{ containerPort: 5432 }],
-            resources: limits("1Gi"),
-            volumeMounts: [{ name: "data", mountPath: "/var/lib/postgresql/data" }],
-            readinessProbe: {
-              exec: { command: ["pg_isready", "-U", db, "-d", db] },
-              initialDelaySeconds: 5,
-              periodSeconds: 10,
-            },
-            securityContext: { ...security, runAsUser: 999, runAsGroup: 999 },
-          },
-        ],
-        [volume],
-      ),
-    },
-  });
-  service(name, name, [{ port: 5432, targetPort: 5432 }]);
-  const s3 = `${project}-s3`;
-  const s3Volume = persistent(`${project}-s3`, `${project}/s3`, "32Gi");
-  add("StatefulSet", s3, {
-    spec: {
-      serviceName: s3,
-      replicas: 1,
-      selector: { matchLabels: { app: s3 } },
-      template: pod(
-        s3,
-        [
-          {
-            name: "s3",
-            image:
-              "rustfs/rustfs:1.0.0@sha256:8cc9801755448b71a786705ce76692c77e14936cccd87cf2fc31842e58f4d1ff",
-            env: [
-              sec(
-                "RUSTFS_ACCESS_KEY",
-                project === "web" ? "S3_ACCESS_KEY_ID" : "PORTAL_S3_ACCESS_KEY_ID",
-              ),
-              sec(
-                "RUSTFS_SECRET_KEY",
-                project === "web" ? "S3_SECRET_ACCESS_KEY" : "PORTAL_S3_SECRET_ACCESS_KEY",
-              ),
-              env("RUSTFS_VOLUMES", "/data"),
-              env("RUSTFS_CONSOLE_ENABLE", "false"),
-            ],
-            ports: [{ containerPort: 9000 }],
-            resources: limits("512Mi"),
-            volumeMounts: [{ name: "data", mountPath: "/data" }],
-            readinessProbe: {
-              tcpSocket: { port: 9000 },
-              initialDelaySeconds: 5,
-              periodSeconds: 10,
-            },
-            securityContext: { ...security, runAsUser: 10001, runAsGroup: 10001 },
-          },
-        ],
-        [s3Volume],
-      ),
-    },
-  });
-  service(s3, s3, [{ port: 9000, targetPort: 9000 }]);
-}
+// Flux owns the CNPG and SeaweedFS resources and their stable Service aliases.
 // Never retain URLs, credentials, or arbitrary headers. Core fields and headers
 // are separate in Traefik; dropping headers alone still exposes calendar tokens.
 const accessLogArgs = [

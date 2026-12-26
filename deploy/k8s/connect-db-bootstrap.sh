@@ -7,7 +7,7 @@
 set -euo pipefail
 umask 077
 ns=hsulab-production
-pod=portal-postgres-0
+pod=$(sudo -n kubectl -n "$ns" get cluster.postgresql.cnpg.io pg-portal -o jsonpath='{.status.currentPrimary}')
 pw=$(sudo -n kubectl -n "$ns" get secret connect-runtime -o jsonpath='{.data.CONNECT_DB_PASSWORD}' | base64 -d)
 [[ -n $pw ]] || { echo "connect-runtime is missing CONNECT_DB_PASSWORD" >&2; exit 1; }
 # Single quotes doubled for SQL string literals.
@@ -28,6 +28,6 @@ SELECT 'ALTER DATABASE connect OWNER TO connect'
  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'connect_owner') \gexec
 REVOKE ALL ON DATABASE connect FROM PUBLIC;
 SQL
-} | sudo -n kubectl -n "$ns" exec -i "$pod" -- psql -v ON_ERROR_STOP=1 -X -q -U hsulab_portal -d postgres -f -
+} | sudo -n kubectl -n "$ns" exec -i "$pod" -c postgres -- psql -v ON_ERROR_STOP=1 -X -q -U postgres -d postgres -f -
 unset esc
 echo "connect role and database are ready (password not printed)"
