@@ -172,6 +172,7 @@ try {
     ).spec.template.spec.containers;
     const api = portal.find((container) => container.name === "api");
     const inventory = portal.find((container) => container.name === "inventory");
+    assert.deepEqual(inventory.readinessProbe.exec.command, inventory.livenessProbe.exec.command);
     for (const key of ["SYNC_GITHUB_PRIVATE_KEY_PEM", "SYNC_CLOUDFLARE_TOKEN"]) {
       assert.equal(
         api.env.some((item) => item.name === key),
