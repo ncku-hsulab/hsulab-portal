@@ -154,7 +154,9 @@ try {
         assert.equal(context.runAsNonRoot, true, container.name);
         assert.ok(context.runAsUser > 0, container.name);
         assert.ok(container.resources.limits.cpu && container.resources.limits.memory);
-        if (container.name !== "proxy") {
+        if (container.name === "proxy") {
+          assert.equal(container.readinessProbe.tcpSocket.port, 8080);
+        } else {
           const tmp = container.volumeMounts.find((mount) => mount.mountPath === "/tmp");
           assert.ok(tmp, container.name);
           assert.ok(spec.volumes.some((volume) => volume.name === tmp.name && volume.emptyDir));
