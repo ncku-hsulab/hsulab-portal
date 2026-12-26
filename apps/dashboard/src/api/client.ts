@@ -164,6 +164,8 @@ export async function request(
       nas_account_not_owned: "NAS 上的帳號和 Portal 的紀錄不符，無法修改。請聯絡管理員。",
       nas_user_not_active: "請先啟用 Portal 帳號，再開通 NAS 存取。",
       nas_account_disabled: "NAS 帳號尚未啟用，請聯絡管理員。",
+      waf_changed: "設定已變更，請重新載入。",
+      waf_unavailable: "暫時無法確認防護政策，請重新整理。",
       nas_api_402: "NAS 拒絕服務帳號登入，請管理員檢查連線權限。",
       nas_api_105: "NAS 服務帳號沒有執行此操作的權限。",
       sso_version_conflict: "登入設定已被更新，請重新載入後再操作。",

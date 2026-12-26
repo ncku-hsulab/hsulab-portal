@@ -57,6 +57,8 @@ import { guestPublicMock } from "./admin-guests";
 import { announcementsMock, announcementsState } from "./announcements";
 import { canonicalize, type JsonObject } from "../src/lib/connect-jcs";
 
+let wafMode = "protect";
+let wafRevision = 1;
 const PORTAL_PORT = Number(process.env.MOCK_PORTAL_PORT ?? 3011);
 const CONNECT_PORT = Number(process.env.MOCK_CONNECT_PORT ?? 3012);
 const ALLOWED_ORIGIN = process.env.MOCK_ORIGIN ?? "http://localhost:5181";
@@ -2896,6 +2898,16 @@ createServer(async (req, res) => {
         },
       ],
     });
+  if (path === "/status/network") return send(res,200,{state:"up",stepSeconds:300,incidents:[]});
+  if (path === "/admin/status/waf") {
+    if(req.method==="POST"){
+      const input=await body(req);
+      if(input.revision!==String(wafRevision)) return send(res,409,{error:"waf_changed"});
+      if(input.mode!=="monitor" && input.mode!=="protect")return send(res,400,{error:"invalid_request"});
+      wafMode=input.mode;wafRevision++;
+    }
+    return send(res,200,{mode:wafMode,revision:String(wafRevision),checked:620,blocked:0,tests:2,engine:true,observed:wafMode});
+  }
   if (path === "/status/monitoring")
     return send(res, 200, {
       configured: true,

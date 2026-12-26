@@ -1,4 +1,4 @@
-import { request } from "@/api/client";
+import { jsonBody, request } from "@/api/client";
 import { parseAs, schemas, webUrl } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 
@@ -39,4 +39,14 @@ export async function loadIncidents(signal: AbortSignal): Promise<IncidentLog> {
 
 export async function loadCluster(signal: AbortSignal): Promise<ClusterDetail> {
   return parseAs(schemas.ClusterDetail)(await request("/admin/status/cluster", { signal }));
+}
+
+export async function loadNetwork(signal: AbortSignal) {
+  return parseAs(schemas.NetworkStatus)(await request("/status/network", { signal }));
+}
+export async function loadWaf(signal: AbortSignal) {
+  return parseAs(schemas.WafStatus)(await request("/admin/status/waf", { signal }));
+}
+export async function changeWaf(input: components["schemas"]["WafMode"]) {
+  return parseAs(schemas.WafMode)(await request("/admin/status/waf", jsonBody("POST", input)));
 }

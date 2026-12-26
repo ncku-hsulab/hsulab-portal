@@ -544,6 +544,7 @@ export const POLICIES: Record<string, Policy> = {
 
   // 服務狀態
   "GET /api/v1/status/monitoring": scoped("服務狀態", "status:read"),
+  "GET /api/v1/status/network": scoped("服務狀態", "status:read"),
   "GET /api/v1/status/incidents": scoped("服務狀態", "status:read"),
   "GET /api/v1/status/monitoring/{id}": scoped("服務狀態", "status:read"),
 
@@ -610,6 +611,8 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/admin/sign-in-protection/networks/{id}/delete": p("管理", S),
   "GET /api/v1/admin/status": p("管理", S),
   "GET /api/v1/admin/status/cluster": p("管理", S),
+  "GET /api/v1/admin/status/waf": p("管理", ["browser"]),
+  "POST /api/v1/admin/status/waf": p("管理", ["browser"], { limits: ["adminNotice"] }),
   "GET /api/v1/admin/status/backups": p("管理", S),
   "GET /api/v1/admin/alerts/active": p("管理", S),
   "GET /api/v1/admin/sync-jobs": p("管理", S),

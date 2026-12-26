@@ -1,3 +1,4 @@
+import { serviceProbe } from "./network.ts";
 import type { Incident, IncidentLog } from "./incidents.ts";
 import type { Prometheus, Sample, Series } from "./prometheus.ts";
 import { promString } from "./prometheus.ts";
@@ -44,15 +45,15 @@ export const PHASES = ["resolve", "connect", "tls", "processing", "transfer"] as
 export type Phase = (typeof PHASES)[number];
 
 export const queries = {
-  up: `max by (id) (probe_success{${probe}})`,
-  uptimeDay: `avg by (id) (avg_over_time(probe_success{${probe}}[24h]))`,
-  uptimeWeek: `avg by (id) (avg_over_time(probe_success{${probe}}[7d]))`,
-  uptimeMonth: `avg by (id) (avg_over_time(probe_success{${probe}}[30d]))`,
+  up: `max by (id) (${serviceProbe(probe)})`,
+  uptimeDay: `avg by (id) (avg_over_time(${serviceProbe(probe)}[24h:1m]))`,
+  uptimeWeek: `avg by (id) (avg_over_time(${serviceProbe(probe)}[7d:1m]))`,
+  uptimeMonth: `avg by (id) (avg_over_time(${serviceProbe(probe)}[30d:1m]))`,
   latency: `max by (id) (${serverTime(probe)})`,
   latencyP95: `max by (id) (quantile_over_time(0.95, (${serverTime(probe)})[24h:1m]))`,
   total: `max by (id) (probe_duration_seconds{${probe}})`,
   certExpiry: `min by (id) (probe_ssl_earliest_cert_expiry{${probe}})`,
-  history: `avg by (id) (avg_over_time(probe_success{${probe}}[${HISTORY_STEP_SECONDS}s]))`,
+  history: `avg by (id) (avg_over_time(${serviceProbe(probe)}[${HISTORY_STEP_SECONDS}s:1m]))`,
   trend: `avg by (id) (avg_over_time((${serverTime(probe)})[${TREND_STEP_SECONDS}s:1m]))`,
 };
 
@@ -68,7 +69,7 @@ export const serviceQuery = (id: string, step: number, seconds: number) => {
     p95: `max by (id) (quantile_over_time(0.95, ${server}))`,
     totalP50: `max by (id) (quantile_over_time(0.5, probe_duration_seconds{${selector}}[${step}s]))`,
     totalP95: `max by (id) (quantile_over_time(0.95, probe_duration_seconds{${selector}}[${step}s]))`,
-    availability: `avg by (id) (avg_over_time(probe_success{${selector}}[${step}s]))`,
+    availability: `avg by (id) (avg_over_time(${serviceProbe(selector)}[${step}s:1m]))`,
     phases: `max by (phase) (avg_over_time(probe_http_duration_seconds{${selector}}[${seconds}s]))`,
   };
 };
