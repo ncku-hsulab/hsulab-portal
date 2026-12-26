@@ -140,6 +140,9 @@ try {
     if (item.kind !== "CronJob") continue;
     assert.equal(item.metadata.name, "hsulab-backup-daily");
     assert.equal(item.spec.concurrencyPolicy, "Forbid");
+    const pod = item.spec.jobTemplate.spec.template.spec;
+    assert.equal(pod.volumes.find((v) => v.name === "exports").emptyDir.sizeLimit, "4Gi");
+    assert.equal(pod.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchLabels.app, "backup-export");
     assert.equal(item.spec.timeZone, "Etc/UTC");
     assert.equal(item.spec.jobTemplate.spec.backoffLimit, 0);
     assert.ok(item.spec.jobTemplate.spec.template.spec.volumes.every((volume) => !volume.hostPath));

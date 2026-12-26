@@ -103,10 +103,20 @@ for (const [mode, schedule] of [
             metadata: { labels: { app: "backup-export", "hsulab.net/task": "backup" } },
             spec: {
               serviceAccountName: "hsulab-backup",
+              // Manual release checkpoints and the scheduled export must not overlap.
+              affinity: {
+                podAntiAffinity: {
+                  requiredDuringSchedulingIgnoredDuringExecution: [{
+                    labelSelector: { matchLabels: { app: "backup-export" } },
+                    topologyKey: "kubernetes.io/hostname",
+                  }],
+                },
+              },
               nodeSelector: { "kubernetes.io/hostname": "k8s-control-plane" },
               restartPolicy: "Never",
               imagePullSecrets: [{ name: "ghcr-pull-secret" }],
               securityContext: {
+                runAsNonRoot: true,
                 runAsUser: 1000,
                 runAsGroup: 1000,
                 fsGroup: 1000,
@@ -151,7 +161,7 @@ for (const [mode, schedule] of [
               volumes: [
                 {
                   name: "exports",
-                  persistentVolumeClaim: { claimName: "hsulab-backup-export-do-not-delete" },
+                  emptyDir: { sizeLimit: "4Gi" },
                 },
                 { name: "target", secret: { secretName: "backup-target", defaultMode: 0o440 } },
                 { name: "base", configMap: { name: "backup-base" } },

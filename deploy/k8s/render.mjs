@@ -640,7 +640,6 @@ items.at(-1).spec.template.spec.securityContext = {
   fsGroupChangePolicy: "OnRootMismatch",
 };
 // The backup CronJobs (backup.mjs) stage archives on this volume; no pod keeps it mounted.
-persistent("backup-export", "backup-export", "64Gi");
 deployment(
   "cloudflared",
   [

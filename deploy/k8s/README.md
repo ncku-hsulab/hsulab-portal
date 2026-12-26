@@ -1,6 +1,7 @@
 # Kubernetes production infrastructure
 
 
+> The export workspace is a 4 GiB per-Job emptyDir. Pod anti-affinity serializes scheduled and manual exports on the single node. Check Job completion and NAS acknowledgements. Historical backup-export PVC and host-state paths below are retired.
 > 2026-12-27 — Current production storage is owned by hsulab-infra under clusters/lab/infrastructure/storage. Use operations/storage/restore-postgres.sh for an isolated restore. The original StatefulSet bootstrap and migration commands below are historical only. Daily encrypted exports and release checkpoints still run. Barman WAL archiving and daily physical backups replace the hourly dump. SeaweedFS stores all three private buckets and mirrors to a retained NAS volume.
 Production applications and primary data run on PVE `10.70.1.10`, VM 111, with K3s at `10.70.50.1`. NAS `10.70.0.46` stores encrypted backups. Flux pulls release metadata from GHCR; Actions has no SSH connection to NAS or Kubernetes. Portal pins Bun 1.4.4 for dependency management; Portal identity services use Node.js 24.20.0.
 
