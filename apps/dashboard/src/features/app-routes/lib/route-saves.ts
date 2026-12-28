@@ -17,6 +17,7 @@ export type RouteSave = {
   at: number;
   /** What was done, e.g. 「已儲存」 or 「已建立」. */
   label: string;
+  notified?: boolean;
   /** How 復原 undoes it; null when it cannot (an undo itself). */
   undo:
     | { kind: "revert"; toRevision: number; expectedRevision: number }

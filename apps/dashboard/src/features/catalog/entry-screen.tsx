@@ -376,7 +376,7 @@ export function EntryScreen({
       <MembersPage
         key={`${app.id}:members`}
         {...props}
-        href={nav.hrefOf(accessView("member-list"))}
+        fixedId={app.owner.kind === "person" ? app.owner.id : viewerId}
         open={() => nav.go(accessView("member-list"))}
       />
     ) : page === "member-list" ? (
@@ -656,7 +656,7 @@ export function EntryScreen({
               href={app.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="-mr-2 inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-[17px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-inset"
+              className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-[17px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-inset"
             >
               開啟
               <ArrowUpRight className="size-4" aria-hidden />

@@ -15,6 +15,7 @@ export const cliCommands = {
   /** Shows a code to type here; without --code the command is guided and may ask to sign in. */
   addHere: "hsulab connect machine add --code",
   addPersonal: "hsulab connect machine add --personal",
+  addOutbound: "hsulab connect machine add --personal --no-ssh",
   addOverSsh: "hsulab connect machine add --ssh user@host --name gpu1",
   joinToken: "hsulab connect machine join-token --count 10 --expires 1h",
   joinWithToken: "hsulab connect machine add --kind LAB --join-secret <token>",
