@@ -158,3 +158,45 @@ for (const item of externalCases) {
     assert.ok(preview.reasons.includes(open ? "guest_ok" : item.expected));
   });
 }
+
+test("the gateway enforces an explicit list even for matching roles", () => {
+  const id = randomUUID(),
+    allowed = randomUUID(),
+    other = randomUUID();
+  const route = { id, access: signInRoute(true, false) };
+  const content = accessContent(
+    1,
+    {
+      sessions: [],
+      tokens: [],
+      users: [],
+      routes: [
+        {
+          id,
+          memberRolesOnly: true,
+          memberIds: [allowed],
+          application: { roles: [{ role: { key: "admin" } }] },
+        },
+      ],
+    },
+    null,
+  );
+  const index = new AccessIndex({ ...content, issuedAt: new Date().toISOString() } as AccessState);
+  const principal = (id: string) => ({
+    id,
+    roles: ["admin"],
+    name: "Test",
+    username: "test",
+    email: "test@example.org",
+  });
+  assert.equal(index.admits(route, principal(allowed)), true);
+  assert.equal(index.admits(route, principal(other)), false);
+  assert.equal(index.admits(route, principal(allowed), "EXTERNALS"), false);
+  assert.equal(
+    memberDecision(
+      { enabled: true, memberIds: [allowed], roles: null },
+      { id: allowed, roles: [], active: false },
+    ),
+    "account_inactive",
+  );
+});

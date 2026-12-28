@@ -67,7 +67,10 @@ export function snapshotOfInput(input: RouteInput): RouteSnapshot {
     enabled: input.enabled,
     access: {
       mode: input.access.mode,
-      members: { enabled: input.access.members.enabled, rolesOnly: input.access.members.rolesOnly },
+      members: {
+        ...input.access.members,
+        ...(input.access.members.userIds ? { userIds: sorted(input.access.members.userIds) } : {}),
+      },
       externals: { enabled: input.access.externals.enabled },
     },
     accessRoles: sorted(input.accessRoles),

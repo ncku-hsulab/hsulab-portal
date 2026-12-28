@@ -112,7 +112,24 @@ export function DirectoryList({
   const query = normalize(viewer.isAdmin ? raw : { ...raw, owner: "all" }, kinds, owners);
   const shown = filterApps(entries, query);
   // Categories, then 成員的應用 (with each owner), then 未分類: the rule every app list uses.
-  const groups = query.sort === "category" ? groupBySection(shown) : null;
+  const groups = viewer.isAdmin
+    ? query.sort === "category"
+      ? groupBySection(shown)
+      : null
+    : [
+        {
+          key: "shared",
+          title: "共用服務",
+          section: "shared",
+          items: shown.filter((item) => item.owner.kind === "role"),
+        },
+        {
+          key: "personal",
+          title: "個人服務",
+          section: "personal",
+          items: shown.filter((item) => item.owner.kind === "person"),
+        },
+      ].filter((group) => group.items.length);
   const term = query.q.trim();
   const rows = (items: AdminApp[], everyOwner = false) =>
     items.map((app) => (
@@ -185,7 +202,11 @@ export function DirectoryList({
         ]}
         sort={{
           value: query.sort,
-          options: [...directorySorts],
+          options: directorySorts.map((option) =>
+            !viewer.isAdmin && option.value === "category"
+              ? { ...option, label: "預設順序" }
+              : option,
+          ),
           onChange: (sort) => setQuery({ sort }),
         }}
       />

@@ -207,7 +207,7 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   expect(markup).not.toContain("/admin/routes");
   const member = renderToStaticMarkup(
     <DirectoryList
-      apps={[oidc]}
+      apps={[{ ...oidc, owner: { kind: "person", id: me, name: "自己" } }, bookmark]}
       viewer={{ id: me, isAdmin: false, roles: ["member"] }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
@@ -215,6 +215,8 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
     />,
   );
   expect(member).not.toContain("全部負責人");
+  expect(member).toContain("共用服務");
+  expect(member.indexOf("個人服務")).toBeGreaterThan(member.indexOf("共用服務"));
 });
 
 test("both lists share entry pages, each tab a URL", () => {
@@ -408,4 +410,16 @@ test("the sign-in app's old pages open under the route's entry", () => {
   expect(parentCatalogView("/admin/apps", { name: "sso-new", id: entry })).toEqual(
     entryView(entry, "access"),
   );
+});
+
+test("指定成員 lives one level below HsuLab 成員", () => {
+  const path = `/services/apps/a/${id}/access/member-list`;
+  const list = parseCatalogView("/services/apps", path);
+  expect(catalogPath("/services/apps", list)).toBe(path);
+  expect(catalogDepth(list)).toBe(3);
+  expect(parentCatalogView("/services/apps", list)).toEqual({
+    name: "access",
+    id,
+    page: "members",
+  });
 });

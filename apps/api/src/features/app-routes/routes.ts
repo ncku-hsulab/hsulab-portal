@@ -190,12 +190,19 @@ export function registerAppRouteRoutes(
         db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
       ]);
       const now = Date.now();
-      const [reaches, confirmed] = await Promise.all([
+      const ids = [...new Set(routes.flatMap((route) => route.memberIds ?? []))];
+      const [reaches, confirmed, accessPeople] = await Promise.all([
         upstreamAddresses(routes.map((route) => route.upstreamHost)),
         machineConfirmations(
           db,
           routes.flatMap((route) => (route.machineId ? [route.machineId] : [])),
         ),
+        !ids.length
+          ? []
+          : db.user.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, displayName: true, username: true },
+            }),
       ]);
       return c.json(
         {
@@ -212,6 +219,7 @@ export function registerAppRouteRoutes(
           labDomains: config.APP_ROUTE_LAB_DOMAINS,
           labDomainsAllowed: hasAdminRole(auth),
           roles,
+          accessPeople,
           networks: networks.map((network) => ({
             id: network.id,
             cidr: network.cidr,

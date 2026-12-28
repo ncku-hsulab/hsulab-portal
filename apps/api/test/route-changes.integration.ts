@@ -219,6 +219,26 @@ try {
   assert.equal(cliRevision.source, "CLI");
   assert.deepEqual(cliRevision.changed, ["enabled"]);
 
+  const personal = await ok("/admin/app-routes", input("personal"));
+  const restrict = (userIds: string[]) =>
+    patch(personal.id, {
+      expectedRevision: 1,
+      accessPolicy: {
+        mode: "SIGN_IN",
+        members: { enabled: true, rolesOnly: true, userIds },
+        externals: { enabled: false },
+      },
+    });
+  assert.equal((await restrict([randomUUID()])).status, 400);
+  assert.equal((await restrict([admin.id, randomUUID()])).status, 400);
+  const saved = await restrict([admin.id]);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual(
+    (await db.appRoute.findUniqueOrThrow({ where: { id: personal.id } })).memberIds,
+    [admin.id],
+  );
+  await ok(`/admin/app-routes/${personal.id}/delete`, {});
+
   // Revert is validated again: the old upstream's network is gone by now.
   await ok("/admin/app-routes/networks", { cidr: "10.71.0.0/16", label: "other" });
   const current = (await db.appRoute.findUniqueOrThrow({ where: { id: route.id } })).revision;

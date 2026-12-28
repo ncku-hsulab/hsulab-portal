@@ -4,7 +4,7 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { currentGeneration } from "../gateway/access-state.ts";
-import { infraOwnerAllowed, newAppOwner } from "../admin/app-access.ts";
+import { infraOwnerAllowed, newAppOwner, ownerCandidatesWhere } from "../admin/app-access.ts";
 import { checkChange, ConfigInvalidError, latestVersion } from "./config-compiler.ts";
 import { recordChange, settleChange, sweepChanges, type Pass } from "./config-changes.ts";
 import { leaseColumns } from "./leases.ts";
@@ -462,6 +462,26 @@ export function createRouteChanges(
     };
   }
 
+  async function checkMembers(
+    tx: Tx,
+    input: RouteInput,
+    required: string | null,
+    previous: string[] = [],
+  ) {
+    const { userIds, rolesOnly } = input.access.members;
+    if (!userIds) return;
+    const added = userIds.filter((id) => !previous.includes(id));
+    if (
+      !rolesOnly ||
+      !required ||
+      !userIds.includes(required) ||
+      (added.length &&
+        (await tx.user.count({ where: { ...ownerCandidatesWhere(), id: { in: added } } })) !==
+          added.length)
+    )
+      throw new Refused({ kind: "invalid", problem: "invalid_members" });
+  }
+
   /** Writes a snapshot over the route and its app, as revision route.revision + 1. */
   async function writeSnapshot(
     tx: Tx,
@@ -487,6 +507,8 @@ export function createRouteChanges(
       changed.some((field) => SHARED_NAME_FIELDS.includes(field))
     )
       throw new Refused({ kind: "invalid", problem: "zone_admin_only" });
+    if (changed.includes("access"))
+      await checkMembers(tx, input, route.application.ownerId ?? actor.id, route.memberIds);
     const hostChanged = changed.includes("customHost");
     if (hostChanged) requireAdminFor(input.customHost ?? null, route.customHost, actor);
     if (changed.includes("hostnameLabel") || changed.includes("zone"))
@@ -597,6 +619,7 @@ export function createRouteChanges(
         );
         await refuseLabelIsPrefix(tx, zone, input.hostnameLabel);
         requireAdminFor(input.customHost ?? null, null, actor);
+        await checkMembers(tx, input, actor.id);
         const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
         if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
         await admitCustomHost(tx, input.customHost ?? null, null);

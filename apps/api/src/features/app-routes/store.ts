@@ -62,12 +62,16 @@ export function normalizeInput(raw: RawInput): RouteInput | null {
 export function storedPolicy(
   record: Pick<
     RouteRecord,
-    "accessMode" | "membersEnabled" | "memberRolesOnly" | "externalsEnabled"
+    "accessMode" | "membersEnabled" | "memberRolesOnly" | "memberIds" | "externalsEnabled"
   >,
 ): AccessPolicy {
   return {
     mode: record.accessMode,
-    members: { enabled: record.membersEnabled, rolesOnly: record.memberRolesOnly },
+    members: {
+      enabled: record.membersEnabled,
+      rolesOnly: record.memberRolesOnly,
+      ...(record.memberIds?.length ? { userIds: record.memberIds } : {}),
+    },
     externals: { enabled: record.externalsEnabled },
   };
 }
@@ -78,6 +82,7 @@ export function policyColumns(policy: AccessPolicy) {
     accessMode: policy.mode,
     membersEnabled: policy.members.enabled,
     memberRolesOnly: policy.members.rolesOnly,
+    memberIds: policy.members.userIds ?? [],
     externalsEnabled: policy.externals.enabled,
   };
 }
@@ -222,6 +227,7 @@ export type InputProblem =
   | "service_not_found"
   | "invalid_source_allowlist"
   | "unknown_role"
+  | "invalid_members"
   | "roles_required"
   | "audience_required"
   | "invalid_rule"
@@ -324,6 +330,7 @@ export async function checkRouteInput(
   if (
     input.access.members.enabled &&
     input.access.members.rolesOnly &&
+    !input.access.members.userIds &&
     input.accessRoles.length === 0
   )
     return { problem: "roles_required" };

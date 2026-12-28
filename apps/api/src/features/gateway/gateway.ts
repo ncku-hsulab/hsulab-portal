@@ -197,6 +197,7 @@ export function registerGateway(
         route.application.roles.map((rule) => rule.role.key),
       ),
       {
+        id: session.user.id,
         active: accountActive(session.user),
         roles: effectiveRoles(
           session.user,
@@ -439,7 +440,7 @@ export function registerGateway(
           route,
           record.app.roles.map((rule) => rule.role.key),
         ),
-        { active: accountActive(user), roles },
+        { id: user.id, active: accountActive(user), roles },
       ) ||
       !record.session ||
       record.session.userId !== user.id ||

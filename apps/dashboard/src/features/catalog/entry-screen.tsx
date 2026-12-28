@@ -34,6 +34,7 @@ import {
   AccessModePage,
   AccessPreviewPage,
   MembersPage,
+  MemberListPage,
 } from "@/features/app-routes/components/access-pages";
 import { ServiceTokensPage } from "@/features/app-routes/components/service-tokens-page";
 import {
@@ -128,6 +129,7 @@ function RouteStatus({ data, route }: { data: AppRoutesOverview; route: AppRoute
  * tab's content, or a page below a tab, changes under them.
  */
 export function EntryScreen({
+  viewerId,
   app,
   view,
   nav,
@@ -158,6 +160,7 @@ export function EntryScreen({
   nav: EntryNav;
   /** 管理主控台 (every member's entries) or 我的工作區. */
   console: boolean;
+  viewerId: string;
   machineScope: MachineScope;
   /** Only for route entries. */
   route: RouteState | null;
@@ -348,12 +351,13 @@ export function EntryScreen({
       mode: [
         "存取方式",
         <>
-          要限角色，在「HsuLab
+          要限制登入成員，在「HsuLab
           成員」設定。免登入時，已登入的人仍會帶著身分；服務可以放「登入」連結（/_hsulab/login）。{" "}
           <DocLink topic="access-protection" variant="info" />
         </>,
       ],
       members: ["HsuLab 成員", undefined],
+      "member-list": ["指定成員", undefined],
       externals: ["外部人員", "實驗室以外的人用 Email 收驗證碼登入。"],
       patterns: ["可以登入的信箱", "允許整個網域，或排除特定信箱。"],
       guests: ["訪客名單", undefined],
@@ -369,7 +373,18 @@ export function EntryScreen({
     ) : page === "mode" ? (
       <AccessModePage key={`${app.id}:mode`} {...props} />
     ) : page === "members" ? (
-      <MembersPage key={`${app.id}:members`} {...props} />
+      <MembersPage
+        key={`${app.id}:members`}
+        {...props}
+        href={nav.hrefOf(accessView("member-list"))}
+        open={() => nav.go(accessView("member-list"))}
+      />
+    ) : page === "member-list" ? (
+      <MemberListPage
+        key={`${app.id}:${props.route.revision}`}
+        {...props}
+        fixed={app.owner.kind === "person" ? app.owner : { id: viewerId, name: "自己" }}
+      />
     ) : page === "preview" ? (
       <AccessPreviewPage key={`${app.id}:preview`} {...props} />
     ) : page === "tokens" ? (

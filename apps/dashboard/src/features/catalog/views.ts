@@ -41,6 +41,7 @@ export type SettingPage = (typeof settingPages)[number];
 export const accessPages = [
   "mode",
   "members",
+  "member-list",
   "externals",
   "patterns",
   "guests",
@@ -153,6 +154,7 @@ export function catalogPath(base: CatalogBase, view: CatalogView): string {
 
 /** The page an access page goes back to. */
 export function accessParent(view: Extract<CatalogView, { name: "access" }>): CatalogView {
+  if (view.page === "member-list") return { name: "access", id: view.id, page: "members" };
   if (view.page === "guest") return { name: "access", id: view.id, page: "guests" };
   if (externalsPages.includes(view.page)) return { name: "access", id: view.id, page: "externals" };
   return entryView(view.id, "access");
@@ -167,7 +169,11 @@ export function catalogDepth(view: CatalogView): number {
     case "item":
       return 1;
     case "access":
-      return view.page === "guest" ? 4 : externalsPages.includes(view.page) ? 3 : 2;
+      return view.page === "guest"
+        ? 4
+        : view.page === "member-list" || externalsPages.includes(view.page)
+          ? 3
+          : 2;
     default:
       return 2;
   }

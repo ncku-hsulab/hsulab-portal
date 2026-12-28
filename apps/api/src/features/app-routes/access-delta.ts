@@ -137,7 +137,7 @@ export function applyDelta(index: AccessIndex, delta: AccessDelta): boolean {
   for (const id of ops.tokens.del) index.tokens.delete(id);
   for (const row of ops.tokens.put) index.tokens.set(row.hash, row);
   for (const id of ops.routes.del) index.routes.delete(id);
-  for (const row of ops.routes.put) index.routes.set(row.id, row.roles);
+  for (const row of ops.routes.put) index.routes.set(row.id, row);
   if (delta.identityKey !== undefined) index.identityKey = delta.identityKey ?? undefined;
   index.generation = delta.generation;
   index.digest = delta.digest;

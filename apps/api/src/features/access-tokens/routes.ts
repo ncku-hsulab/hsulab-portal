@@ -85,7 +85,7 @@ export function registerAccessTokenRoutes({
   const view = (record: TokenRecord) => tokenView(record, suffixes);
 
   /** Routes that accept tokens on some path and, for a person, that they may open. */
-  async function tokenRoutes(roles: string[] | null) {
+  async function tokenRoutes(roles: string[] | null, id?: string) {
     const routes = await db.appRoute.findMany({
       where: { rules: { some: { mode: { in: ["SSO_OR_TOKEN", "TOKEN"] } } } },
       orderBy: { hostnameLabel: "asc" },
@@ -103,7 +103,7 @@ export function registerAccessTokenRoutes({
                 route,
                 route.application.roles.map((rule) => rule.role.key),
               ),
-              { active: true, roles },
+              { id, active: true, roles },
             ),
         )
         .map((route) => ({
@@ -152,7 +152,7 @@ export function registerAccessTokenRoutes({
       const result = await signedIn(c, false);
       if ("response" in result) return result.response;
       const [routes, items] = await Promise.all([
-        tokenRoutes(result.auth.roles),
+        tokenRoutes(result.auth.roles, result.auth.user.id),
         db.accessToken.findMany({
           where: { ownerId: result.auth.user.id, kind: "PERSONAL" },
           orderBy: { createdAt: "desc" },
@@ -181,7 +181,7 @@ export function registerAccessTokenRoutes({
       const created = await create(
         result.auth.user.id,
         c.req.valid("json"),
-        await tokenRoutes(result.auth.roles),
+        await tokenRoutes(result.auth.roles, result.auth.user.id),
         "PERSONAL",
         null,
       );

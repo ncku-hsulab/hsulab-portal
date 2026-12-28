@@ -10,6 +10,7 @@ export type WideningReason =
   | "public"
   | "wan"
   | "roles_removed"
+  | "people_changed"
   | "members_added"
   | "externals_added"
   | "allowlist_removed"
@@ -34,6 +35,13 @@ export function widening(before: Settings, after: Settings): WideningReason[] {
   if (now.members.enabled && !was.members.enabled) reasons.push("members_added");
   else if (now.members.enabled && was.members.rolesOnly && !now.members.rolesOnly)
     reasons.push("roles_removed");
+  else if (
+    now.members.enabled &&
+    was.members.rolesOnly &&
+    (was.members.userIds || now.members.userIds) &&
+    (!now.members.userIds || now.members.userIds.some((id) => !was.members.userIds?.includes(id)))
+  )
+    reasons.push("people_changed");
   if (now.externals.enabled && !was.externals.enabled) reasons.push("externals_added");
   if (before.sourceAllowlist.length && !after.sourceAllowlist.length)
     reasons.push("allowlist_removed");
@@ -67,6 +75,8 @@ export function wideningText(reason: WideningReason, host: { before: string; aft
       return "改從公開網路（WAN）連入，校外也能連到這個網址。";
     case "roles_removed":
       return "不再限制角色，任何 HsuLab 帳號都能登入使用。";
+    case "people_changed":
+      return "新的登入範圍可能包含原本無法登入的成員。";
     case "members_added":
       return "HsuLab 成員可以登入使用。";
     case "externals_added":

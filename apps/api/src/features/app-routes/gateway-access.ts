@@ -50,7 +50,11 @@ export const tokenSchema = z
   })
   .strict();
 export const routeRolesSchema = z
-  .object({ id: z.uuid(), roles: z.array(z.string()).nullable() })
+  .object({
+    id: z.uuid(),
+    roles: z.array(z.string()).nullable(),
+    memberIds: z.array(z.uuid()).min(1).optional(),
+  })
   .strict();
 export const identityKeySchema = z
   .object({ kid: z.string().regex(/^[A-Za-z0-9_-]{43}$/), sealed: z.string().max(1024) })
@@ -208,7 +212,7 @@ export class AccessIndex {
   readonly users: Map<string, AccessUser>;
   readonly guests: Map<string, AccessGuest>;
   readonly tokens: Map<string, AccessToken>;
-  readonly routes: Map<string, string[] | null>;
+  readonly routes: Map<string, AccessState["routes"][number]>;
   identityKey: AccessState["identityKey"];
   constructor(state: AccessState, digest = accessDigest(state)) {
     this.generation = state.generation;
@@ -218,7 +222,7 @@ export class AccessIndex {
     this.users = new Map(state.users.map((row) => [row.id, row]));
     this.guests = new Map(state.guests.map((row) => [row.id, row]));
     this.tokens = new Map(state.tokens.map((row) => [row.hash, row]));
-    this.routes = new Map(state.routes.map((row) => [row.id, row.roles]));
+    this.routes = new Map(state.routes.map((row) => [row.id, row]));
     this.identityKey = state.identityKey;
   }
   fresh(now: number): boolean {
@@ -241,11 +245,11 @@ export class AccessIndex {
     user: AccessUser | undefined,
     audience: PathAudience = "ANY",
   ): boolean {
-    const roles = this.routes.get(route.id);
-    if (!user || roles === undefined) return false;
+    const rule = this.routes.get(route.id);
+    if (!user || !rule) return false;
     return memberAdmitted(
-      { enabled: route.access.members, roles },
-      { active: true, roles: user.roles },
+      { enabled: route.access.members, ...rule },
+      { id: user.id, active: true, roles: user.roles },
       audience,
     );
   }

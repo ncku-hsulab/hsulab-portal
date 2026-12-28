@@ -11,7 +11,7 @@ import { externalDecision, memberAdmitted, memberDecision } from "./member-acces
 
 export type PreviewSubject =
   | { kind: "anonymous" }
-  | { kind: "member"; active: boolean; roles: readonly string[] }
+  | { kind: "member"; id?: string; active: boolean; roles: readonly string[] }
   | { kind: "guest"; admitted: boolean; reason: string };
 
 export type PreviewOutcome =
@@ -38,6 +38,7 @@ export function previewAccess(
   subject: PreviewSubject,
   uri: string,
   method: string,
+  memberIds?: readonly string[],
 ): Preview {
   const reasons: string[] = [];
   const path = matchPath(uri);
@@ -67,7 +68,7 @@ export function previewAccess(
   // Whether this person's sign-in counts here.
   let admitted = false;
   if (subject.kind === "member") {
-    const rule = { enabled: route.access.members, roles: memberRoles };
+    const rule = { enabled: route.access.members, roles: memberRoles, memberIds };
     reasons.push(memberDecision(rule, subject, need.audience));
     admitted = memberAdmitted(rule, subject, need.audience);
   } else if (subject.kind === "guest") {

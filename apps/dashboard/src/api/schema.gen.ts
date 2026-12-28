@@ -22560,6 +22560,12 @@ export interface components {
             zonesAllowed: boolean;
             labDomains: string[];
             labDomainsAllowed: boolean;
+            accessPeople?: {
+                /** Format: uuid */
+                id: string;
+                displayName: string;
+                username: string;
+            }[];
             roles: {
                 key: string;
                 label: string;
@@ -22638,6 +22644,7 @@ export interface components {
             members: {
                 enabled: boolean;
                 rolesOnly: boolean;
+                userIds?: string[];
             };
             externals: {
                 enabled: boolean;
