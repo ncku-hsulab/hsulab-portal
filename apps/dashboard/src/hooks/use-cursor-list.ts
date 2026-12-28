@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/errors";
 /** A list the API pages backwards by cursor; pages stay in the session cache together. */
 export type CursorList<TPage, TItem> = {
   queryKey: QueryKey;
+  refetchOnWindowFocus?: boolean;
   fetchPage: (cursor: string | undefined, signal: AbortSignal) => Promise<TPage>;
   /** The cursor after this page, or null at the end. */
   nextCursor: (page: TPage) => string | null;
@@ -67,6 +68,7 @@ export function useCursorList<TPage, TItem>(
   const query = useInfiniteQuery({
     ...cursorListOptions(list),
     retryOnMount: false,
+    ...(list.refetchOnWindowFocus === false ? { refetchOnWindowFocus: false } : {}),
     placeholderData: retainPrevious ? keepPreviousData : undefined,
   });
   const httpStatus = query.error instanceof ApiError ? query.error.status : undefined;

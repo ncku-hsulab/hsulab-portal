@@ -1,3 +1,4 @@
+import { nameRoute } from "@ncku-hsulab/ui/navigation/route-chrome";
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -131,6 +132,14 @@ test("no page draws its own ‹ back", () => {
       !path.includes("/auth/"),
   );
   expect(offenders).toEqual([]);
+});
+
+test("a named WAF list cannot replace the tab title", () => {
+  nameRoute("/status/waf?panel=list", "全部事件");
+  expect(routeTrail("/status/waf", "workspace", "panel=list").slice(-2)).toEqual([
+    { label: "WAF", href: "/status/waf" },
+    { label: "全部事件", href: "/status/waf?panel=list" },
+  ]);
 });
 
 test("WAF request links return to the exact filter before the group and tab", () => {

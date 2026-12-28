@@ -9343,7 +9343,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器　**限流**：每小時 120 次（每人） */
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
         get: {
             parameters: {
                 query?: {
@@ -9378,21 +9378,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
                 /** @description OK */

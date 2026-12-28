@@ -372,6 +372,8 @@ function EventList({
   const p = new URLSearchParams(query);
   const list = useCursorList({
     queryKey: ["admin", "waf-list", filters],
+    // Refocusing a long investigation would replay every page in sequence.
+    refetchOnWindowFocus: false,
     fetchPage: (before, signal) => {
       const params = new URLSearchParams(filters);
       if (before) params.set("before", before);

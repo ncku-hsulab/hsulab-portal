@@ -1,5 +1,6 @@
 import {
   createRouteTable,
+  withOwnTitle,
   type RouteEntry,
   type RouteParams,
 } from "@ncku-hsulab/ui/navigation/route-chrome";
@@ -216,7 +217,9 @@ export function routeTrail(pathname: string, context: ConsoleContext, search = "
       { label: title, href: viewPath({ name: "tab", tab: "waf", waf: search }) },
     ];
   }
-  const trail = routeTable.trail(pathname);
+  // PageHeader registers names by pathname, so a WAF filter can rename its own parent.
+  const base = routeTable.trail(pathname);
+  const trail = pathname === "/status/waf" ? withOwnTitle(base, "WAF") : base;
   if (trail.length === 0) return [root];
   if (trail[0]!.href === root.href) return trail;
   // The other context's home (應用 at / from the console) is a page here, not a context.
