@@ -48,6 +48,7 @@ function Feedback({
   );
   const left = Math.ceil((save.at + UNDO_MS - now) / 1000);
   const canUndo = save.undo !== null && left > 0;
+  if (save.notified && (status.state === "applied" || status.state === "syncing")) return null;
   if (!canUndo && ["applied", "unfinished"].includes(status.state) && now - save.at > UNDO_MS)
     return null;
 

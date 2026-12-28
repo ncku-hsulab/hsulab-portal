@@ -13,8 +13,17 @@ import { cliCommands, copyable } from "../lib/cli-commands";
 import { Terminal } from "../lib/ui";
 import { DocLink } from "@/features/docs/doc-link";
 
-export function enrollmentCommand(platform: Platform, personal: boolean, installed: boolean) {
-  const command = personal ? cliCommands.addPersonal : cliCommands.addHere;
+export function enrollmentCommand(
+  platform: Platform,
+  personal: boolean,
+  installed: boolean,
+  ssh = true,
+) {
+  const command = !personal
+    ? cliCommands.addHere
+    : platform === "unix" && !ssh
+      ? cliCommands.addOutbound
+      : cliCommands.addPersonal;
   if (installed) return command;
   const args = command.slice("hsulab ".length);
   return platform === "windows"
@@ -73,12 +82,13 @@ export function AddMachineBody({
     return () => onTyping?.(false);
   }, [onTyping, typing]);
   const [personal, setPersonal] = useState(true);
+  const [ssh, setSsh] = useState(true);
   const [installed, setInstalled] = useState(false);
   // The machine is usually another device than this one, so its system is asked, not detected.
   const [machinePlatform, setMachinePlatform] = useState<Platform>("unix");
   const here = useThisPlatform();
   const [chosenHere, setChosenHere] = useState<Platform | null>(null);
-  const command = enrollmentCommand(machinePlatform, personal, installed);
+  const command = enrollmentCommand(machinePlatform, personal, installed, ssh);
 
   // One way at a time (2026-12-04): the switch says which, the details are behind ⓘ.
   const [how, setHow] = useState<"ssh" | "code" | "batch">("code");
@@ -162,6 +172,17 @@ export function AddMachineBody({
                 onChange={setPersonal}
                 info="開啟後，核准的裝置可用你的身分簽署變更。關閉後改用代碼加入，不會登出原有帳號。"
               />
+              {personal && machinePlatform === "unix" && (
+                <ToggleRow
+                  label="允許 SSH 登入"
+                  detail={
+                    ssh ? "使用目前的本機帳號，找不到時會請你選擇。" : "只設定連出，不開放登入。"
+                  }
+                  checked={ssh}
+                  onChange={setSsh}
+                  info="允許同帳號下目前及未來的個人機器連入。需要本機 OpenSSH 服務。"
+                />
+              )}
               <ToggleRow
                 label="已安裝 hsulab"
                 checked={installed}
@@ -195,7 +216,9 @@ export function AddMachineBody({
               <p role="status" className="mb-6 px-4 text-[13px] text-muted-foreground">
                 {machinePlatform === "windows"
                   ? "核准後自動加入 Mesh 並設定 SSH 用戶端。Windows 僅支援連出。"
-                  : "核准後自動加入 Mesh。你目前及未來的個人機器可用 SSH 登入這個本機帳號。"}
+                  : ssh
+                    ? "加入 Mesh 後，你目前及未來的個人機器都能使用此帳號連入。"
+                    : "核准後自動加入 Mesh 並設定 SSH 用戶端。"}
               </p>
             ) : (
               <EnrollmentCodeForm form={form} onCode={onCode} code={code} setCode={setCode} />

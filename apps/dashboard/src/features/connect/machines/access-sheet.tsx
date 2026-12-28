@@ -235,7 +235,9 @@ function Review<P extends AccessPlan>({
           ? "用 Passkey 確認"
           : prompts === 0
             ? "簽署"
-            : `用 Passkey 確認（${second ? 2 : 1}／2）`
+            : second
+              ? "確認連線規則（2／2）"
+              : "確認機器權限（1／2）"
       }
       onSubmit={sign}
     >
@@ -247,6 +249,13 @@ function Review<P extends AccessPlan>({
       >
         {plan && (
           <>
+            {prompts === 2 && !plan.later && (
+              <div role="status" className="mb-4 px-4 text-sm">
+                {second
+                  ? "2／2　確認哪些來源能連入及可用的服務，再一起送出兩份設定。"
+                  : "1／2　確認誰能使用這台機器及登入帳號。下一步確認 Mesh 連線規則。"}
+              </div>
+            )}
             {prepared && <ReviewSection review={prepared.review} />}
             {plan.mesh && first && (
               <Section

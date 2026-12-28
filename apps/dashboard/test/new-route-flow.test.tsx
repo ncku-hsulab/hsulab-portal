@@ -263,6 +263,12 @@ describe("加入機器", () => {
     expect(html).toContain("允許這台電腦管理其他機器");
     expect(html).toContain(install.unix.command);
     expect(html).toContain("connect machine add --personal");
+    expect(html).toContain("允許 SSH 登入");
+    expect(enrollmentCommand("unix", true, true, false)).toBe(
+      "hsulab connect machine add --personal --no-ssh",
+    );
+    expect(enrollmentCommand("unix", false, true, false)).toBe("hsulab connect machine add --code");
+    expect(enrollmentCommand("windows", true, true, false)).not.toContain("--no-ssh");
     expect(html).not.toContain("--code");
     expect(html).not.toContain("enrollment-code");
   });

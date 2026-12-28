@@ -207,7 +207,10 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   expect(markup).not.toContain("/admin/routes");
   const member = renderToStaticMarkup(
     <DirectoryList
-      apps={[{ ...oidc, owner: { kind: "person", id: me, name: "自己" } }, bookmark]}
+      apps={[
+        { ...oidc, owner: { kind: "person", id: me, name: "自己" } },
+        { ...bookmark, category: "工具", section: "category" },
+      ]}
       viewer={{ id: me, isAdmin: false, roles: ["member"] }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
@@ -215,8 +218,11 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
     />,
   );
   expect(member).not.toContain("全部負責人");
-  expect(member).toContain("共用服務");
-  expect(member.indexOf("個人服務")).toBeGreaterThan(member.indexOf("共用服務"));
+  expect(member).toContain("共用應用");
+  expect(member).toContain("工具");
+  expect(member).toContain("Wiki");
+  expect(member).not.toContain("GitLab");
+  expect(member.indexOf("我的應用")).toBeGreaterThan(member.indexOf("共用應用"));
 });
 
 test("both lists share entry pages, each tab a URL", () => {

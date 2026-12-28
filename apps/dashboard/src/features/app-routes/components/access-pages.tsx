@@ -18,12 +18,13 @@ import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   ruleMethods,
   updateAppRoute,
+  revertAppRoute,
   type AccessPolicy,
   type AppRoute,
   type AppRoutesOverview,
 } from "../client";
 import { previewRouteAccess, type AccessPreview } from "../access-client";
-import { recordEdit, useGatewaySync } from "../lib/route-saves";
+import { recordSave, UNDO_MS, useGatewaySync } from "../lib/route-saves";
 import { widening, wideningText, type WideningReason } from "../lib/widening";
 import { SaveFeedback } from "./save-feedback";
 import { policyMode, routeErrorMessage } from "./shared";
@@ -40,13 +41,36 @@ export function usePolicySave({ route, reload }: Pick<PageProps, "route" | "relo
   const [pending, setPending] = useState<{
     change: PolicyChange;
     reasons: WideningReason[];
+    done?: (() => void) | undefined;
   } | null>(null);
-  async function apply(change: PolicyChange) {
+  async function apply(change: PolicyChange, done?: () => void) {
     setBusy(true);
     try {
       const saved = await updateAppRoute(route.id, route.revision, change);
-      recordEdit(route.id, saved.receipt, route.revision);
+      const id = "access-" + route.id;
+      const report = (receipt: typeof saved.receipt, label: string) =>
+        recordSave({ routeId: route.id, receipt, label, undo: null, notified: true });
+      report(saved.receipt, "已儲存");
+      async function undo() {
+        try {
+          const reverted = await revertAppRoute(route.id, route.revision, saved.receipt.revision);
+          report(reverted.receipt, "已復原");
+          toast.success("已復原", { id });
+        } catch (failure) {
+          toast.error(routeErrorMessage(failure, "暫時無法復原。"), { id });
+        } finally {
+          reload();
+        }
+      }
+      if (saved.receipt.revision > route.revision) {
+        toast.success("已儲存", {
+          id,
+          duration: UNDO_MS,
+          action: { label: "復原", onClick: () => void undo() },
+        });
+      }
       reload();
+      done?.();
     } catch (failure) {
       toast.error(routeErrorMessage(failure, "暫時無法儲存。"));
       reload();
@@ -54,15 +78,15 @@ export function usePolicySave({ route, reload }: Pick<PageProps, "route" | "relo
       setBusy(false);
     }
   }
-  function save(change: PolicyChange) {
+  function save(change: PolicyChange, done?: () => void) {
     if (busy) return;
     const settings = { ...route, access: route.accessPolicy, rules: route.rules };
     const reasons = widening(settings, {
       ...settings,
       access: change.accessPolicy ?? route.accessPolicy,
     });
-    if (reasons.length) setPending({ change, reasons });
-    else void apply(change);
+    if (reasons.length) setPending({ change, reasons, done });
+    else void apply(change, done);
   }
   const dialog = (
     <ConfirmDialog
@@ -78,7 +102,7 @@ export function usePolicySave({ route, reload }: Pick<PageProps, "route" | "relo
       onConfirm={() => {
         const next = pending;
         setPending(null);
-        if (next) void apply(next.change);
+        if (next) void apply(next.change, next.done);
       }}
     />
   );
@@ -135,9 +159,9 @@ export function MembersPage({
   data,
   route,
   reload,
-  href,
+  fixedId,
   open,
-}: PageProps & { href: string; open: () => void }) {
+}: PageProps & { fixedId: string; open: () => void }) {
   const sync = useGatewaySync(data.sync);
   const { busy, save, dialog } = usePolicySave({ route, reload });
   const policy = route.accessPolicy;
@@ -187,9 +211,16 @@ export function MembersPage({
           />
           <NavigationRow
             title="限特定成員"
-            href={href}
-            onNavigate={open}
-            value={members.userIds ? "已選取 · " + members.userIds.length + " 人" : "指定名單"}
+            disabled={busy}
+            subtitle={members.userIds ? undefined : "先只允許固定成員，再加入其他人"}
+            onClick={() => (members.userIds ? open() : save(memberList(policy, [fixedId]), open))}
+            value={
+              members.userIds && (
+                <span className="flex items-center gap-2 text-link">
+                  {members.userIds.length} 人 <CircleCheck className="size-5" aria-label="已選取" />
+                </span>
+              )
+            }
           />
         </Section>
       )}
@@ -213,6 +244,13 @@ export function MembersPage({
   );
 }
 
+function memberList(policy: AccessPolicy, userIds: string[]): PolicyChange {
+  return {
+    accessPolicy: withPolicy(policy, { members: { enabled: true, rolesOnly: true, userIds } }),
+    accessRoles: [],
+  };
+}
+
 export function MemberListPage({
   data,
   route,
@@ -223,7 +261,7 @@ export function MemberListPage({
   const sync = useGatewaySync(data.sync);
   const policy = route.accessPolicy;
   const current = policy.members.userIds;
-  const [ids, setIds] = useState(() => [...new Set([fixed.id, ...(current ?? [])])]);
+  const ids = [...new Set([fixed.id, ...(current ?? [])])];
   const [names, setNames] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       (data.accessPeople ?? []).map((person) => [
@@ -239,22 +277,28 @@ export function MemberListPage({
     queryFn: ({ signal }) => getAppOwnerCandidates(route.applicationId, search, signal),
     enabled: !!search,
   });
-  const changed =
-    !current || ids.length !== current.length || ids.some((id) => !current.includes(id));
+  if (!current || !policy.members.enabled) return <ValueRow label="請先選擇「限特定成員」" />;
   const available = people.data?.people.filter((person) => !ids.includes(person.id)) ?? [];
   return (
     <>
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
-      <Section caption="登入名單" footer="儲存後，只有名單內的 HsuLab 成員可以登入。">
+      <Section caption="登入名單" footer="只有名單內的 HsuLab 成員可以登入。">
         <ValueRow label={names[fixed.id] ?? fixed.name} value="固定" />
         {ids.slice(1).map((id) => (
           <ActionRow
             key={id}
-            label={names[id] ?? id}
-            value="移除"
+            label={<span className="text-foreground">{names[id] ?? id}</span>}
+            value={<span className="font-medium text-destructive">移除</span>}
             destructive
             disabled={busy}
-            onClick={() => setIds(ids.filter((key) => key !== id))}
+            onClick={() =>
+              save(
+                memberList(
+                  policy,
+                  ids.filter((key) => key !== id),
+                ),
+              )
+            }
           />
         ))}
       </Section>
@@ -278,32 +322,16 @@ export function MemberListPage({
         {available.map((person) => (
           <ActionRow
             key={person.id}
-            label={person.name}
+            label={<span className="text-foreground">{person.name}</span>}
             detail={person.username}
-            value="加入"
+            value={<span className="font-medium text-link">加入</span>}
             disabled={busy}
             onClick={() => {
               setNames({ ...names, [person.id]: person.name + " · " + person.username });
-              setIds([...ids, person.id]);
-              setQuery("");
+              save(memberList(policy, [...ids, person.id]), () => setQuery(""));
             }}
           />
         ))}
-      </Section>
-      <Section>
-        <ActionRow
-          label="儲存名單"
-          busy={busy}
-          disabled={!changed}
-          onClick={() =>
-            save({
-              accessPolicy: withPolicy(policy, {
-                members: { enabled: true, rolesOnly: true, userIds: ids },
-              }),
-              accessRoles: [],
-            })
-          }
-        />
       </Section>
       {dialog}
     </>

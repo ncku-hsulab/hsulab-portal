@@ -76,6 +76,8 @@ function normalize(
   };
 }
 
+const listDefaults = { ...directoryDefaults, scope: "shared" };
+
 const ssoOptions = [
   { value: "all", label: "所有登入方式" },
   { value: "yes", label: "用 HsuLab 登入" },
@@ -105,31 +107,17 @@ export function DirectoryList({
   create: () => void;
 }) {
   // A route and its sign-in app are one row.
-  const entries = catalogEntries(apps);
+  const [raw, setQuery] = useListQuery(listDefaults);
+  const personal = raw.scope === "personal";
+  const entries = catalogEntries(apps).filter(
+    (item) => viewer.isAdmin || item.owner.kind === (personal ? "person" : "role"),
+  );
   const owners = viewer.isAdmin ? ownerFilters(entries) : [];
-  const [raw, setQuery] = useListQuery(directoryDefaults);
   const kinds = kindFilters(entries);
   const query = normalize(viewer.isAdmin ? raw : { ...raw, owner: "all" }, kinds, owners);
   const shown = filterApps(entries, query);
   // Categories, then 成員的應用 (with each owner), then 未分類: the rule every app list uses.
-  const groups = viewer.isAdmin
-    ? query.sort === "category"
-      ? groupBySection(shown)
-      : null
-    : [
-        {
-          key: "shared",
-          title: "共用服務",
-          section: "shared",
-          items: shown.filter((item) => item.owner.kind === "role"),
-        },
-        {
-          key: "personal",
-          title: "個人服務",
-          section: "personal",
-          items: shown.filter((item) => item.owner.kind === "person"),
-        },
-      ].filter((group) => group.items.length);
+  const groups = query.sort === "category" ? groupBySection(shown) : null;
   const term = query.q.trim();
   const rows = (items: AdminApp[], everyOwner = false) =>
     items.map((app) => (
@@ -167,6 +155,19 @@ export function DirectoryList({
   return (
     <div data-tour="apps-directory">
       <ListToolbar
+        scopes={
+          viewer.isAdmin
+            ? undefined
+            : {
+                label: "應用範圍",
+                value: personal ? "personal" : "shared",
+                options: [
+                  { value: "shared", label: "共用應用" },
+                  { value: "personal", label: "我的應用" },
+                ],
+                onChange: (scope) => setQuery({ scope }),
+              }
+        }
         search={{
           value: query.q,
           onChange: (q) => setQuery({ q }),
@@ -202,11 +203,7 @@ export function DirectoryList({
         ]}
         sort={{
           value: query.sort,
-          options: directorySorts.map((option) =>
-            !viewer.isAdmin && option.value === "category"
-              ? { ...option, label: "預設順序" }
-              : option,
-          ),
+          options: [...directorySorts],
           onChange: (sort) => setQuery({ sort }),
         }}
       />
@@ -215,16 +212,31 @@ export function DirectoryList({
       </p>
       {shown.length === 0 ? (
         <EmptyState
-          title={term ? `找不到「${term}」` : "沒有符合的應用"}
+          title={
+            !entries.length
+              ? personal
+                ? "還沒有個人應用"
+                : "還沒有共用應用"
+              : term
+                ? `找不到「${term}」`
+                : "沒有符合的應用"
+          }
           action={
-            isFiltered(query) && (
-              <Button
-                variant="ghost"
-                className="rounded-full"
-                onClick={() => setQuery({ ...directoryDefaults, sort: query.sort })}
-              >
-                清除篩選
+            !entries.length ? (
+              <Button className="rounded-full" onClick={create}>
+                <Plus />
+                新增應用
               </Button>
+            ) : (
+              isFiltered(query) && (
+                <Button
+                  variant="ghost"
+                  className="rounded-full"
+                  onClick={() => setQuery({ ...directoryDefaults, sort: query.sort })}
+                >
+                  清除篩選
+                </Button>
+              )
             )
           }
         />
