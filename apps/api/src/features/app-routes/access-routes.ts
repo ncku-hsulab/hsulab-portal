@@ -118,6 +118,7 @@ export function registerAccessRoutes(
           name = user.displayName;
           subject = {
             kind: "member",
+            id: user.id,
             active: accountActive(user),
             roles: effectiveRoles(
               user,
@@ -135,6 +136,7 @@ export function registerAccessRoutes(
         subject,
         input.path.startsWith("/") ? input.path : `/${input.path}`,
         input.method,
+        route.memberIds,
       );
       return c.json({ ...preview, subject: { kind: subject.kind, name } }, 200);
     },

@@ -70,7 +70,13 @@ export const appRouteRuleSchema = z
 export const accessPolicySchema = z
   .object({
     mode: z.enum(["PUBLIC", "SIGN_IN"]),
-    members: z.object({ enabled: z.boolean(), rolesOnly: z.boolean() }).strict(),
+    members: z
+      .object({
+        enabled: z.boolean(),
+        rolesOnly: z.boolean(),
+        userIds: z.array(z.uuid()).min(1).max(200).optional(),
+      })
+      .strict(),
     externals: z.object({ enabled: z.boolean() }).strict(),
   })
   .strict()
@@ -448,6 +454,9 @@ export const appRoutesOverviewSchema = z
     labDomains: z.array(z.string()),
     /** Whether this person may set or change a custom domain under `labDomains`. */
     labDomainsAllowed: z.boolean(),
+    accessPeople: z
+      .array(z.object({ id: z.uuid(), displayName: z.string(), username: z.string() }))
+      .optional(),
     roles: z.array(z.object({ key: z.string(), label: z.string() })),
     networks: z.array(upstreamNetworkSchema),
     routes: z.array(appRouteSchema),

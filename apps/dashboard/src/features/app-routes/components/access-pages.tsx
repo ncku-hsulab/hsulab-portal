@@ -1,4 +1,6 @@
 import { CircleCheck, CircleSlash, Globe, Lock, LogIn, Search, UsersRound } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { getAppOwnerCandidates } from "@/api/client";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CheckRows, ChoiceRows, InsetSelect } from "@ncku-hsulab/ui/choice-rows";
@@ -129,7 +131,13 @@ export function AccessModePage({ data, route, reload }: PageProps) {
 }
 
 /** HsuLab 成員: whether members may sign in, and all of them or the route's roles. */
-export function MembersPage({ data, route, reload }: PageProps) {
+export function MembersPage({
+  data,
+  route,
+  reload,
+  href,
+  open,
+}: PageProps & { href: string; open: () => void }) {
   const sync = useGatewaySync(data.sync);
   const { busy, save, dialog } = usePolicySave({ route, reload });
   const policy = route.accessPolicy;
@@ -158,14 +166,14 @@ export function MembersPage({ data, route, reload }: PageProps) {
         <Section caption="哪些成員">
           <ChoiceRows
             name="route-members"
-            value={members.rolesOnly ? "roles" : "all"}
+            value={members.userIds ? "people" : members.rolesOnly ? "roles" : "all"}
             onChange={(value) => {
               if (busy) return;
               // Limiting to roles needs one: the route's member role when none is chosen yet.
               const fallback = data.roles.some((role) => role.key === "member") ? ["member"] : [];
               save({
                 accessPolicy: withPolicy(policy, {
-                  members: { ...members, rolesOnly: value === "roles" },
+                  members: { enabled: true, rolesOnly: value === "roles" },
                 }),
                 ...(value === "roles" && !route.accessRoles.length
                   ? { accessRoles: fallback }
@@ -177,9 +185,15 @@ export function MembersPage({ data, route, reload }: PageProps) {
               { value: "roles", label: "限角色", hint: "只有指定角色" },
             ]}
           />
+          <NavigationRow
+            title="限特定成員"
+            href={href}
+            onNavigate={open}
+            value={members.userIds ? "已選取 · " + members.userIds.length + " 人" : "指定名單"}
+          />
         </Section>
       )}
-      {members.enabled && members.rolesOnly && (
+      {members.enabled && members.rolesOnly && !members.userIds && (
         <Section caption="角色" info="至少選一個。管理員在「成員」指派角色。">
           <CheckRows
             options={data.roles.map((role) => ({
@@ -194,6 +208,103 @@ export function MembersPage({ data, route, reload }: PageProps) {
           />
         </Section>
       )}
+      {dialog}
+    </>
+  );
+}
+
+export function MemberListPage({
+  data,
+  route,
+  reload,
+  fixed,
+}: PageProps & { fixed: { id: string; name: string } }) {
+  const { busy, save, dialog } = usePolicySave({ route, reload });
+  const sync = useGatewaySync(data.sync);
+  const policy = route.accessPolicy;
+  const current = policy.members.userIds;
+  const [ids, setIds] = useState(() => [...new Set([fixed.id, ...(current ?? [])])]);
+  const [names, setNames] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      (data.accessPeople ?? []).map((person) => [
+        person.id,
+        person.displayName + " · " + person.username,
+      ]),
+    ),
+  );
+  const [query, setQuery] = useState("");
+  const search = query.trim();
+  const people = useQuery({
+    queryKey: ["admin", "apps", route.applicationId, "owner-candidates", search],
+    queryFn: ({ signal }) => getAppOwnerCandidates(route.applicationId, search, signal),
+    enabled: !!search,
+  });
+  const changed =
+    !current || ids.length !== current.length || ids.some((id) => !current.includes(id));
+  const available = people.data?.people.filter((person) => !ids.includes(person.id)) ?? [];
+  return (
+    <>
+      <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
+      <Section caption="登入名單" footer="儲存後，只有名單內的 HsuLab 成員可以登入。">
+        <ValueRow label={names[fixed.id] ?? fixed.name} value="固定" />
+        {ids.slice(1).map((id) => (
+          <ActionRow
+            key={id}
+            label={names[id] ?? id}
+            value="移除"
+            destructive
+            disabled={busy}
+            onClick={() => setIds(ids.filter((key) => key !== id))}
+          />
+        ))}
+      </Section>
+      <Section caption="加入成員">
+        <FieldRow id="member-search" label="搜尋">
+          <input
+            id="member-search"
+            type="search"
+            className={insetControl}
+            value={query}
+            placeholder="姓名或帳號"
+            disabled={busy}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </FieldRow>
+        {search && !available.length && (
+          <ValueRow
+            label={people.isError ? "搜尋失敗" : people.isPending ? "搜尋中…" : "沒有可加入的成員"}
+          />
+        )}
+        {available.map((person) => (
+          <ActionRow
+            key={person.id}
+            label={person.name}
+            detail={person.username}
+            value="加入"
+            disabled={busy}
+            onClick={() => {
+              setNames({ ...names, [person.id]: person.name + " · " + person.username });
+              setIds([...ids, person.id]);
+              setQuery("");
+            }}
+          />
+        ))}
+      </Section>
+      <Section>
+        <ActionRow
+          label="儲存名單"
+          busy={busy}
+          disabled={!changed}
+          onClick={() =>
+            save({
+              accessPolicy: withPolicy(policy, {
+                members: { enabled: true, rolesOnly: true, userIds: ids },
+              }),
+              accessRoles: [],
+            })
+          }
+        />
+      </Section>
       {dialog}
     </>
   );
@@ -225,6 +336,8 @@ const reasonText: Record<string, string> = {
   audience_members_only: "這個路徑只限成員",
   account_inactive: "帳號已停用或正在復原",
   role_missing: "沒有指定的角色",
+  member_ok: "在指定名單內",
+  member_missing: "不在指定名單內",
   role_ok: "有指定的角色",
   any_member: "所有成員都可以",
   identity_passed: "應用會收到身分",
@@ -368,9 +481,11 @@ export function AccessRows({
         value={
           !policy.members.enabled
             ? "關閉"
-            : policy.members.rolesOnly
-              ? `${route.accessRoles.length} 個角色`
-              : "所有成員"
+            : policy.members.userIds
+              ? "限特定成員 · " + policy.members.userIds.length + " 人"
+              : policy.members.rolesOnly
+                ? `${route.accessRoles.length} 個角色`
+                : "所有成員"
         }
         {...link("members")}
       />

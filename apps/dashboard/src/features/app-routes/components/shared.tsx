@@ -47,6 +47,8 @@ export function machinePath(machine: NonNullable<AppRoute["machine"]>): string {
  */
 export function policyMode(policy: AccessPolicy): { label: string; icon: LucideIcon } {
   if (policy.mode === "PUBLIC") return { label: accessMeta.PUBLIC.label, icon: Globe };
+  if (policy.members.enabled && policy.members.userIds)
+    return { label: "限特定成員", icon: ShieldCheck };
   if (policy.members.enabled && policy.members.rolesOnly)
     return { label: accessMeta.SSO_ROLES.label, icon: ShieldCheck };
   return { label: accessMeta.SSO.label, icon: Lock };

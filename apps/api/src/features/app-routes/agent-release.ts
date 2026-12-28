@@ -4,8 +4,8 @@
  * rule; `apps/api/gateway-agent-minimum.json` is the release an image needs, read by both).
  */
 
-/** The oldest agent release that reads what this Portal sends (member wildcards in the config). */
-export const MIN_AGENT_VERSION = "v0.1.112";
+/** The oldest agent release that reads what this Portal sends (explicit member lists in access state). */
+export const MIN_AGENT_VERSION = "v0.1.149";
 
 /**
  * Agents report their release from v0.1.85 on. One that does not, but holds a recent access

@@ -102,6 +102,7 @@ export const accessParts = {
       select: {
         id: true,
         memberRolesOnly: true,
+        memberIds: true,
         application: { select: { roles: { select: { role: { select: { key: true } } } } } },
       },
     }),
@@ -272,6 +273,7 @@ type Rows = {
   routes: {
     id: string;
     memberRolesOnly: boolean;
+    memberIds?: string[];
     application: { roles: { role: { key: string } }[] };
   }[];
   users: {
@@ -359,6 +361,7 @@ export function accessContent(
     routes: rows.routes
       .map((route) => ({
         id: route.id,
+        ...(route.memberIds?.length ? { memberIds: route.memberIds } : {}),
         roles: memberRoles(route, route.application.roles.map((row) => row.role.key).sort()),
       }))
       .sort(byKey((row) => row.id)),

@@ -999,6 +999,7 @@ model AppRoute {
   /// HsuLab accounts may sign in; `memberRolesOnly` limits them to the app's roles.
   membersEnabled         Boolean                 @default(true)
   memberRolesOnly        Boolean                 @default(true)
+  memberIds              String[]                @default([]) @db.Uuid
   /// External people (email sign-in) may sign in, as the route's external policy admits them.
   /// CHECK `AppRoute_sign_in_audience` (migration 202612060003): a SIGN_IN route keeps members,
   /// external people or both.

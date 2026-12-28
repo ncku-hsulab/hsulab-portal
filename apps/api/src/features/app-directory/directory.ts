@@ -44,6 +44,7 @@ export type DirectoryRoute = {
   namespace: string;
   membersEnabled: boolean;
   memberRolesOnly: boolean;
+  memberIds?: string[];
   externalsEnabled: boolean;
   /** The member roles (enforced only while memberRolesOnly). */
   roles: string[];
@@ -61,6 +62,7 @@ export async function directoryRoute(db: Db, id: string): Promise<DirectoryRoute
       ingress: true,
       membersEnabled: true,
       memberRolesOnly: true,
+      memberIds: true,
       externalsEnabled: true,
       application: {
         select: { name: true, roles: { select: { role: { select: { key: true } } } } },
@@ -78,6 +80,7 @@ export async function directoryRoute(db: Db, id: string): Promise<DirectoryRoute
     namespace: route.namespace,
     membersEnabled: route.membersEnabled,
     memberRolesOnly: route.memberRolesOnly,
+    memberIds: route.memberIds,
     externalsEnabled: route.externalsEnabled,
     roles: route.application.roles.map((row) => row.role.key).sort(),
   };
@@ -108,10 +111,11 @@ const memberSelect = {
 
 /** Whether a member may open the app now: the gateway's member rule. */
 export function memberCanOpen(
-  route: Pick<DirectoryRoute, "membersEnabled" | "memberRolesOnly" | "roles">,
-  user: Pick<MemberRow, "status" | "mfaRecoveryRequired"> & { roles: string[] },
+  route: Pick<DirectoryRoute, "membersEnabled" | "memberRolesOnly" | "memberIds" | "roles">,
+  user: Pick<MemberRow, "status" | "mfaRecoveryRequired"> & { id?: string; roles: string[] },
 ): boolean {
   return memberAdmitted(memberRule(route, route.roles), {
+    id: user.id,
     active: accountActive(user),
     roles: user.roles,
   });
@@ -123,7 +127,11 @@ export function eligibleMembersWhere(route: DirectoryRoute): Prisma.UserWhereInp
   return {
     status: "ACTIVE",
     mfaRecoveryRequired: false,
-    ...(route.memberRolesOnly ? { roles: { some: { role: { key: { in: route.roles } } } } } : {}),
+    ...(route.memberIds?.length
+      ? { id: { in: route.memberIds } }
+      : route.memberRolesOnly
+        ? { roles: { some: { role: { key: { in: route.roles } } } } }
+        : {}),
   };
 }
 

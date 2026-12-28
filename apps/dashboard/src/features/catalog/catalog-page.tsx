@@ -419,6 +419,7 @@ export function CatalogPage({
     content = (
       <div className={entrySwap.fade}>
         <EntryScreen
+          viewerId={person.id}
           app={app}
           view={view}
           nav={nav}

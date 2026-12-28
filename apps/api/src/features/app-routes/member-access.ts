@@ -9,6 +9,7 @@
 export type PathAudience = "ANY" | "MEMBERS" | "EXTERNALS" | "NONE";
 
 export type MemberRule = {
+  memberIds?: readonly string[] | undefined;
   /** Members may sign in at all (`membersEnabled`). */
   enabled: boolean;
   /** Only these roles may (`memberRolesOnly`: the app's roles); null lets any account in. */
@@ -16,6 +17,7 @@ export type MemberRule = {
 };
 
 export type Member = {
+  id?: string | undefined;
   /** Active and not waiting on an MFA reset (`accountActive`). */
   active: boolean;
   roles: readonly string[];
@@ -24,6 +26,8 @@ export type Member = {
 /** Fixed codes; the access preview shows them as reasons. */
 export type MemberDecision =
   | "any_member"
+  | "member_ok"
+  | "member_missing"
   | "role_ok"
   | "members_off"
   | "audience_externals_only"
@@ -40,9 +44,13 @@ export const memberRoles = (
 ): readonly string[] | null => (route.memberRolesOnly ? appRoles : null);
 
 export const memberRule = (
-  route: { membersEnabled: boolean; memberRolesOnly: boolean },
+  route: { membersEnabled: boolean; memberRolesOnly: boolean; memberIds?: readonly string[] },
   appRoles: readonly string[],
-): MemberRule => ({ enabled: route.membersEnabled, roles: memberRoles(route, appRoles) });
+): MemberRule => ({
+  enabled: route.membersEnabled,
+  memberIds: route.memberIds,
+  roles: memberRoles(route, appRoles),
+});
 
 export const accountActive = (user: { status: string; mfaRecoveryRequired: boolean }) =>
   user.status === "ACTIVE" && !user.mfaRecoveryRequired;
@@ -55,6 +63,8 @@ export function memberDecision(
   if (!rule.enabled) return "members_off";
   if (audience === "EXTERNALS" || audience === "NONE") return "audience_externals_only";
   if (!member.active) return "account_inactive";
+  if (rule.memberIds?.length)
+    return member.id && rule.memberIds.includes(member.id) ? "member_ok" : "member_missing";
   if (rule.roles === null) return "any_member";
   const allowed = rule.roles;
   return member.roles.some((role) => allowed.includes(role)) ? "role_ok" : "role_missing";
@@ -66,7 +76,7 @@ export const memberAdmitted = (
   audience: PathAudience = "ANY",
 ): boolean => {
   const decision = memberDecision(rule, member, audience);
-  return decision === "any_member" || decision === "role_ok";
+  return decision === "member_ok" || decision === "any_member" || decision === "role_ok";
 };
 
 /** External people (`externalsEnabled`); their grant for this app is checked by the caller. */
