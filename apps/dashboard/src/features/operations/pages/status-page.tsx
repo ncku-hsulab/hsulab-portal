@@ -92,7 +92,13 @@ export function StatusPage({
     else if (tab === "waf")
       ready = (
         <>
-          {sub && <PageHeader title={sub.title} phoneTitle="bar" />}
+          {sub && (
+            <PageHeader
+              title={sub.title}
+              phoneTitle="bar"
+              className="md:sticky md:top-[var(--section-tabs-height,0px)] md:z-10 md:-mt-4 md:mb-0 md:flex md:items-center md:gap-2 md:bg-background md:[&>div:first-child]:mb-0 md:[&>div:first-child]:w-28 md:max-lg:[&>div:first-child]:hidden"
+            />
+          )}
           <WafView
             query={query}
             go={(q) => {
@@ -142,7 +148,7 @@ export function StatusPage({
         label="服務狀態分頁"
         below={sub}
         title="服務狀態"
-        header={header}
+        header={sub ? null : header}
         value={tab}
         root="services"
         phoneRoot="list+content"
@@ -172,6 +178,11 @@ export function StatusPage({
   }
   return (
     <ViewTransition
+      className={
+        view.name === "tab" && tab === "waf" && view.waf
+          ? "md:-mt-4 lg:-mt-8 lg:[--sticky-top:0px]"
+          : undefined
+      }
       viewKey={view.name === "service" ? `service:${view.id}` : "tabs"}
       depth={view.name === "service" ? 1 : 0}
     >
