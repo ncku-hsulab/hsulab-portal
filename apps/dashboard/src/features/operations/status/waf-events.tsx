@@ -1,17 +1,9 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import {
-  ArrowLeft,
-  Globe2,
-  Server,
-  Shield,
-  ShieldBan,
-  ScanSearch,
-  Eye,
-  ListFilter,
-} from "lucide-react";
+import { Globe2, Server, Shield, ShieldBan, ScanSearch, Eye, ListFilter } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { ActionRow, FieldRow, insetControl, Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { requests, explainRule } from "./waf-review";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { loadEvents, loadWaf } from "./client";
@@ -52,7 +44,7 @@ const categories: Record<string, string> = {
 function describe(name: string) {
   if (name === "hsulab/check") return "手動測試";
   if (name.endsWith("vpatch-env-access")) return "環境設定檔探測";
-  if (name.endsWith("vpatch-git-config")) return "Git 設定檔探測";
+  if (name.endsWith("vpatch-git-config")) return "版本控制檔案探測";
   if (name === "930130") return "敏感檔案路徑探測";
   return categories[name.slice(0, 3)] ?? name.replace("crowdsecurity/vpatch-", "漏洞特徵 · ");
 }
@@ -60,14 +52,21 @@ function title(dim: Dimension, key: string) {
   return dim === "country" ? country(key) : dim === "rule" ? describe(key) : (names[key] ?? key);
 }
 const when = (t: number) => new Date(t * 1000).toLocaleString("zh-TW", { hour12: false });
-const read = () => window.location.search.slice(1);
-const link = (q: string) => "/status/waf" + (q ? "?" + q : "");
 const size = (n: number | null) => (n === null ? "—" : Math.round(n).toLocaleString());
 function origin(hit: Hit) {
   return hit.ip === "10.70.50.254" ? "閘道轉送" : country(hit.country);
 }
+const zoneNames: Record<string, string> = {
+  REQUEST_FILENAME: "請求路徑",
+  REQUEST_URI: "請求網址",
+  REQUEST_METHOD: "HTTP 方法",
+  ARGS: "請求參數",
+  REQUEST_HEADERS: "請求標頭",
+  REQUEST_BODY: "請求本文",
+  REQUEST_COOKIES: "Cookie",
+};
 function Detail({ hits }: { hits: Hit[] }) {
-  const hit = hits[0];
+  const hit = hits.find((h) => h.blocked) ?? hits[0];
   if (!hit)
     return (
       <Section>
@@ -82,18 +81,61 @@ function Detail({ hits }: { hits: Hit[] }) {
         caption="處理結果"
         footer={
           blocked
-            ? "入口拒絕這次請求，沒有封鎖來源 IP。"
+            ? "WAF 要求入口拒絕這次請求，沒有封鎖來源 IP。"
             : "規則只做背景分析，無法由此判定服務是否接受請求。"
         }
       >
         <ValueRow
           label="入口判定"
           tone={blocked ? "bad" : "default"}
-          value={blocked ? "攔截 · HTTP 403" : "僅觀察"}
+          value={blocked ? "攔截決策 · 403" : "僅觀察"}
         />
         <ValueRow label="目標服務" value={title("site", hit.site)} />
         {names[hit.site] && hit.site !== "other" && <ValueRow label="主機" value={hit.site} />}
         <ValueRow label="時間" value={when(hit.time)} />
+      </Section>
+      <Section caption="請求摘要" footer="原始查詢值、憑證與本文未保存。省略號代表隱藏的路徑片段。">
+        <p className="break-all px-4 py-3 font-mono text-sm select-text">
+          {hit.method} {hit.site === "other" ? "" : hit.site}
+          {hit.path}
+        </p>
+      </Section>
+      <Section
+        caption="規則判讀"
+        footer="命中只表示符合規則。是否取得資料或涉及違法，仍需核對授權、服務回應及實際影響。"
+      >
+        {hits
+          .slice()
+          .sort((a, b) => Number(b.blocked) - Number(a.blocked))
+          .flatMap((h) =>
+            h.rules.map((r, i) => {
+              const [reason, check] = explainRule(r.name, hit.site);
+              return (
+                <div
+                  key={h.cursor + "-" + i}
+                  className="space-y-2 border-b border-border px-4 py-4 text-sm leading-relaxed last:border-0"
+                >
+                  <p className="font-medium">
+                    {h.blocked ? "攔截" : "觀察"} · {describe(r.name)}
+                  </p>
+                  <p>{reason}</p>
+                  <p className="text-muted-foreground">
+                    <strong className="font-medium text-foreground">查證方式　</strong>
+                    {check}
+                  </p>
+                  <p className="break-all font-mono text-xs text-muted-foreground select-text">
+                    {r.name}
+                  </p>
+                  <p className="break-words text-xs text-muted-foreground">
+                    命中欄位　
+                    {r.zones
+                      .map((z) => (zoneNames[z] ? zoneNames[z] + " (" + z + ")" : z))
+                      .join("、") || "未提供"}
+                  </p>
+                </div>
+              );
+            }),
+          )}
       </Section>
       <Section
         caption="連線來源"
@@ -110,40 +152,13 @@ function Detail({ hits }: { hits: Hit[] }) {
           value={hit.ip}
         />
       </Section>
-      {hits.flatMap((h) =>
-        h.rules.map((r, i) => (
-          <Section key={h.cursor + "-" + i} caption={h.blocked ? "攔截依據" : "觀察紀錄"}>
-            <ValueRow label="類型" value={describe(r.name)} />
-            <ValueRow label="規則" mono value={r.name} />
-            <ValueRow
-              label="命中欄位"
-              value={
-                r.zones
-                  .map(
-                    (z) =>
-                      (
-                        ({
-                          REQUEST_FILENAME: "請求路徑",
-                          REQUEST_METHOD: "HTTP 方法",
-                          ARGS: "請求參數",
-                          REQUEST_HEADERS: "請求標頭",
-                          REQUEST_URI: "請求網址",
-                        }) as Record<string, string>
-                      )[z] ?? z,
-                  )
-                  .join("、") || "未提供"
-              }
-            />
-          </Section>
-        )),
-      )}
-      <Section caption="請求內容" footer="省略號表示隱藏的路徑片段。查詢值、憑證與本文未保存。">
-        <ValueRow label="方法" value={hit.method} />
-        <ValueRow label="路徑" mono value={hit.path} />
-        {Object.entries(hit.headers).map(([k, v]) => (
-          <ValueRow key={k} label={k} value={v} />
+      <Section caption="請求標頭與識別碼">
+        {Object.entries({ ...hit.headers, "事件 ID": hit.id }).map(([k, v]) => (
+          <div key={k} className="border-b border-border px-4 py-3 last:border-0">
+            <p className="text-xs text-muted-foreground">{k}</p>
+            <p className="mt-1 break-all font-mono text-sm select-text">{v}</p>
+          </div>
         ))}
-        <ValueRow label="事件 ID" mono value={hit.id} />
       </Section>
     </>
   );
@@ -187,7 +202,7 @@ function Summary({ go }: { go: (q: string) => void }) {
       </Section>
       <Section
         caption="來源分布 · 最近 7 天"
-        footer={"依保存的命中紀錄統計。內網或無法定位 " + size(unknown) + " 筆。"}
+        footer={"依境外命中類型輪播示意，並非即時流量。內網或無法定位 " + size(unknown) + " 筆。"}
       >
         <div className="grid items-center gap-2 p-3 lg:grid-cols-2">
           <Suspense fallback={<div className="aspect-square" />}>
@@ -228,7 +243,7 @@ function Summary({ go }: { go: (q: string) => void }) {
                 {geo.status === "loading"
                   ? "載入中"
                   : mapped.length
-                    ? "橘色為攔截，藍色為觀察"
+                    ? "橘線與叉號為攔截，藍線為觀察。可拖曳地球。"
                     : "尚無可定位的命中紀錄"}
               </p>
             )}
@@ -252,7 +267,15 @@ function Summary({ go }: { go: (q: string) => void }) {
     </>
   );
 }
-function Results({ query, go }: { query: string; go: (q: string) => void }) {
+function Results({
+  query,
+  go,
+  selected,
+}: {
+  query: string;
+  selected?: string | null;
+  go: (q: string) => void;
+}) {
   const p = new URLSearchParams(query);
   const event = p.get("event");
   const group = p.get("group");
@@ -306,6 +329,10 @@ function Results({ query, go }: { query: string; go: (q: string) => void }) {
     next.set(k, v);
     go(next.toString());
   }
+  const rows = requests(items);
+  const start = selected
+    ? Math.max(0, Math.floor(rows.findIndex((h) => h.id === selected) / 6) * 6)
+    : 0;
   const context = (["site", "country", "rule"] as const)
     .filter((k) => p.has(k))
     .map((k) => title(k, p.get(k)!))
@@ -324,26 +351,46 @@ function Results({ query, go }: { query: string; go: (q: string) => void }) {
       }
       footer="最多保留 7 天。點選一筆命中可查看同一請求的所有判定。"
     >
-      <ActionRow label="重新整理" onClick={reload} />
+      {selected ? (
+        start > 0 && (
+          <ActionRow label="前一組" onClick={() => select("event", rows[start - 1]!.id)} />
+        )
+      ) : (
+        <ActionRow label="重新整理" onClick={reload} />
+      )}
       {!items.length && <ValueRow label="符合條件" value="沒有紀錄" />}
-      {items.map((h) => (
-        <Row
-          key={h.cursor}
-          icon={h.blocked ? ShieldBan : Eye}
-          label={describe(h.rules[0]?.name ?? "未知規則")}
-          value={h.blocked ? "攔截" : "觀察"}
-          tone={h.blocked ? "bad" : "default"}
-          detailLines={2}
-          detail={
-            origin(h) + " · " + h.method + " → " + title("site", h.site) + " · " + when(h.time)
+      {(selected ? rows.slice(start, start + 6) : rows).map((h) => (
+        <div
+          key={h.id}
+          aria-current={selected === h.id ? "true" : undefined}
+          className={
+            selected === h.id
+              ? "border-l-[3px] border-primary bg-primary/10"
+              : "border-l-[3px] border-transparent transition-colors hover:bg-muted/70"
           }
-          onClick={() => select("event", h.id)}
-          badges={
-            new URLSearchParams(window.location.search).get("event") === h.id ? "查看中" : undefined
-          }
-        />
+        >
+          <Row
+            icon={h.blocked ? ShieldBan : Eye}
+            label={
+              describe(h.rules[0]?.name ?? "未知規則") +
+              (h.rules.length > 1 ? " +" + (h.rules.length - 1) : "")
+            }
+            value={h.blocked ? "攔截" : "觀察"}
+            tone={h.blocked ? "bad" : "default"}
+            detailLines={2}
+            detail={
+              origin(h) + " · " + h.method + " → " + title("site", h.site) + " · " + when(h.time)
+            }
+            onClick={() => {
+              if (h.id !== selected) select("event", h.id);
+            }}
+          />
+        </div>
       ))}
-      {items.length === 50 && !p.has("ref") && (
+      {selected && rows[start + 6] && (
+        <ActionRow label="下一組" onClick={() => select("event", rows[start + 6]!.id)} />
+      )}
+      {!selected && items.length === 50 && !p.has("ref") && (
         <ActionRow
           label="更早紀錄"
           onClick={() => select("before", String(items.at(-1)!.cursor))}
@@ -352,8 +399,15 @@ function Results({ query, go }: { query: string; go: (q: string) => void }) {
     </Section>
   );
 }
-export function WafEvents({ policy }: { policy: ReactNode }) {
-  const { view, go, back } = useNestedPages(read, link);
+export function WafEvents({
+  policy,
+  view,
+  go,
+}: {
+  policy: ReactNode;
+  view: string;
+  go: (q: string) => void;
+}) {
   const [input, setInput] = useState("");
   const p = new URLSearchParams(view);
   const panel = p.get("panel");
@@ -363,14 +417,6 @@ export function WafEvents({ policy }: { policy: ReactNode }) {
   parent.delete("event");
   return (
     <>
-      <Section>
-        <Row
-          icon={ArrowLeft}
-          label={p.has("event") ? "返回列表" : "返回總覽"}
-          chevron={false}
-          onClick={() => (p.has("event") ? back(parent.toString()) : go(""))}
-        />
-      </Section>
       {panel === "policy" ? (
         policy
       ) : panel === "find" ? (
@@ -395,18 +441,18 @@ export function WafEvents({ policy }: { policy: ReactNode }) {
       ) : (
         <div
           className={
-            p.has("event") ? "grid min-w-0 gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""
+            p.has("event")
+              ? "grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+              : ""
           }
         >
-          <div
-            className={p.has("event") ? "hidden md:block md:max-h-[68dvh] md:overflow-auto" : ""}
-          >
-            <Results query={parent.toString()} go={go} />
+          <div className={p.has("event") ? "hidden min-w-0 md:block" : ""}>
+            <Results query={parent.toString()} go={go} selected={p.get("event")} />
           </div>
           {p.has("event") && (
-            <div className="min-w-0 md:max-h-[68dvh] md:overflow-auto" key={view}>
+            <ViewTransition viewKey={view} depth={0}>
               <Results query={view} go={go} />
-            </div>
+            </ViewTransition>
           )}
         </div>
       )}

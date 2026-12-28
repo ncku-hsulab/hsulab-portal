@@ -17,7 +17,7 @@ import { IncidentsView } from "../status/incidents-view";
 import { ServiceSections, SummaryLine } from "../status/overview";
 import { ServiceView } from "../status/service-view";
 import { SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
-import { parseView, statusTabs, viewPath } from "../status/view-path";
+import { parseView, statusTabs, viewPath, wafPage } from "../status/view-path";
 
 const REFRESH_MS = 60_000;
 const readView = (pathname: string) => parseView(pathname);
@@ -41,7 +41,7 @@ export function StatusPage({
     false,
     REFRESH_MS,
   );
-  const { view, go, replace } = useNestedPages(readView, viewPath);
+  const { view, go, replace, back } = useNestedPages(readView, viewPath);
   // The page's frame changes once monitoring is known (tabs), so PageState alone cannot hold and
   // fade across it.
   const swap = useContentSwap(resource.status === "loading");
@@ -73,6 +73,9 @@ export function StatusPage({
     );
   else {
     const monitoring = resource.status === "ready" && !swap.hold ? resource.value : null;
+    const query = tab === "waf" && view.name === "tab" ? (view.waf ?? "") : "";
+    const sub = query ? wafPage(query) : null;
+    const target = (waf: string) => ({ name: "tab" as const, tab: "waf" as const, waf });
     let ready;
     if (resource.status !== "ready" || swap.hold) ready = null;
     else if (!resource.value.configured)
@@ -86,7 +89,35 @@ export function StatusPage({
     else if (tab === "services")
       ready = <Services monitoring={resource.value} onOpen={open} isAdmin={isAdmin} />;
     else if (tab === "network") ready = <NetworkView />;
-    else if (tab === "waf") ready = <WafView />;
+    else if (tab === "waf")
+      ready = (
+        <>
+          {sub && (
+            <PageHeader
+              title={sub.title}
+              phoneTitle="bar"
+              breadcrumbs={[
+                {
+                  label: sub.parent ? wafPage(sub.parent).title : "WAF",
+                  href: viewPath(target(sub.parent)),
+                  onNavigate: () => back(target(sub.parent)),
+                },
+                { label: sub.title, href: viewPath(target(query)) },
+              ]}
+            />
+          )}
+          <WafView
+            query={query}
+            go={(q) => {
+              const from = new URLSearchParams(query),
+                to = new URLSearchParams(q);
+              if ((from.has("event") && to.has("event")) || (to.has("before") && !to.has("event")))
+                replace(target(q));
+              else go(target(q));
+            }}
+          />
+        </>
+      );
     else if (tab === "cluster") ready = <ClusterView />;
     else ready = <IncidentsView onOpen={open} />;
     // One PageState for both states: a placeholder that showed keeps its minimum and fades.
@@ -122,6 +153,7 @@ export function StatusPage({
     body = monitoring?.configured ? (
       <SectionLayout
         label="服務狀態分頁"
+        below={sub}
         title="服務狀態"
         header={header}
         value={tab}
