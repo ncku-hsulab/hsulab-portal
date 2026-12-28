@@ -1007,8 +1007,8 @@ function Settings({
           onChange={(value) => set({ ssh: value })}
         />
         <ToggleRow
-          label="用 HsuLab 帳號登入"
-          info="用 HsuLab 簽發的 SSH 憑證登入指定的本機帳號。"
+          label="HsuLab SSH 憑證"
+          info="允許使用 HsuLab 憑證登入指定的本機帳號。這不會在機器上登入 CLI 或授予管理權。"
           checked={defaults.ssh && defaults.portalCert}
           disabled={!defaults.ssh}
           onChange={(value) => set({ portalCert: value })}

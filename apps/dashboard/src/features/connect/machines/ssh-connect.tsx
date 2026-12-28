@@ -169,7 +169,8 @@ export function SshConnect({
       info={
         commands ? (
           <>
-            第一個指令會設定 ~/.ssh/config 並檢查這台電腦。VS Code 用 Remote-SSH 連到{" "}
+            個人模式已完成 SSH 設定。舊版首次使用可執行{" "}
+            <code>hsulab connect ssh setup {machine.name}</code>。VS Code 用 Remote-SSH 連到{" "}
             {meshAddress(machine.name)}
             {browserOnWindows() ? "，並把 remote.SSH.useLocalServer 設為 false。" : "。"}{" "}
             <DocLink topic="connect-machines" section="ssh-accounts" variant="info" />

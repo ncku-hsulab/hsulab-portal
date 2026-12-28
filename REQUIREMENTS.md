@@ -341,3 +341,5 @@ Node.js 身份服務與 dashboard 不共用 server function 或資料庫直連�
 - [Traefik ForwardAuth](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/forwardauth/)、[File Provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/others/file/)、[HTTP Provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/others/http/)。
 
 2026-12-29 我的應用依負責人分為共用服務（角色）、個人服務（本人），管理主控台維持原分類。存取 → HsuLab 成員 → 限特定成員可直接指定帳號。個人應用保留負責人，共用服務保留設定者。更新路由時使用 accessPolicy.members.rolesOnly=true 與非空 userIds，名單優先於角色，外部登入與目錄顯示分別設定。閘道自 v0.1.149 支援完整及增量名單。
+
+2026-12-29 加入機器的「在機器上」預設為個人模式，明示在該機器登入並授權管理。關閉改用裝置代碼加入，不會新增 CLI 登入，也不會登出原本的帳號。macOS／Linux 與 Windows 分別提供安裝並加入、已安裝兩種一行指令。需 hsulab CLI v0.1.45 或更新版本。個人模式設定 SSH 用戶端後，連線頁只複製實際登入指令，舊版設定說明放在資訊中。跨帳號的 SSH 分享說明應明確指出網頁終端機。

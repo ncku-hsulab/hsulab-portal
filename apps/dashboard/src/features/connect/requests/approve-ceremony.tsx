@@ -535,7 +535,7 @@ function Decide({
   );
 }
 
-const shareReason = "核准後，對方的每台裝置都能用 SSH 登入。";
+const shareReason = "核准後，對方可用網頁終端機登入，不會開放原生 SSH 連線。";
 
 /** The person's own share with what they ask for added; signed, it is the answer. */
 function useAnswer(
