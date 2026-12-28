@@ -8,7 +8,7 @@ import { mailboxTabLabel } from "@/features/mailbox-admin/lib/views";
 import { userSectionLabel, userTabLabel } from "@/features/users/lib/views";
 import { machinePageLabels } from "@/features/connect/views";
 import { entryTabLabels } from "@/features/catalog/views";
-import { serviceTabs, statusTabs } from "@/features/operations/status/view-path";
+import { serviceTabs, statusTabs, wafPage, viewPath } from "@/features/operations/status/view-path";
 import { contextHome, contextLabel, type ConsoleContext } from "./navigation";
 import { routeLabel, type RoutePath } from "./routes";
 
@@ -206,8 +206,16 @@ export const routeTable = createRouteTable(routeEntries);
  * The trail of the page at `pathname`, from the context it is in (我的工作區 or 管理主控台) down
  * to the page itself. A path the table does not know ends at its context.
  */
-export function routeTrail(pathname: string, context: ConsoleContext): Crumb[] {
+export function routeTrail(pathname: string, context: ConsoleContext, search = ""): Crumb[] {
   const root: Crumb = { label: contextLabel[context], href: contextHome[context] };
+  // Grafana deep links use the same path for the WAF tab, filters and request.
+  if (pathname === "/status/waf" && search) {
+    const { parent, title } = wafPage(search);
+    return [
+      ...routeTrail(pathname, context, parent),
+      { label: title, href: viewPath({ name: "tab", tab: "waf", waf: search }) },
+    ];
+  }
   const trail = routeTable.trail(pathname);
   if (trail.length === 0) return [root];
   if (trail[0]!.href === root.href) return trail;

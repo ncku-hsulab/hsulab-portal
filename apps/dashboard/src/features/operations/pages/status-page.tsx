@@ -41,7 +41,7 @@ export function StatusPage({
     false,
     REFRESH_MS,
   );
-  const { view, go, replace, back } = useNestedPages(readView, viewPath);
+  const { view, go, replace } = useNestedPages(readView, viewPath);
   // The page's frame changes once monitoring is known (tabs), so PageState alone cannot hold and
   // fade across it.
   const swap = useContentSwap(resource.status === "loading");
@@ -92,20 +92,7 @@ export function StatusPage({
     else if (tab === "waf")
       ready = (
         <>
-          {sub && (
-            <PageHeader
-              title={sub.title}
-              phoneTitle="bar"
-              breadcrumbs={[
-                {
-                  label: sub.parent ? wafPage(sub.parent).title : "WAF",
-                  href: viewPath(target(sub.parent)),
-                  onNavigate: () => back(target(sub.parent)),
-                },
-                { label: sub.title, href: viewPath(target(query)) },
-              ]}
-            />
-          )}
+          {sub && <PageHeader title={sub.title} phoneTitle="bar" />}
           <WafView
             query={query}
             go={(q) => {
