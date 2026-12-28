@@ -59,6 +59,8 @@ export function viewPath(view: StatusView): string {
 
 const wafPages: Record<string, string> = {
   policy: "防護政策",
+  groups: "規則群組",
+  exceptions: "白名單",
   find: "查驗碼查詢",
   list: "全部事件",
   block: "攔截紀錄",
@@ -83,11 +85,13 @@ export function wafPage(query: string) {
           : "事件列表";
   const parent = p.has("event") ? new URLSearchParams(p) : new URLSearchParams();
   parent.delete("event");
+  const settings = section === "groups" || section === "exceptions";
   if (!p.has("event")) {
-    if (filter) parent.set("group", filter);
+    if (settings) parent.set("panel", "policy");
+    else if (filter) parent.set("group", filter);
     else if (p.has("ref")) parent.set("panel", "find");
   }
-  const depth = 1 + Number(!!filter || p.has("ref")) + Number(p.has("event"));
+  const depth = 1 + Number(!!filter || p.has("ref") || settings) + Number(p.has("event"));
   return {
     title,
     parent: parent.toString(),

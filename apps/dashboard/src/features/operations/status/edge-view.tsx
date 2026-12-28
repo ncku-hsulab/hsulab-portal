@@ -1,14 +1,10 @@
 import { WafEvents } from "./waf-events";
-import { useState } from "react";
-import { toast } from "sonner";
-import { ActionRow, Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
-import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
-import { errorMessage } from "@/lib/errors";
-import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { loadNetwork, loadWaf, changeWaf } from "./client";
+import { WafPolicy } from "./waf-policy";
+import { loadNetwork } from "./client";
 import { IncidentList } from "./incidents-view";
 
 export function NetworkView() {
@@ -43,88 +39,9 @@ export function NetworkView() {
     </>
   );
 }
-const labels = { protect: "分級封鎖", monitor: "僅偵測" };
 export function WafView({ query, go }: { query: string; go: (q: string) => void }) {
-  return <WafEvents view={query} go={go} policy={<WafPolicy />} />;
-}
-function WafPolicy() {
-  const [resource, reload] = useResource(loadWaf, ["admin", "status", "waf"], true, false, 30000);
-  const [pending, setPending] = useState<Parameters<typeof changeWaf>[0] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const reauth = useReauth();
-  async function save() {
-    if (!pending || busy) return;
-    setBusy(true);
-    try {
-      await reauth(() => changeWaf(pending));
-      toast.success("政策已更新，等待入口流量確認");
-    } catch (e) {
-      if (!(e instanceof ReauthCancelled)) toast.error(errorMessage(e, "無法更新防護政策。"));
-    } finally {
-      setBusy(false);
-      setPending(null);
-      reload();
-    }
-  }
-  if (resource.status !== "ready")
-    return (
-      <PageState
-        status={resource.status}
-        message={resource.status === "error" ? resource.message : undefined}
-        onRetry={reload}
-        skeleton={<ListSkeleton variant="two-line" rows={4} />}
-      />
-    );
-  const waf = resource.value;
-  const next = waf.mode === "monitor" ? "protect" : "monitor";
-  return (
-    <>
-      <Section
-        caption="防護政策"
-        info="分級封鎖只攔截已知漏洞與敏感檔案探測。一般可疑查詢只記錄。切換後持續生效，直到管理員再次變更。"
-      >
-        <ValueRow label="設定" value={labels[waf.mode]} />
-        <ValueRow
-          label="最近一分鐘"
-          value={
-            waf.engine === false ? "引擎離線" : waf.observed ? labels[waf.observed] : "等待流量確認"
-          }
-          tone={waf.engine === false ? "bad" : "default"}
-        />
-        <ActionRow
-          label={"改為" + labels[next]}
-          onClick={() => setPending({ mode: next, revision: waf.revision })}
-        />
-      </Section>
-      <Section caption="工具">
-        <Row label="查看規則與趨勢" href="https://grafana.infra.hsulab.net/d/hsulab-waf" />
-        {waf.mode === "protect" && (
-          <Row label="測試封鎖頁" href="https://hsulab.net/__hsulab/waf-check" />
-        )}
-      </Section>
-      <Section
-        caption="IP 封鎖"
-        footer="WAF 只攔截當次請求，不會封鎖整個 IP。登入失敗的限制可在登入防護解除。"
-      >
-        <Row label="登入防護與解除限制" href="/admin/system/sign-in" />
-      </Section>
-
-      <ConfirmDialog
-        open={pending !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) setPending(null);
-        }}
-        busy={busy}
-        title={"改為" + labels[pending?.mode ?? next] + "？"}
-        description={
-          pending?.mode === "monitor"
-            ? "所有入口將停止攔截，直到管理員重新啟用。"
-            : "所有入口將攔截已知漏洞與敏感檔案探測。"
-        }
-        confirmLabel="確認切換"
-        destructive={pending?.mode === "monitor"}
-        onConfirm={() => void save()}
-      />
-    </>
-  );
+  const panel = new URLSearchParams(query).get("panel");
+  if (panel === "policy" || panel === "groups" || panel === "exceptions")
+    return <WafPolicy panel={panel} go={go} />;
+  return <WafEvents view={query} go={go} />;
 }

@@ -9458,7 +9458,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        mode: "protect" | "monitor";
+                        mode: "protect" | "monitor" | "custom";
                         revision: string;
                     };
                 };
@@ -9471,6 +9471,126 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["WafMode"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/status/waf/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WafPolicy"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description **呼叫方式**：瀏覽器　**限流**：每小時 120 次（每人） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WafEdit"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WafPolicy"];
                     };
                 };
                 /** @description OK */
@@ -23386,12 +23506,49 @@ export interface components {
             blocked: number | null;
             tests: number | null;
             /** @enum {string|null} */
-            observed: "protect" | "monitor" | null;
+            observed: "protect" | "monitor" | "custom" | null;
         };
         WafMode: {
             /** @enum {string} */
-            mode: "protect" | "monitor";
+            mode: "protect" | "monitor" | "custom";
             revision: string;
+        };
+        WafPolicy: {
+            id: string;
+            block: ("patch" | "files" | "sql" | "xss" | "code" | "scanner" | "protocol")[];
+            exceptions: {
+                site: string;
+                path: string;
+                /** @enum {string} */
+                method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
+                rule: string;
+                /** @enum {string} */
+                action: "observe" | "skip";
+                until: number;
+            }[];
+            revision: string;
+            ready: boolean;
+        };
+        WafEdit: {
+            revision: string;
+            /** @enum {string} */
+            op: "groups";
+            block: ("patch" | "files" | "sql" | "xss" | "code" | "scanner" | "protocol")[];
+        } | {
+            revision: string;
+            /** @enum {string} */
+            op: "revoke";
+            index: number;
+        } | {
+            revision: string;
+            /** @enum {string} */
+            op: "add";
+            /** Format: uuid */
+            event: string;
+            rule: string;
+            /** @enum {string} */
+            action: "observe" | "skip";
+            permanent: boolean;
         };
         NetworkStatus: {
             /** @enum {string} */

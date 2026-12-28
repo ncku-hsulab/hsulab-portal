@@ -982,7 +982,7 @@ test("WAF settings require a human administrator and a fresh strong session", as
   const events: string[] = [];
   const app = new OpenAPIHono();
   let who = member;
-  const select = async (input?: { mode: "monitor" | "protect"; revision: string }) => {
+  const select = async (input?: { mode: "monitor" | "protect" | "custom"; revision: string }) => {
     if (input) writes++;
     return { mode: input?.mode ?? ("protect" as const), revision: "1" };
   };
@@ -1004,9 +1004,46 @@ test("WAF settings require a human administrator and a fresh strong session", as
     } as unknown as Parameters<typeof registerWaf>[0],
     null,
     select,
-    async () => ({ items: [] }),
+    async () => ({
+      items: [
+        {
+          id: "710204ab-a431-41e5-9627-be0a00001234",
+          time: 1,
+          cursor: 1,
+          country: "TW",
+          method: "GET",
+          path: "/test",
+          site: "example.invalid",
+          headers: {},
+          ip: "192.0.2.1",
+          protocol: "HTTP/1.1",
+          blocked: false,
+          rules: [{ name: "930130", zones: [] }],
+        },
+      ],
+    }),
+    async (update) => ({
+      revision: "1",
+      ready: false,
+      ...(update?.value ?? { id: "standard", block: [], exceptions: [] }),
+    }),
   );
   const url = "/api/v1/admin/status/waf";
+  const edit = (body: object) =>
+    app.request(url + "/policy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision: "1", ...body }),
+    });
+  const add = {
+    op: "add",
+    event: "710204ab-a431-41e5-9627-be0a00001234",
+    rule: "930130",
+    action: "observe",
+    permanent: false,
+  };
+  assert.equal((await app.request(url + "/policy")).status, 403);
+  assert.equal((await edit(add)).status, 403);
   assert.equal((await app.request(url + "/events")).status, 403);
   const set = (revision: string, mode = "monitor") =>
     app.request(url, {
@@ -1024,6 +1061,7 @@ test("WAF settings require a human administrator and a fresh strong session", as
     verifiedAt: new Date(0),
   } as Authenticated;
   assert.equal((await set("1")).status, 403);
+  assert.equal((await edit(add)).status, 403);
   who = { ...who, verifiedAt: new Date() };
   for (const q of ["country=TW", "group=rule", "action=block&before=22"])
     assert.equal((await app.request(url + "/events?" + q)).status, 200);
@@ -1039,4 +1077,23 @@ test("WAF settings require a human administrator and a fresh strong session", as
   assert.equal((await set("1")).status, 200);
   assert.equal(writes, 1);
   assert.deepEqual(events, ["requested", "success"]);
+  assert.equal((await set("1", "custom")).status, 409);
+  assert.equal((await edit({ ...add, site: "other" })).status, 400);
+  assert.equal((await edit({ ...add, rule: "942100" })).status, 409);
+  assert.equal((await edit({ ...add, revision: "2" })).status, 409);
+  assert.equal((await edit({ op: "groups", block: ["fake"] })).status, 400);
+  const saved = await edit(add);
+  assert.equal(saved.status, 200);
+  const entry = (await saved.json()).exceptions[0];
+  assert.equal(entry.site, "example.invalid");
+  assert.ok(Math.abs(entry.until - Date.now() / 1000 - 86400) < 5);
+  assert.equal((await edit({ op: "groups", block: ["patch", "files"] })).status, 200);
+  assert.deepEqual(events, [
+    "requested",
+    "success",
+    "requested",
+    "success",
+    "requested",
+    "success",
+  ]);
 });

@@ -53,3 +53,13 @@ export async function changeWaf(input: components["schemas"]["WafMode"]) {
 export async function loadEvents(query: string, signal: AbortSignal) {
   return parseAs(schemas.WafEvents)(await request("/admin/status/waf/events?" + query, { signal }));
 }
+
+export type WafEdit = components["schemas"]["WafEdit"];
+export async function loadPolicy(signal: AbortSignal) {
+  return parseAs(schemas.WafPolicy)(await request("/admin/status/waf/policy", { signal }));
+}
+export async function editPolicy(input: WafEdit) {
+  return parseAs(schemas.WafPolicy)(
+    await request("/admin/status/waf/policy", jsonBody("POST", input)),
+  );
+}
