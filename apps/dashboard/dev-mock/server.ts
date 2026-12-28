@@ -2899,7 +2899,12 @@ createServer(async (req, res) => {
       ],
     });
   if (path === "/status/network") return send(res,200,{state:"up",stepSeconds:300,incidents:[]});
-  if (path === "/admin/status/waf/events") return send(res,200,{items:[{time:Math.floor(Date.now()/1000),id:"710204ab-a431-41e5-9627-be0a00001234",ip:"192.0.2.1",method:"GET",site:"hsulab.net",path:"/__hsulab/waf-check/empty-fixture.env",headers:{"user-agent":"Browser"},blocked:true,protocol:"HTTP/1.1",rules:[{name:"crowdsecurity/vpatch-env-access",zones:["REQUEST_FILENAME"]}]}]});
+  if (path === "/admin/status/waf/events") {
+    const group=url.searchParams.get("group");
+    const groups=group==="country"?["TW","US","JP","DE","BR","private"]:group==="rule"?["crowdsecurity/vpatch-env-access","930130","942100"]:["hsulab.net","portal.hsulab.net"];
+    if(group)return send(res,200,{items:[],groups:groups.map((key,i)=>({key,total:120-i*20,blocked:65-i*13}))});
+    return send(res,200,{items:[{time:Math.floor(Date.now()/1000),id:"710204ab-a431-41e5-9627-be0a00001234",cursor:1,country:"TW",ip:"192.0.2.1",method:"GET",site:"hsulab.net",path:"/__hsulab/waf-check/empty-fixture.env",headers:{"user-agent":"Browser"},blocked:true,protocol:"HTTP/1.1",rules:[{name:"crowdsecurity/vpatch-env-access",zones:["REQUEST_FILENAME"]}]}]});
+  }
   if (path === "/admin/status/waf") {
     if(req.method==="POST"){
       const input=await body(req);

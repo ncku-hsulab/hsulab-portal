@@ -1025,6 +1025,10 @@ test("WAF settings require a human administrator and a fresh strong session", as
   } as Authenticated;
   assert.equal((await set("1")).status, 403);
   who = { ...who, verifiedAt: new Date() };
+  for (const q of ["country=TW", "group=rule", "action=block&before=22"])
+    assert.equal((await app.request(url + "/events?" + q)).status, 200);
+  for (const q of ["group=ip", "country=usa", "event=fake", "before=-3", "action=allow"])
+    assert.equal((await app.request(url + "/events?" + q)).status, 400);
   const detail = await app.request(url + "/events?site=hsulab.net");
   assert.equal(detail.status, 200);
   assert.match(detail.headers.get("cache-control") ?? "", /no-store/);

@@ -44,8 +44,10 @@ export function NetworkView() {
   );
 }
 const labels = { protect: "分級封鎖", monitor: "僅偵測" };
-const count = (value: number | null) => (value === null ? "—" : Math.round(value).toLocaleString());
 export function WafView() {
+  return <WafEvents policy={<WafPolicy />} />;
+}
+function WafPolicy() {
   const [resource, reload] = useResource(loadWaf, ["admin", "status", "waf"], true, false, 30000);
   const [pending, setPending] = useState<Parameters<typeof changeWaf>[0] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,15 +96,7 @@ export function WafView() {
           onClick={() => setPending({ mode: next, revision: waf.revision })}
         />
       </Section>
-      <Section caption="近一小時" footer="依監控取樣估算，攔截次數不含手動測試。">
-        <ValueRow label="檢查請求" value={count(waf.checked)} />
-        <ValueRow label="攔截請求" value={count(waf.blocked)} />
-        <ValueRow label="封鎖測試" value={count(waf.tests)} />
-      </Section>
-      <Section
-        caption="查驗"
-        info="管理員可在 hsulab-infra 執行 uv run --locked python operations/waf/lookup.py 查驗碼，依時間核對事件。"
-      >
+      <Section caption="工具">
         <Row label="查看規則與趨勢" href="https://grafana.infra.hsulab.net/d/hsulab-waf" />
         {waf.mode === "protect" && (
           <Row label="測試封鎖頁" href="https://hsulab.net/__hsulab/waf-check" />
@@ -114,7 +108,7 @@ export function WafView() {
       >
         <Row label="登入防護與解除限制" href="/admin/system/sign-in" />
       </Section>
-      <WafEvents />
+
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => {

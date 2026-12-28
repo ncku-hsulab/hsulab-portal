@@ -9347,6 +9347,11 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    group?: "site" | "country" | "rule";
+                    country?: string;
+                    event?: string;
+                    before?: string;
+                    action?: "block" | "observe";
                     site?: string;
                     rule?: string;
                     ref?: string;
@@ -23362,7 +23367,14 @@ export interface components {
             }[];
         };
         WafEvents: {
+            groups?: {
+                key: string;
+                total: number;
+                blocked: number;
+            }[];
             items: {
+                country: string;
+                cursor: number;
                 /** Format: uuid */
                 id: string;
                 time: number;
