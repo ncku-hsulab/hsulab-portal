@@ -69,3 +69,8 @@ export function explainRule(name: string, site: string) {
     "核對同一時間的授權測試、正常操作與服務日誌。單憑這筆紀錄無法判定意圖。",
   ];
 }
+
+// The API limit counts rule hits, before grouping by request.
+export function olderCursor(items: Pick<Hit, "cursor">[]) {
+  return items.length === 50 ? String(items[49]!.cursor) : null;
+}

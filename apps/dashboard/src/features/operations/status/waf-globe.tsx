@@ -13,7 +13,7 @@ const rad = Math.PI / 180;
 
 export default function WafGlobe({ groups }: { groups: Group[] }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const arrival = useRef<HTMLSpanElement>(null);
+  const crosses = useRef(new Map<string, HTMLSpanElement>());
   const drag = useRef<{ x: number; y: number; id: number } | null>(null);
   const camera = useRef({ phi: 3.28, theta: 0.14 });
   const redraw = useRef<() => void>(() => {});
@@ -41,7 +41,7 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
       });
       if (g.blocked)
         routes.push({
-          arc: { from: location, to: destination, color: orange },
+          arc: { id: g.key, from: location, to: destination, color: orange },
           blocked: true,
         });
       if (g.total > g.blocked)
@@ -85,33 +85,18 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
       last = now;
       const { phi, theta } = camera.current;
       canvas.setAttribute("aria-valuenow", String(Math.round((((phi / rad) % 360) + 360) % 360)));
-      let impact = false;
+
       const arcs: Arc[] = routes.slice(0, 24).map(({ arc, blocked }, i) => {
         const phase = (time / 3100 + i * 0.381966) % 1;
-        if (blocked && (reduced || (phase >= 0.74 && phase < 0.82))) impact = true;
-        const end = Math.min(1, phase / 0.74);
-        return {
-          ...arc,
-          progress: reduced
-            ? blocked
-              ? [0.56, 1]
-              : [0, 0.55]
-            : [Math.max(0, (phase - 0.29) / 0.71), end],
-        };
+        // COBE anchors each arc at t=0.5 and hides it when occluded.
+        const stop = blocked ? 0.5 : 1;
+        const end = reduced ? stop : Math.min(stop, phase / 0.74);
+        const start = reduced ? 0 : Math.min(stop, Math.max(0, (phase - 0.29) / 0.71));
+        const cross = arc.id ? crosses.current.get(arc.id) : null;
+        if (cross) cross.hidden = end < stop || start >= stop;
+        return { ...arc, progress: [start, end] };
       });
       globe.update({ phi, theta, arcs });
-      // Project the destination on the same square, unflattened COBE sphere as the arcs.
-      const lat = destination[0] * rad,
-        lon = destination[1] * rad + phi;
-      const x = Math.cos(lat) * Math.cos(lon),
-        y = Math.sin(lat),
-        z = -Math.cos(lat) * Math.sin(lon);
-      const front = Math.sin(theta) * y + Math.cos(theta) * z > 0;
-      if (arrival.current) {
-        arrival.current.hidden = !front || !impact;
-        arrival.current.style.left = 50 + 40.4 * x + "%";
-        arrival.current.style.top = 50 - 40.4 * (Math.cos(theta) * y - Math.sin(theta) * z) + "%";
-      }
     };
     draw();
     const timer = reduced || !routes.length ? undefined : window.setInterval(draw, 50);
@@ -166,13 +151,28 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
             }
           }}
         />
-        <span
-          ref={arrival}
-          hidden
-          className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-orange-600 p-1 text-white shadow-md"
-        >
-          <X size={14} strokeWidth={3} />
-        </span>
+        {groups
+          .filter((g) => g.key !== "TW" && g.blocked > 0 && Object.hasOwn(points, g.key))
+          .map(({ key }) => (
+            <span
+              key={key}
+              ref={(node) => {
+                if (node) crosses.current.set(key, node);
+                else crosses.current.delete(key);
+              }}
+              hidden
+              aria-hidden="true"
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-orange-600 p-0.5 text-white shadow-sm"
+              style={{
+                positionAnchor: "--cobe-arc-" + key,
+                top: "anchor(center)",
+                left: "anchor(center)",
+                opacity: "var(--cobe-visible-arc-" + key + ", 0)",
+              }}
+            >
+              <X size={12} strokeWidth={3} />
+            </span>
+          ))}
       </div>
     </div>
   );
