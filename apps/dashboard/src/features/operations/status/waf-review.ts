@@ -20,7 +20,7 @@ export function explainRule(name: string, site: string) {
   if (name === "crowdsecurity/vpatch-git-config")
     return [
       "路徑符合 Git、SVN 或 Mercurial 的管理檔案特徵。若這些檔案公開，可能洩漏程式庫位置或版本資訊。",
-      "先核對是否有授權掃描。若同一來源短時間探測多種設定檔，較像自動掃描。路徑已遮罩，無法確認具體檔名。",
+      "先核對是否有授權掃描。若同一來源短時間探測多種設定檔，較像自動掃描。可比對請求摘要中保留的路徑與服務存取日誌。",
     ];
   if (name === "crowdsecurity/vpatch-env-access")
     return [
