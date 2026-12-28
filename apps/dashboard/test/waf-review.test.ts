@@ -48,3 +48,11 @@ test("one row per request, blocking decision first, distinct requests sharing a 
   expect(hit.rules).toHaveLength(1);
   expect(explainRule("942100", "grafana.infra.hsulab.net")[1]).toContain("Grafana");
 });
+
+test("use the last raw hit as cursor even if multiple hits share one request", async () => {
+  const { olderCursor } = await import("../src/features/operations/status/waf-review");
+  const hits = Array.from({ length: 50 }, (_, i) => ({ cursor: 201 - i }));
+  expect(olderCursor(hits)).toBe("152");
+  expect(olderCursor(hits.slice(0, 49))).toBeNull();
+  expect(olderCursor([])).toBeNull();
+});

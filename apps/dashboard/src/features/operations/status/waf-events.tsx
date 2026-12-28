@@ -2,13 +2,16 @@ import { Pane } from "@ncku-hsulab/ui/split-panes";
 import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { SCROLL_ROOT_ID } from "@ncku-hsulab/ui/lib/scroll-root";
-import { useLayoutEffect, useRef } from "react";
+import { useMemo, useEffect, useLayoutEffect, useRef } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useCursorList } from "@/hooks/use-cursor-list";
+import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Globe2, Server, Shield, ShieldBan, ScanSearch, Eye, ListFilter } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { ActionRow, FieldRow, insetControl, Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
-import { requests, explainRule } from "./waf-review";
+import { requests, explainRule, olderCursor } from "./waf-review";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { loadEvents, loadWaf } from "./client";
@@ -306,23 +309,25 @@ function Results({
     if (value) api.set(k, value);
   }
   const key = api.toString();
+  if (!event && !dim)
+    return <EventList key={key} filters={key} go={go} query={query} selected={selected} />;
+  return <Report filters={key} dim={dim} go={go} />;
+}
+function Report({
+  filters: key,
+  dim,
+  go,
+}: {
+  filters: string;
+  dim: Dimension | null;
+  go: (q: string) => void;
+}) {
   const [result, reload] = useResource(
     (s) => loadEvents(key, s),
     ["admin", "waf-events", key],
     false,
     true,
   );
-  const activeRow = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const row = activeRow.current;
-    const body = row?.closest("[data-scroll-memory]");
-    if (row && body) {
-      const item = row.getBoundingClientRect(),
-        box = body.getBoundingClientRect();
-      if (item.top < box.top || item.bottom > box.bottom)
-        body.scrollTop += item.top - box.top - (box.height - item.height) / 2;
-    }
-  }, [selected, result.status]);
   if (result.status === "loading") return <ListSkeleton variant="two-line" rows={5} />;
   if (result.status === "error")
     return (
@@ -331,34 +336,58 @@ function Results({
       </Section>
     );
   const { items, groups } = result.value;
-  if (event) return <Detail hits={items} />;
-  if (dim)
+  if (!dim) return <Detail hits={items} />;
+  return (
+    <Section
+      caption={dimensions[dim] + " · 最近 7 天"}
+      footer="每列顯示攔截與總命中數。同一請求可命中多條規則。"
+    >
+      {groups?.length ? (
+        groups.map((g) => (
+          <Row
+            key={g.key}
+            label={title(dim, g.key)}
+            detail={dim === "rule" || dim === "site" ? g.key : undefined}
+            value={"攔截 " + size(g.blocked) + " / " + size(g.total)}
+            onClick={() => go(new URLSearchParams({ [dim]: g.key }).toString())}
+          />
+        ))
+      ) : (
+        <ValueRow label="命中" value="尚無紀錄" />
+      )}
+    </Section>
+  );
+}
+function EventList({
+  filters,
+  query,
+  go,
+  selected,
+}: {
+  filters: string;
+  query: string;
+  go: (q: string) => void;
+  selected?: string | null;
+}) {
+  const p = new URLSearchParams(query);
+  const list = useCursorList({
+    queryKey: ["admin", "waf-list", filters],
+    fetchPage: (before, signal) => {
+      const params = new URLSearchParams(filters);
+      if (before) params.set("before", before);
+      return loadEvents(params.toString(), signal);
+    },
+    items: (page) => page.items,
+    nextCursor: (page) => (p.has("ref") ? null : olderCursor(page.items)),
+  });
+  const rows = useMemo(() => requests(list.items), [list.items]);
+  if (list.status === "loading") return <ListSkeleton variant="two-line" rows={5} />;
+  if (list.status === "error")
     return (
-      <Section
-        caption={dimensions[dim] + " · 最近 7 天"}
-        footer="每列顯示攔截與總命中數。同一請求可命中多條規則。"
-      >
-        {groups?.length ? (
-          groups.map((g) => (
-            <Row
-              key={g.key}
-              label={title(dim, g.key)}
-              detail={dim === "rule" || dim === "site" ? g.key : undefined}
-              value={"攔截 " + size(g.blocked) + " / " + size(g.total)}
-              onClick={() => go(new URLSearchParams({ [dim]: g.key }).toString())}
-            />
-          ))
-        ) : (
-          <ValueRow label="命中" value="尚無紀錄" />
-        )}
+      <Section>
+        <ActionRow label="無法載入，重試" onClick={list.reload} />
       </Section>
     );
-  function select(k: string, v: string) {
-    const next = new URLSearchParams(p);
-    next.set(k, v);
-    go(next.toString());
-  }
-  const rows = requests(items);
   const context = (["site", "country", "rule"] as const)
     .filter((k) => p.has(k))
     .map((k) => title(k, p.get(k)!))
@@ -377,44 +406,121 @@ function Results({
       }
       footer="最多保留 7 天。點選一筆命中可查看同一請求的所有判定。"
     >
-      <ActionRow label="重新整理" onClick={reload} />
-      {!items.length && <ValueRow label="符合條件" value="沒有紀錄" />}
-      {rows.map((h) => (
-        <div
-          key={h.id}
-          ref={selected === h.id ? activeRow : undefined}
-          aria-current={selected === h.id ? "true" : undefined}
-          className={
-            selected === h.id
-              ? "border-l-[3px] border-primary bg-primary/10"
-              : "border-l-[3px] border-transparent transition-colors hover:bg-muted/70"
-          }
-        >
-          <Row
-            icon={h.blocked ? ShieldBan : Eye}
-            label={
-              describe(h.rules[0]?.name ?? "未知規則") +
-              (h.rules.length > 1 ? " +" + (h.rules.length - 1) : "")
-            }
-            value={h.blocked ? "攔截" : "觀察"}
-            tone={h.blocked ? "bad" : "default"}
-            detailLines={2}
-            detail={
-              origin(h) + " · " + h.method + " → " + title("site", h.site) + " · " + when(h.time)
-            }
-            onClick={() => {
-              if (h.id !== selected) select("event", h.id);
-            }}
-          />
-        </div>
-      ))}
-      {items.length === 50 && !p.has("ref") && (
-        <ActionRow
-          label="更早紀錄"
-          onClick={() => select("before", String(items.at(-1)!.cursor))}
+      <ActionRow label="重新整理" onClick={list.reload} />
+      {!rows.length && <ValueRow label="符合條件" value="沒有紀錄" />}
+      {rows.length > 0 && (
+        <VirtualRequests
+          rows={rows}
+          selected={selected}
+          open={(id) => {
+            p.set("event", id);
+            go(p.toString());
+          }}
+          loadMore={list.loadMore}
         />
       )}
+      <AutoLoadRow
+        hasMore={list.hasMore && list.more !== "idle"}
+        status={list.more}
+        count={list.items.length}
+        onLoad={list.loadMore}
+        onRetry={list.retryMore}
+      />
     </Section>
+  );
+}
+function VirtualRequests({
+  rows,
+  selected,
+  open,
+  loadMore,
+}: {
+  rows: Hit[];
+  selected?: string | null;
+  open: (id: string) => void;
+  loadMore: () => void;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  const [margin, setMargin] = useState(0);
+  const scroll = () =>
+    body.current?.closest<HTMLElement>("[data-scroll-memory]") ??
+    document.getElementById(SCROLL_ROOT_ID);
+  // oxlint-disable-next-line react/incompatible-library
+  const virtual = useVirtualizer<HTMLElement, HTMLDivElement>({
+    count: rows.length,
+    getScrollElement: scroll,
+    estimateSize: () => 76,
+    getItemKey: (i) => rows[i]!.id,
+    overscan: 7,
+    scrollMargin: margin,
+    useFlushSync: false,
+  });
+  useLayoutEffect(() => {
+    const root = scroll(),
+      el = body.current;
+    if (!root || !el) return;
+    const update = () =>
+      setMargin(
+        Math.round(
+          el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop,
+        ),
+      );
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+  const index = selected ? rows.findIndex((h) => h.id === selected) : -1;
+  useLayoutEffect(() => {
+    if (index >= 0 && margin) virtual.scrollToIndex(index, { align: "auto" });
+  }, [index, margin, virtual]);
+  const visible = virtual.getVirtualItems();
+  const last = visible.at(-1);
+  useEffect(() => {
+    if (last && last.index >= rows.length - 4) loadMore();
+  }, [last, rows.length, loadMore]);
+  return (
+    <div ref={body}>
+      <div aria-hidden style={{ height: Math.max(0, (visible[0]?.start ?? margin) - margin) }} />
+      {visible.map((item) => {
+        const h = rows[item.index]!;
+        return (
+          <div
+            key={h.id}
+            data-index={item.index}
+            ref={virtual.measureElement}
+            aria-current={selected === h.id ? "true" : undefined}
+            className={
+              selected === h.id
+                ? "border-l-[3px] border-primary bg-primary/10"
+                : "border-l-[3px] border-transparent transition-colors hover:bg-muted/70"
+            }
+          >
+            <Row
+              icon={h.blocked ? ShieldBan : Eye}
+              label={
+                describe(h.rules[0]?.name ?? "未知規則") +
+                (h.rules.length > 1 ? " +" + (h.rules.length - 1) : "")
+              }
+              value={h.blocked ? "攔截" : "觀察"}
+              tone={h.blocked ? "bad" : "default"}
+              detailLines={2}
+              detail={
+                origin(h) + " · " + h.method + " → " + title("site", h.site) + " · " + when(h.time)
+              }
+              onClick={() => {
+                if (h.id !== selected) open(h.id);
+              }}
+            />
+          </div>
+        );
+      })}
+
+      <div
+        aria-hidden
+        style={{ height: Math.max(0, virtual.getTotalSize() - (last ? last.end - margin : 0)) }}
+      />
+    </div>
   );
 }
 // Fit the panes to the shell's actual scroll area, including tablet bars and safe areas.
