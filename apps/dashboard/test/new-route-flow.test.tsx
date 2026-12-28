@@ -18,7 +18,12 @@ import {
   stepOfRefusal,
   targetTouched,
 } from "../src/features/app-routes/lib/new-route-steps";
-import { CODE_LENGTH, AddMachineBody } from "../src/features/connect/enroll/add-page";
+import {
+  CODE_LENGTH,
+  AddMachineBody,
+  EnrollmentCodeForm,
+  enrollmentCommand,
+} from "../src/features/connect/enroll/add-page";
 import type { MachineDetail } from "../src/features/connect/api/types";
 import { install } from "../src/features/cli/session";
 
@@ -254,15 +259,26 @@ describe("加入機器", () => {
     expect(order[0]).toBeGreaterThan(-1);
     expect(body(false)).not.toContain("批次");
     expect(html).not.toContain("建議");
-    const steps = ["1 · 安裝 hsulab", "2 · 加入這台機器", "3 · 輸入代碼"].map((step) =>
-      html.indexOf(step),
-    );
-    expect(steps).toEqual(steps.toSorted((a, b) => a - b));
-    expect(steps[0]).toBeGreaterThan(-1);
+    expect(html).toContain("個人模式");
+    expect(html).toContain("允許這台電腦管理其他機器");
     expect(html).toContain(install.unix.command);
-    expect(html).not.toContain(install.windows.command);
-    expect(html).toContain("已經安裝就跳過。");
-    expect(html).toContain("hsulab connect machine add --code");
+    expect(html).toContain("connect machine add --personal");
+    expect(html).not.toContain("--code");
+    expect(html).not.toContain("enrollment-code");
+  });
+  test("one command matches the platform, account authority and installation choice", () => {
+    for (const platform of ["unix", "windows"] as const)
+      for (const personal of [true, false]) {
+        const flag = personal ? "--personal" : "--code";
+        const plain = enrollmentCommand(platform, personal, true);
+        expect(plain).toBe("hsulab connect machine add " + flag);
+        const combined = enrollmentCommand(platform, personal, false);
+        expect(combined).toContain(install[platform].command);
+        expect(
+          combined.endsWith("connect machine add " + flag + (platform === "windows" ? " }" : "")),
+        ).toBe(true);
+        expect(combined).not.toContain(personal ? "--code" : "--personal");
+      }
   });
 
   test("every exit of a finished ceremony selects the new machine, a cancelled one none", () => {
@@ -304,7 +320,9 @@ describe("加入機器", () => {
   });
 
   test("the sample code looks like a real one", () => {
-    const html = body(false);
+    const html = renderToStaticMarkup(
+      <EnrollmentCodeForm form onCode={() => {}} code="" setCode={() => {}} />,
+    );
     const sample = /裝置代碼: ([A-Z0-9-]+)/.exec(html)?.[1];
     expect(sample).toMatch(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/);
     expect(sample!.replace("-", "")).toHaveLength(CODE_LENGTH);

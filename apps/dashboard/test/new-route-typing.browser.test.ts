@@ -47,12 +47,20 @@ const type = (value) => {
 try {
   await wait(() => button("加入機器"));
   button("加入機器").click();
+  const personal=()=>[...document.querySelectorAll("label")].find(label=>label.textContent.trim()==="個人模式");
+  await wait(()=>personal());
+  check(document.body.textContent.includes("--personal") && !document.getElementById("enroll-code"), "personal mode must be explicit and selected first");
+  personal().click();
   await wait(() => document.getElementById("enroll-code"));
   button("關閉").click();
   await wait(() => closed === 1);
   check(!asked(), "nothing typed: it closes without asking");
   type("ABC");
   await wait(() => document.getElementById("enroll-code").value.replace(/\\W/g, "") === "ABC");
+  personal().click();
+  await wait(() => !document.getElementById("enroll-code"));
+  personal().click();
+  await wait(() => document.getElementById("enroll-code")?.value.replace(/\\W/g, "") === "ABC");
   await new Promise((resolve) => setTimeout(resolve, 50));
   button("關閉").click();
   await wait(asked);
