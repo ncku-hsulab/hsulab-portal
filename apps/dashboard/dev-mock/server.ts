@@ -59,6 +59,7 @@ import { canonicalize, type JsonObject } from "../src/lib/connect-jcs";
 
 let wafMode = "protect";
 let wafRevision = 1;
+const wafPolicy={id:"standard",ready:true,revision:"1",block:["patch"],exceptions:[] as object[]};
 const PORTAL_PORT = Number(process.env.MOCK_PORTAL_PORT ?? 3011);
 const CONNECT_PORT = Number(process.env.MOCK_CONNECT_PORT ?? 3012);
 const ALLOWED_ORIGIN = process.env.MOCK_ORIGIN ?? "http://localhost:5181";
@@ -2905,11 +2906,22 @@ createServer(async (req, res) => {
     if(group)return send(res,200,{items:[],groups:groups.map((key,i)=>({key,total:120-i*20,blocked:65-i*13}))});
     return send(res,200,{items:[{time:Math.floor(Date.now()/1000),id:"710204ab-a431-41e5-9627-be0a00001234",cursor:1,country:"TW",ip:"192.0.2.1",method:"GET",site:"hsulab.net",path:"/__hsulab/waf-check/empty-fixture.env",headers:{"user-agent":"Browser"},blocked:true,protocol:"HTTP/1.1",rules:[{name:"crowdsecurity/vpatch-env-access",zones:["REQUEST_FILENAME"]}]}]});
   }
+  if (path === "/admin/status/waf/policy") {
+    if(req.method==="POST"){
+      const input=await body(req);
+      if(input.revision!==wafPolicy.revision)return send(res,409,{error:"waf_changed"});
+      if(input.op==="groups"&&Array.isArray(input.block))wafPolicy.block=input.block;
+      if(input.op==="revoke")wafPolicy.exceptions.splice(Number(input.index),1);
+      if(input.op==="add")wafPolicy.exceptions.push({method:"GET",site:"hsulab.net",path:"/__hsulab/waf-check/empty-fixture.env",rule:input.rule,action:input.action,until:input.permanent?0:Math.floor(Date.now()/1000)+86400});
+      wafPolicy.revision=String(Number(wafPolicy.revision)+1);
+    }
+    return send(res,200,wafPolicy);
+  }
   if (path === "/admin/status/waf") {
     if(req.method==="POST"){
       const input=await body(req);
       if(input.revision!==String(wafRevision)) return send(res,409,{error:"waf_changed"});
-      if(input.mode!=="monitor" && input.mode!=="protect")return send(res,400,{error:"invalid_request"});
+      if(input.mode!=="monitor" && input.mode!=="protect" && input.mode!=="custom")return send(res,400,{error:"invalid_request"});
       wafMode=input.mode;wafRevision++;
     }
     return send(res,200,{mode:wafMode,revision:String(wafRevision),checked:620,blocked:0,tests:2,engine:true,observed:wafMode});

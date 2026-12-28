@@ -611,6 +611,8 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/admin/sign-in-protection/networks/{id}/delete": p("管理", S),
   "GET /api/v1/admin/status": p("管理", S),
   "GET /api/v1/admin/status/cluster": p("管理", S),
+  "GET /api/v1/admin/status/waf/policy": p("管理", ["browser"]),
+  "POST /api/v1/admin/status/waf/policy": p("管理", ["browser"], { limits: ["adminNotice"] }),
   "GET /api/v1/admin/status/waf/events": p("管理", ["browser"]),
   "GET /api/v1/admin/status/waf": p("管理", ["browser"]),
   "POST /api/v1/admin/status/waf": p("管理", ["browser"], { limits: ["adminNotice"] }),

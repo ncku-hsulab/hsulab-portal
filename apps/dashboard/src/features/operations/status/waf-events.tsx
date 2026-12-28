@@ -6,7 +6,7 @@ import { useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Globe2, Server, Shield, ShieldBan, ScanSearch, Eye, ListFilter } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { ActionRow, FieldRow, insetControl, Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
@@ -14,6 +14,7 @@ import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { requests, explainRule, olderCursor } from "./waf-review";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
+import { ExceptionEditor, modes } from "./waf-policy";
 import { loadEvents, loadWaf } from "./client";
 const Globe = lazy(() => import("./waf-globe"));
 type Hit = Awaited<ReturnType<typeof loadEvents>>["items"][number];
@@ -78,7 +79,7 @@ function RuleReview({ hits }: { hits: Hit[] }) {
   const rules = hits
     .slice()
     .sort((a, b) => Number(b.blocked) - Number(a.blocked))
-    .flatMap((h) => h.rules.map((rule) => ({ ...rule, blocked: h.blocked, site: h.site })));
+    .flatMap((h) => h.rules.map((rule) => ({ ...rule, blocked: h.blocked, site: h.site, hit: h })));
   const rule = active === null ? null : rules[active];
   const [reason, check] = rule ? explainRule(rule.name, rule.site) : [];
   return (
@@ -127,6 +128,20 @@ function RuleReview({ hits }: { hits: Hit[] }) {
                 </p>
               )}
             </Section>
+            {rule.site !== "other" &&
+              /^\/[a-zA-Z0-9_./~-]{0,255}$/.test(rule.hit.path) &&
+              /^(crowdsecurity\/vpatch-|(?:913|920|921|930|931|932|933|934|941|942)\d{3}$)/.test(
+                rule.name,
+              ) && (
+                <ExceptionEditor
+                  key={rule.name}
+                  rule={rule.name}
+                  event={rule.hit.id}
+                  path={rule.hit.path}
+                  method={rule.hit.method}
+                  site={rule.site}
+                />
+              )}
             <Section
               caption="如何排查誤判"
               footer="規則命中無法證明取得資料或判定違法，還要核對授權與實際影響。"
@@ -204,13 +219,7 @@ function Summary({ go }: { go: (q: string) => void }) {
             <Row
               label="防護政策"
               icon={Shield}
-              value={
-                state.value.engine === false
-                  ? "引擎離線"
-                  : state.value.mode === "protect"
-                    ? "分級封鎖"
-                    : "僅偵測"
-              }
+              value={state.value.engine === false ? "引擎離線" : modes[state.value.mode]}
               onClick={() => go("panel=policy")}
             />
             <ValueRow label="檢查請求" value={size(state.value.checked)} />
@@ -577,15 +586,7 @@ function RequestPanes({
     </div>
   );
 }
-export function WafEvents({
-  policy,
-  view,
-  go,
-}: {
-  policy: ReactNode;
-  view: string;
-  go: (q: string) => void;
-}) {
+export function WafEvents({ view, go }: { view: string; go: (q: string) => void }) {
   const wide = useMediaQuery("(min-width: 768px)");
   const [input, setInput] = useState("");
   const p = new URLSearchParams(view);
@@ -596,9 +597,7 @@ export function WafEvents({
   parent.delete("event");
   return (
     <>
-      {panel === "policy" ? (
-        policy
-      ) : panel === "find" ? (
+      {panel === "find" ? (
         <Section caption="事件查驗" footer="依時間和來源比對，可能找到多筆紀錄。">
           <FieldRow id="waf-ref" label="查驗碼">
             <input

@@ -56,3 +56,11 @@ test("use the last raw hit as cursor even if multiple hits share one request", a
   expect(olderCursor(hits.slice(0, 49))).toBeNull();
   expect(olderCursor([])).toBeNull();
 });
+
+test("policy pages return to protection settings before the WAF overview", () => {
+  for (const child of ["panel=groups", "panel=exceptions"]) {
+    expect(wafPage(child).parent).toBe("panel=policy");
+    expect(wafPage(child).depth).toBeGreaterThan(wafPage("panel=policy").depth);
+  }
+  expect(wafPage("panel=policy").parent).toBe("");
+});

@@ -5936,6 +5936,7 @@
                 "enum": [
                   "protect",
                   "monitor",
+                  "custom",
                   null
                 ]
               }
@@ -5957,7 +5958,8 @@
             "type": "string",
             "enum": [
               "protect",
-              "monitor"
+              "monitor",
+              "custom"
             ]
           },
           "revision": {
@@ -5968,6 +5970,210 @@
         "required": [
           "mode",
           "revision"
+        ]
+      },
+      "WafPolicy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$"
+          },
+          "block": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "patch",
+                "files",
+                "sql",
+                "xss",
+                "code",
+                "scanner",
+                "protocol"
+              ]
+            },
+            "maxItems": 7
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "site": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9.-]{1,253}$"
+                },
+                "path": {
+                  "type": "string",
+                  "pattern": "^\\/[a-zA-Z0-9_./~-]{0,255}$"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "GET",
+                    "POST",
+                    "PUT",
+                    "PATCH",
+                    "DELETE",
+                    "HEAD",
+                    "OPTIONS"
+                  ]
+                },
+                "rule": {
+                  "type": "string",
+                  "maxLength": 96,
+                  "pattern": "^(?:crowdsecurity\\/vpatch-[a-zA-Z0-9_.-]+|(?:913|920|921|930|931|932|933|934|941|942)\\d{3})$"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "observe",
+                    "skip"
+                  ]
+                },
+                "until": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "site",
+                "path",
+                "method",
+                "rule",
+                "action",
+                "until"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 64
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^\\d{1,32}$"
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "exceptions",
+          "revision",
+          "ready"
+        ],
+        "additionalProperties": false
+      },
+      "WafEdit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string",
+                "pattern": "^\\d{1,32}$"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "groups"
+                ]
+              },
+              "block": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "patch",
+                    "files",
+                    "sql",
+                    "xss",
+                    "code",
+                    "scanner",
+                    "protocol"
+                  ]
+                },
+                "maxItems": 7
+              }
+            },
+            "required": [
+              "revision",
+              "op",
+              "block"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string",
+                "pattern": "^\\d{1,32}$"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "revoke"
+                ]
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              }
+            },
+            "required": [
+              "revision",
+              "op",
+              "index"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string",
+                "pattern": "^\\d{1,32}$"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add"
+                ]
+              },
+              "event": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "rule": {
+                "type": "string",
+                "maxLength": 96,
+                "pattern": "^(?:crowdsecurity\\/vpatch-[a-zA-Z0-9_.-]+|(?:913|920|921|930|931|932|933|934|941|942)\\d{3})$"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "observe",
+                  "skip"
+                ]
+              },
+              "permanent": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "revision",
+              "op",
+              "event",
+              "rule",
+              "action",
+              "permanent"
+            ],
+            "additionalProperties": false
+          }
         ]
       },
       "NetworkStatus": {
@@ -25057,7 +25263,8 @@
                     "type": "string",
                     "enum": [
                       "protect",
-                      "monitor"
+                      "monitor",
+                      "custom"
                     ]
                   },
                   "revision": {
@@ -25081,6 +25288,161 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WafMode"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：每小時 120 次（每人）"
+      }
+    },
+    "/api/v1/admin/status/waf/policy": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WafPolicy"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WafEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WafPolicy"
                 }
               }
             }
