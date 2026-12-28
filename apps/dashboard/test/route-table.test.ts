@@ -132,3 +132,14 @@ test("no page draws its own ‹ back", () => {
   );
   expect(offenders).toEqual([]);
 });
+
+test("WAF request links return to the exact filter before the group and tab", () => {
+  const filter = "site=hsulab.net&rule=930130";
+  const query = filter + "&event=710204ab-a431-41e5-9627-be0a00001234";
+  expect(routeTrail("/status/waf", "workspace", query).slice(-4)).toEqual([
+    { label: "WAF", href: "/status/waf" },
+    { label: "目標服務", href: "/status/waf?group=site" },
+    { label: "事件列表", href: "/status/waf?" + filter },
+    { label: "請求明細", href: "/status/waf?" + query },
+  ]);
+});

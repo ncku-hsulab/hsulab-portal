@@ -44,8 +44,8 @@ export function NetworkView() {
   );
 }
 const labels = { protect: "分級封鎖", monitor: "僅偵測" };
-export function WafView() {
-  return <WafEvents policy={<WafPolicy />} />;
+export function WafView({ query, go }: { query: string; go: (q: string) => void }) {
+  return <WafEvents view={query} go={go} policy={<WafPolicy />} />;
 }
 function WafPolicy() {
   const [resource, reload] = useResource(loadWaf, ["admin", "status", "waf"], true, false, 30000);

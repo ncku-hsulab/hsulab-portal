@@ -365,7 +365,8 @@ function Dashboard({
   const [remembered, setRemembered] = useState<ConsoleContext>(() =>
     isAdmin ? contextOf(route, rememberedContext()) : "workspace",
   );
-  const [pathname, setPathname] = useState(() => window.location.pathname);
+  const [address, setAddress] = useState(() => window.location.pathname + window.location.search);
+  const [pathname = "/", search = ""] = address.split("?", 2);
   /** Shows a page; one that belongs to one context makes that the remembered context. */
   function enter(next: RoutePath) {
     setRoute(next);
@@ -379,7 +380,7 @@ function Dashboard({
   const context = isAdmin ? contextOf(route, remembered) : "workspace";
   // The route table's trail (route-table.ts); a header naming its URL re-renders it.
   useRouteNames();
-  const trail = routeTrail(pathname, context);
+  const trail = routeTrail(pathname, context, isAdmin ? search : "");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   // Mail and announcements are fixed panes (SplitPanes) only from this width.
@@ -394,9 +395,9 @@ function Dashboard({
       void prepareRouteData(next, canOpenRoute(next, me.roles));
       void prepareRouteComponent(next);
       enter(next);
-      setPathname(window.location.pathname);
+      setAddress(window.location.pathname + window.location.search);
     };
-    const onPath = () => setPathname(window.location.pathname);
+    const onPath = () => setAddress(window.location.pathname + window.location.search);
     window.addEventListener("popstate", onPopState);
     window.addEventListener(PATH_CHANGED, onPath);
     return () => {
@@ -443,7 +444,7 @@ function Dashboard({
     // The page already open (its tab tapped again): back to its top, as on iOS.
     else scrollContentTo(0);
     enter(next);
-    setPathname(window.location.pathname);
+    setAddress(window.location.pathname + window.location.search);
     window.dispatchEvent(new Event(LOCATION_CHANGED));
     if (changed) document.getElementById("main-content")?.focus();
   }
