@@ -9,13 +9,11 @@ type Group = { key: string; total: number; blocked: number };
 const orange: [number, number, number] = [1, 0.31, 0.05],
   blue: [number, number, number] = [0.01, 0.42, 0.94];
 const destination: [number, number] = [23, 120.2];
-const names = new Intl.DisplayNames(["zh-TW"], { type: "region" });
 const rad = Math.PI / 180;
 
 export default function WafGlobe({ groups }: { groups: Group[] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const arrival = useRef<HTMLSpanElement>(null);
-  const caption = useRef<HTMLSpanElement>(null);
   const drag = useRef<{ x: number; y: number; id: number } | null>(null);
   const camera = useRef({ phi: 3.28, theta: 0.14 });
   const redraw = useRef<() => void>(() => {});
@@ -30,7 +28,7 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
       return;
     }
     const markers: Marker[] = [],
-      routes: { arc: Arc; blocked: boolean; label: string }[] = [];
+      routes: { arc: Arc; blocked: boolean }[] = [];
     for (const g of groups) {
       const pt = points[g.key as keyof typeof points];
       if (!pt) continue;
@@ -41,18 +39,15 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
         size: 0.024 + 0.04 * Math.sqrt(g.total / groups[0]!.total),
         color: g.blocked ? orange : blue,
       });
-      const label = names.of(g.key) ?? g.key;
       if (g.blocked)
         routes.push({
           arc: { from: location, to: destination, color: orange },
           blocked: true,
-          label,
         });
       if (g.total > g.blocked)
         routes.push({
           arc: { from: location, to: destination, color: blue },
           blocked: false,
-          label,
         });
     }
     markers.push({ location: destination, size: 0.055, color: [0.01, 0.35, 0.29] });
@@ -79,8 +74,7 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
       arcHeight: 0.42,
     });
     let time = 0,
-      last = performance.now(),
-      current = -1;
+      last = performance.now();
     const draw = () => {
       const now = performance.now();
       if (document.hidden) {
@@ -89,26 +83,22 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
       }
       if (!reduced && !drag.current) time += Math.min(now - last, 100);
       last = now;
-      const phase = (time % 2800) / 2800;
-      const index = Math.floor(time / 2800) % Math.max(routes.length, 1);
-      const route = routes[index];
       const { phi, theta } = camera.current;
       canvas.setAttribute("aria-valuenow", String(Math.round((((phi / rad) % 360) + 360) % 360)));
-      if (index !== current && caption.current) {
-        current = index;
-        caption.current.textContent = route
-          ? route.label + " → 台灣 · " + (route.blocked ? "攔截" : "觀察")
-          : "台灣 · 入口";
-      }
-      const arcs: Arc[] = markers
-        .slice(0, -1)
-        .slice(0, 6)
-        .map((m) => ({ from: m.location, to: destination, color: [0.52, 0.72, 0.77] }));
-      if (route)
-        arcs.push({
-          ...route.arc,
-          progress: reduced ? 1 : [Math.max(0, (phase - 0.58) * 2.4), Math.min(1, phase * 1.55)],
-        });
+      let impact = false;
+      const arcs: Arc[] = routes.slice(0, 24).map(({ arc, blocked }, i) => {
+        const phase = (time / 3100 + i * 0.381966) % 1;
+        if (blocked && (reduced || (phase >= 0.74 && phase < 0.82))) impact = true;
+        const end = Math.min(1, phase / 0.74);
+        return {
+          ...arc,
+          progress: reduced
+            ? blocked
+              ? [0.56, 1]
+              : [0, 0.55]
+            : [Math.max(0, (phase - 0.29) / 0.71), end],
+        };
+      });
       globe.update({ phi, theta, arcs });
       // Project the destination on the same square, unflattened COBE sphere as the arcs.
       const lat = destination[0] * rad,
@@ -118,7 +108,7 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
         z = -Math.cos(lat) * Math.sin(lon);
       const front = Math.sin(theta) * y + Math.cos(theta) * z > 0;
       if (arrival.current) {
-        arrival.current.hidden = !front || !route?.blocked || (!reduced && phase < 0.645);
+        arrival.current.hidden = !front || !impact;
         arrival.current.style.left = 50 + 40.4 * x + "%";
         arrival.current.style.top = 50 - 40.4 * (Math.cos(theta) * y - Math.sin(theta) * z) + "%";
       }
@@ -128,7 +118,7 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
     const move = (event: PointerEvent) => {
       const start = drag.current;
       if (start?.id !== event.pointerId) return;
-      camera.current.phi -= (event.clientX - start.x) * 0.009;
+      camera.current.phi += (event.clientX - start.x) * 0.009;
       camera.current.theta = Math.max(
         -1.3,
         Math.min(1.3, camera.current.theta + (event.clientY - start.y) * 0.007),
@@ -171,7 +161,7 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
           onKeyDown={(e) => {
             if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
               e.preventDefault();
-              camera.current.phi += (e.key === "ArrowRight" ? -1 : 1) * 0.2;
+              camera.current.phi += (e.key === "ArrowRight" ? 1 : -1) * 0.2;
               redraw.current();
             }
           }}
@@ -184,7 +174,6 @@ export default function WafGlobe({ groups }: { groups: Group[] }) {
           <X size={14} strokeWidth={3} />
         </span>
       </div>
-      <span ref={caption} className="text-xs font-medium" />
     </div>
   );
 }

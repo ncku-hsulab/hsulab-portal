@@ -1,3 +1,8 @@
+import { Pane } from "@ncku-hsulab/ui/split-panes";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { SCROLL_ROOT_ID } from "@ncku-hsulab/ui/lib/scroll-root";
+import { useLayoutEffect, useRef } from "react";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Globe2, Server, Shield, ShieldBan, ScanSearch, Eye, ListFilter } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -65,6 +70,72 @@ const zoneNames: Record<string, string> = {
   REQUEST_BODY: "請求本文",
   REQUEST_COOKIES: "Cookie",
 };
+function RuleReview({ hits }: { hits: Hit[] }) {
+  const [active, setActive] = useState<number | null>(null);
+  const rules = hits
+    .slice()
+    .sort((a, b) => Number(b.blocked) - Number(a.blocked))
+    .flatMap((h) => h.rules.map((rule) => ({ ...rule, blocked: h.blocked, site: h.site })));
+  const rule = active === null ? null : rules[active];
+  const [reason, check] = rule ? explainRule(rule.name, rule.site) : [];
+  return (
+    <>
+      <Section caption={"命中規則 · " + rules.length}>
+        {rules.map((r, i) => (
+          <Row
+            key={i}
+            label={describe(r.name)}
+            value={r.blocked ? "攔截" : "觀察"}
+            tone={r.blocked ? "bad" : "default"}
+            detail={r.name}
+            onClick={() => setActive(i)}
+          />
+        ))}
+      </Section>
+      <EditSheet
+        open={!!rule}
+        onOpenChange={(open) => {
+          if (!open) setActive(null);
+        }}
+        title="規則判讀"
+      >
+        {rule && (
+          <>
+            <Section caption={rule.blocked ? "攔截依據" : "觀察紀錄"}>
+              <div className="space-y-2 px-4 py-3 text-sm leading-relaxed">
+                <h3 className="font-semibold">{describe(rule.name)}</h3>
+                <p className="break-all font-mono text-xs text-muted-foreground select-text">
+                  {rule.name}
+                </p>
+                <p>{reason}</p>
+              </div>
+              {rule.zones.length ? (
+                rule.zones.map((z) => (
+                  <div key={z} className="border-t border-border px-4 py-3 text-sm">
+                    <span className="text-muted-foreground">
+                      {zoneNames[z.split(".")[0]!] ?? "命中區域"}
+                    </span>
+                    <p className="break-all font-mono select-text">{z}</p>
+                  </div>
+                ))
+              ) : (
+                <p className="px-4 pb-3 text-sm text-muted-foreground">
+                  這筆紀錄沒有保存比對位置，無法回推確切欄位。
+                </p>
+              )}
+            </Section>
+            <Section
+              caption="如何排查誤判"
+              footer="規則命中無法證明取得資料或判定違法，還要核對授權與實際影響。"
+            >
+              <p className="px-4 py-3 text-sm leading-relaxed">{check}</p>
+            </Section>
+          </>
+        )}
+      </EditSheet>
+    </>
+  );
+}
 function Detail({ hits }: { hits: Hit[] }) {
   const hit = hits.find((h) => h.blocked) ?? hits[0];
   if (!hit)
@@ -74,84 +145,31 @@ function Detail({ hits }: { hits: Hit[] }) {
       </Section>
     );
   const gateway = hit.ip === "10.70.50.254";
-  const blocked = hits.some((h) => h.blocked);
+  const old = hit.path.includes("…");
   return (
     <>
       <Section
-        caption="處理結果"
-        footer={
-          blocked
-            ? "WAF 要求入口拒絕這次請求，沒有封鎖來源 IP。"
-            : "規則只做背景分析，無法由此判定服務是否接受請求。"
-        }
+        caption="請求摘要"
+        className="mb-3"
+        footer={old ? "舊紀錄只保存部分路徑，缺少的片段無法還原。" : undefined}
       >
         <ValueRow
-          label="入口判定"
-          tone={blocked ? "bad" : "default"}
-          value={blocked ? "攔截決策 · 403" : "僅觀察"}
+          label={title("site", hit.site)}
+          tone={hit.blocked ? "bad" : "default"}
+          value={hit.blocked ? "攔截決策 · 403" : "僅觀察"}
         />
-        <ValueRow label="目標服務" value={title("site", hit.site)} />
-        {names[hit.site] && hit.site !== "other" && <ValueRow label="主機" value={hit.site} />}
+        <div className="border-y border-border px-4 py-3 text-sm select-text">
+          <span className="mr-2 font-semibold">{hit.method}</span>
+          <code className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {hit.site === "other" ? "" : hit.site}
+            {hit.path.replace(/(?:\/…)+/g, "/[未保存]")}
+          </code>
+        </div>
         <ValueRow label="時間" value={when(hit.time)} />
+        <ValueRow label={gateway ? "閘道 IP" : "來源 IP"} mono value={hit.ip} />
+        <ValueRow label="國家或地區" value={gateway ? "閘道轉送，原始 IP 不明" : origin(hit)} />
       </Section>
-      <Section caption="請求摘要" footer="原始查詢值、憑證與本文未保存。省略號代表隱藏的路徑片段。">
-        <p className="break-all px-4 py-3 font-mono text-sm select-text">
-          {hit.method} {hit.site === "other" ? "" : hit.site}
-          {hit.path}
-        </p>
-      </Section>
-      <Section
-        caption="規則判讀"
-        footer="命中只表示符合規則。是否取得資料或涉及違法，仍需核對授權、服務回應及實際影響。"
-      >
-        {hits
-          .slice()
-          .sort((a, b) => Number(b.blocked) - Number(a.blocked))
-          .flatMap((h) =>
-            h.rules.map((r, i) => {
-              const [reason, check] = explainRule(r.name, hit.site);
-              return (
-                <div
-                  key={h.cursor + "-" + i}
-                  className="space-y-2 border-b border-border px-4 py-4 text-sm leading-relaxed last:border-0"
-                >
-                  <p className="font-medium">
-                    {h.blocked ? "攔截" : "觀察"} · {describe(r.name)}
-                  </p>
-                  <p>{reason}</p>
-                  <p className="text-muted-foreground">
-                    <strong className="font-medium text-foreground">查證方式　</strong>
-                    {check}
-                  </p>
-                  <p className="break-all font-mono text-xs text-muted-foreground select-text">
-                    {r.name}
-                  </p>
-                  <p className="break-words text-xs text-muted-foreground">
-                    命中欄位　
-                    {r.zones
-                      .map((z) => (zoneNames[z] ? zoneNames[z] + " (" + z + ")" : z))
-                      .join("、") || "未提供"}
-                  </p>
-                </div>
-              );
-            }),
-          )}
-      </Section>
-      <Section
-        caption="連線來源"
-        footer={
-          gateway
-            ? "閘道已改寫來源，無法還原訪客 IP。"
-            : "國家依 IP 離線推估，VPN 或代理可能改變結果。"
-        }
-      >
-        <ValueRow label="國家或地區" value={gateway ? "不明" : origin(hit)} />
-        <ValueRow
-          label={gateway ? "閘道 IP" : hit.country === "private" ? "內網 IP" : "來源 IP"}
-          mono
-          value={hit.ip}
-        />
-      </Section>
+      <RuleReview hits={hits} />
       <Section caption="請求標頭與識別碼">
         {Object.entries({ ...hit.headers, "事件 ID": hit.id }).map(([k, v]) => (
           <div key={k} className="border-b border-border px-4 py-3 last:border-0">
@@ -202,7 +220,7 @@ function Summary({ go }: { go: (q: string) => void }) {
       </Section>
       <Section
         caption="來源分布 · 最近 7 天"
-        footer={"依境外命中類型輪播示意，並非即時流量。內網或無法定位 " + size(unknown) + " 筆。"}
+        footer={"境外航線依命中類型示意。內網或無法定位 " + size(unknown) + " 筆。"}
       >
         <div className="grid items-center gap-2 p-3 lg:grid-cols-2">
           <Suspense fallback={<div className="aspect-square" />}>
@@ -294,6 +312,17 @@ function Results({
     false,
     true,
   );
+  const activeRow = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = activeRow.current;
+    const body = row?.closest("[data-scroll-memory]");
+    if (row && body) {
+      const item = row.getBoundingClientRect(),
+        box = body.getBoundingClientRect();
+      if (item.top < box.top || item.bottom > box.bottom)
+        body.scrollTop += item.top - box.top - (box.height - item.height) / 2;
+    }
+  }, [selected, result.status]);
   if (result.status === "loading") return <ListSkeleton variant="two-line" rows={5} />;
   if (result.status === "error")
     return (
@@ -330,9 +359,6 @@ function Results({
     go(next.toString());
   }
   const rows = requests(items);
-  const start = selected
-    ? Math.max(0, Math.floor(rows.findIndex((h) => h.id === selected) / 6) * 6)
-    : 0;
   const context = (["site", "country", "rule"] as const)
     .filter((k) => p.has(k))
     .map((k) => title(k, p.get(k)!))
@@ -351,17 +377,12 @@ function Results({
       }
       footer="最多保留 7 天。點選一筆命中可查看同一請求的所有判定。"
     >
-      {selected ? (
-        start > 0 && (
-          <ActionRow label="前一組" onClick={() => select("event", rows[start - 1]!.id)} />
-        )
-      ) : (
-        <ActionRow label="重新整理" onClick={reload} />
-      )}
+      <ActionRow label="重新整理" onClick={reload} />
       {!items.length && <ValueRow label="符合條件" value="沒有紀錄" />}
-      {(selected ? rows.slice(start, start + 6) : rows).map((h) => (
+      {rows.map((h) => (
         <div
           key={h.id}
+          ref={selected === h.id ? activeRow : undefined}
           aria-current={selected === h.id ? "true" : undefined}
           className={
             selected === h.id
@@ -387,16 +408,65 @@ function Results({
           />
         </div>
       ))}
-      {selected && rows[start + 6] && (
-        <ActionRow label="下一組" onClick={() => select("event", rows[start + 6]!.id)} />
-      )}
-      {!selected && items.length === 50 && !p.has("ref") && (
+      {items.length === 50 && !p.has("ref") && (
         <ActionRow
           label="更早紀錄"
           onClick={() => select("before", String(items.at(-1)!.cursor))}
         />
       )}
     </Section>
+  );
+}
+// Fit the panes to the shell's actual scroll area, including tablet bars and safe areas.
+function RequestPanes({
+  view,
+  parent,
+  go,
+}: {
+  view: string;
+  parent: string;
+  go: (q: string) => void;
+}) {
+  const frame = useRef<HTMLDivElement>(null);
+
+  const reader = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    reader.current?.scrollTo(0, 0);
+  }, [view]);
+  useLayoutEffect(() => {
+    const root = document.getElementById(SCROLL_ROOT_ID);
+    const el = frame.current;
+    if (!el || !root) return;
+    const resize = () => {
+      const padding = parseFloat(getComputedStyle(root.querySelector("main")!).paddingBottom);
+      const height =
+        root.getBoundingClientRect().bottom -
+        el.getBoundingClientRect().top -
+        root.scrollTop -
+        padding;
+      el.style.height = Math.max(0, Math.floor(height)) + "px";
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(root);
+    const bar = el.parentElement?.querySelector("header");
+    if (bar) observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={frame}
+      className="grid min-h-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] grid-rows-[minmax(0,1fr)] gap-4"
+    >
+      <Pane aria-label="WAF 事件列表" tone="sidebar" className="border-0">
+        <Results query={parent} go={go} selected={new URLSearchParams(view).get("event")} />
+      </Pane>
+      <Pane bodyRef={reader} aria-label="WAF 請求明細" tone="sidebar">
+        <ViewTransition viewKey={view} depth={0}>
+          <Results query={view} go={go} />
+        </ViewTransition>
+      </Pane>
+    </div>
   );
 }
 export function WafEvents({
@@ -408,6 +478,7 @@ export function WafEvents({
   view: string;
   go: (q: string) => void;
 }) {
+  const wide = useMediaQuery("(min-width: 768px)");
   const [input, setInput] = useState("");
   const p = new URLSearchParams(view);
   const panel = p.get("panel");
@@ -438,23 +509,10 @@ export function WafEvents({
           </FieldRow>
           <ActionRow label="查詢" disabled={!valid} onClick={() => go("ref=" + input)} />
         </Section>
+      ) : p.has("event") && wide ? (
+        <RequestPanes view={view} parent={parent.toString()} go={go} />
       ) : (
-        <div
-          className={
-            p.has("event")
-              ? "grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
-              : ""
-          }
-        >
-          <div className={p.has("event") ? "hidden min-w-0 md:block" : ""}>
-            <Results query={parent.toString()} go={go} selected={p.get("event")} />
-          </div>
-          {p.has("event") && (
-            <ViewTransition viewKey={view} depth={0}>
-              <Results query={view} go={go} />
-            </ViewTransition>
-          )}
-        </div>
+        <Results query={view} go={go} />
       )}
     </>
   );
