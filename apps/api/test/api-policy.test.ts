@@ -93,6 +93,14 @@ test("every /api/v1 route declares who may call it, and every declaration names 
   assert.deepEqual(stale, [], "these policies name no route");
 });
 
+test("paging through WAF events never consumes the administrator write budget", () => {
+  const path = "/api/v1/admin/status/waf";
+  const read = policyFor("GET", path + "/events")!.policy;
+  assert.deepEqual(read.callers, ["browser"]);
+  assert.deepEqual(read.limits ?? [], []);
+  assert.deepEqual(policyFor("POST", path)!.policy.limits, ["adminNotice"]);
+});
+
 test("the API guard refuses a route with no declaration before its handler runs", async () => {
   const local = createApp({
     db: createDb(config.DATABASE_URL),
