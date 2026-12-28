@@ -4889,11 +4889,45 @@
       "WafEvents": {
         "type": "object",
         "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "maxLength": 253
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "blocked": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "key",
+                "total",
+                "blocked"
+              ]
+            },
+            "maxItems": 2048
+          },
           "items": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
+                "country": {
+                  "type": "string",
+                  "pattern": "^(?:[A-Z]{2}|private|unknown)$"
+                },
+                "cursor": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
                 "id": {
                   "type": "string",
                   "format": "uuid"
@@ -4968,6 +5002,8 @@
                 }
               },
               "required": [
+                "country",
+                "cursor",
                 "id",
                 "time",
                 "site",
@@ -19892,6 +19928,58 @@
     "/api/v1/admin/status/waf/events": {
       "get": {
         "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "site",
+                "country",
+                "rule"
+              ]
+            },
+            "required": false,
+            "name": "group",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[A-Z]{2}|private|unknown)$"
+            },
+            "required": false,
+            "name": "country",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "event",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,15}$"
+            },
+            "required": false,
+            "name": "before",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "block",
+                "observe"
+              ]
+            },
+            "required": false,
+            "name": "action",
+            "in": "query"
+          },
           {
             "schema": {
               "type": "string",

@@ -59,6 +59,7 @@
         "@xterm/xterm": "6.0.0",
         "class-variance-authority": "0.7.1",
         "clsx": "2.1.1",
+        "cobe": "2.2.1",
         "lucide-react": "1.48.0",
         "motion": "13.4.4",
         "qrcode": "1.5.4",
@@ -1064,6 +1065,8 @@
     "cliui": ["cliui@6.0.0", "", { "dependencies": { "string-width": "^4.2.0", "strip-ansi": "^6.0.0", "wrap-ansi": "^6.2.0" } }, "sha512-t6wbgtoCXvAzst7QgXxJYqPt0usEfbgQdftEPbLL/cvv6HPE5VgvqCuAIDR0NgU52ds6rFwqrgakNLrHEjCbrQ=="],
 
     "clsx": ["clsx@2.1.1", "", {}, "sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA=="],
+
+    "cobe": ["cobe@2.2.1", "", {}, "sha512-TgNskAOz68oxr13K7DuUsjMIT/Hg8karfTzT+vMoofpWST+C7iXNXilmsor8IlsVnN2tMEoS0eDDkk/iOPdJ4g=="],
 
     "collapse-white-space": ["collapse-white-space@2.1.0", "", {}, "sha512-loKTxY1zCOuG4j9f6EPnuyyYkf58RnhhWTvRoZEokgB+WbdXehfjFviyOVYkqzEWz1Q5kRiZdBYS5SwxbQYwzw=="],
 

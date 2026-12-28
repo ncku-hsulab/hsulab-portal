@@ -88,6 +88,17 @@ export async function readSelector(update?: Change) {
 }
 
 const filters = z.object({
+  group: z.enum(["site", "country", "rule"]).optional(),
+  country: z
+    .string()
+    .regex(/^(?:[A-Z]{2}|private|unknown)$/)
+    .optional(),
+  event: z.string().uuid().optional(),
+  before: z
+    .string()
+    .regex(/^[1-9]\d{0,15}$/)
+    .optional(),
+  action: z.enum(["block", "observe"]).optional(),
   site: z
     .string()
     .regex(/^[a-z0-9.-]{1,253}$/)
@@ -103,9 +114,21 @@ const filters = z.object({
 });
 const recent = z
   .object({
+    groups: z
+      .array(
+        z.object({
+          key: z.string().max(253),
+          total: z.number().int().nonnegative(),
+          blocked: z.number().int().nonnegative(),
+        }),
+      )
+      .max(2048)
+      .optional(),
     items: z
       .array(
         z.object({
+          country: z.string().regex(/^(?:[A-Z]{2}|private|unknown)$/),
+          cursor: z.number().int().positive(),
           id: z.string().uuid(),
           time: z.number().int(),
           site: z.string().max(253),
