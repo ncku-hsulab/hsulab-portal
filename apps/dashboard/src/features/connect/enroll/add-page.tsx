@@ -7,7 +7,6 @@ import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { ConnectNav, Viewer } from "../connect-page";
-import { InstallSection } from "@/features/cli/install-section";
 import { install, useThisPlatform, type Platform } from "@/features/cli/session";
 import { cliCommands, copyable } from "../lib/cli-commands";
 import { Terminal } from "../lib/ui";
@@ -24,11 +23,62 @@ export function enrollmentCommand(
     : platform === "unix" && !ssh
       ? cliCommands.addOutbound
       : cliCommands.addPersonal;
+  return installAndRun(platform, installed, command);
+}
+
+export function installAndRun(platform: Platform, installed: boolean, command: string) {
   if (installed) return command;
   const args = command.slice("hsulab ".length);
+  // The token is appended after copying. Keep the PowerShell prefix complete before the placeholder.
+  if (platform === "windows" && command === cliCommands.joinWithToken) {
+    return `${install.windows.command}; if (-not $?) { throw 'hsulab install failed' }; & "$env:LOCALAPPDATA\\Programs\\hsulab\\hsulab.exe" ${args}`;
+  }
   return platform === "windows"
     ? `${install.windows.command}; if ($?) { & "$env:LOCALAPPDATA\\Programs\\hsulab\\hsulab.exe" ${args} }`
     : `(set -o pipefail && ${install.unix.command}) && "$HOME/.local/bin/hsulab" ${args}`;
+}
+
+function SystemChoice({
+  platform,
+  change,
+  label,
+}: {
+  platform: Platform;
+  change: (value: Platform) => void;
+  label: string;
+}) {
+  return (
+    <Segmented
+      size="sm"
+      label={label}
+      value={platform}
+      options={[
+        { value: "unix", label: install.unix.label },
+        { value: "windows", label: install.windows.label },
+      ]}
+      onChange={change}
+    />
+  );
+}
+
+function Installed({
+  checked,
+  change,
+  detail,
+}: {
+  checked: boolean;
+  change: (value: boolean) => void;
+  detail?: string;
+}) {
+  return (
+    <ToggleRow
+      label="已安裝 hsulab"
+      detail={detail}
+      checked={checked}
+      onChange={change}
+      info="請使用最新版。已加入的機器不必重複註冊。"
+    />
+  );
 }
 
 export const CODE_LENGTH = 10;
@@ -87,11 +137,21 @@ export function AddMachineBody({
   // The machine is usually another device than this one, so its system is asked, not detected.
   const [machinePlatform, setMachinePlatform] = useState<Platform>("unix");
   const here = useThisPlatform();
+  const [localInstalled, setLocalInstalled] = useState(false);
+  const [batchInstalled, setBatchInstalled] = useState(false);
+  const [batchPlatform, setBatchPlatform] = useState<Platform>("unix");
   const [chosenHere, setChosenHere] = useState<Platform | null>(null);
   const command = enrollmentCommand(machinePlatform, personal, installed, ssh);
 
   // One way at a time (2026-12-04): the switch says which, the details are behind ⓘ.
-  const [how, setHow] = useState<"ssh" | "code" | "batch">("code");
+  const [choice, setHow] = useState<"ssh" | "code" | "batch">("code");
+  const how = choice === "batch" && !isAdmin ? "code" : choice;
+  const managerCommand = installAndRun(
+    chosenHere ?? here,
+    localInstalled,
+    how === "batch" ? cliCommands.joinToken : cliCommands.addOverSsh,
+  );
+  const batchCommand = installAndRun(batchPlatform, batchInstalled, cliCommands.joinWithToken);
   const ways = [
     { value: "code", label: "在機器上" },
     { value: "ssh", label: "從電腦" },
@@ -103,55 +163,69 @@ export function AddMachineBody({
         <Segmented label="加入方式" value={how} options={ways} onChange={setHow} />
       </div>
       <div data-tour="enroll-panel">
-        {how === "ssh" && (
-          <>
-            <InstallSection
-              step={1}
-              where="在你的電腦上執行；"
-              platform={chosenHere ?? here}
-              onPlatform={setChosenHere}
-            />
-            <Section
-              caption="2 · 用 SSH 加入機器"
-              info={
+        {how !== "code" && (
+          <Section
+            caption={how === "ssh" ? "你的電腦" : "1 · 管理電腦"}
+            action={
+              <SystemChoice
+                label="操作電腦系統"
+                platform={chosenHere ?? here}
+                change={setChosenHere}
+              />
+            }
+            info={
+              how === "ssh" ? (
                 <>
-                  經 SSH 在機器上安裝
-                  hsulabd，並由你的電腦簽署加入。第一次執行時，會請你登入並授權這台電腦。{" "}
+                  目標限 macOS 或 Linux，需要現有 SSH 及 sudo 權限。CLI
+                  會判斷遠端系統並沿用相符的版本，由這台電腦簽署加入。
                   <DocLink topic="connect-machines" section="methods" variant="info" />
                 </>
+              ) : (
+                "由管理員簽署。用 --count 和 --expires 調整台數與期限，最長 168 小時。"
+              )
+            }
+            footer={
+              how === "ssh"
+                ? "把 user@host 換成遠端帳號和位址，gpu1 換成機器名稱。"
+                : "預設可加入 10 台，1 小時內有效。權杖只顯示一次。"
+            }
+          >
+            <Installed
+              checked={localInstalled}
+              change={setLocalInstalled}
+              detail={
+                how === "ssh"
+                  ? "從這台電腦透過現有 SSH 加入遠端機器。"
+                  : "在這台電腦產生實驗室加入權杖。"
               }
-              footer="在你的電腦上執行。"
-            >
-              <Terminal lines={[cliCommands.addOverSsh]} copy={cliCommands.addOverSsh} />
-            </Section>
-          </>
-        )}
-        {how === "batch" && (
-          <>
-            <InstallSection
-              step={1}
-              where="你的電腦和每台機器都要安裝；"
-              platform={machinePlatform}
-              onPlatform={setMachinePlatform}
             />
-            <Section
-              caption="2 · 在你的電腦簽署權杖"
-              info="用 --count 與 --expires 調整台數與期限（最長 168h）。"
-              footer="權杖只顯示一次。"
-            >
-              <Terminal lines={[cliCommands.joinToken]} copy={cliCommands.joinToken} />
-            </Section>
-            <Section
-              caption="3 · 在每台機器上加入"
-              info="機器會以實驗室機器加入。"
-              footer={`把 <token> 換成權杖${machinePlatform === "windows" ? `，${elevated}` : ""}。`}
-            >
-              <Terminal
-                lines={[cliCommands.joinWithToken]}
-                copy={copyable(cliCommands.joinWithToken)}
+            <Terminal key={managerCommand} lines={[managerCommand]} copy={managerCommand} />
+          </Section>
+        )}
+        {how === "batch" && isAdmin && (
+          <Section
+            caption="2 · 目標機器"
+            action={
+              <SystemChoice
+                label="目標機器系統"
+                platform={batchPlatform}
+                change={setBatchPlatform}
               />
-            </Section>
-          </>
+            }
+            footer={
+              batchPlatform === "windows"
+                ? elevated + "，貼上後在指令末尾填入權杖。"
+                : "在每台目標機器上執行，貼上後在指令末尾填入權杖。"
+            }
+            info="加入為實驗室機器。請在終端機填入權杖，勿貼到網站或聊天。"
+          >
+            <Installed
+              checked={batchInstalled}
+              change={setBatchInstalled}
+              detail="使用上一步的權杖，加入為實驗室機器。"
+            />
+            <Terminal key={batchCommand} lines={[batchCommand]} copy={copyable(batchCommand)} />
+          </Section>
         )}
         {how === "code" && (
           <>
@@ -183,26 +257,12 @@ export function AddMachineBody({
                   info="允許同帳號下目前及未來的個人機器連入。需要本機 OpenSSH 服務。"
                 />
               )}
-              <ToggleRow
-                label="已安裝 hsulab"
-                checked={installed}
-                onChange={setInstalled}
-                info="請使用最新版。已加入的機器不必重複註冊。"
-              />
+              <Installed checked={installed} change={setInstalled} />
             </Section>
             <Section
               caption={installed ? "加入機器" : "安裝並加入"}
               action={
-                <Segmented
-                  size="sm"
-                  label="系統"
-                  value={machinePlatform}
-                  options={[
-                    { value: "unix", label: install.unix.label },
-                    { value: "windows", label: install.windows.label },
-                  ]}
-                  onChange={setMachinePlatform}
-                />
+                <SystemChoice label="系統" platform={machinePlatform} change={setMachinePlatform} />
               }
               footer={
                 machinePlatform === "windows"

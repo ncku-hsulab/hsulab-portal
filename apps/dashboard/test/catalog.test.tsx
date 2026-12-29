@@ -5,6 +5,7 @@ import { CategoryField } from "../src/components/category-field";
 import { DirectoryList, entryRow } from "../src/features/catalog/directory-list";
 import {
   catalogEntries,
+  inWorkspace,
   entryIdOf,
   filterApps,
   kindFilters,
@@ -428,4 +429,21 @@ test("指定成員 lives one level below HsuLab 成員", () => {
     id,
     page: "members",
   });
+});
+
+test("workspace keeps personal and team ownership but leaves admin entries to the console", () => {
+  const team = { ...bookmark, mine: true, owner: { ...lab, key: "research" } };
+  const managed = { ...bookmark, mine: true };
+  expect([managed, team, oidc, { ...oidc, mine: false }].filter(inWorkspace)).toEqual([team, oidc]);
+  const markup = renderToStaticMarkup(
+    <DirectoryList
+      apps={[oidc]}
+      viewer={{ id: me, isAdmin: false, roles: ["admin"] }}
+      hrefOf={() => "/"}
+      open={() => {}}
+      create={() => {}}
+    />,
+  );
+  expect(markup).toContain("GitLab");
+  expect(markup).toContain("研究工具");
 });

@@ -39,7 +39,7 @@ import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import { queryClient } from "@/lib/query-client";
 import { DirectoryList } from "./directory-list";
 import { EntryScreen, type EntryNav, type RouteState } from "./entry-screen";
-import { kindOf, mergeCategories } from "./model";
+import { inWorkspace, kindOf, mergeCategories } from "./model";
 import { NewItemChooser, type RouteVia } from "./new-item";
 import type { NewKind } from "./views";
 import {
@@ -85,7 +85,7 @@ const descriptions: Record<CatalogBase, ReactNode> = {
   ),
   "/services/apps": (
     <>
-      你建立的書籤、單一登入應用與自架服務。 <DocLink topic="app-kinds" variant="info" />
+      你和所屬群組負責的書籤、單一登入應用與自架服務。 <DocLink topic="app-kinds" variant="info" />
     </>
   ),
 };
@@ -108,7 +108,7 @@ export function CatalogPage({
   // 我的工作區 (/services/*): an admin sees and acts exactly as a member does (CONSOLE-IA §1).
   const console = isConsoleBase(base);
   const viewer = { id: person.id, isAdmin: person.isAdmin && console, roles: person.roles };
-  const ownOnly = !console && person.isAdmin;
+  const ownOnly = !console;
   const [appsResource, reloadApps] = useResource(getAdminApps, ["admin", "apps"], true, true);
   // 應用目錄 as this person sees it (the launcher's read), for a new app's 位置.
   const [directoryResource, reloadDirectory] = useResource(getApps, ["apps"], true);
@@ -148,7 +148,7 @@ export function CatalogPage({
   // The same cached lists as the console, narrowed here: switching contexts reads nothing new.
   // 我的應用: what the server marks as one's own (`mine`); a route's sign-in app has the route's
   // owner, so it stays with its route.
-  const apps = ownOnly ? allApps.filter((item) => item.mine) : allApps;
+  const apps = ownOnly ? allApps.filter(inWorkspace) : allApps;
   const allRoutes = routesResource.status === "ready" ? routesResource.value : null;
   const owned = new Set(apps.map((item) => item.id));
   const routes =
@@ -380,6 +380,33 @@ export function CatalogPage({
           create={openNew}
         />
       </PageState>,
+    );
+  else if (
+    !app &&
+    ownOnly &&
+    person.isAdmin &&
+    "id" in view &&
+    allApps.some(
+      (item) => item.id === view.id && item.owner.kind === "role" && item.owner.key === "admin",
+    )
+  )
+    content = (
+      <>
+        <PageHeader phoneTitle="bar" title="應用目錄" />
+        <EmptyState
+          icon={<AppWindow />}
+          title="由管理員共同管理"
+          info="請到管理主控台查看或編輯這個應用。"
+          action={
+            <Button
+              className="rounded-full"
+              onClick={() => navigate(catalogPath("/admin/apps", view))}
+            >
+              前往應用目錄
+            </Button>
+          }
+        />
+      </>
     );
   else if (!app)
     content = (

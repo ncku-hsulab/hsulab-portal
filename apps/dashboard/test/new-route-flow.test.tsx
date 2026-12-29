@@ -23,9 +23,11 @@ import {
   AddMachineBody,
   EnrollmentCodeForm,
   enrollmentCommand,
+  installAndRun,
 } from "../src/features/connect/enroll/add-page";
 import type { MachineDetail } from "../src/features/connect/api/types";
 import { install } from "../src/features/cli/session";
+import { cliCommands, copyable } from "../src/features/connect/lib/cli-commands";
 
 const hadWindow = "window" in globalThis;
 beforeAll(() => {
@@ -287,6 +289,29 @@ describe("加入機器", () => {
       }
   });
 
+  test("management and batch targets keep their own installation and privilege choices", () => {
+    for (const platform of ["unix", "windows"] as const) {
+      for (const command of [
+        cliCommands.addOverSsh,
+        cliCommands.joinToken,
+        cliCommands.joinWithToken,
+      ]) {
+        expect(installAndRun(platform, true, command)).toBe(command);
+        const combined = installAndRun(platform, false, command);
+        expect(combined).toContain(install[platform].command);
+        expect(combined).toContain(command.slice("hsulab ".length));
+        expect(combined).not.toContain("--personal");
+        expect(combined).not.toContain("--no-ssh");
+        if (command === cliCommands.joinWithToken) {
+          expect(copyable(combined)).toEndWith("--kind LAB --join-secret ");
+          expect(copyable(combined)).not.toContain("<token>");
+          expect(copyable(combined).split("{").length).toEqual(
+            copyable(combined).split("}").length,
+          );
+        }
+      }
+    }
+  });
   test("every exit of a finished ceremony selects the new machine, a cancelled one none", () => {
     // 完成 and ✕ (machines), the quiet link (machine), Esc (add).
     for (const name of ["machines", "machine", "add"])

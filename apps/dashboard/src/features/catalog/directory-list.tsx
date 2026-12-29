@@ -76,7 +76,7 @@ function normalize(
   };
 }
 
-const listDefaults = { ...directoryDefaults, scope: "shared" };
+const listDefaults = { ...directoryDefaults, scope: "" };
 
 const ssoOptions = [
   { value: "all", label: "所有登入方式" },
@@ -108,8 +108,11 @@ export function DirectoryList({
 }) {
   // A route and its sign-in app are one row.
   const [raw, setQuery] = useListQuery(listDefaults);
-  const personal = raw.scope === "personal";
-  const entries = catalogEntries(apps).filter(
+  const catalog = catalogEntries(apps);
+  const personal =
+    raw.scope === "personal" ||
+    (raw.scope !== "shared" && !catalog.some((item) => item.owner.kind === "role"));
+  const entries = catalog.filter(
     (item) => viewer.isAdmin || item.owner.kind === (personal ? "person" : "role"),
   );
   const owners = viewer.isAdmin ? ownerFilters(entries) : [];

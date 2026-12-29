@@ -16,7 +16,7 @@ import {
 
 type Source = NetworkSnapshot["selectors"][number];
 
-function sourceLabel(source: Source) {
+export function sourceLabel(source: Source) {
   switch (source.type) {
     case "owner-machines":
       return "同帳號的其他機器";
