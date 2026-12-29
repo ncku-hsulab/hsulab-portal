@@ -274,14 +274,15 @@ const methods = [
 function Guide({ account, target, os, onOs, password, connect }: GuideProps) {
   const [handheld] = useState(visitorHandheld);
   const [method, setMethod] = useState<"connect" | "lan">(handheld ? "lan" : "connect");
+  const [useIP, setUseIP] = useState(false);
   if (connect.status === "loading")
     return <ListSkeleton variant="value" caption rows={2} groups={2} />;
 
   const mesh = connect.status === "ready" && method === "connect" ? connect : null;
   const { share } = target;
-  const url = smbUrl({ host: mesh ? mesh.host : target.host, share })!;
-  const address = mesh ? mesh.address : target.host;
-  const unc = address && uncPath({ host: address, share });
+  const host = mesh ? (useIP && mesh.address ? mesh.address : mesh.host) : target.host;
+  const url = smbUrl({ host, share })!;
+  const unc = uncPath({ host, share })!;
   const guide = guides[os];
 
   return (
@@ -291,7 +292,10 @@ function Guide({ account, target, os, onOs, password, connect }: GuideProps) {
           label="連線方式"
           value={method}
           options={methods}
-          onChange={setMethod}
+          onChange={(value) => {
+            setMethod(value);
+            setUseIP(false);
+          }}
           stretch
           className="mb-4"
         />
@@ -305,19 +309,11 @@ function Guide({ account, target, os, onOs, password, connect }: GuideProps) {
         }
         info={
           !handheld &&
-          (os === "linux" && mesh
+          (mesh && os === "linux" && !useIP
             ? "需要 systemd-resolved 才找得到這個名稱。" + guide.openInfo
-            : os === "windows" && mesh
-              ? "Windows 檔案總管使用 Connect 的 Mesh IP，不需要 VPN。" + guide.openInfo
-              : guide.openInfo)
+            : guide.openInfo)
         }
-        footer={
-          handheld
-            ? "用電腦開啟這一頁，會列出步驟。"
-            : os === "windows" && !unc
-              ? undefined
-              : guide.open
-        }
+        footer={handheld ? "用電腦開啟這一頁，會列出步驟。" : guide.open}
       >
         {connect.status === "error" && (
           <ActionRow
@@ -349,16 +345,15 @@ function Guide({ account, target, os, onOs, password, connect }: GuideProps) {
             value={url}
           />
         )}
-        {(handheld || os === "windows") &&
-          (unc ? (
-            <CopyRow key={unc} label={handheld ? "Windows" : "位址"} value={unc} />
-          ) : (
-            <Row
-              icon={CloudOff}
-              label="尚無 Windows 連線位址"
-              detail="請稍後再試，或切換到實驗室網路或 VPN。"
-            />
-          ))}
+        {(handheld || os === "windows") && (
+          <CopyRow key={unc} label={handheld ? "Windows" : "位址"} value={unc} />
+        )}
+        {mesh?.address && (
+          <ActionRow
+            label={useIP ? "改用主機名稱" : "改用 Mesh IP"}
+            onClick={() => setUseIP(!useIP)}
+          />
+        )}
         {!mesh && (
           <DocLink topic="warp-setup" variant="row">
             安裝 VPN
@@ -379,7 +374,7 @@ function Guide({ account, target, os, onOs, password, connect }: GuideProps) {
         <CopyRow icon={HardDrive} label="NAS 帳號" value={account.username} />
         <PasswordRows account={account} password={password} />
       </Section>
-      {!handheld && mesh && (os !== "windows" || unc) ? (
+      {!handheld && mesh ? (
         <Mount connect={mesh} share={share} os={os} caption="自動掛載" />
       ) : (
         <Section label="說明">

@@ -255,18 +255,21 @@ test("each type has one action, which depends on the device", () => {
     kind: "copy",
     value: "nas.hsulab.internal",
   });
-  // Windows does not find the name.
-  expect(serviceAction(of("nas"), smb, "windows")).toEqual({ kind: "copy", value: "10.77.1.5" });
+  expect(serviceAction(of("nas"), smb, "windows")).toEqual({
+    kind: "copy",
+    value: "nas.hsulab.internal",
+  });
   const [ssh, web] = of("gpu").services;
   expect(serviceAction(of("gpu"), ssh!, "mac")).toEqual({ kind: "terminal" });
   expect(serviceAction(of("gpu"), web!, "mac")).toEqual({
     kind: "open",
     href: "https://j.hsulab.net",
   });
-  expect(serviceAction(of("gpu"), { ...web!, url: undefined }, "mac")).toEqual({
-    kind: "copy",
-    value: "http://gpu.hsulab.internal:8888",
-  });
+  for (const device of ["mac", "windows", "other"] as const)
+    expect(serviceAction(of("gpu"), { ...web!, url: undefined }, device)).toEqual({
+      kind: "copy",
+      value: "http://gpu.hsulab.internal:8888",
+    });
   expect(serviceAction(of("friend"), of("friend").services[2]!, "mac")).toBeNull();
   expect(serviceView(of("nas"), smb)).toMatchObject({ page: "service", service: "files" });
   expect(serviceView(of("friend"), of("friend").services[0]!)).toBeNull();
