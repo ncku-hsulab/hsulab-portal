@@ -169,7 +169,7 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
         depth={connectDepth(view)}
         // A machine's split view and charts use the whole width; lists and flows of plain rows
         // keep the narrow column (app/page-width.ts).
-        width={view.name === "machine" || view.name === "network" ? "wide" : "narrow"}
+        width={view.name === "machine" ? "wide" : "narrow"}
       >
         {tab !== null ? (
           <ConnectSection tab={tab} adminScope={adminScope} nav={nav}>

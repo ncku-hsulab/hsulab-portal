@@ -77,6 +77,7 @@ test("my computers in the middle, what I can use beside them, the rest apart", (
       // Shared, but nothing to use there.
       usable("status", { services: [] }),
     ],
+    "console",
   );
   expect(view.mine.map((item) => item.id)).toEqual(["laptop"]);
   expect(view.sides[0]).toMatchObject([
@@ -157,4 +158,19 @@ test("a line ends at the machine: through the gap beside, off the trunk below", 
   expect(below.line).toStartWith("M214,200 ");
   expect(below.line).toEndWith("H236");
   expect(below.flow).toStartWith("M214,390 ");
+});
+
+test("workspace map excludes unrelated machines even with canOpen", () => {
+  const network = {
+    nodes: [net("laptop"), net("hidden", { canOpen: true }), net("team")],
+    selectors: [],
+    grants: [],
+  };
+  const mine = [usable("laptop", { mine: true }), usable("team")];
+  const workspace = mapView(network, mine, "workspace");
+  expect(foundInMap(searchMap(workspace, "hidden"), "hidden")).toBe(false);
+  expect(workspace.sides.flatMap((g) => g).flatMap((g) => g.nodes.map((n) => n.name))).toEqual([
+    "team",
+  ]);
+  expect(mapView(network, mine, "console").rest[0]?.nodes[0]?.name).toBe("hidden");
 });

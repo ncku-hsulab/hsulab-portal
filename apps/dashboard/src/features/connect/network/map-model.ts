@@ -2,8 +2,8 @@ import type { NetworkSnapshot } from "./model";
 import { serviceLabels, type UsableMachine } from "../services/usable";
 
 /*
- * The network as I see it: my computers in the middle, the machines I can use around them, everyone
- * else's in the background. Pure, for the drawing and its tests.
+ * The network as I see it: my computers in the middle, the machines I can use around them, the console
+ * also shows the rest of the lab. Pure, for the drawing and its tests.
  */
 
 export type MapNode = {
@@ -67,13 +67,18 @@ export function twoSides(groups: readonly MapGroup[]): [MapGroup[], MapGroup[]] 
   return sides;
 }
 
-export function mapView(network: NetworkSnapshot, usable: readonly UsableMachine[]): MapView {
+export function mapView(
+  network: NetworkSnapshot,
+  usable: readonly UsableMachine[],
+  scope: "workspace" | "console",
+): MapView {
   const known = new Map(usable.map((machine) => [machine.id, machine]));
   const mine: MapNode[] = [];
   const lit: MapNode[] = [];
   const rest: MapNode[] = [];
   for (const node of network.nodes) {
     const machine = known.get(node.id);
+    if (scope === "workspace" && !machine) continue;
     const labels = serviceLabels(machine?.services ?? []);
     const item = {
       id: node.id,

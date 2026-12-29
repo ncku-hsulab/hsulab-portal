@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
-import { portText, portNumber } from "../services/types";
-import { sshRule, type NetworkSnapshot } from "./model";
-import { Footnote, Section, ValueRow, NavigationRow } from "@ncku-hsulab/ui/list";
+import { useListQuery } from "@/hooks/use-list-query";
+import { ConsoleRules, PersonalAccess, ruleText } from "./access-rows";
+import { myRules } from "../machines/shared-access";
+import { Footnote, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { EmptyState, PageState } from "@ncku-hsulab/ui/page-layout";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
@@ -63,15 +64,21 @@ function useTraffic(): [Traffic, LiveStatus] {
   return [traffic, status];
 }
 
-/** Searching is worth its line only once the machines no longer fit one look. */
-const SEARCH_FROM = 16;
+const defaults = { tab: "map", q: "" };
 
 function NetworkContent({ machines, network, usable, nav }: Usable & { nav: ConnectNav }) {
   const [traffic, status] = useTraffic();
-  const [query, setQuery] = useState("");
-  const [mode, setMode] = useState("map");
+  const [{ tab, q: query }, update] = useListQuery(defaults);
+  const admin = nav.scope === "console";
+  const mode = tab === "acl" || (tab === "manage" && !admin) ? tab : "map";
+  const shares = useMemo(() => myRules(network, machines), [network, machines]);
+  const personal = useMemo(() => {
+    // A console signer or a visible node is not necessarily a grantee.
+    return usable.filter((m) => m.mine || m.machine?.permissions.length || shares.has(m.id));
+  }, [shares, usable]);
+  const visible = admin ? usable : personal;
   const request = useRequestSheet((sent) => nav.go({ name: "request", id: sent.id }));
-  const whole = useMemo(() => mapView(network, usable), [network, usable]);
+  const whole = useMemo(() => mapView(network, visible, nav.scope), [network, visible, nav.scope]);
   const view = useMemo(() => searchMap(whole, query), [whole, query]);
   const flows = useMemo(
     () => flowsOf(traffic.items, new Set(whole.mine.map((node) => node.id))),
@@ -79,14 +86,31 @@ function NetworkContent({ machines, network, usable, nav }: Usable & { nav: Conn
   );
   const names = new Map(whole.mine.map((node) => [node.id, node.name]));
   const sheet = useMachineSheet({
-    usable,
+    usable: visible,
     network,
     nav,
     onAsk: (id) => {
       const target = requestable(machines, id);
       return target ? () => request.ask(target, newDraft(target.permissions)) : null;
     },
-    extra: (id) => <FlowRows flows={flows.get(id)} names={names} />,
+    extra: (id) => {
+      const rules = shares.get(id)?.rules.filter((r) => r.ports.length);
+      return (
+        <>
+          {rules?.length ? (
+            <Section
+              caption="我的存取權"
+              footer="只列出適用於你的規則。實際連線還需要機器和服務在線上。"
+            >
+              {rules.map((r, i) => (
+                <ValueRow key={i} label={r.source} detail={ruleText(r)} detailLines={2} />
+              ))}
+            </Section>
+          ) : null}
+          <FlowRows flows={flows.get(id)} names={names} />
+        </>
+      );
+    },
   });
   return (
     <>
@@ -96,30 +120,36 @@ function NetworkContent({ machines, network, usable, nav }: Usable & { nav: Conn
           value: mode,
           options: [
             { value: "map", label: "網路圖" },
-            { value: "acl", label: "存取規則" },
+            { value: "acl", label: admin ? "全實驗室規則" : "我能連的" },
+            ...(!admin ? [{ value: "manage", label: "設定規則" }] : []),
           ],
-          onChange: (v) => {
-            setMode(v);
-            setQuery("");
-          },
+          onChange: (tab) => update({ tab, q: "" }),
         }}
-        search={
-          mode === "acl" || network.nodes.length >= SEARCH_FROM
-            ? {
-                value: query,
-                onChange: setQuery,
-                placeholder: mode === "acl" ? "搜尋來源、目的機器或連接埠" : "搜尋機器或擁有者",
-              }
-            : undefined
-        }
+        search={{
+          value: query,
+          onChange: (q) => update({ q }),
+          placeholder: mode === "acl" ? "搜尋機器、服務或連接埠" : "搜尋機器或擁有者",
+        }}
       />
-      {status.kind === "failed" || status.kind === "stalled" ? (
-        <Footnote className="mb-2">即時流量暫時無法取得。</Footnote>
-      ) : traffic.truncated ? (
-        <Footnote className="mb-2">只顯示部分連線的流量。</Footnote>
-      ) : null}
-      {mode === "acl" ? (
-        <AccessRows network={network} query={query} open={sheet.open} />
+      {mode === "map" &&
+        (status.kind === "failed" || status.kind === "stalled" ? (
+          <Footnote className="mb-2">即時流量暫時無法取得。</Footnote>
+        ) : traffic.truncated ? (
+          <Footnote className="mb-2">只顯示部分連線的流量。</Footnote>
+        ) : null)}
+      {mode !== "map" ? (
+        admin ? (
+          <ConsoleRules network={network} query={query} nav={nav} open={sheet.open} />
+        ) : (
+          <PersonalAccess
+            machines={personal}
+            shares={shares}
+            query={query}
+            manage={mode === "manage"}
+            nav={nav}
+            open={sheet.open}
+          />
+        )
       ) : query.trim() && !foundInMap(view, query) ? (
         <EmptyState title={`找不到「${query.trim()}」`} />
       ) : (
@@ -173,51 +203,5 @@ export function NetworkPage({ nav }: { nav: ConnectNav }) {
     >
       {value && <NetworkContent {...value} nav={nav} />}
     </PageState>
-  );
-}
-
-export function AccessRows({
-  network,
-  query,
-  open,
-}: {
-  network: NetworkSnapshot;
-  query: string;
-  open: (id: string) => void;
-}) {
-  const nodes = new Map(network.nodes.map((n) => [n.id, n]));
-  const sources = new Map(network.selectors.map((s) => [s.id, s]));
-  const words = query.toLowerCase().trim().split(/\s+/);
-  const rows = network.grants.flatMap((g, i) => {
-    const dest = nodes.get(g.to),
-      source = sources.get(g.selector);
-    if (!dest || !source) return [];
-    const title = source.label + " → " + dest.name;
-    const ports =
-      g.ports === "all" ? portText(g.ports) : g.ports.map(portNumber).join("、") || "只看狀態";
-    const ssh = sshRule(g);
-    const status = ssh === "open" ? "有 SSH 規則" : ssh === "closed" ? "未授權 SSH" : "";
-    const from = source.members
-      .map((id) => nodes.get(id)?.name)
-      .filter(Boolean)
-      .join(" ");
-    const haystack = [title, ports, status, from, dest.owner].join(" ").toLowerCase();
-    if (!words.every((w) => haystack.includes(w))) return [];
-    return [
-      <NavigationRow
-        key={i}
-        title={title}
-        subtitle={[ports, status].filter(Boolean).join(" · ")}
-        onClick={() => open(g.to)}
-      />,
-    ];
-  });
-  return (
-    <Section
-      caption={"可見規則 · " + rows.length}
-      footer="來源 → 目的機器。規則不代表已連通，SSH 還需要有效的登入帳號。"
-    >
-      {rows.length ? rows : <ValueRow label="沒有符合的規則" />}
-    </Section>
   );
 }

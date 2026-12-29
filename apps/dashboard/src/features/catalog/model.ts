@@ -2,6 +2,9 @@ import { Bookmark, HardDrive, KeyRound, Route, Waypoints, type LucideIcon } from
 import type { AdminApp } from "@/api/contract";
 import { DEFAULT_CATEGORY, sortCategories } from "@/lib/application-category";
 
+export const inWorkspace = (app: Pick<AdminApp, "owner" | "mine">) =>
+  app.mine && !(app.owner.kind === "role" && app.owner.key === "admin");
+
 /**
  * 應用目錄 and 應用路由 list the same things: every entry is an app, and some of them are
  * served by a route or owned by the NAS settings. The kind says which, wherever it is shown.
