@@ -9,7 +9,9 @@ import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { loadWaf, changeWaf, loadPolicy, editPolicy, type WafEdit } from "./client";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { requests, impact, olderCursor } from "./waf-review";
+import { loadEvents, loadWaf, changeWaf, loadPolicy, editPolicy, type WafEdit } from "./client";
 
 export const modes = { protect: "標準", monitor: "只觀察", custom: "自訂" };
 type Mode = keyof typeof modes;
@@ -266,9 +268,82 @@ function GroupEditor({
   save: (groups: Group[]) => void;
 }) {
   const [block, set] = useState(policy.block);
+  const history = useInfiniteQuery({
+    queryKey: ["admin", "waf-impact", policy.revision],
+    initialPageParam: "",
+    enabled: false,
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ pageParam, signal }) => {
+      let before = pageParam;
+      const items = [];
+      for (let i = 0; i < 10; i++) {
+        const page = await loadEvents(before ? "before=" + before : "", signal);
+        items.push(...page.items);
+        before = olderCursor(page.items) ?? "";
+        if (!before) break;
+      }
+      return { items, before };
+    },
+    getNextPageParam: (page) => page.before || undefined,
+  });
+  const hits = requests(history.data?.pages.flatMap((page) => page.items) ?? []);
+  const preview = impact(hits, block, policy.exceptions, Math.floor(useNow() / 1000));
   const changed = keys.some((g) => block.includes(g) !== policy.block.includes(g));
   return (
     <>
+      <Section
+        caption="歷史試算"
+        footer="只計已載入的命中，未記錄的流量無法試算。請核對誤判，試算不會修改入口。"
+      >
+        <ActionRow
+          label="試算強化方案"
+          detail="加入已知漏洞、SQL 注入、XSS 和命令執行"
+          detailLines={2}
+          disabled={history.isFetching}
+          onClick={() => {
+            set([...new Set<Group>([...block, "patch", "sql", "xss", "code"])]);
+            if (!history.data) void history.refetch();
+          }}
+        />
+        {history.data && (
+          <>
+            <ValueRow
+              label={`已比對 ${hits.length} 筆請求`}
+              value={`新增攔截 ${preview.count} 筆`}
+            />
+            {preview.review > 0 && (
+              <ValueRow
+                label="優先核對誤判"
+                detail="Grafana 查詢或 PVE 虛擬機操作"
+                tone="warn"
+                value={preview.review + " 筆"}
+              />
+            )}
+            {preview.released > 0 && (
+              <ValueRow label="原攔截可能放行" tone="bad" value={preview.released + " 筆"} />
+            )}
+            {preview.sites.slice(0, 10).map(([name, n]) => (
+              <ValueRow
+                key={name}
+                label={<span className="break-all">{name}</span>}
+                value={n + " 筆"}
+              />
+            ))}
+            {preview.sites.length > 10 && (
+              <ValueRow label="其餘命中組合" value={String(preview.sites.length - 10)} />
+            )}
+          </>
+        )}
+        {history.isError && <ValueRow label="試算資料載入失敗" tone="bad" />}
+        {(!history.data || history.hasNextPage) && (
+          <ActionRow
+            label={history.data ? "再比對前 500 筆命中" : "試算目前選擇"}
+            busy={history.isFetching}
+            onClick={() => void history.fetchNextPage()}
+          />
+        )}
+      </Section>
       <Section caption="攔截群組" footer="開啟會攔截，關閉只觀察。未分類規則只觀察。">
         {keys.map((g) => (
           <ToggleRow

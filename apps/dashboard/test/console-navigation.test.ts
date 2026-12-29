@@ -283,3 +283,11 @@ describe("list query in the URL", () => {
     expect(writeListQuery("?q=gpu", { q: "", state: "all", sort: "name" }, defaults)).toBe("");
   });
 });
+
+test("CLI installation lives under support while Connect stays with lab services", () => {
+  const groups = navTree("workspace", { roles: ["member"], connect: "up" });
+  const group = (path: string) =>
+    groups.find((g) => g.items.some((item) => item.path === path))?.title;
+  expect(group("/cli")).toBe("支援");
+  expect(group("/connect")).toBe("實驗室服務");
+});

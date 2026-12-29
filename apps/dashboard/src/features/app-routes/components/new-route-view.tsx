@@ -109,7 +109,7 @@ export function NewRouteView({
     ingress: "WAN",
     // One's own service under one's username; administrators may pick the lab or infrastructure.
     zone: "MEMBER",
-    ...(via !== "machine" && directAllowed
+    ...(via === "address" && directAllowed
       ? { upstream: { scheme: "http", host: "", port: 0, insecure: false }, machine: null }
       : {
           upstream: null,

@@ -137,17 +137,6 @@ const workspaceTree: NavGroup[] = [
         ],
       },
       { path: "/nas", label: "NAS", short: "NAS", icon: HardDrive },
-      {
-        path: "/cli",
-        label: "hsulab-cli",
-        ownNav: true,
-        short: "CLI",
-        icon: SquareTerminal,
-        children: [
-          { href: "/cli", label: "安裝與登入" },
-          { href: "/cli/devices", label: "裝置" },
-        ],
-      },
     ],
   },
   {
@@ -185,7 +174,21 @@ const workspaceTree: NavGroup[] = [
   },
   {
     title: "支援",
-    items: [{ path: "/status", label: "服務狀態", short: "狀態", icon: Activity }, docsNode],
+    items: [
+      {
+        path: "/cli",
+        label: "hsulab-cli",
+        ownNav: true,
+        short: "CLI",
+        icon: SquareTerminal,
+        children: [
+          { href: "/cli", label: "安裝與登入" },
+          { href: "/cli/devices", label: "裝置" },
+        ],
+      },
+      { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
+      docsNode,
+    ],
   },
 ];
 

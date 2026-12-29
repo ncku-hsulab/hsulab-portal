@@ -503,13 +503,13 @@ export function CatalogPage({
         <NewItemChooser
           kind={chosen}
           setKind={setChosen}
-          via={via ?? "address"}
+          via={via ?? "machine"}
           setVia={setVia}
           routeBlocked={blocked}
           routePending={!routes && routesResource.status === "loading"}
           onNext={() => {
             if (chosen !== "route") setVia(null);
-            else setVia(via ?? "address");
+            else setVia(via ?? "machine");
             openKind(chosen);
           }}
         />

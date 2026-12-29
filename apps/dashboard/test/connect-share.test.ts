@@ -1065,6 +1065,12 @@ describe("the machine's first Mesh version", () => {
     versions.mesh = 0;
   });
 
+  test("reviewing the first Mesh rule retains the proposed owner login across toggles", async () => {
+    const first = await plan(ownerSshEdit("lin"));
+    const again = await chooseOwnerMachines(await chooseOwnerMachines(first, false), true);
+    expect(again.mesh!.prepared.grants).toEqual(first.mesh!.prepared.grants);
+    expect(again.mesh!.prepared.grants[0]!.sshAccounts).toContain("lin");
+  });
   test("lists every connection it opens, older shares included", async () => {
     policy.grants = [
       grant({

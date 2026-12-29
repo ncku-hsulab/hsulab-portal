@@ -39,6 +39,7 @@ const kinds = [
 ];
 const scopes = [
   { value: "all", label: "全部" },
+  { value: "mine", label: "我的機器" },
   { value: "shared", label: "分享給我" },
 ];
 const sorts = [
@@ -110,7 +111,7 @@ function Services({
   const idle = shown.filter((machine) => !machine.services.length && !machine.mine);
   const known = new Set(usable.map((machine) => machine.id));
   const lab =
-    query.type === "all"
+    query.type === "all" && query.scope === "all"
       ? filterMachines(
           withPresence(machines, network).filter(
             (m) => !m.mine && m.kind === "LAB" && !known.has(m.id),
@@ -129,13 +130,13 @@ function Services({
           onChange: (q) => setQuery({ q }),
           placeholder: "搜尋服務、機器或連接埠",
         }}
+        scopes={{
+          label: "服務來源",
+          value: query.scope,
+          options: scopes,
+          onChange: (scope) => setQuery({ scope: scope as ServiceQuery["scope"] }),
+        }}
         filters={[
-          {
-            label: "範圍",
-            value: query.scope,
-            onChange: (scope) => setQuery({ scope: scope as ServiceQuery["scope"] }),
-            options: scopes,
-          },
           {
             label: "類型",
             value: query.type,

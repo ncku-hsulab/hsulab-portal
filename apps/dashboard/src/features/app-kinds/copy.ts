@@ -56,7 +56,7 @@ export const stageNotes = {
   },
   "route-machine": {
     line: "下一步選機器；還沒安裝 Connect 的機器，可以當場加入。",
-    info: "機器上的 hsulabd 主動連到中繼，所以不需要公開 IP，也不必改防火牆。入口能直接連到機器時，「自動」會走直連。",
+    info: "入口會檢查 HTTP 請求，並可限制角色、指定成員或邀請訪客。機器不需公開 IP。「自動」優先直連，必要時經中繼。",
   },
 } as const;
 
@@ -93,7 +93,7 @@ export const help: HelpSection[] = [
     id: "choose",
     title: "選哪一種",
     line: "服務自己支援 OIDC 或 SAML，選單一登入應用；不支援，選自架服務。",
-    info: "自架服務由入口檢查登入，服務不必自己支援。要開放外部人員，也選自架服務。",
+    info: "自架服務由入口提供 WAF 和登入控管，可指定成員、角色或邀請訪客。單一登入適用於已支援 OIDC 或 SAML 的服務。",
     doc: { topic: "app-kinds" },
   },
   {

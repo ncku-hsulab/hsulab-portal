@@ -75,6 +75,7 @@ export type AccessPlan = {
     before: MeshGrant[];
     grants: MeshGrant[];
     prepared: PreparedMesh;
+    ownerProposal?: MeshGrant;
   } | null;
   /** Connect can propose the Mesh policy only once this machine policy is in: planned again then. */
   later: boolean;
@@ -235,10 +236,19 @@ export async function chooseOwnerMachines<P extends Pick<AccessPlan, "mesh">>(
 ): Promise<P> {
   if (!plan.mesh || plan.mesh.policy.version !== 1) return plan;
   const { policy, before } = plan.mesh;
-  const owner = ownerMachines(before);
+  const owner = plan.mesh.ownerProposal ?? ownerMachines(plan.mesh.grants) ?? ownerMachines(before);
   const others = plan.mesh.grants.filter((grant) => grant.grantee.type !== "owner-machines");
   const grants = allow && owner ? [owner, ...others] : others;
-  return { ...plan, mesh: { policy, before, grants, prepared: await policy.prepare(grants) } };
+  return {
+    ...plan,
+    mesh: {
+      policy,
+      before,
+      grants,
+      ...(owner ? { ownerProposal: owner } : {}),
+      prepared: await policy.prepare(grants),
+    },
+  };
 }
 
 /** How many Passkey prompts the plan takes: this browser's key covers only the machine policy. */
