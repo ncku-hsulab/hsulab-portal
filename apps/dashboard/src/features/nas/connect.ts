@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { DesktopOs } from "./smb";
 import { ownComputers, myRules } from "@/features/connect/machines/shared-access";
 import { loadMachines, machinesKey } from "@/features/connect/machines/machines-query";
 import { useNetwork, type NetworkSnapshot } from "@/features/connect/network/model";
@@ -17,6 +19,7 @@ export type NasConnect =
       /** The NAS's name on Connect, as `hsulab connect smb setup` takes it. */
       name: string;
       host: string;
+      address: string | null;
       missing: Missing | null;
     };
 /** No computer of mine joined yet, or the one named here has nobody's leave to connect yet. */
@@ -43,6 +46,7 @@ export function nasOnConnect(
     status: "ready",
     name,
     host: meshAddress(name),
+    address: z.ipv4().safeParse(share.node.address).data ?? null,
     missing: !computer
       ? { step: "computer" }
       : rules.some((rule) => rule.from.length)
@@ -75,8 +79,14 @@ export function useNasConnect(machineId: string | null): NasConnect {
  * `hsulab connect smb setup <nas> [folder]`. A name that a shell would split is quoted; one that
  * would read as an option is left out, and the command then asks which folders to connect.
  */
-export function smbSetup(machine: string, share?: string): string {
+export function smbSetup(machine: string, share?: string, os?: DesktopOs): string {
   const command = cliCommands.setupSmb.replace("<machine>", machine);
   if (!share || share.startsWith("-")) return command;
-  return `${command} ${/^[\w.-]+$/.test(share) ? share : `'${share.replaceAll("'", `'\\''`)}'`}`;
+  if (/^[\w.-]+$/.test(share)) return command + " " + share;
+  if (os === "windows") {
+    // PowerShell also treats typographic quotes as delimiters. Let the CLI list those folders.
+    if (/[‘’‚‛]/.test(share)) return command;
+    return command + " '" + share.replaceAll("'", "''") + "'";
+  }
+  return `${command} '${share.replaceAll("'", `'\\''`)}'`;
 }
