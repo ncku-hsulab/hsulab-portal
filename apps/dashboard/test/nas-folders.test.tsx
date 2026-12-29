@@ -53,7 +53,7 @@ function render({
   list?: NasFolder[] | null;
   agent?: keyof typeof agents;
   /** The person's computers on Connect and which of them reach the NAS; null: not on Connect. */
-  connect?: { computers: string[]; reach: string[] } | null;
+  connect?: { computers: string[]; reach: string[]; address?: string | null; port?: number } | null;
 } = {}) {
   Object.defineProperty(globalThis, "window", {
     value: Object.assign(new EventTarget(), { location: { pathname, search: "" } }),
@@ -74,7 +74,15 @@ function render({
       items: connect.computers.map(machine),
     });
     client.setQueryData(["connect", "mesh-network"], {
-      nodes: [{ id: nasMachine, name: "nas", kind: "LAB", online: true, address: "10.77.0.9" }],
+      nodes: [
+        {
+          id: nasMachine,
+          name: "nas",
+          kind: "LAB",
+          online: true,
+          address: connect.address === undefined ? "10.77.0.9" : connect.address,
+        },
+      ],
       selectors: [
         { id: "role", type: "role", label: "成員", members: connect.reach, mine: true },
         { id: "other", type: "role", label: "管理員", members: [] },
@@ -83,7 +91,7 @@ function render({
         {
           to: nasMachine,
           selector: "role",
-          ports: [{ proto: "TCP", from: 445, to: 445 }],
+          ports: [{ proto: "TCP", from: connect.port ?? 445, to: connect.port ?? 445 }],
           ssh: false,
         },
       ],
@@ -225,8 +233,8 @@ test("Connect comes first where it works, the lab network second", () => {
     // The name has a space: quoted for the shell.
     expect(html).toContain("hsulab connect smb setup nas &#x27;資料 集&#x27;");
     expect(html).toContain(`smb://nas.hsulab.internal/${share}`);
-    const lan = html.indexOf(`smb://nas.example.test/${share}`);
-    expect(lan).toBeGreaterThan(html.indexOf(`smb://nas.hsulab.internal/${share}`));
+    expect(html).not.toContain("nas.example.test");
+    expect(html).toContain("實驗室網路或 VPN");
     expect(html).not.toContain("先連上實驗室網路或 VPN");
     expect(html).not.toContain("加入這台電腦");
   }
@@ -243,30 +251,54 @@ test("only what is missing is asked for", () => {
   expect(waiting).not.toContain("加入這台電腦");
 });
 
-test("Windows keeps the address that works there and names no Connect address", () => {
+test("Windows uses the NAS Mesh IP, with the same choices and PowerShell setup", () => {
   const html = render({ pathname: dataset, agent: "windows", connect: joined });
-  expect(html).toContain("Windows 目前用這個方式開啟 NAS。");
-  expect(html).toContain("nas.example.test\\資料 集");
+  expect(html).toContain("HsuLab Connect");
+  expect(html).toContain("實驗室網路或 VPN");
+  expect(html).toContain("\\\\10.77.0.9\\資料 集");
+  expect(html).not.toContain("nas.example.test");
   expect(html).not.toContain("hsulab.internal");
-  expect(html).not.toContain("smb setup");
+  expect(html).toContain("PowerShell");
+  expect(html).toContain("hsulab connect smb setup nas &#x27;資料 集&#x27;");
 });
 
-test("a phone keeps the lab address for itself and shows the Connect one for a computer", () => {
+test("no Windows address is guessed, and a non-SMB grant gives no Connect option", () => {
+  for (const address of [null, "not-an-ip", "10.77.0.1/path"]) {
+    const html = render({ pathname: dataset, agent: "windows", connect: { ...joined, address } });
+    expect(html).toContain("尚無 Windows 連線位址");
+    expect(html).not.toContain("nas.example.test");
+    expect(html).not.toContain("smb setup");
+  }
+  for (const agent of ["mac", "linux", "windows"] as const) {
+    const html = render({ pathname: dataset, agent, connect: { ...joined, port: 22 } });
+    expect(html).not.toContain("hsulab.internal");
+    expect(html).not.toContain("10.77.0.9");
+    expect(html).not.toContain("smb setup");
+    expect(html).toContain("nas.example.test");
+  }
+});
+
+test("a phone starts on the lab network and can select Connect for a computer", () => {
   const html = render({ pathname: dataset, agent: "iphone", connect: joined });
-  expect(html).toContain("smb://nas.hsulab.internal/");
+  expect(html).toContain("HsuLab Connect");
+  expect(html).not.toContain("smb://nas.hsulab.internal/");
   expect(html).toContain("smb://nas.example.test/");
   expect(html).not.toContain("smb setup");
 });
 
-test("NAS itself offers the command only where it runs", () => {
-  expect(render({ connect: joined })).toContain("hsulab connect smb setup nas<");
-  for (const agent of ["windows", "iphone"] as const)
-    expect(render({ agent, connect: joined })).not.toContain("smb setup");
+test("NAS itself offers the command on all three desktop platforms", () => {
+  for (const agent of ["mac", "linux", "windows"] as const)
+    expect(render({ agent, connect: joined })).toContain("hsulab connect smb setup nas<");
+  expect(render({ agent: "iphone", connect: joined })).not.toContain("smb setup");
   expect(render()).not.toContain("smb setup");
 });
 
 test("the command survives any folder name", () => {
   expect(smbSetup("nas", "archive")).toBe("hsulab connect smb setup nas archive");
   expect(smbSetup("nas", "it's $HOME")).toBe("hsulab connect smb setup nas 'it'\\''s $HOME'");
+  expect(smbSetup("nas", "it's $HOME", "windows")).toBe(
+    "hsulab connect smb setup nas 'it''s $HOME'",
+  );
+  expect(smbSetup("nas", "it’s mine", "windows")).toBe("hsulab connect smb setup nas");
   expect(smbSetup("nas", "-x")).toBe("hsulab connect smb setup nas");
 });
