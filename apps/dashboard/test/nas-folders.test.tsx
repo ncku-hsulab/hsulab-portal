@@ -235,6 +235,7 @@ test("Connect comes first where it works, the lab network second", () => {
     expect(html).toContain(`smb://nas.hsulab.internal/${share}`);
     expect(html).not.toContain("nas.example.test");
     expect(html).toContain("實驗室網路或 VPN");
+    expect(html).toContain("改用 Mesh IP");
     expect(html).not.toContain("先連上實驗室網路或 VPN");
     expect(html).not.toContain("加入這台電腦");
   }
@@ -251,13 +252,14 @@ test("only what is missing is asked for", () => {
   expect(waiting).not.toContain("加入這台電腦");
 });
 
-test("Windows uses the NAS Mesh IP, with the same choices and PowerShell setup", () => {
+test("Windows uses the NAS hostname, with the same choices and PowerShell setup", () => {
   const html = render({ pathname: dataset, agent: "windows", connect: joined });
   expect(html).toContain("HsuLab Connect");
   expect(html).toContain("實驗室網路或 VPN");
-  expect(html).toContain("\\\\10.77.0.9\\資料 集");
+  expect(html).toContain("\\\\nas.hsulab.internal\\資料 集");
   expect(html).not.toContain("nas.example.test");
-  expect(html).not.toContain("hsulab.internal");
+  expect(html).toContain("改用 Mesh IP");
+  expect(html).not.toContain("10.77.0.9");
   expect(html).toContain("PowerShell");
   expect(html).toContain("hsulab connect smb setup nas &#x27;資料 集&#x27;");
 });
@@ -265,9 +267,10 @@ test("Windows uses the NAS Mesh IP, with the same choices and PowerShell setup",
 test("no Windows address is guessed, and a non-SMB grant gives no Connect option", () => {
   for (const address of [null, "not-an-ip", "10.77.0.1/path"]) {
     const html = render({ pathname: dataset, agent: "windows", connect: { ...joined, address } });
-    expect(html).toContain("尚無 Windows 連線位址");
+    expect(html).toContain("nas.hsulab.internal");
+    expect(html).not.toContain("改用 Mesh IP");
     expect(html).not.toContain("nas.example.test");
-    expect(html).not.toContain("smb setup");
+    expect(html).not.toContain("10.77.0.1/path");
   }
   for (const agent of ["mac", "linux", "windows"] as const) {
     const html = render({ pathname: dataset, agent, connect: { ...joined, port: 22 } });

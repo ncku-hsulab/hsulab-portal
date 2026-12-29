@@ -14,10 +14,6 @@ export const thisDevice = () =>
     ? "other"
     : deviceOf(navigator.userAgent, navigator.maxTouchPoints);
 
-/** Names resolve on macOS and Linux; Windows connects by address. */
-const hostOf = (machine: Pick<UsableMachine, "name" | "address">, device = thisDevice()) =>
-  device === "windows" && machine.address ? machine.address : meshAddress(machine.name);
-
 /** The one thing to do with a service here: a session, a link this computer opens, or its address. */
 export function serviceAction(
   machine: Pick<UsableMachine, "name" | "address">,
@@ -28,7 +24,7 @@ export function serviceAction(
   const { type, port, url } = service;
   if (service.login === "terminal") return { kind: "terminal" };
   if (type.open === "url" && url) return { kind: "open", href: url };
-  const host = hostOf(machine, device);
+  const host = meshAddress(machine.name);
   if (type.open === "link" && device === "mac")
     return { kind: "open", href: `${type.scheme}://${serviceAddress(type, host, port)}` };
   return { kind: "copy", value: copyAddress(type, host, port) };

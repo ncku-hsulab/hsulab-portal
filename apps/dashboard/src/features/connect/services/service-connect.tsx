@@ -9,7 +9,7 @@ import type { UsableMachine, UsableService } from "./usable";
 
 /** Which systems find a machine by its name. */
 export const nameHint =
-  "名稱可在 macOS 和使用 systemd-resolved 的 Linux 使用。Windows 請用 IP 位址。";
+  "在已加入 Connect 的電腦使用主機名稱。若無法解析，請更新 Connect 或改用 Mesh IP。Linux 需要 systemd-resolved。";
 
 /** How to connect to one service: its address by name and by number, and the one action. */
 export function ServiceConnect({
