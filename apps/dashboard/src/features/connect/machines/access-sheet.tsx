@@ -112,6 +112,7 @@ function Review<P extends AccessPlan>({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   // The first of two signatures is in: the button now asks for the second.
+  const [submitted, setSubmitted] = useState(false);
   const [second, setSecond] = useState(false);
   const signed = useRef<Signed>({});
   const result = useRef<AccessResult>({ signed: false });
@@ -173,7 +174,8 @@ function Review<P extends AccessPlan>({
           if (mine !== round.current) return;
           if (step === "more") setSecond(true);
           else if (step === "again") {
-            setNote("已儲存，再確認一次就能連線。");
+            setSubmitted(true);
+            setNote("");
             void load();
           } else done.current(result.current);
         },
@@ -231,13 +233,21 @@ function Review<P extends AccessPlan>({
       disabled={!plan}
       error={note || undefined}
       submitLabel={
-        !plan || prompts === 1
-          ? "用 Passkey 確認"
-          : prompts === 0
-            ? "簽署"
-            : second
-              ? "確認連線規則（2／2）"
-              : "確認機器權限（1／2）"
+        !plan
+          ? "準備中"
+          : plan.later
+            ? plan.policy?.session
+              ? "儲存機器設定"
+              : "確認機器設定"
+            : prompts === 0
+              ? "儲存設定"
+              : prompts === 1
+                ? plan.mesh
+                  ? "確認連線規則"
+                  : "用 Passkey 確認"
+                : second
+                  ? "確認連線規則（2／2）"
+                  : "確認機器權限（1／2）"
       }
       onSubmit={sign}
     >
@@ -249,12 +259,20 @@ function Review<P extends AccessPlan>({
       >
         {plan && (
           <>
+            {submitted && !plan.policy && plan.mesh && (
+              <Footnote>機器設定已送出。這次只需確認 Mesh 連線規則。</Footnote>
+            )}
+            {plan.policy?.session && (
+              <Footnote>
+                這台瀏覽器已獲授權，可代簽這次機器設定。{plan.mesh ? "連線規則仍需 Passkey。" : ""}
+              </Footnote>
+            )}
             {prompts === 2 && !plan.later && (
-              <div role="status" className="mb-4 px-4 text-sm">
+              <output className="mb-4 block px-4 text-sm">
                 {second
-                  ? "2／2　確認哪些來源能連入及可用的服務，再一起送出兩份設定。"
+                  ? "2／2　第一份已簽，尚未送出。用 Passkey 確認連線規則後一起送出。"
                   : "1／2　確認誰能使用這台機器及登入帳號。下一步確認 Mesh 連線規則。"}
-              </div>
+              </output>
             )}
             {prepared && <ReviewSection review={prepared.review} />}
             {plan.mesh && first && (

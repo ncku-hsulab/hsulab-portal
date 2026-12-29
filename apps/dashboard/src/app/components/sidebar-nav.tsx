@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
-import { m, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { activeChild, holds, type NavGroup, type NavNode } from "../navigation";
@@ -90,37 +90,48 @@ function NavEntry({
         <span className="relative truncate">{node.label}</span>
         <NavBadge count={badge} active={active} />
       </AppLink>
-      {children.length > 0 && (
-        <ul className="mt-0.5 mb-1 grid gap-px pl-[30px]" aria-label={`${node.label} 頁面`}>
-          {children.map((child) => {
-            const on = child === current;
-            return (
-              <li key={child.href}>
-                <AppLink
-                  href={child.href}
-                  onNavigate={() => onNavigate(child.href)}
-                  aria-current={on ? "page" : undefined}
-                  className={cn(
-                    "relative flex h-8 items-center rounded-full px-3 text-[13px] transition-colors",
-                    on
-                      ? "font-medium text-foreground"
-                      : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                  )}
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full",
-                      on ? "bg-primary" : "bg-transparent",
-                    )}
-                  />
-                  <span className="truncate">{child.label}</span>
-                </AppLink>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <AnimatePresence initial={false}>
+        {children.length > 0 && (
+          <m.div
+            key={node.path}
+            className="overflow-hidden"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }}
+          >
+            <ul className="mt-0.5 mb-1 grid gap-px pl-[30px]" aria-label={`${node.label} 頁面`}>
+              {children.map((child) => {
+                const on = child === current;
+                return (
+                  <li key={child.href}>
+                    <AppLink
+                      href={child.href}
+                      onNavigate={() => onNavigate(child.href)}
+                      aria-current={on ? "page" : undefined}
+                      className={cn(
+                        "relative flex h-8 items-center rounded-full px-3 text-[13px] transition-colors",
+                        on
+                          ? "font-medium text-foreground"
+                          : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full",
+                          on ? "bg-primary" : "bg-transparent",
+                        )}
+                      />
+                      <span className="truncate">{child.label}</span>
+                    </AppLink>
+                  </li>
+                );
+              })}
+            </ul>
+          </m.div>
+        )}
+      </AnimatePresence>
     </li>
   );
 }

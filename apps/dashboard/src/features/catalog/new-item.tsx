@@ -97,8 +97,8 @@ export function NewItemChooser({
                   onChange={setVia}
                   stretch={phone}
                   options={[
-                    { value: "address", label: connections.address.name },
                     { value: "machine", label: "Connect" },
+                    { value: "address", label: connections.address.name },
                   ]}
                 />
               </div>

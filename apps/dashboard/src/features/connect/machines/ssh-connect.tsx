@@ -14,7 +14,8 @@ import type { usePolicySigner } from "./policy-signer";
 import { effectivePolicy } from "./reductions";
 import { sshPeople } from "./ssh-people";
 import { ownComputers } from "./shared-access";
-import { joinEdit, ownerSshEdit } from "./share";
+import { canSignMesh } from "./mesh-read";
+import { ownerSshEdit } from "./share";
 import { useAccessEdit } from "./use-sharing";
 
 /** The one thing still missing before a computer can log in with SSH, in the order to fix it. */
@@ -59,7 +60,9 @@ export function sshStep(
   if (!network.nodes.find((node) => node.id === machine.id)?.address) return "address";
   const sources = new Set(
     network.selectors
-      .filter((source) => source.members.some((id) => own.has(id)))
+      .filter(
+        (source) => source.type === "owner-machines" && source.members.some((id) => own.has(id)),
+      )
       .map((source) => source.id),
   );
   return network.grants.some(
@@ -70,12 +73,17 @@ export function sshStep(
 }
 
 /** The account to log in as: one the machine has, before one hsulabd would create first. */
-export function sshAccount(machine: Pick<MachineDetail, "sshLogins" | "sshd">): string | undefined {
+export function sshAccount(
+  machine: Pick<MachineDetail, "sshLogins" | "sshd" | "kind">,
+): string | undefined {
   const accounts = machine.sshLogins.flatMap((login) => login.accounts);
   const missing = new Set(
     machine.sshd?.accounts.filter((entry) => !entry.exists).map((entry) => entry.username),
   );
-  return accounts.find((account) => !missing.has(account)) ?? accounts[0];
+  return (
+    accounts.find((account) => !missing.has(account)) ??
+    (machine.kind === "LAB" ? accounts[0] : undefined)
+  );
 }
 
 /**
@@ -98,7 +106,9 @@ export function SshConnect({
   if (!account && !canSign) return null;
   const effective = effectivePolicy(machine);
   // An administrator who is not on the people list logs in through 管理員 SSH instead.
-  const listed = sshPeople(machine, effective).some((person) => person.userId === viewer.id);
+  const listed =
+    (machine.kind === "PERSONAL" && machine.mine) ||
+    sshPeople(machine, effective).some((person) => person.userId === viewer.id);
   const step = sshStep(machine, {
     portalCert: effective.portalCert,
     account,
@@ -106,7 +116,12 @@ export function SshConnect({
     network: network.status === "ready" ? network.value : null,
   });
   const commands =
-    step === "windows" || machine.kind !== "PERSONAL" || !machine.mine
+    step !== null ||
+    !account ||
+    network.status !== "ready" ||
+    machines.status !== "ready" ||
+    machine.kind !== "PERSONAL" ||
+    !machine.mine
       ? undefined
       : sshExample(machine.name, account);
   const owner = machine.kind === "LAB" ? "管理員" : "擁有者";
@@ -115,29 +130,43 @@ export function SshConnect({
       <ActionRow
         icon={Network}
         label={label}
-        detail="用 Passkey 確認後即可連線"
+        detail="檢查連線規則，簽署後等待機器套用"
         onClick={() => editing.start({ title: label, edit })}
       />
     ) : null;
+  const together =
+    account && machine.kind === "PERSONAL" && machine.mine && canSignMesh(machine)
+      ? allow("設定帳號登入與 Mesh 連線", () => ({
+          ...ownerSshEdit(account),
+          policy: () => [{ kind: "set-portal-cert", enabled: true }],
+        }))
+      : null;
   const steps: Record<SshStep, React.ReactNode> = {
     windows: <ValueRow label="Windows 機器不支援" tone="muted" />,
-    certificate: canSign ? (
-      <ActionRow
-        icon={BadgeCheck}
-        label="開啟 HsuLab 帳號登入"
-        detail="連線前需要先開啟"
-        onClick={() =>
-          signer.sign("開啟 HsuLab 帳號登入", { kind: "set-portal-cert", enabled: true })
-        }
-      />
-    ) : (
-      <ValueRow label={`等${owner}開啟 HsuLab 帳號登入`} tone="muted" />
-    ),
+    certificate:
+      together ??
+      (canSign ? (
+        <ActionRow
+          icon={BadgeCheck}
+          label="開啟 HsuLab 帳號登入"
+          detail="連線前需要先開啟"
+          onClick={() =>
+            signer.sign("開啟 HsuLab 帳號登入", { kind: "set-portal-cert", enabled: true })
+          }
+        />
+      ) : (
+        <ValueRow label={`等${owner}開啟 HsuLab 帳號登入`} tone="muted" />
+      )),
     account: (
       <ActionRow
         icon={UserRound}
         label={listed ? "指定你的本機帳號" : "允許管理員 SSH"}
-        detail="這台機器還沒有你能登入的帳號"
+        detail={
+          machine.sshd?.accounts.some((a) => !a.exists)
+            ? "本機找不到原帳號，請選擇實際存在的帳號。"
+            : "這台機器還沒有你能登入的帳號"
+        }
+        detailLines={2}
         onClick={() =>
           nav.go(
             listed
@@ -156,7 +185,7 @@ export function SshConnect({
       />
     ),
     browser: <ValueRow label="只能用網頁終端機登入" tone="muted" />,
-    address: allow("開啟連線", () => joinEdit) ?? (
+    address: (account && allow("加入 Mesh 並允許 SSH", () => ownerSshEdit(account))) ?? (
       <ValueRow label={`等${owner}開啟連線`} tone="muted" />
     ),
     rule: (account && allow("允許 SSH 帳號", () => ownerSshEdit(account))) || (
@@ -169,7 +198,7 @@ export function SshConnect({
       info={
         commands ? (
           <>
-            個人模式已完成 SSH 設定。舊版首次使用可執行{" "}
+            個人模式會設定 SSH 用戶端。若缺少設定，可執行{" "}
             <code>hsulab connect ssh setup {machine.name}</code>。VS Code 用 Remote-SSH 連到{" "}
             {meshAddress(machine.name)}
             {browserOnWindows() ? "，並把 remote.SSH.useLocalServer 設為 false。" : "。"}{" "}
@@ -179,7 +208,7 @@ export function SshConnect({
           "個人機器的擁有者可以從自己的電腦登入。"
         )
       }
-      footer={commands ? "在你自己的電腦執行。" : undefined}
+      footer={commands ? "在自己的電腦執行，實際登入後才能確認連線。" : undefined}
     >
       {step && steps[step]}
       {commands && <Terminal lines={commands} copy={commands.join("\n")} />}

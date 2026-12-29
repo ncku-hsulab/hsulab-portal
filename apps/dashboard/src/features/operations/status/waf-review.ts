@@ -30,7 +30,7 @@ export function explainRule(name: string, site: string) {
   if (name === "930130")
     return [
       "請求的檔案名稱符合敏感檔案清單，常見於設定檔或原始碼探測。",
-      "確認該路徑是否為預期的公開資源，並查看同一事件是否另有攔截規則。",
+      "Vite 的 /@fs/ 模組也可能命中。核對允許讀取的目錄、實際路徑和服務回應。",
     ];
   if (name.startsWith("942"))
     return [
@@ -48,6 +48,23 @@ export function explainRule(name: string, site: string) {
     return [
       "規則辨識到與自動化掃描工具相似的特徵。",
       "比對健康檢查與授權掃描排程。用戶代理字串可自行填寫，不能用來證明身分。",
+    ];
+  if (name === "920420")
+    return [
+      "請求的 Content-Type 不在規則允許的類型中。這不代表 HTTP 語法錯誤。",
+      "對照下方的 Content-Type。若 GET 沒有本文，請檢查用戶端或轉送層是否額外加上這個標頭。",
+    ];
+  if (name === "911100")
+    return [
+      "HTTP 方法不在規則預設清單中。",
+      "核對這個 API 是否接受該方法，例如 PATCH 更新或 DELETE 刪除。",
+    ];
+  if (name.startsWith("932"))
+    return [
+      "命中命令執行特徵，無法由此判斷是否真的執行。",
+      site === "pve.infra.hsulab.net"
+        ? "核對虛擬機操作紀錄、操作者與時間。"
+        : "核對參數用途和同時段的服務日誌。",
     ];
   if (name.startsWith("920") || name.startsWith("911"))
     return [
@@ -73,4 +90,111 @@ export function explainRule(name: string, site: string) {
 // The API limit counts rule hits, before grouping by request.
 export function olderCursor(items: Pick<Hit, "cursor">[]) {
   return items.length === 50 ? String(items[49]!.cursor) : null;
+}
+
+export type Burst = Hit & { repeats?: Hit[] };
+
+// Never coalesce blocks. A different source, matched field or media type starts a new series.
+export function bursts(hits: Hit[], expanded: ReadonlySet<string>, selected?: string | null) {
+  const rows: Burst[] = [];
+  const latest = new Map<string, Burst>();
+  for (const h of hits) {
+    if (h.blocked || h.site === "other" || !h.rules.length) {
+      rows.push(h);
+      continue;
+    }
+    const assets =
+      h.method === "GET" &&
+      h.rules.length === 1 &&
+      h.rules[0]?.name === "920420" &&
+      /^\/_nuxt\/[\w.-]+\.(js|css|woff2|png|svg|webp)$/.test(h.path);
+    const key = JSON.stringify([
+      h.site,
+      h.ip,
+      h.method,
+      h.protocol,
+      assets ? "/_nuxt/*" : h.path,
+      h.headers["user-agent"],
+      h.headers["content-type"],
+      h.rules,
+    ]);
+    const row = latest.get(key);
+    if (row && Math.abs(row.time - h.time) < 600) {
+      (row.repeats ??= [{ ...row }]).push(h);
+    } else {
+      const next = { ...h };
+      rows.push(next);
+      latest.set(key, next);
+    }
+  }
+  return rows.flatMap((row): Burst[] => {
+    if (!row.repeats) return [row];
+    const group = { ...row, id: "group-" + row.id };
+    return expanded.has(group.id) || row.repeats.some((h) => h.id === selected)
+      ? [group, ...row.repeats]
+      : [group];
+  });
+}
+
+type Policy = Awaited<ReturnType<typeof import("./client").loadPolicy>>;
+type Family = Policy["block"][number];
+const families: Record<string, Family> = {
+  "930": "files",
+  "942": "sql",
+  "941": "xss",
+  "913": "scanner",
+  "920": "protocol",
+  "921": "protocol",
+  "931": "code",
+  "932": "code",
+  "933": "code",
+  "934": "code",
+};
+
+// Match the finite groups in the entrance's policy.py. Only retained fields can be replayed.
+export function impact(
+  hits: Hit[],
+  block: Family[],
+  exceptions: Policy["exceptions"],
+  now: number,
+) {
+  const added = new Map<string, number>();
+  let review = 0;
+  let count = 0,
+    released = 0;
+  for (const h of hits) {
+    const match = h.rules.find((r) => {
+      if (r.name === "hsulab/check") return true;
+      const group = r.name.startsWith("crowdsecurity/vpatch-")
+        ? "patch"
+        : /^\d{6}$/.test(r.name)
+          ? families[r.name.slice(0, 3)]
+          : undefined;
+      return (
+        group &&
+        block.includes(group) &&
+        !exceptions.some(
+          (x) =>
+            x.site === h.site &&
+            x.method === h.method &&
+            x.path === h.path &&
+            x.rule === r.name &&
+            (!x.until || x.until > now),
+        )
+      );
+    });
+    if (!match && h.blocked) released++;
+    if (!match || h.blocked) continue;
+    count++;
+    if (
+      h.method === "POST" &&
+      ((h.site === "grafana.infra.hsulab.net" && h.path === "/api/ds/query") ||
+        (h.site === "pve.infra.hsulab.net" &&
+          /^\/api2\/(json|extjs)\/nodes\/[^/]+\/qemu\/\d+\/agent\/exec$/.test(h.path)))
+    )
+      review++;
+    const label = [h.site, h.method, h.path, match.name].join(" · ");
+    added.set(label, (added.get(label) ?? 0) + 1);
+  }
+  return { count, released, review, sites: [...added].sort((a, b) => b[1] - a[1]) };
 }

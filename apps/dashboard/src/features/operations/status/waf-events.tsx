@@ -9,9 +9,17 @@ import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
 import { lazy, Suspense, useState } from "react";
 import { Globe2, Server, Shield, ShieldBan, ScanSearch, Eye, ListFilter } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { ActionRow, FieldRow, insetControl, Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import {
+  ActionRow,
+  ToggleRow,
+  FieldRow,
+  insetControl,
+  Row,
+  Section,
+  ValueRow,
+} from "@ncku-hsulab/ui/list";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
-import { requests, explainRule, olderCursor } from "./waf-review";
+import { bursts, type Burst, requests, explainRule, olderCursor } from "./waf-review";
 import { ListSkeleton } from "@ncku-hsulab/ui/skeleton";
 import { useResource } from "@/hooks/use-resource";
 import { ExceptionEditor, modes } from "./waf-policy";
@@ -37,7 +45,7 @@ function country(key: string) {
 const categories: Record<string, string> = {
   "911": "非預期 HTTP 方法",
   "913": "自動掃描工具",
-  "920": "HTTP 格式異常",
+  "920": "HTTP 請求政策",
   "921": "標頭或參數異常",
   "922": "上傳格式異常",
   "930": "本機檔案存取",
@@ -54,6 +62,9 @@ function describe(name: string) {
   if (name === "hsulab/check") return "手動測試";
   if (name.endsWith("vpatch-env-access")) return "環境設定檔探測";
   if (name.endsWith("vpatch-git-config")) return "版本控制檔案探測";
+  if (name === "920420") return "內容類型不在允許清單";
+  if (name === "920440") return "副檔名不在允許清單";
+  if (name === "920350") return "以 IP 作為主機名稱";
   if (name === "930130") return "敏感檔案路徑探測";
   return categories[name.slice(0, 3)] ?? name.replace("crowdsecurity/vpatch-", "漏洞特徵 · ");
 }
@@ -391,7 +402,13 @@ function EventList({
     items: (page) => page.items,
     nextCursor: (page) => (p.has("ref") ? null : olderCursor(page.items)),
   });
-  const rows = useMemo(() => requests(list.items), [list.items]);
+  const [expanded, setExpanded] = useState(new Set<string>());
+  const [fold, setFold] = useState(true);
+  const hits = useMemo(() => requests(list.items), [list.items]);
+  const rows = useMemo(
+    () => (fold ? bursts(hits, expanded, selected) : hits),
+    [hits, fold, expanded, selected],
+  );
   if (list.status === "loading") return <ListSkeleton variant="two-line" rows={5} />;
   if (list.status === "error")
     return (
@@ -399,6 +416,8 @@ function EventList({
         <ActionRow label="無法載入，重試" onClick={list.reload} />
       </Section>
     );
+  // A burst can span hundreds of pages. Bound automatic reads even when it fits in one row.
+  const pausePaging = fold && list.items.length >= 500 && rows.length * 5 < list.items.length;
   const context = (["site", "country", "rule"] as const)
     .filter((k) => p.has(k))
     .map((k) => title(k, p.get(k)!))
@@ -418,17 +437,35 @@ function EventList({
       footer="最多保留 7 天。點選一筆命中可查看同一請求的所有判定。"
     >
       <ActionRow label="重新整理" onClick={list.reload} />
+      <ToggleRow
+        label="合併重複觀察"
+        detail={`已載入 ${hits.length} 筆，10 分鐘內同類觀察可展開。攔截逐筆顯示。`}
+        checked={fold}
+        onChange={setFold}
+      />
       {!rows.length && <ValueRow label="符合條件" value="沒有紀錄" />}
       {rows.length > 0 && (
         <VirtualRequests
           rows={rows}
           selected={selected}
           open={(id) => {
+            if (id.startsWith("group-")) {
+              setExpanded((prev) => {
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              });
+              return;
+            }
             p.set("event", id);
             go(p.toString());
           }}
-          loadMore={list.loadMore}
+          loadMore={pausePaging ? () => {} : list.loadMore}
         />
+      )}
+      {pausePaging && list.hasMore && list.more === "idle" && (
+        <ActionRow label="載入更早的紀錄" onClick={list.loadMore} />
       )}
       <AutoLoadRow
         hasMore={list.hasMore && list.more !== "idle"}
@@ -446,7 +483,7 @@ function VirtualRequests({
   open,
   loadMore,
 }: {
-  rows: Hit[];
+  rows: Burst[];
   selected?: string | null;
   open: (id: string) => void;
   loadMore: () => void;
@@ -495,6 +532,7 @@ function VirtualRequests({
       <div aria-hidden style={{ height: Math.max(0, (visible[0]?.start ?? margin) - margin) }} />
       {visible.map((item) => {
         const h = rows[item.index]!;
+        const series = h.repeats;
         return (
           <div
             key={h.id}
@@ -513,11 +551,40 @@ function VirtualRequests({
                 describe(h.rules[0]?.name ?? "未知規則") +
                 (h.rules.length > 1 ? " +" + (h.rules.length - 1) : "")
               }
-              value={h.blocked ? "攔截" : "觀察"}
+              value={
+                series
+                  ? (rows[item.index + 1]?.id === series[0]?.id ? "收合" : "展開") +
+                    " · " +
+                    series.length +
+                    " 筆"
+                  : h.blocked
+                    ? "攔截"
+                    : "觀察"
+              }
               tone={h.blocked ? "bad" : "default"}
               detailLines={2}
               detail={
-                origin(h) + " · " + h.method + " → " + title("site", h.site) + " · " + when(h.time)
+                series ? (
+                  <>
+                    <span className="block truncate">
+                      {h.method} · {title("site", h.site)}
+                    </span>
+                    <span className="block truncate tabular-nums">
+                      {when(series[series.length - 1]!.time)
+                        .split(" ")
+                        .at(-1)}{" "}
+                      – {when(h.time).split(" ").at(-1)}
+                    </span>
+                  </>
+                ) : (
+                  origin(h) +
+                  " · " +
+                  h.method +
+                  " → " +
+                  title("site", h.site) +
+                  " · " +
+                  when(h.time)
+                )
               }
               onClick={() => {
                 if (h.id !== selected) open(h.id);

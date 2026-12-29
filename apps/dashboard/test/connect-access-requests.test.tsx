@@ -272,7 +272,7 @@ describe("connecting a computer with SSH: the one missing thing", () => {
     nodes: [
       { id: "gpu", name: "gpu", owner: "", kind: "PERSONAL", online: true, address, canOpen: true },
     ],
-    selectors: [{ id: "s", type: "role", label: "同學", members: ["laptop"] }],
+    selectors: [{ id: "s", type: "owner-machines", label: "自己", members: ["laptop"] }],
     grants,
   });
   const ready = {
@@ -294,6 +294,9 @@ describe("connecting a computer with SSH: the one missing thing", () => {
       "rule",
     );
     expect(sshStep(target, ready)).toBeNull();
+    const role = network("10.77.1.5", [rule(true)]);
+    role.selectors[0]!.type = "role";
+    expect(sshStep(target, { ...ready, network: role })).toBe("rule");
   });
 
   test("only the owner's own computers get in: everyone else is told so, with no command", () => {
@@ -357,9 +360,12 @@ describe("connecting a computer with SSH: the one missing thing", () => {
     const sshd = {
       accounts: [{ username: "lin", exists: false, system: false }],
     } as never;
-    expect(sshAccount({ sshLogins: [login(["lin"]), login(["lab"])], sshd })).toBe("lab");
-    expect(sshAccount({ sshLogins: [login(["lin"])], sshd })).toBe("lin");
-    expect(sshAccount({ sshLogins: [], sshd: null })).toBeUndefined();
+    expect(
+      sshAccount({ kind: "PERSONAL", sshLogins: [login(["lin"]), login(["lab"])], sshd }),
+    ).toBe("lab");
+    expect(sshAccount({ kind: "PERSONAL", sshLogins: [login(["lin"])], sshd })).toBeUndefined();
+    expect(sshAccount({ kind: "LAB", sshLogins: [login(["lin"])], sshd })).toBe("lin");
+    expect(sshAccount({ kind: "PERSONAL", sshLogins: [], sshd: null })).toBeUndefined();
   });
 });
 

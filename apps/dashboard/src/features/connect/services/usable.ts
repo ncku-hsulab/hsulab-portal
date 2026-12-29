@@ -285,7 +285,7 @@ export function usableMachines(
 
 export type ServiceQuery = {
   q: string;
-  scope: "all" | "shared";
+  scope: "all" | "mine" | "shared";
   type: "all" | ServiceKey;
   state: "all" | "online" | "offline";
   kind: "all" | "PERSONAL" | "LAB";
@@ -314,6 +314,7 @@ export function filterUsable(
   return machines
     .flatMap((machine): UsableMachine[] => {
       if (query.scope === "shared" && machine.mine) return [];
+      if (query.scope === "mine" && !machine.mine) return [];
       if (query.kind !== "all" && machine.kind !== query.kind) return [];
       if (query.state !== "all" && machine.online !== (query.state === "online")) return [];
       const about = [machine.name, machine.owner, machine.address, machine.machine?.hostname];

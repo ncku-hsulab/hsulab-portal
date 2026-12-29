@@ -431,6 +431,9 @@ test("the list is searched by machine, service, type, port and share, and filter
   expect(find({ q: "nas smb" })).toEqual([["nas", "files"]]);
   expect(find({ q: "成員" })).toEqual([["nas", "files"]]);
   expect(find({ q: "gpu" })).toEqual([["gpu", "ssh", "jupyter"]]);
+  expect(filterUsable(all, { ...serviceQueryDefaults, scope: "mine" }).every((m) => m.mine)).toBe(
+    true,
+  );
   expect(find({ scope: "shared", type: "rtmp" })).toEqual([]);
   expect(find({ type: "rtmp" })).toEqual([["desk", "obs"]]);
   expect(find({ kind: "PERSONAL", scope: "shared" })).toHaveLength(1);

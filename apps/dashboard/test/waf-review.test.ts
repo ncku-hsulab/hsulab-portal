@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { requests, explainRule } from "../src/features/operations/status/waf-review";
+import { bursts, requests, explainRule } from "../src/features/operations/status/waf-review";
 import { parseView, viewPath, wafPage } from "../src/features/operations/status/view-path";
 
 test("the Grafana filters survive a trip to a request and back", () => {
@@ -45,6 +45,20 @@ test("one row per request, blocking decision first, distinct requests sharing a 
       "930130",
     ]);
   }
+  const next = { ...hit, id: "c", time: 121 };
+  const rows = bursts([hit, blocked, { ...hit, id: "b" }, next], new Set());
+  expect(rows[1]?.blocked).toBe(true);
+  expect(bursts([hit, next], new Set())[0]?.repeats).toHaveLength(2);
+  expect(bursts([hit, next], new Set(), "c").map((r) => r.id)).toEqual(["group-a", "a", "c"]);
+  for (const change of [
+    { ip: "192.0.2.3" },
+    { blocked: true },
+    { time: 723 },
+    { method: "POST" },
+    { path: "/private" },
+  ])
+    expect(bursts([hit, { ...next, ...change }], new Set())).toHaveLength(2);
+  expect(explainRule("920420", "example.org")[0]).toContain("Content-Type");
   expect(hit.rules).toHaveLength(1);
   expect(explainRule("942100", "grafana.infra.hsulab.net")[1]).toContain("Grafana");
 });
@@ -63,4 +77,42 @@ test("policy pages return to protection settings before the WAF overview", () =>
     expect(wafPage(child).depth).toBeGreaterThan(wafPage("panel=policy").depth);
   }
   expect(wafPage("panel=policy").parent).toBe("");
+});
+
+test("preview counts requests once, observes exact exceptions and warns about lost blocks", async () => {
+  const { impact } = await import("../src/features/operations/status/waf-review");
+  const h = {
+    id: "i",
+    cursor: 1,
+    time: 10,
+    site: "test.net",
+    country: "unknown",
+    ip: "192.0.2.1",
+    path: "/query",
+    method: "POST",
+    protocol: "HTTP/2",
+    headers: {},
+    blocked: false,
+    rules: [{ name: "942100", zones: [] }],
+  };
+  const x = {
+    site: h.site,
+    path: h.path,
+    method: h.method,
+    rule: "942100",
+    action: "observe" as const,
+    until: 30,
+  };
+  expect(
+    impact([{ ...h, site: "grafana.infra.hsulab.net", path: "/api/ds/query" }], ["sql"], [], 20)
+      .review,
+  ).toBe(1);
+  expect(impact([h], ["sql"], [x], 20).count).toBe(0);
+  expect(impact([h], ["sql"], [x], 31).count).toBe(1);
+  expect(impact([{ ...h, path: "/elsewhere" }], ["sql"], [x], 20).count).toBe(1);
+  expect(
+    impact([{ ...h, rules: [...h.rules, { name: "932100", zones: [] }] }], ["sql", "code"], [x], 20)
+      .count,
+  ).toBe(1);
+  expect(impact([{ ...h, blocked: true }], ["patch"], [], 20).released).toBe(1);
 });
